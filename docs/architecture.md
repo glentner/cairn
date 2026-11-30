@@ -18,6 +18,7 @@ src/cairn/
 └── web/
     ├── __init__.py     create_app(): lifespan, auth, CSRF, templates, static files
     ├── http.py         route decorators, page()/fragment(), Form, DB/Config dependencies
+    ├── assets.py       the static shell and its version, for pages and the service worker
     ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
     ├── routes/         one module per area, each ending in ROUTES = [...]
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token
@@ -65,6 +66,17 @@ one partial under `templates/components/` and is returned alone with `fragment()
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their
 bodies are msgspec Structs in `cairn.web.api.schemas`, and `docs/api.md` is the API's guide.
 
+**Phone and installable (B18).** One set of templates for every width; cairn.css → "Layout
+by width" has the three layouts (wide 1100 px and up: three zones; medium: a top bar whose
+mark opens the sidebar as a drawer, and the pane as a sheet from the right; narrow, below
+720: one column, the task as a full-screen sheet with a back control, rows folding their meta
+under the title, quick-add floating) and the touch rules (44 px targets, 16 px fields, nothing
+only on hover, `env(safe-area-inset-*)` at every edge). A new template is built for both from
+the start. `/manifest.webmanifest`, `/sw.js` and `/offline` (`routes/system.py`) are public;
+the worker precaches only `assets.SHELL`, by `assets.VERSION`, and never a page, a fragment or
+an API answer. A browser session lasts 30 days and renews itself, a day at a time, in one
+response hook (`auth/sessions.py` → `renew_session`), with the `session_epoch` check intact.
+
 **Feel.** Colours are the twelve pastel names (`sky`, `lilac`, … `slate`); `{{ name | colour }}`
 gives the class that sets `--tint`, `--tint-ink` and `--tint-dot`. Spacing uses `--s1`…`--s8`,
 radii `--r1`…`--r3`, motion `--fast`/`--mid`/`--slow` with `--spring`. The mark is one
@@ -78,4 +90,8 @@ its motions `settle`, `cascade` and `loading`. The wordmark alone uses `--font-b
 uv sync
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
+uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
 ```
+
+The browser smokes under `tests/browser/` drive a real headless Chromium through Playwright
+(a dev dependency; `uv run playwright install chromium` once). pytest doesn't collect them.

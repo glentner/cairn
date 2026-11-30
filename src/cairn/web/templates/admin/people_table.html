@@ -5,15 +5,15 @@
     <tbody>
     {% for person in people %}
       <tr {% if person.disabled %}class="faint"{% endif %}>
-        <td><span class="row"><span class="avatar {{ person.colour | colour }}">{{ person.display_name | initials }}</span>{{ person.display_name }}</span></td>
-        <td>{{ person.username }}</td>
-        <td>{{ person.email }}</td>
-        <td>
+        <td class="soft-table__lead"><span class="row"><span class="avatar {{ person.colour | colour }}">{{ person.display_name | initials }}</span>{{ person.display_name }}</span></td>
+        <td data-label="Username">{{ person.username }}</td>
+        <td data-label="Email" class="soft-table__wrap">{{ person.email }}</td>
+        <td data-label="Role">
           {% if person.disabled %}<span class="pill pill--outline">Disabled</span>
           {% elif person.is_admin %}<span class="pill c-lilac">Admin</span>
           {% else %}<span class="pill pill--outline">Member</span>{% endif %}
         </td>
-        <td class="row" style="justify-content: flex-end">
+        <td class="row soft-table__actions">
           <button class="btn btn--small btn--quiet" hx-post="/admin/users/{{ person.id }}/reset"
                   hx-target="#door-result" hx-swap="innerHTML">Reset password</button>
           <button class="btn btn--small btn--quiet" hx-post="/admin/users/{{ person.id }}" hx-target="#people"

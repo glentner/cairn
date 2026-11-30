@@ -1,0 +1,27 @@
+{# The offline page (B18): what the service worker shows a navigation that can't reach the
+   server. It stands alone, not on base.html, so it carries no session or CSRF token and the
+   precached copy is never stale; it loads only the precached stylesheet and draws the mark. #}
+{% from "components/cairn_motion.html" import cairn %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  {% include "components/head_meta.html" %}
+  <title>Offline · Cairn</title>
+  <link rel="stylesheet" href="{{ assets.CSS }}">
+</head>
+<body>
+<div class="center-stage">
+  <div class="card offline stack">
+    <div class="empty">
+      {{ cairn(72, motion="cascade", class="empty__mark", label="Cairn") }}
+      <div class="empty__title">You're offline</div>
+      <div class="muted">Cairn needs the network to show your tasks. Nothing you've saved is lost.</div>
+    </div>
+    <div class="actions" style="justify-content: center; margin-top: 0">
+      <a class="btn btn--primary" href="/">Try again</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

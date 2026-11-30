@@ -2,7 +2,9 @@
 
 * A browser session is a JWT in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` except in
   plain-http development). It carries the user's `session_epoch`; bumping the epoch (a new
-  password, being disabled) signs that person out everywhere.
+  password, being disabled) signs that person out everywhere. It lasts 30 days and renews as
+  it is used (B18: an installed app on a phone keeps its own cookies, so signing in again
+  there should be rare): `renew_session` re-issues one more than a day old.
 * An API token is a short-lived JWT sent as `Authorization: Bearer …`, minted from an API key
   at `POST /api/v1/auth/token`. It also names its key, so revoking the key ends it.
 * A door pass is a 15-minute JWT in its own cookie, scoped to `/door`: proof that someone
@@ -17,15 +19,17 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from litestar.connection import ASGIConnection
-from litestar.datastructures import Cookie
+from litestar.datastructures import Cookie, MutableScopeHeaders
 from litestar.security.jwt import JWTCookieAuth, Token
+from litestar.types import Message, Scope
 
 from cairn.config import Settings
 from cairn.db import users
 from cairn.db.users import User
 
 SESSION_COOKIE = "cairn_session"
-SESSION_DAYS = 14
+SESSION_DAYS = 30
+SESSION_RENEW_AFTER = timedelta(days=1)
 API_TOKEN_MINUTES = 60
 DOOR_PASS_COOKIE = "cairn_door"
 ALGORITHM = "HS256"
@@ -36,6 +40,9 @@ PUBLIC_PATHS = [
     "^/login$",
     "^/door/",
     "^/api/v1/auth/token$",
+    "^/manifest\\.webmanifest$",
+    "^/sw\\.js$",
+    "^/offline$",
 ]
 
 
@@ -116,6 +123,35 @@ def session_cookie(config: Settings, user: User) -> Cookie:
         samesite="lax",
         path="/",
     )
+
+
+async def renew_session(message: Message, scope: Scope) -> None:
+    """A hook on every response: re-issue a browser session more than a day old, so someone
+    who keeps using Cairn stays signed in, and one left alone for 30 days is signed out.
+
+    Only the session this request was let in with is renewed, and only while it still names
+    the person's current `session_epoch`, read again here: a new password or being disabled
+    ends it everywhere, renewal or not. A response that sets the cookie itself (signing in or
+    out, a new password) is left as it is.
+    """
+    if message["type"] != "http.response.start":
+        return
+    token, user = scope.get("auth"), scope.get("user")
+    if not isinstance(token, Token) or not isinstance(user, User):
+        return
+    if token.extras.get("kind") != "session":
+        return
+    issued = token.iat if token.iat.tzinfo else token.iat.replace(tzinfo=UTC)
+    if datetime.now(UTC) - issued < SESSION_RENEW_AFTER:
+        return
+    headers = MutableScopeHeaders.from_message(message)
+    if any(c.startswith(f"{SESSION_COOKIE}=") for c in headers.getall("set-cookie", [])):
+        return
+    app = scope["app"]
+    person = users.get(app.state.db.read, user.id)
+    if person is None or person.disabled or person.session_epoch != token.extras.get("epoch"):
+        return
+    headers.add("set-cookie", session_cookie(app.state.config, person).to_header(header=""))
 
 
 def door_pass_cookie(config: Settings, door_id: int, *, epoch: int | None) -> Cookie:

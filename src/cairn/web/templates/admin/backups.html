@@ -17,7 +17,7 @@
     <thead><tr><th>File</th><th>Size</th></tr></thead>
     <tbody>
     {% for item in backups %}
-      <tr><td><code>{{ item.name }}</code></td><td class="muted">{{ item.bytes | filesize }}</td></tr>
+      <tr><td class="soft-table__lead soft-table__wrap"><code>{{ item.name }}</code></td><td class="muted" data-label="Size">{{ item.bytes | filesize }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

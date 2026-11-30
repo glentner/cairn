@@ -1,0 +1,15 @@
+{# What every page's <head> says about the device (B18): the viewport (edge to edge under the
+   notch, and the on-screen keyboard resizes the page where the browser supports that), both
+   colour schemes, the icons, and the manifest and Apple tags that make Cairn installable. #}
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="{{ assets.THEME_LIGHT }}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="{{ assets.THEME_DARK }}" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cairn">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="/static/icons/favicon.ico" sizes="32x32">
+<link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">

@@ -3,7 +3,8 @@
 Startup opens the database, applies migrations and starts the backup scheduler; shutdown
 stops the scheduler and closes the database. Routes live in `cairn.web.routes`, one module
 per area, and templates in `templates/`, one partial per component; the JSON API under
-`/api/v1` is `cairn.web.api`.
+`/api/v1` is `cairn.web.api`. A browser session renews itself as it is used, in one hook on
+every response (`cairn.auth.sessions.renew_session`).
 """
 
 from __future__ import annotations
@@ -30,12 +31,12 @@ from litestar.template.config import TemplateConfig
 from litestar_htmx import HTMXPlugin
 
 from cairn import __version__
-from cairn.auth.sessions import build_auth
+from cairn.auth.sessions import build_auth, renew_session
 from cairn.backup import Scheduler
 from cairn.config import Settings, settings
 from cairn.db import Database
 from cairn.db.migrate import migrate
-from cairn.web import api, filters, http
+from cairn.web import api, assets, filters, http
 from cairn.web.routes import ROUTES
 
 log = logging.getLogger(__name__)
@@ -65,7 +66,10 @@ def create_app(config: Settings | None = None) -> Litestar:
     def configure_jinja(engine: JinjaTemplateEngine) -> None:
         env = engine.engine
         env.globals.update(
-            version=__version__, development=config.development, can_edit=http.can_edit
+            version=__version__,
+            assets=assets,
+            development=config.development,
+            can_edit=http.can_edit,
         )
         env.filters.update(filters.FILTERS)
         env.trim_blocks = True
@@ -100,6 +104,7 @@ def create_app(config: Settings | None = None) -> Litestar:
         template_config=templates,
         plugins=[HTMXPlugin()],
         on_app_init=[auth.on_app_init],
+        before_send=[renew_session],
         csrf_config=csrf,
         exception_handlers={
             NotAuthorizedException: not_signed_in,

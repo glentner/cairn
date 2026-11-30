@@ -2,18 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  {% include "components/head_meta.html" %}
   <meta name="htmx-config" content='{"defaultSwapStyle": "outerHTML", "globalViewTransitions": true, "scrollIntoViewOnBoost": false}'>
   <title>{% block title %}Cairn{% endblock %}</title>
-  <link rel="icon" href="/static/icons/favicon.ico" sizes="32x32">
-  <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="preload" href="/static/fonts/nunito-800.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/css/cairn.css?v={{ version }}">
-  <script src="/static/js/htmx.min.js?v=2.0.11" defer></script>
-  <script src="/static/js/Sortable.min.js?v=1.15.7" defer></script>
-  <script src="/static/js/cairn.js?v={{ version }}" defer></script>
+  <link rel="stylesheet" href="{{ assets.CSS }}">
+  <script src="{{ assets.HTMX }}" defer></script>
+  <script src="{{ assets.SORTABLE }}" defer></script>
+  <script src="{{ assets.JS }}" defer></script>
 </head>
 <body hx-headers='{"x-csrftoken": "{{ csrf_token() }}"}'>
 {% block body %}{% endblock %}

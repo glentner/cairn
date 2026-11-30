@@ -1,11 +1,21 @@
 {# The app shell: sidebar, the view, the detail pane, one dialog for small forms, a soft
    confirm for anything with hx-confirm (cairn.js), a toast for a gentle note when an edit is
-   refused, and the loading cairn, shown on requests slower than ~300 ms. #}
+   refused, and the loading cairn, shown on requests slower than ~300 ms.
+   Below ~1100 px (B18) a top bar names the view, and its mark opens the sidebar as a drawer
+   over a scrim; the pane becomes a sheet (cairn.css → "Layout by width"). cairn.js keeps the
+   bar's name in step with the page title after each swap. #}
 {% from "components/cairn_motion.html" import cairn %}
 {% extends "base.html" %}
 {% block body %}
 <div class="app">
+  <header class="topbar">
+    <button class="topbar__menu" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" data-open-drawer>
+      {{ cairn(26, class="logo") }}
+    </button>
+    <span class="topbar__title" id="topbar-title">{{ self.title() | replace(" · Cairn", "") }}</span>
+  </header>
   {% include "components/sidebar.html" %}
+  <div class="scrim" data-close-drawer aria-hidden="true"></div>
   <main class="main" id="main">
     <section class="view" id="view">
       {% block main %}{% endblock %}

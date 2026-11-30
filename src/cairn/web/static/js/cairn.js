@@ -147,6 +147,7 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("htmx:afterSwap", (event) => {
   const target = event.detail.target;
+  if (!target) return;  // a history restore (the back gesture) names no target
   if (target.id === "dialog" && !target.open) target.showModal();
   // A dialog whose answer redrew the list (a field added) is done.
   if (target.id === "view") {
@@ -218,7 +219,7 @@ document.addEventListener("toggle", (event) => {
 }, true);
 
 document.addEventListener("htmx:afterSettle", (event) => {
-  if (event.detail.target.classList?.contains("pop")) place(event.detail.target);
+  if (event.detail.target?.classList?.contains("pop")) place(event.detail.target);
 });
 
 document.addEventListener("scroll", (event) => {
@@ -281,13 +282,15 @@ function markCurrent() {
     if (link.dataset.nav === here) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
-  // Beside a project the mark's capstone takes its colour (B17); coral elsewhere.
-  const brand = document.querySelector(".sidebar .sidebar__brand");
-  if (brand) {
-    const project = document.querySelector("#view .project");
-    const tint = project && [...project.classList].find((name) => name.startsWith("c-"));
-    brand.className = `sidebar__brand${tint ? ` ${tint}` : ""}`;
+  // Beside a project the mark's capstone takes its colour (B17); coral elsewhere. The top
+  // bar's mark (B18) follows the sidebar's.
+  const project = document.querySelector("#view .project");
+  const tint = project && [...project.classList].find((name) => name.startsWith("c-"));
+  for (const [selector, base] of [[".sidebar .sidebar__brand", "sidebar__brand"], [".topbar__menu", "topbar__menu"]]) {
+    const mark = document.querySelector(selector);
+    if (mark) mark.className = `${base}${tint ? ` ${tint}` : ""}`;
   }
+  nameView();
   const open = document.querySelector("#pane [data-task-id]");
   document.querySelectorAll(".task-row").forEach((row) => {
     row.classList.toggle("is-open", Boolean(open) && row.dataset.taskId === open.dataset.taskId);
@@ -444,3 +447,160 @@ htmx.onLoad((root) => {
   });
   markCurrent();
 });
+
+// Phones and tablets (B18) -----------------------------------------------------------------
+
+// The top bar names the view after the page title (htmx sets it on each swap), and a task
+// sheet's back control names the list it returns to.
+function nameView() {
+  const name = document.getElementById("topbar-title");
+  if (!name) return;
+  name.textContent = document.title.replace(/ · Cairn$/, "");
+  const back = document.querySelector("#pane .detail__back-label");
+  if (back) back.textContent = name.textContent;
+}
+
+// The drawer: below ~1100 px the sidebar slides over the page from the top bar's mark. It
+// closes on the scrim, its close button, Esc, a swipe to the left, or on going anywhere;
+// while open, the page behind is inert and Tab stays inside it.
+
+const DRAWER = "drawer-open";
+const drawerOpen = () => document.documentElement.classList.contains(DRAWER);
+const behindDrawer = () => document.querySelectorAll(".app > .main, .app > .topbar");
+
+function openDrawer() {
+  const sidebar = document.getElementById("sidebar");
+  if (!sidebar || drawerOpen()) return;
+  document.documentElement.classList.add(DRAWER);
+  behindDrawer().forEach((element) => { element.inert = true; });
+  document.querySelector("[data-open-drawer]")?.setAttribute("aria-expanded", "true");
+  const here = sidebar.querySelector("[aria-current=page]") || sidebar.querySelector("a[href]");
+  here?.focus({ preventScroll: true });
+}
+
+function closeDrawer({ refocus = true } = {}) {
+  behindDrawer().forEach((element) => { element.inert = false; });
+  if (!drawerOpen()) return;
+  document.documentElement.classList.remove(DRAWER);
+  const opener = document.querySelector("[data-open-drawer]");
+  opener?.setAttribute("aria-expanded", "false");
+  if (refocus) opener?.focus({ preventScroll: true });
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-open-drawer]")) openDrawer();
+  else if (event.target.closest("[data-close-drawer]")) closeDrawer();
+  // Going somewhere from the drawer closes it first, so the page it leaves isn't inert.
+  else if (drawerOpen() && event.target.closest("#sidebar a[href], #sidebar [hx-get]")) {
+    closeDrawer({ refocus: false });
+  }
+}, true);
+
+document.addEventListener("keydown", (event) => {
+  if (!drawerOpen()) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    closeDrawer();
+    return;
+  }
+  if (event.key !== "Tab") return;
+  const items = [...document.querySelectorAll("#sidebar a[href], #sidebar button:not([disabled])")]
+    .filter((item) => item.getClientRects().length);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !items.includes(document.activeElement))) {
+    event.preventDefault();
+    first.focus();
+  }
+}, true);
+
+// A swipe to the left closes the drawer; it follows the finger until let go.
+let swipe = null;
+document.addEventListener("touchstart", (event) => {
+  const sidebar = event.target.closest?.("#sidebar");
+  if (!sidebar || !drawerOpen() || event.touches.length !== 1) return;
+  swipe = { sidebar, x: event.touches[0].clientX, y: event.touches[0].clientY, dx: 0, sideways: null };
+}, { passive: true });
+
+document.addEventListener("touchmove", (event) => {
+  if (!swipe) return;
+  const dx = event.touches[0].clientX - swipe.x;
+  const dy = event.touches[0].clientY - swipe.y;
+  if (swipe.sideways === null && Math.abs(dx) + Math.abs(dy) > 8) swipe.sideways = Math.abs(dx) > Math.abs(dy);
+  if (!swipe.sideways) return;
+  swipe.dx = Math.min(0, dx);
+  swipe.sidebar.classList.add("is-dragging");
+  swipe.sidebar.style.transform = `translateX(${swipe.dx}px)`;
+}, { passive: true });
+
+function endSwipe() {
+  if (!swipe) return;
+  const { sidebar, dx } = swipe;
+  swipe = null;
+  sidebar.classList.remove("is-dragging");
+  sidebar.style.transform = "";
+  if (dx < -56) closeDrawer({ refocus: false });
+}
+document.addEventListener("touchend", endSwipe);
+document.addEventListener("touchcancel", endSwipe);
+
+// Wider than the drawer's range, or back through history: never leave the page inert.
+matchMedia("(min-width: 1100px)").addEventListener("change", (event) => {
+  if (event.matches) closeDrawer({ refocus: false });
+});
+document.addEventListener("htmx:historyRestore", () => {
+  closeDrawer({ refocus: false });
+  nameView();
+});
+
+// Quick-add: the round button on a phone focuses the first add-task row the list shows,
+// opening its section if it was folded, and the keyboard comes up there.
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-quick-add]")) return;
+  const inputs = [...document.querySelectorAll("#view .add-task input[name=title]")];
+  const input = inputs.find((each) => each.getClientRects().length) || inputs[0];
+  if (!input) return;
+  const section = input.closest(".section.is-folded");
+  if (section) fold(section, false);
+  input.focus({ preventScroll: true });
+  input.scrollIntoView({ block: "center", behavior: "smooth" });
+});
+
+// The on-screen keyboard: --keyboard is how much of the page it covers (where the browser
+// shrinks only the visual viewport, as iOS does), so sheets and the list leave room for it;
+// and a field it would hide scrolls into view.
+const viewport = window.visualViewport;
+function measureKeyboard() {
+  const covered = viewport.scale > 1.01 ? 0
+    : document.documentElement.clientHeight - viewport.height - viewport.offsetTop;
+  document.documentElement.style.setProperty("--keyboard", `${Math.max(0, Math.round(covered))}px`);
+}
+if (viewport) {
+  viewport.addEventListener("resize", measureKeyboard);
+  viewport.addEventListener("scroll", measureKeyboard);
+}
+
+document.addEventListener("focusin", (event) => {
+  const field = event.target;
+  if (!viewport || !field.matches?.("input, textarea, select, [contenteditable]")) return;
+  setTimeout(() => {
+    if (document.activeElement !== field) return;
+    const box = field.getBoundingClientRect();
+    const top = viewport.offsetTop;
+    const bottom = top + viewport.height;
+    if (box.bottom > bottom - 8 || box.top < top) field.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, 350);
+});
+
+// The service worker (B18): the static shell and the offline page. Where there is none
+// (an old browser, a private window that refuses it), Cairn works the same without.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+  });
+}

@@ -1,10 +1,16 @@
 {# The sidebar: the mark, you, My Tasks, your teams, then public and private projects,
    "+ New project", admin and sign out. `nav` comes from page() on a full load. Links load the
    view with htmx (#view) and push the URL; cairn.js moves the highlight after each swap, and
-   gives the mark's capstone the colour of the project in view (B17). #}
+   gives the mark's capstone the colour of the project in view (B17). Below ~1100 px (B18) it is
+   a drawer the top bar's mark opens, with its own close button (cairn.js → "The drawer"). #}
 {% set here = here or path %}
 <nav class="sidebar" id="sidebar" aria-label="Navigation">
-  <a class="sidebar__brand" href="/" aria-label="Cairn, My Tasks">{% include "components/logo.html" %}<span class="wordmark">cairn</span></a>
+  <div class="sidebar__top">
+    <a class="sidebar__brand" href="/" aria-label="Cairn, My Tasks">{% include "components/logo.html" %}<span class="wordmark">cairn</span></a>
+    <button class="icon-btn sidebar__close" type="button" aria-label="Close navigation" title="Close" data-close-drawer>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
   {% if me %}
   <a class="nav-item nav-item--me" href="/settings" data-nav="/settings" {% if here == "/settings" %}aria-current="page"{% endif %}>
     <span class="avatar {{ me.colour | colour }}">{{ me.display_name | initials }}</span>

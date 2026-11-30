@@ -6,12 +6,12 @@
     <tbody>
     {% for door in doors %}
       <tr>
-        <td>{{ door.email }}</td>
-        <td>{{ "Invite" if door.purpose == "join" else "Reset" }}{% if door.is_admin %} · admin{% endif %}</td>
-        <td><span class="pill {{ {'open': 'c-mint', 'used': 'c-sky', 'expired': 'c-sand', 'revoked': 'c-slate', 'locked': 'c-coral'}[door.state] }}">{{ door.state | capitalize }}</span></td>
-        <td class="muted">{{ door.created_at | relative_time }}{% if door.made_by %} by {{ door.made_by }}{% endif %}</td>
-        <td class="muted">{{ door.note }}</td>
-        <td style="text-align: right">
+        <td class="soft-table__lead soft-table__wrap">{{ door.email }}</td>
+        <td data-label="Kind">{{ "Invite" if door.purpose == "join" else "Reset" }}{% if door.is_admin %} · admin{% endif %}</td>
+        <td data-label="State"><span class="pill {{ {'open': 'c-mint', 'used': 'c-sky', 'expired': 'c-sand', 'revoked': 'c-slate', 'locked': 'c-coral'}[door.state] }}">{{ door.state | capitalize }}</span></td>
+        <td class="muted" data-label="Made">{{ door.created_at | relative_time }}{% if door.made_by %} by {{ door.made_by }}{% endif %}</td>
+        <td class="muted soft-table__wrap" data-label="Note">{{ door.note }}</td>
+        <td class="soft-table__actions">
           {% if door.state == "open" %}
           <button class="btn btn--small btn--quiet btn--danger" hx-post="/admin/doors/{{ door.id }}/revoke" hx-target="#doors">Revoke</button>
           {% endif %}

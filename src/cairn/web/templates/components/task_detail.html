@@ -6,14 +6,22 @@
    (title, done, dates, fields, notes, subtasks) for the assignee, the owning team and the
    project editors; the assignments (assignee, team, people, projects) for project editors.
    Everyone else reads plain text. The history at the foot is everyone's to read; project
-   editors can restore a previous value from it. #}
+   editors can restore a previous value from it.
+   On a phone (B18) the pane is a full-screen sheet: the back control at the top left closes
+   it (as the close button does wider), and cairn.js names it after the list behind. #}
 {% set may_task = can_edit("task", detail.id) %}
 {% set may_assign = can_edit("assign", detail.id) %}
 {% set may_trash = can_edit("trash", detail.id) %}
 {% set may_restore = can_edit("restore", detail.id) %}
 <div class="detail {{ back.colour | colour }}" data-task-id="{{ detail.id }}"
      hx-vals='{"from": "pane", "p": "{{ back.id }}"{% if mine %}, "mine": "1"{% endif %}}'>
+  {% set close_to = "/" if mine else "/p/%d" % back.id %}
   <div class="detail__bar">
+    <button class="detail__back" type="button" data-close-pane
+            hx-get="{{ close_to }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="{{ close_to }}">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5L4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="sr-only">Back to </span><span class="detail__back-label">{{ "My Tasks" if mine else back.name }}</span>
+    </button>
     {% include "components/done_button.html" %}
     <div class="grow"></div>
     {% if not detail.deleted_at and may_trash %}
@@ -22,8 +30,7 @@
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6m-6 0l.7 9.2a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8L14 6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     {% endif %}
-    {% set close_to = "/" if mine else "/p/%d" % back.id %}
-    <button class="icon-btn" type="button" data-close-pane aria-label="Close" title="Close (Esc)"
+    <button class="icon-btn detail__close" type="button" data-close-pane aria-label="Close" title="Close (Esc)"
             hx-get="{{ close_to }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="{{ close_to }}">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     </button>

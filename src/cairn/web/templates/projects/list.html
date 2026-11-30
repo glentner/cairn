@@ -4,7 +4,9 @@
    the "+" at the end adds one; their widths set the grid (`--field-cols`).
    Only the project's editors (B19, `can_edit("project", …)`) get the structure's controls:
    settings, the column menus and "+", section names and menus, add-section, add-task and
-   dragging. Everyone else reads the same list as plain text. #}
+   dragging. Everyone else reads the same list as plain text.
+   On a phone (B18) the round quick-add button at the bottom right focuses the first add-task
+   row (cairn.js); like those rows, it is only there for the project's editors. #}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
 {% block title %}{{ project.name }} · Cairn{% endblock %}
@@ -104,6 +106,11 @@
     </form>
     {% endif %}
   </div>
+  {% if may_change %}
+  <button class="fab" type="button" data-quick-add aria-label="Add a task" title="Add a task">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  {% endif %}
 </div>
 {% endblock %}
 {% block pane %}{% if detail %}{% include "components/task_detail.html" %}{% endif %}{% endblock %}

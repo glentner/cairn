@@ -178,9 +178,12 @@ hr { border: 0; border-top: 1px solid var(--hairline); margin: var(--s4) 0; }
 .app {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
 }
+.app > .sidebar { grid-column: 1; grid-row: 1; }
+.app > .main { grid-column: 2; grid-row: 1; }
 
 .sidebar {
   position: relative;
@@ -195,6 +198,7 @@ hr { border: 0; border-top: 1px solid var(--hairline); margin: var(--s4) 0; }
   border-right: 1px solid var(--hairline);
 }
 
+.sidebar__top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .sidebar__brand {
   display: flex; align-items: center; gap: 4px;
   align-self: flex-start;
@@ -483,7 +487,7 @@ input.code {
 /* Loading: the stack in a soft round tile, top right, on any request slower than ~300 ms
    (cairn.js sets .is-loading on <html> while one is out; the delay is the transition's). */
 .loading {
-  position: fixed; top: var(--s3); right: var(--s4); z-index: 30;
+  position: fixed; top: var(--s3); right: var(--s4); z-index: 60;
   display: grid; place-items: center;
   width: 36px; height: 36px;
   border-radius: 50%;
@@ -504,15 +508,6 @@ input.code {
 /* An element's own indicator (Back up now) shows the same stack beside it. */
 .htmx-indicator { opacity: 0; transition: opacity var(--fast) var(--ease); }
 .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
-
-/* Small screens: the sidebar folds away ------------------------------------------------- */
-
-@media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; }
-  .sidebar { display: none; }
-  .view { padding: var(--s4); }
-  .pane { position: fixed; inset: 0; width: 100%; z-index: 10; }
-}
 
 /* Tabs ---------------------------------------------------------------------------------- */
 
@@ -581,11 +576,11 @@ input.code {
 .key-list__name { overflow-wrap: anywhere; }
 .key-list__name code { font-size: 12px; color: var(--ink-2); }
 
-@media (max-width: 720px), (pointer: coarse) {
+@media (max-width: 719.98px), (pointer: coarse) {
   .keys input { font-size: 16px; }
   .keys .btn { min-height: 44px; min-width: 44px; }
 }
-@media (max-width: 720px) {
+@media (max-width: 719.98px) {
   .settings-keys { padding: var(--s4); }
   .key-made__actions .btn { flex: 1 1 140px; }
 }
@@ -1084,16 +1079,6 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
 .segmented input:checked + span { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
 .segmented input:focus-visible + span { box-shadow: 0 0 0 3px var(--focus); }
 
-/* The list on a small screen: drop the column names, keep title and due. ------------------ */
-
-@media (max-width: 760px) {
-  .list { --cols: 0 26px minmax(0, 1fr) 28px 76px 0; }
-  .list--fields { min-width: 0; }
-  .task-row__team, .task-row__chips, .task-row__parent, .task-row .fcell { display: none; }
-  .list__head { display: none; }
-  .grip, .task-row__open { visibility: hidden; }
-}
-
 /* Custom fields (B11): columns in the list, cells, pickers, the pane, the field dialogs ---- */
 
 /* With fields the list may grow past the view, which then scrolls sideways (the header stays
@@ -1465,3 +1450,310 @@ input.option-row__label:hover { background: var(--hover); }
 .team-page .section { margin-top: 0; }
 .dot--team { border-radius: 3px; }
 .backups__last { display: flex; align-items: center; gap: var(--s2); }
+
+/* Layout by width (B18) ---------------------------------------------------------------------
+   One set of templates, no mobile site. Wide (1100 px and up): the three zones. Medium (720
+   to 1100): a top bar names the view, its mark opens the sidebar as a drawer, and the pane is
+   a sheet over the list from the right. Narrow (below 720, the phone): one column; the pane
+   is a full-screen sheet with a back control, rows fold their meta onto a line under the
+   title, admin tables stack, dialogs rise from the bottom, and quick-add floats. Everything
+   at the screen's edge pads by env(safe-area-inset-*) (viewport-fit=cover in head_meta), and
+   --keyboard (cairn.js) is how much of the page the on-screen keyboard covers. */
+
+/* Only narrower screens have these. */
+.topbar, .scrim, .sidebar__close, .detail__back, .fab { display: none; }
+/* A row's assignee, due date and cells are its own columns on a wide screen. */
+.task-row__meta { display: contents; }
+.soft-table__actions { text-align: right; justify-content: flex-end; }
+.offline { width: min(420px, 100%); }
+.done-btn { white-space: nowrap; }
+
+@media (max-width: 1099.98px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .main { grid-column: 1; grid-row: 2; }
+
+  .topbar {
+    position: relative; z-index: 15;
+    grid-column: 1; grid-row: 1;
+    display: flex; align-items: center; gap: var(--s1);
+    min-height: calc(52px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) calc(var(--s8) + env(safe-area-inset-right)) 0
+      calc(var(--s2) + env(safe-area-inset-left));
+    background: var(--sidebar);
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+    backdrop-filter: saturate(180%) blur(24px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .topbar__menu {
+    flex: none;
+    display: inline-grid; place-items: center;
+    width: 44px; height: 44px; padding: 0;
+    color: inherit; background: none; border: 0; border-radius: var(--r1);
+    cursor: pointer;
+    transition: background var(--fast) var(--ease), transform var(--fast) var(--spring);
+  }
+  .topbar__menu:hover { background: var(--hover); }
+  .topbar__menu:active { transform: scale(0.92); }
+  .topbar__title {
+    flex: 1; min-width: 0;
+    font-size: 17px; font-weight: 650; letter-spacing: -0.01em;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* The view's own heading moves to the top bar; it stays for screen readers. */
+  .view__header h1 {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
+
+  /* The drawer: 40 px of it hide past the left edge, so the spring's overshoot never opens a
+     gap. Hidden (and out of the tab order) until opened; the scrim closes it. */
+  .app > .sidebar {
+    position: fixed; z-index: 50;
+    top: 0; bottom: 0; left: -40px;
+    width: calc(min(304px, 86vw) + 40px);
+    padding: calc(var(--s3) + env(safe-area-inset-top)) var(--s3)
+      calc(var(--s4) + env(safe-area-inset-bottom)) calc(40px + var(--s3) + env(safe-area-inset-left));
+    border-right: 0;
+    box-shadow: var(--shadow-3);
+    overscroll-behavior: contain;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform var(--slow) var(--spring), visibility 0s linear var(--slow);
+  }
+  .drawer-open .app > .sidebar {
+    transform: none;
+    visibility: visible;
+    transition: transform var(--slow) var(--spring), visibility 0s;
+  }
+  .sidebar.is-dragging { transition: none !important; }
+  .sidebar__close { display: inline-grid; }
+  .sidebar__brand { min-height: 44px; padding-bottom: var(--s1); }
+  .nav-item { min-height: 44px; }
+  .scrim {
+    display: block;
+    position: fixed; inset: 0; z-index: 45;
+    background: rgba(0, 0, 0, 0.24);
+    opacity: 0; pointer-events: none;
+    transition: opacity var(--mid) var(--ease);
+  }
+  .drawer-open .scrim { opacity: 1; pointer-events: auto; }
+
+  .loading { top: calc(env(safe-area-inset-top) + var(--s2)); right: calc(var(--s3) + env(safe-area-inset-right)); }
+}
+
+/* Medium: the pane is a sheet over the list, from the right. */
+@media (min-width: 720px) and (max-width: 1099.98px) {
+  .pane {
+    position: absolute; z-index: 10;
+    top: 0; right: 0; bottom: 0;
+    width: min(480px, 100%);
+    padding-right: calc(var(--s5) + env(safe-area-inset-right));
+    padding-bottom: calc(var(--s6) + env(safe-area-inset-bottom) + var(--keyboard, 0px));
+  }
+}
+
+/* Narrow: the phone. */
+@media (max-width: 719.98px) {
+  .view {
+    padding: var(--s4) calc(var(--s4) + env(safe-area-inset-right))
+      calc(var(--s8) + var(--s6) + env(safe-area-inset-bottom) + var(--keyboard, 0px))
+      calc(var(--s4) + env(safe-area-inset-left));
+  }
+  .view__header { flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
+  .mine__lede { margin-top: calc(-1 * var(--s2)); }
+
+  /* The task as a full-screen sheet. It reaches 16 px past the right edge, again for the
+     spring; its bar (back, complete, trash) stays at the top under the notch. */
+  .pane {
+    position: fixed; z-index: 40;
+    top: 0; bottom: 0; left: 0; right: -16px;
+    width: auto;
+    padding: 0 calc(var(--s4) + 16px + env(safe-area-inset-right))
+      calc(var(--s6) + env(safe-area-inset-bottom) + var(--keyboard, 0px))
+      calc(var(--s4) + env(safe-area-inset-left));
+    border-left: 0;
+    box-shadow: none;
+    overscroll-behavior: contain;
+    animation: sheet-in var(--slow) var(--spring);
+  }
+  .pane .detail__bar {
+    position: sticky; top: 0; z-index: 3;
+    gap: var(--s2);
+    margin: 0 calc(-1 * var(--s4)) var(--s2);
+    padding: calc(var(--s2) + env(safe-area-inset-top)) var(--s4) var(--s2);
+    background: color-mix(in srgb, var(--surface) 90%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    backdrop-filter: saturate(180%) blur(16px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .detail__bar .grow, .detail__close { display: none; }
+  .detail__back {
+    display: inline-flex; align-items: center; gap: 2px;
+    min-width: 0; max-width: 55%; min-height: 44px;
+    margin: 0 auto 0 calc(-1 * var(--s2)); padding: 0 var(--s2);
+    font: inherit; font-size: 16px; font-weight: 560;
+    color: var(--accent); background: none; border: 0; border-radius: var(--r1);
+    cursor: pointer;
+  }
+  .detail__back svg { flex: none; width: 18px; height: 18px; }
+  .detail__back-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .detail__back:active { background: var(--hover); }
+  .fields__pair { flex-wrap: wrap; }
+  .fields__pair input { flex: 1 1 8em; }
+  .fields__pair input[type="time"] { width: auto; flex: 1 1 6em; }
+
+  /* Rows: the checkbox, the title, and one compact line under it (assignee, team, due, and
+     the custom fields that hold a value, as pills). A tap anywhere but the checkbox opens
+     the sheet, where all of it edits; the grip sits at the right for the project's editors. */
+  .list__head { display: none; }
+  .list--fields { min-width: 0; }
+  .task-row {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    gap: 0 var(--s2);
+    min-height: 52px;
+    padding-block: 6px;
+  }
+  .task-row > :first-child { grid-column: 3; grid-row: 1 / 3; }
+  .task-row > .tick { grid-column: 1; grid-row: 1 / 3; justify-self: center; }
+  .task-row__name { grid-column: 2; grid-row: 1; }
+  .task-row__meta {
+    grid-column: 2; grid-row: 2;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2);
+    min-width: 0;
+    font-size: 12px; color: var(--ink-2);
+  }
+  .task-row__meta .avatar { width: 20px; height: 20px; font-size: 9px; }
+  .task-row__assignee:not(:has(*)) { display: none; }
+  .task-row__meta .task-row__team { max-width: 100%; }
+  .task-row__due { font-size: 12px; }
+  .task-row__open { display: none; }
+  .task-row input.task-row__title, .task-row__chips, .task-row__parent, .task-row__meta .fcell { pointer-events: none; }
+  .task-row__meta .fcell { flex: 0 1 auto; max-width: 100%; }
+  .task-row__meta .fcell:has(.is-empty), .task-row__meta .fval__clear { display: none; }
+  .task-row__meta .fval { width: auto; }
+  .task-row__meta .fval__btn, .task-row__meta .fval__pick, .task-row__meta .fval--still {
+    min-height: 0; margin: 0; padding: 0; font-size: 12px; color: var(--ink-2);
+  }
+  .task-row__meta input.fval__input {
+    field-sizing: content; max-width: 40vw;
+    margin: 0; padding: 0;
+    font-size: 12px; color: var(--ink-2);
+  }
+  .task-row__meta .fval__unit { font-size: 11px; }
+  .task-row__meta .pill { font-size: 11px; line-height: 16px; }
+  .task-row__grip { opacity: 0.45; }
+  .add-task { padding-left: 0; }
+  .add-section { margin-top: var(--s4); }
+
+  /* Quick-add: a round button at the bottom right, above the home indicator. */
+  .fab {
+    display: inline-grid; place-items: center;
+    position: fixed; z-index: 30;
+    right: calc(var(--s4) + env(safe-area-inset-right));
+    bottom: calc(var(--s4) + env(safe-area-inset-bottom));
+    width: 56px; height: 56px; padding: 0;
+    color: #fff; background: var(--accent);
+    border: 0; border-radius: 50%;
+    box-shadow: var(--shadow-3);
+    cursor: pointer;
+    transition: transform var(--fast) var(--spring);
+  }
+  .fab svg { width: 24px; height: 24px; }
+  .fab:active { transform: scale(0.92); }
+
+  /* Admin tables stack into one small card per row; nothing scrolls the page sideways. */
+  .soft-table, .soft-table tbody, .soft-table tr, .soft-table td { display: block; width: 100%; }
+  .soft-table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+  }
+  .soft-table tr { padding: var(--s3) 0; border-top: 1px solid var(--hairline); }
+  .soft-table td { padding: 2px 0; border: 0; }
+  .soft-table tr:hover td { background: none; }
+  .soft-table td[data-label]::before {
+    content: attr(data-label);
+    display: inline-block; min-width: 88px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .soft-table__lead { font-weight: 600; }
+  .soft-table__wrap { overflow-wrap: anywhere; }
+  .soft-table td.soft-table__actions {
+    display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--s2);
+    padding-top: var(--s2); text-align: left;
+  }
+  .soft-table td.soft-table__actions:empty { display: none; }
+
+  .card { padding: var(--s4); }
+  .card .spread { flex-wrap: wrap; }
+  .card code { overflow-wrap: anywhere; }
+  .stats { gap: var(--s4) var(--s5); }
+  .tabs { display: flex; margin-bottom: var(--s4); }
+  .tab { flex: 1; text-align: center; }
+
+  /* Dialogs rise from the bottom as sheets, above the keyboard when it is up. */
+  .dialog, .dialog--confirm {
+    width: 100%; max-width: 100%;
+    max-height: calc(100dvh - var(--s6) - env(safe-area-inset-top) - var(--keyboard, 0px));
+    margin: auto 0 0;
+    bottom: calc(-16px + var(--keyboard, 0px));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    border-radius: var(--r3) var(--r3) 0 0;
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  .dialog[open] { animation: sheet-up var(--slow) var(--spring); }
+  .dialog__card { padding: var(--s5) calc(var(--s4) + env(safe-area-inset-right)) var(--s4) calc(var(--s4) + env(safe-area-inset-left)); }
+  .dialog .actions .btn { flex: 1 1 auto; }
+
+  .toast { bottom: calc(var(--s8) + var(--s5) + env(safe-area-inset-bottom)); }
+
+  .center-stage {
+    padding: calc(var(--s5) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right))
+      calc(var(--s5) + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left));
+  }
+}
+
+@keyframes sheet-in { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sheet-up { from { transform: translateY(48px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Touch (B18): targets of at least 44 by 44 px (small glyphs get an invisible ring), inputs
+   at 16 px so iOS doesn't zoom on focus, and whatever a mouse finds by hovering is simply
+   shown. Applies to a coarse pointer at any width, and to every narrow screen. */
+@media (pointer: coarse), (max-width: 719.98px) {
+  .btn, .btn--small, .done-btn, .tab { min-height: 44px; }
+  .tab { display: inline-flex; align-items: center; justify-content: center; }
+  .icon-btn, .btn.icon-btn, .option-row .icon-btn { width: 44px; height: 44px; min-height: 44px; }
+  .picker__item, .kind, .option-row, .subtask, .segmented span { min-height: 44px; }
+  .fields--custom .fval__pick, .fields--custom .fval__btn, select.chip-add, .chip { min-height: 36px; }
+  .add-task input, .add-section input { min-height: 44px; }
+  .swatch { width: 34px; height: 34px; }
+  .section__toggle, .person-chip__btn, .fval__clear, button.tick { position: relative; }
+  .section__toggle::before, .person-chip__btn::before, .fval__clear::before,
+  button.tick::before {
+    content: ""; position: absolute; top: 50%; left: 50%;
+    width: 44px; height: 44px; transform: translate(-50%, -50%);
+    border-radius: 50%;
+  }
+  .chip:has(.chip__x) { min-height: 44px; }
+  .chip .chip__x { width: 36px; height: 36px; }
+
+  /* Hover-revealed, now always there. */
+  .grip, .section__delete { opacity: 0.5; }
+  .task-row__open { opacity: 0.6; }
+  .person-chip__btn { opacity: 0.6; width: 18px; margin-left: 0; }
+  .fval__clear { opacity: 0.7; }
+  .list__col-btn svg { opacity: 1; }
+  .task-row .fval__empty { opacity: 1; }
+  .task-row input.fval__input::placeholder { color: var(--ink-3); }
+
+  /* 16 px in every field (the title and the code are larger already). */
+  input:not([type="checkbox"]):not([type="radio"]):not(.code), select, textarea, input.section__name, .add-section input, .add-task input,
+  .task-row input.fval__input, .fields select, .fields input, select.chip-add,
+  input.option-row__label, .comment-form textarea {
+    font-size: 16px;
+  }
+}
+@media (max-width: 719.98px) {
+  /* A row's cells don't take focus by touch (a tap opens the sheet), so they stay small. */
+  .task-row .task-row__meta input.fval__input { font-size: 12px; }
+}

@@ -5,7 +5,10 @@
    row is narrow the chips fold to dots, then to the first dot and "+N" (cairn.css).
    In a project's list, its field `columns` follow the due date, filled from `values`.
    B19: the grip shows only to the `project`'s editors; the title, checkbox and cells are
-   controls only for someone who may change the task's content, and plain text otherwise. #}
+   controls only for someone who may change the task's content, and plain text otherwise.
+   `.task-row__meta` holds the assignee, due date and field cells: columns on a wide screen
+   (it is `display: contents` there), and on a phone (B18) one compact line under the title,
+   where the cells read as pills and a tap opens the sheet to edit them. #}
 {% set may_task = can_edit("task", task.id) %}
 {% set may_move = not mine and project is defined and project and can_edit("project", project.id) %}
 {% set open_url = "/t/%d?mine=1" % task.id if mine else "/t/%d" % task.id %}
@@ -39,6 +42,7 @@
     </span>
     {% endif %}
   </span>
+  <span class="task-row__meta">
   <span class="task-row__assignee">
     {% if task.assignee_id %}<span class="avatar {{ task.assignee_colour | colour }}" title="{{ task.assignee_name }}">{{ task.assignee_name | initials }}</span>{% endif %}
     {% if task.team_id %}<span class="pill task-row__team {{ task.team_colour | colour }}" title="Team: {{ task.team_name }}">{{ task.team_name }}</span>{% endif %}
@@ -49,6 +53,7 @@
   {% for field in columns or [] %}
   {% with task_id=task.id, value=values.get(task.id, {}).get(field.id), where="row" %}{% include "components/field_cell.html" %}{% endwith %}
   {% endfor %}
+  </span>
   <a class="task-row__open" href="{{ open_url }}" hx-get="{{ open_url }}" aria-label="Open {{ task.title }}" title="Details">
     <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </a>
