@@ -6,4 +6,9 @@
   <h2>Password</h2>
   {% include "account/password_form.html" %}
 </section>
+<section class="card stack settings-keys" style="max-width: 520px; margin-top: var(--s5)">
+  <h2>API keys</h2>
+  <p class="muted small">A program trades a key's id and secret for a token at <code>/api/v1/auth/token</code>. A new password ends every token.</p>
+  {% include "account/api_keys.html" %}
+</section>
 {% endblock %}

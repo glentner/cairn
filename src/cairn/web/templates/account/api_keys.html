@@ -1,0 +1,45 @@
+{# API keys in settings: make one, see its secret once, list and revoke the live ones. #}
+<div id="api-keys" class="keys stack">
+  <form class="keys__form" hx-post="/settings/keys" hx-target="#api-keys" hx-swap="outerHTML">
+    <div class="field">
+      <label for="key-label">Label</label>
+      <input id="key-label" name="label" type="text" maxlength="60" required autocomplete="off" placeholder="Laptop assistant">
+    </div>
+    <button class="btn btn--primary" type="submit">Make a key</button>
+  </form>
+  {% if error %}<div class="notice notice--error" role="alert">{{ error }}</div>{% endif %}
+  {% if new_key %}
+  <div class="key-made c-mint" role="status">
+    <div class="key-made__head">
+      <strong>{{ new_key.label }}</strong>
+      <span class="small">Shown once. Copy the secret now; Cairn keeps only its hash.</span>
+    </div>
+    <dl class="key-made__pair">
+      <dt>Key id</dt><dd><code id="new-key-id">{{ new_key.key_id }}</code></dd>
+      <dt>Secret</dt><dd><code id="new-key-secret">{{ new_key.secret }}</code></dd>
+    </dl>
+    <div class="key-made__actions">
+      <button class="btn btn--primary" type="button" data-copy="#new-key-secret">Copy secret</button>
+      <button class="btn" type="button" data-copy="#new-key-id">Copy key id</button>
+    </div>
+  </div>
+  {% endif %}
+  {% if keys %}
+  <ul class="key-list" aria-label="Your API keys">
+    {% for key in keys %}
+    <li class="key-list__item">
+      <div class="key-list__text">
+        <div class="key-list__name"><strong>{{ key.label }}</strong> <code>{{ key.key_id }}</code></div>
+        <div class="small muted">Made {{ key.created_at | relative_time }} · {% if key.last_used_at %}last used {{ key.last_used_at | relative_time }}{% else %}never used{% endif %}</div>
+      </div>
+      <button class="btn btn--quiet btn--danger" type="button"
+              hx-post="/settings/keys/{{ key.id }}/revoke" hx-target="#api-keys" hx-swap="outerHTML"
+              hx-confirm="Revoke “{{ key.label }}”? Programs using it stop working at once."
+              aria-label="Revoke {{ key.label }}">Revoke</button>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted small">No keys yet.</p>
+  {% endif %}
+</div>

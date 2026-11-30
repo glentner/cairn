@@ -16,6 +16,7 @@ Deleting is soft: `deleted_at` sends a task to the trash, and `restore()` brings
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from datetime import date
@@ -133,6 +134,14 @@ def row(conn: sqlite3.Connection, task_id: int) -> sqlite3.Row | None:
 
 def get(conn: sqlite3.Connection, task_id: int) -> sqlite3.Row | None:
     return conn.execute(_DETAIL + " WHERE t.id = ?", (task_id,)).fetchone()
+
+
+def get_many(conn: sqlite3.Connection, task_ids: list[int]) -> dict[int, sqlite3.Row]:
+    """`get` for many tasks in one query, keyed by task id (the API's lists)."""
+    rows = conn.execute(
+        _DETAIL + " WHERE t.id IN (SELECT value FROM json_each(?))", (json.dumps(task_ids),)
+    )
+    return {r["id"]: r for r in rows}
 
 
 def subtasks(conn: sqlite3.Connection, task_id: int) -> list[sqlite3.Row]:
@@ -395,6 +404,16 @@ def move(
     conn.execute(
         "UPDATE task_home SET section_id = ?, position = ? WHERE task_id = ? AND project_id = ?",
         (section_id, positions.between(lo, hi), task_id, project_id),
+    )
+
+
+def move_to_end(
+    conn: sqlite3.Connection, task_id: int, *, project_id: int, section_id: int | None
+) -> None:
+    """Move a task's home in one project to the end of a section (or of "no section")."""
+    conn.execute(
+        "UPDATE task_home SET section_id = ?, position = ? WHERE task_id = ? AND project_id = ?",
+        (section_id, _end_of(conn, project_id, section_id), task_id, project_id),
     )
 
 

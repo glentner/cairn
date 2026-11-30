@@ -40,3 +40,4 @@ SIGN_IN = RateLimit(attempts=10, seconds=300)
 ACCOUNT = RateLimit(attempts=10, seconds=300)  # per username or email typed, from anywhere
 DOORS = RateLimit(attempts=10, seconds=300)
 TOKENS = RateLimit(attempts=20, seconds=300)
+TOKEN_KEYS = RateLimit(attempts=10, seconds=300)  # per API key id, from anywhere

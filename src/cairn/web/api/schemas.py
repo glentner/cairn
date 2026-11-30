@@ -1,0 +1,164 @@
+"""The API's JSON, both ways: every body `/api/v1` takes or gives is a msgspec Struct here.
+
+Requests are strict: unknown keys are refused, dates are `YYYY-MM-DD`, ids are integers. A
+PATCH tells "leave alone" (the key is absent, `UNSET`) from "clear" (`null`).
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from msgspec import UNSET, Struct, UnsetType
+
+# Asked ----------------------------------------------------------------------------------
+
+
+class TokenRequest(Struct, forbid_unknown_fields=True):
+    key_id: str
+    secret: str
+
+
+class NewTask(Struct, forbid_unknown_fields=True):
+    title: str
+    notes: str = ""
+    section_id: int | None = None
+    assignee_id: int | None = None
+    team_id: int | None = None
+    due_date: date | None = None
+    start_date: date | None = None
+
+
+class TaskChanges(Struct, forbid_unknown_fields=True):
+    title: str | UnsetType = UNSET
+    notes: str | UnsetType = UNSET
+    # Moves the task to the end of a section of one of its projects; `null` (no section)
+    # needs `project_id` to say which project.
+    section_id: int | UnsetType | None = UNSET
+    project_id: int | UnsetType = UNSET
+    assignee_id: int | UnsetType | None = UNSET
+    team_id: int | UnsetType | None = UNSET
+    due_date: date | UnsetType | None = UNSET
+    start_date: date | UnsetType | None = UNSET
+    completed: bool | UnsetType = UNSET
+
+
+# Answered -------------------------------------------------------------------------------
+
+
+class Token(Struct):
+    access_token: str
+    expires_in: int
+    token_type: str = "bearer"
+
+
+class Me(Struct):
+    id: int
+    username: str
+    display_name: str
+    email: str
+    is_admin: bool
+
+
+class Person(Struct):
+    id: int
+    username: str
+    display_name: str
+    email: str | UnsetType = UNSET  # only for an admin asking
+
+
+class Ref(Struct):
+    """Someone or something a task points at, by id and name."""
+
+    id: int
+    name: str
+
+
+class Team(Struct):
+    id: int
+    name: str
+    slug: str
+    colour: str
+    description: str
+    member_ids: list[int]
+
+
+class Section(Struct):
+    id: int
+    name: str
+
+
+class Project(Struct):
+    id: int
+    name: str
+    icon: str
+    colour: str
+    visibility: str
+    owner_id: int
+    is_inbox: bool
+    archived: bool
+    sections: list[Section]
+
+
+class Home(Struct):
+    """One of a task's projects the caller can see, and the task's section there."""
+
+    project_id: int
+    project: str
+    section_id: int | None
+    section: str | None
+
+
+class Task(Struct):
+    id: int
+    title: str
+    notes: str
+    parent_id: int | None
+    assignee: Ref | None
+    team: Ref | None
+    start_date: str | None
+    due_date: str | None
+    due_time: str | None
+    completed: bool
+    completed_at: str | None
+    created_at: str
+    updated_at: str
+    homes: list[Home]
+    # Custom fields of the caller's visible homes: {name: value} and {name: field id}.
+    fields: dict[str, Any]
+    field_ids: dict[str, int]
+    # In a project's list, the task's section there; elsewhere None.
+    section_id: int | None = None
+    section: str | None = None
+
+
+class Subtask(Struct):
+    id: int
+    title: str
+    assignee: Ref | None
+    due_date: str | None
+    completed: bool
+
+
+class TaskPerson(Struct):
+    id: int
+    display_name: str
+    role: str
+
+
+class Comment(Struct):
+    id: int
+    author: Ref
+    body: str
+    created_at: str
+    edited_at: str | None
+
+
+class TaskDetail(Task):
+    subtasks: list[Subtask] = []
+    people: list[TaskPerson] = []
+    comments: list[Comment] = []
+
+
+class Error(Struct):
+    error: str

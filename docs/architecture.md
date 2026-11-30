@@ -18,6 +18,7 @@ src/cairn/
     ├── http.py         route decorators, page()/fragment(), Form, DB/Config dependencies
     ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
     ├── routes/         one module per area, each ending in ROUTES = [...]
+    ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token
     ├── templates/      layouts/, components/ (one partial per component), and views
     └── static/         cairn.css, cairn.js, vendored htmx and SortableJS
 ```
@@ -46,7 +47,8 @@ on an htmx request, so every URL loads by itself. A component (a row, a cell, th
 one partial under `templates/components/` and is returned alone with `fragment()`.
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
-forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF.
+forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their
+bodies are msgspec Structs in `cairn.web.api.schemas`, and `docs/api.md` is the API's guide.
 
 **Feel.** Colours are the twelve pastel names (`sky`, `lilac`, … `slate`); `{{ name | colour }}`
 gives the class that sets `--tint`, `--tint-ink` and `--tint-dot`. Spacing uses `--s1`…`--s8`,

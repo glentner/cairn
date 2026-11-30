@@ -1,0 +1,49 @@
+"""The JSON API under `/api/v1`, for programs (first, an MCP client) rather than browsers.
+
+A program mints a bearer token from an API key (`token`), then sends it as
+`Authorization: Bearer …` on every other route. Browser session cookies don't work here and
+API tokens don't work on pages (`cairn.auth.sessions`); CSRF doesn't apply under `/api/`.
+
+Bodies both ways are msgspec Structs (`schemas`), shaped from rows in one place (`shape`).
+Reads are in `read`, writes in `write`. Errors are JSON, `{"error": "…"}`: 400 for a body or
+a change that can't be taken, 401 for no valid token, 404 for anything missing or invisible.
+"""
+
+from __future__ import annotations
+
+from litestar import Request, Response, Router
+from litestar.exceptions import ClientException
+
+from cairn.db.tasks import Invalid
+from cairn.web.api import read, token, write
+
+PREFIX = "/api/v1"
+
+
+def refused(request: Request, exc: ClientException) -> Response:
+    """A request the API can't take (a malformed body, a bad query value), as plain JSON.
+
+    msgspec names the problem, and Litestar where it is: "team_id: Expected `int | null`, got
+    `str`".
+    """
+    message = exc.detail
+    if isinstance(exc.extra, list) and exc.extra and isinstance(exc.extra[0], dict):
+        problem = exc.extra[0]
+        message = problem.get("message") or message
+        if "RFC3339 encoded date" in message:
+            message = "Dates are YYYY-MM-DD."
+        if problem.get("key") not in (None, "", "data"):  # "data": the body as a whole
+            message = f"{problem['key']}: {message}"
+    return Response({"error": message}, status_code=exc.status_code)
+
+
+def invalid(request: Request, exc: Invalid) -> Response:
+    """A change that can't be stored; the message says why."""
+    return Response({"error": str(exc)}, status_code=400)
+
+
+router = Router(
+    path=PREFIX,
+    route_handlers=[*token.ROUTES, *read.ROUTES, *write.ROUTES],
+    exception_handlers={ClientException: refused, Invalid: invalid},
+)

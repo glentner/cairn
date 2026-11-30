@@ -2,7 +2,8 @@
 
 Startup opens the database, applies migrations and starts the backup scheduler; shutdown
 stops the scheduler and closes the database. Routes live in `cairn.web.routes`, one module
-per area, and templates in `templates/`, one partial per component.
+per area, and templates in `templates/`, one partial per component; the JSON API under
+`/api/v1` is `cairn.web.api`.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from cairn.backup import Scheduler
 from cairn.config import Settings, settings
 from cairn.db import Database
 from cairn.db.migrate import migrate
-from cairn.web import filters
+from cairn.web import api, filters
 from cairn.web.routes import ROUTES
 
 log = logging.getLogger(__name__)
@@ -86,6 +87,7 @@ def create_app(config: Settings | None = None) -> Litestar:
     return Litestar(
         route_handlers=[
             *ROUTES,
+            api.router,
             create_static_files_router(path="/static", directories=[HERE / "static"]),
         ],
         dependencies={
