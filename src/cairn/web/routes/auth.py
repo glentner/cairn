@@ -34,7 +34,7 @@ def login_form(request: Request) -> Template:
 def login(request: Request, db: DB, config: Config, data: Form) -> Template | Redirect:
     name, password = data.get("login", ""), data.get("password", "")
     target = _safe_next(request, data.get("next"))
-    if not limits.SIGN_IN.allow(client_ip(request)):
+    if not (limits.SIGN_IN.allow(client_ip(request)) and limits.ACCOUNT.allow(name.lower())):
         return _login_error(request, name, target, SLOW_DOWN, status=429)
     person = users.by_login(db.read, name)
     stored = users.password_hash(db.read, person.id) if person else None

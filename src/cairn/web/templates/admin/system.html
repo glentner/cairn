@@ -1,0 +1,32 @@
+{% extends layout %}
+{% block title %}System · Cairn{% endblock %}
+{% block main %}
+<header class="view__header"><h1>Admin</h1></header>
+{% include "admin/tabs.html" %}
+
+<section class="card stack">
+  <h2>Database</h2>
+  <div class="stats">
+    <div><div class="stat">{{ size | filesize }}</div><div class="faint small">on disk{% if wal_size %}, plus {{ wal_size | filesize }} WAL{% endif %}</div></div>
+    <div><div class="stat">v{{ schema }}</div><div class="faint small">schema</div></div>
+    {% for label, n in [("people", counts.user), ("teams", counts.team), ("projects", counts.project), ("tasks", counts.task), ("comments", counts.comment)] %}
+    <div><div class="stat">{{ n }}</div><div class="faint small">{{ label }}</div></div>
+    {% endfor %}
+  </div>
+  <p class="small faint"><code>{{ database }}</code></p>
+</section>
+
+<section class="card stack" style="margin-top: var(--s5)">
+  <div class="spread">
+    <div>
+      <h2>Backups</h2>
+      <p class="small muted" style="margin: 0">
+        {% if interval %}Every {{ (interval / 3600) | round(1) | replace(".0", "") }} h{% else %}Scheduled backups are off{% endif %},
+        keeping the newest {{ keep }}. Each is checked with <code>quick_check</code>.
+      </p>
+    </div>
+    <button class="btn btn--primary" hx-post="/admin/system/backup" hx-target="#backups">Back up now</button>
+  </div>
+  {% include "admin/backups.html" %}
+</section>
+{% endblock %}

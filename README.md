@@ -27,10 +27,18 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 | `CAIRN_BACKUP_INTERVAL` | `6h` | How often the scheduler backs up; `0` turns it off |
 | `CAIRN_BACKUP_KEEP` | `30` | How many backups to keep |
 | `CAIRN_TRUSTED_PROXIES` | `127.0.0.1` | Peers whose forwarded headers are trusted |
+| `CAIRN_CLIENT_IP_HEADER` | — | A header with the visitor's address (`CF-Connecting-IP` behind Cloudflare) |
 
 ## Commands
 
-`cairn init`, `serve`, `backup`, `backups`, `restore <file>`; `cairn -h` for the rest.
+`cairn init`, `serve`, `invite --email <addr> [--admin]`, `reset --email <addr>`, `backup`,
+`backups`, `restore <file>`; `cairn -h` for the rest.
+
+## Deploying, backups, moving servers
+
+[docs/deploy.md](docs/deploy.md): the container, its volume and settings, the first admin, a
+restore drill. Moving servers is a file copy: stop the old one, `cairn restore` its newest
+backup on the new one, start. [docs/architecture.md](docs/architecture.md) maps the code.
 
 ## Development
 

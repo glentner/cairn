@@ -92,7 +92,16 @@ def fragment(template: str, *, status: int = 200, **context: Any) -> Template:
 
 
 def client_ip(request: Request) -> str:
-    """The client's address; uvicorn rewrites it from forwarded headers of trusted proxies."""
+    """The client's address, for rate limits.
+
+    uvicorn already rewrites the peer from the forwarded headers of trusted proxies. Behind
+    Cloudflare, `CAIRN_CLIENT_IP_HEADER=CF-Connecting-IP` names the header that holds the
+    visitor's own address. Sign-in is also limited per account, so a forged header can't
+    buy unlimited password guesses.
+    """
+    header = request.app.state.config.client_ip_header
+    if header and (value := request.headers.get(header, "").strip()):
+        return value
     return request.client.host if request.client else "unknown"
 
 

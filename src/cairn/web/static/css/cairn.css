@@ -424,3 +424,8 @@ input.code {
 .door-made__link { margin: var(--s3) 0 var(--s2); word-break: break-all; }
 .door-made__link code { font-size: 13px; }
 .door-made__code { font-family: var(--font-mono); font-size: 28px; font-weight: 600; letter-spacing: 0.12em; }
+
+/* Admin: system stats -------------------------------------------------------------------- */
+
+.stats { display: flex; flex-wrap: wrap; gap: var(--s6); }
+.stat { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }

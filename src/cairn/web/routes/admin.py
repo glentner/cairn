@@ -1,4 +1,4 @@
-"""`/admin`: People (doors and accounts). Teams and System join it in later slices."""
+"""`/admin`: People (doors and accounts), and System (database and backups)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from litestar.exceptions import PermissionDeniedException
 from litestar.handlers import BaseRouteHandler
 from litestar.response import Redirect, Template
 
+from cairn import backup
 from cairn.auth import doors as door_service
 from cairn.db import doors, users
 from cairn.web.http import DB, Config, Form, FromPath, checked, fragment, get, page, post
@@ -86,8 +87,47 @@ def change_user(request: Request, db: DB, user_id: FromPath[int], data: Form) ->
     return fragment("admin/people_table.html", error=error, **_people_context(db))
 
 
+@get("/admin/system", guards=[admins_only])
+def system(request: Request, db: DB, config: Config) -> Template:
+    return page(request, "admin/system.html", **_system_context(db, config))
+
+
+@post("/admin/system/backup", guards=[admins_only])
+def back_up_now(db: DB, config: Config) -> Template:
+    """The same function the scheduler runs."""
+    error = None
+    try:
+        backup.run(db, config.backups, keep=config.backup_keep)
+    except backup.BackupError as failure:
+        error = str(failure)
+    return fragment("admin/backups.html", error=error, **_system_context(db, config))
+
+
+def _system_context(db: DB, config: Config) -> dict[str, Any]:
+    conn = db.read
+    size = conn.execute(
+        "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()"
+    ).fetchone()[0]
+    wal = config.database.with_name(config.database.name + "-wal")
+    counts = {
+        table: conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+        for table in ("user", "team", "project", "task", "comment", "field")
+    }
+    return {
+        "database": config.database,
+        "size": size,
+        "wal_size": wal.stat().st_size if wal.exists() else 0,
+        "schema": db.version,
+        "counts": counts,
+        "backups": backup.listing(config.backups),
+        "runs": backup.last_runs(conn, limit=8),
+        "interval": config.backup_interval,
+        "keep": config.backup_keep,
+    }
+
+
 def _people_context(db: DB) -> dict[str, Any]:
     return {"people": users.everyone(db.read), "doors": doors.recent(db.read)}
 
 
-ROUTES = [admin_home, people, invite, reset, revoke, change_user]
+ROUTES = [admin_home, people, invite, reset, revoke, change_user, system, back_up_now]

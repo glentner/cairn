@@ -1,0 +1,23 @@
+<div id="backups" class="stack">
+  {% if error %}<div class="notice notice--error" role="alert">Backup failed: {{ error }}</div>{% endif %}
+  {% set last = runs[0] if runs else None %}
+  {% if last %}
+    {% if last.ok == 1 %}
+    <div class="notice c-mint" role="status">Last backup {{ last.finished_at | relative_time }}: <code>{{ last.file }}</code>, {{ last.bytes | filesize }}.</div>
+    {% elif last.ok == 0 %}
+    <div class="notice notice--error" role="alert">The last backup failed {{ last.finished_at | relative_time }}: {{ last.error }}</div>
+    {% endif %}
+  {% else %}
+    <p class="muted">No backups yet.</p>
+  {% endif %}
+  {% if backups %}
+  <table class="soft-table">
+    <thead><tr><th>File</th><th>Size</th></tr></thead>
+    <tbody>
+    {% for item in backups %}
+      <tr><td><code>{{ item.name }}</code></td><td class="muted">{{ item.bytes | filesize }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>

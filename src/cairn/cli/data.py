@@ -89,4 +89,8 @@ class Restore(Application):
             print(f"set aside the previous database as {set_aside}")
         with Database(config.database) as db:
             migrate(db, config.backups)
-            print(f"restored {source.name} to {config.database} (schema version {db.version})")
+            counts = ", ".join(
+                f"{db.read.execute(f'SELECT count(*) FROM {table}').fetchone()[0]} {label}"
+                for table, label in (("user", "people"), ("project", "projects"), ("task", "tasks"))
+            )
+            print(f"restored {source.name} to {config.database}: schema {db.version}, {counts}")

@@ -22,6 +22,7 @@ DEFAULTS = {
     "server": {"host": "127.0.0.1", "port": 8000},
     "backup": {"interval": "6h", "keep": 30},
     "trusted": {"proxies": "127.0.0.1"},
+    "client": {"ip": {"header": ""}},  # e.g. CF-Connecting-IP behind Cloudflare
     "door": {"days": 7, "tries": 5},
 }
 
@@ -43,6 +44,7 @@ class Settings:
     backup_interval: int  # seconds; 0 turns the scheduler off
     backup_keep: int
     trusted_proxies: str
+    client_ip_header: str
     door_days: int
     door_tries: int
 
@@ -94,6 +96,7 @@ class Settings:
             backup_interval=parse_interval(str(config.backup.interval)),
             backup_keep=int(config.backup.keep),
             trusted_proxies=str(config.trusted.proxies),
+            client_ip_header=str(config.client.ip.header or "").strip().lower(),
             door_days=int(config.door.days),
             door_tries=int(config.door.tries),
         )

@@ -154,3 +154,26 @@ def test_change_own_password(admin, browser):
     )
     assert "Saved" in response.text
     assert browser.get("/").status_code == 200  # this session got a fresh cookie
+
+
+def test_admin_system_and_back_up_now(admin, browser, settings):
+    page = browser.get("/admin/system")
+    assert page.status_code == 200 and "Back up now" in page.text
+    made = browser.post("/admin/system/backup", htmx=True)
+    assert made.status_code == 200 and "Last backup" in made.text
+    assert len(list(settings.backups.glob("*.db"))) == 1
+
+
+def test_client_ip_header_is_used_when_configured(client, settings):
+    from cairn.config import Settings
+    from cairn.web.http import client_ip
+
+    class Fake:
+        headers = {"cf-connecting-ip": "203.0.113.9"}
+        client = None
+        app = type("App", (), {"state": type("S", (), {"config": settings})()})()
+
+    assert client_ip(Fake()) == "unknown"
+    behind = Settings(**{**settings.__dict__, "client_ip_header": "cf-connecting-ip"})
+    Fake.app.state.config = behind
+    assert client_ip(Fake()) == "203.0.113.9"

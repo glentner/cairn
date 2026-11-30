@@ -46,7 +46,7 @@ def client(settings: Settings) -> Iterator[TestClient]:
 def _fresh_rate_limits():
     from cairn.auth import limits
 
-    for limit in (limits.SIGN_IN, limits.DOORS, limits.TOKENS):
+    for limit in (limits.SIGN_IN, limits.ACCOUNT, limits.DOORS, limits.TOKENS):
         limit.reset()
 
 
