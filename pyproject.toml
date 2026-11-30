@@ -1,0 +1,45 @@
+[project]
+name = "cairn"
+version = "0.1.0"
+description = "A soft, self-hosted task tracker for small committees."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "argon2-cffi==25.1.0",
+    "cmdkit==2.8.0",
+    "litestar[jinja,jwt]==2.25.0",
+    "markdown-it-py==4.3.0",
+    "msgspec==0.23.0",
+    "uvicorn==0.55.0",
+]
+
+[project.scripts]
+cairn = "cairn.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cairn"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF012"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[dependency-groups]
+dev = [
+    "httpx==0.29.0",
+    "playwright==1.65.2",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]

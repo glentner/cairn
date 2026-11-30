@@ -1,0 +1,13 @@
+{# The app shell: sidebar, the view, and the detail pane. #}
+{% extends "base.html" %}
+{% block body %}
+<div class="app">
+  {% include "components/sidebar.html" %}
+  <main class="main" id="main">
+    <section class="view" id="view">
+      {% block main %}{% endblock %}
+    </section>
+    <aside class="pane" id="pane" aria-label="Task detail">{% block pane %}{% endblock %}</aside>
+  </main>
+</div>
+{% endblock %}

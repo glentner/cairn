@@ -1,0 +1,117 @@
+"""Settings, layered: `CAIRN_*` environment over a TOML file over the defaults below.
+
+A container needs only environment variables. Nested keys come from underscores, so
+`CAIRN_BACKUP_KEEP=10` sets `backup.keep` and `CAIRN_BASE_URL` sets `base.url`.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+
+from cmdkit.config import Configuration
+
+DEFAULTS = {
+    "mode": "production",  # or "development"
+    "data": "/var/lib/cairn",
+    "secret": "",
+    "base": {"url": "http://127.0.0.1:8000"},
+    "server": {"host": "127.0.0.1", "port": 8000},
+    "backup": {"interval": "6h", "keep": 30},
+    "trusted": {"proxies": "127.0.0.1"},
+    "door": {"days": 7, "tries": 5},
+}
+
+DEV_SECRET = "development-only-secret-do-not-deploy"
+
+
+class ConfigError(Exception):
+    """Settings that would leave the server unsafe or broken."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    mode: str
+    data: Path
+    secret: str
+    base_url: str
+    host: str
+    port: int
+    backup_interval: int  # seconds; 0 turns the scheduler off
+    backup_keep: int
+    trusted_proxies: str
+    door_days: int
+    door_tries: int
+
+    @property
+    def development(self) -> bool:
+        return self.mode == "development"
+
+    @property
+    def database(self) -> Path:
+        return self.data / "cairn.db"
+
+    @property
+    def backups(self) -> Path:
+        return self.data / "backups"
+
+    @property
+    def secure_cookies(self) -> bool:
+        """`Secure` cookies everywhere except plain-http development on loopback."""
+        return not (self.development and self.base_url.startswith("http://"))
+
+    @classmethod
+    def load(cls) -> Settings:
+        config = Configuration.from_local(
+            default=DEFAULTS,
+            env=True,
+            prefix="CAIRN",
+            system="/etc/cairn.toml",
+            local=os.getenv("CAIRN_CONFIG", "cairn.toml"),
+        )
+        return cls.build(config)
+
+    @classmethod
+    def build(cls, config) -> Settings:
+        mode = str(config.mode)
+        if mode not in ("production", "development"):
+            raise ConfigError(f"CAIRN_MODE must be production or development, not {mode!r}")
+        secret = str(config.secret or "")
+        if not secret:
+            if mode != "development":
+                raise ConfigError("CAIRN_SECRET is required outside development")
+            secret = DEV_SECRET
+        return cls(
+            mode=mode,
+            data=Path(str(config.data)).expanduser(),
+            secret=secret,
+            base_url=str(config.base.url).rstrip("/"),
+            host=str(config.server.host),
+            port=int(config.server.port),
+            backup_interval=parse_interval(str(config.backup.interval)),
+            backup_keep=int(config.backup.keep),
+            trusted_proxies=str(config.trusted.proxies),
+            door_days=int(config.door.days),
+            door_tries=int(config.door.tries),
+        )
+
+
+_INTERVAL = re.compile(r"^\s*(\d+)\s*([smhd]?)\s*$")
+_UNIT = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def parse_interval(text: str) -> int:
+    """`"6h"` → 21600. A bare number is seconds; `"0"` turns a schedule off."""
+    match = _INTERVAL.match(text.lower())
+    if not match:
+        raise ConfigError(f"not an interval: {text!r} (try 30m, 6h, 1d)")
+    return int(match[1]) * _UNIT[match[2]]
+
+
+@cache
+def settings() -> Settings:
+    """The process's settings, loaded once."""
+    return Settings.load()

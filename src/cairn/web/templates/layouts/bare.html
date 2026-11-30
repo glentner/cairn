@@ -1,0 +1,12 @@
+{# A single card in the middle of the page: sign in, doors, set password. #}
+{% extends "base.html" %}
+{% block body %}
+<div class="center-stage">
+  <div class="stack" style="width: min(420px, 100%)">
+    <a class="sidebar__brand" href="/" style="justify-content: center">
+      {% include "components/logo.html" %}<span>Cairn</span>
+    </a>
+    {% block main %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

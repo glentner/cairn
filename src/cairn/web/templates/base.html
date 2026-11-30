@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="htmx-config" content='{"defaultSwapStyle": "outerHTML", "globalViewTransitions": true, "scrollIntoViewOnBoost": false}'>
+  <title>{% block title %}Cairn{% endblock %}</title>
+  <link rel="icon" href="/static/cairn.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/cairn.css?v={{ version }}">
+  <script src="/static/js/htmx.min.js?v=2.0.11" defer></script>
+  <script src="/static/js/cairn.js?v={{ version }}" defer></script>
+</head>
+<body hx-headers='{"x-csrftoken": "{{ csrf_token() }}"}'>
+{% block body %}{% endblock %}
+</body>
+</html>
