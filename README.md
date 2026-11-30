@@ -32,7 +32,11 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 ## Commands
 
 `cairn init`, `serve`, `invite --email <addr> [--admin]`, `reset --email <addr>`, `backup`,
-`backups`, `restore <file>`; `cairn -h` for the rest.
+`backups`, `restore <file>`, `fixtures`; `cairn -h` for the rest.
+
+`cairn fixtures` fills a development database (`CAIRN_MODE=development`) with a made-up
+committee to click around in, and prints who can sign in and their password. It refuses a
+database that already has people unless `--force`.
 
 ## Deploying, backups, moving servers
 
@@ -45,3 +49,7 @@ backup on the new one, start. [docs/architecture.md](docs/architecture.md) maps 
 ```sh
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
+
+**Smoke:** `uv run python -m tests.browser.smoke [--shots DIR]` runs §5's acceptance path
+(steps 1–11) in headless Chromium on 127.0.0.1:8788–8790 and prints PASS or FAIL per step
+(`uv run playwright install chromium` once).

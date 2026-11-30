@@ -10,7 +10,7 @@ from cmdkit.cli import Interface
 
 from cairn import __version__
 from cairn.auth.doors import DoorError
-from cairn.cli import data, doors, serve
+from cairn.cli import data, doors, fixtures, serve
 from cairn.config import ConfigError
 
 USAGE = """\
@@ -42,6 +42,7 @@ Settings come from CAIRN_* environment variables over cairn.toml; see README.md.
 
 
 def _door_error(error: Exception) -> int:
+    """A refusal worth one line (a door, the fixtures), not a traceback."""
     print(f"cairn: {error}", file=sys.stderr)
     return 1
 
@@ -58,6 +59,7 @@ class Cairn(ApplicationGroup):
         "backup": data.Backup,
         "backups": data.Backups,
         "restore": data.Restore,
+        "fixtures": fixtures.Fixtures,
     }
 
 
@@ -74,5 +76,6 @@ def main() -> int:
         **Application.exceptions,
         ConfigError: report_config_error,
         DoorError: _door_error,
+        fixtures.FixtureError: _door_error,
     }
     return Cairn.main(sys.argv[1:])

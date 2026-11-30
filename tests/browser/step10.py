@@ -4,8 +4,8 @@
     uv run python -m tests.browser.step10 --shots DIR     # and screenshots into DIR
 
 It seeds a fresh data directory with made-up people and projects, serves Cairn on
-127.0.0.1 (port 8787 unless --port), and drives Chromium at an iPhone-sized viewport (390 by
-844, touch on, an iPhone user agent): sign in; the manifest and its icons; the service
+127.0.0.1 (port 8787 unless --port), and drives Chromium at §5's phone viewport (393 by
+852, touch on, an iPhone user agent): sign in; the manifest and its icons; the service
 worker registers, takes control and serves the offline page; open the drawer and close it
 on the scrim; switch projects; open a task as a sheet, edit a field, complete it, close it
 with the back control, and with the back gesture; complete a task from its row; quick-add
@@ -41,7 +41,7 @@ IPHONE = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
     "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 )
-PHONE = {"width": 390, "height": 844}
+PHONE = {"width": 393, "height": 852}  # §5 step 10
 
 
 # Fixtures --------------------------------------------------------------------------------
@@ -233,7 +233,7 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     sign_in(page, "ada")
     no_sideways(page, "My Tasks")
     shoot(page, shots, "phone-my-tasks-light")
-    ok("signed in at 390x844 with touch; My Tasks fits")
+    ok(f"signed in at {PHONE['width']}x{PHONE['height']} with touch; My Tasks fits")
 
     # The manifest parses, names Cairn, and its icons load.
     manifest = page.evaluate(

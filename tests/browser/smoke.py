@@ -1,0 +1,1028 @@
+"""The acceptance smoke: §5 steps 1 to 11, in order, in a real headless browser.
+
+    uv run python -m tests.browser.smoke                  # PASS or FAIL per step
+    uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
+
+It starts from nothing: a fresh data directory, `cairn init`, and the first admin through a
+door made by the real `cairn invite --admin`. From there everything a person does happens in
+Chromium (clicks and typing), the API parts through HTTP with a key minted in the browser,
+and `cairn restore` through the real command into a second fresh data directory, which it then
+serves. Step 10 is `tests/browser/step10.py`'s phone flow, on its own seeded data. Cairn runs
+on 127.0.0.1: port 8788 for the main server, 8789 for the restored one, 8790 for the phone.
+
+The database is only ever read here: for ids, and to confirm what the screens can't show (a
+door's tries left, that removing someone from a team changed no task, a backup's
+`quick_check`).
+
+Each step prints one PASS or FAIL line with its reason; the first failure skips the rest
+(they build on each other) and the exit status is non-zero.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, redirect_stdout
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+
+from tests.browser import step10
+
+MAIN, RESTORED, PHONE_PORT = 8788, 8789, 8790
+DESK = {"width": 1440, "height": 960}
+
+ADMIN = {"email": "mara@example.org", "username": "mara", "name": "Mara Quill"}
+SECOND = {"email": "bo@example.org", "username": "bo", "name": "Bo Lindqvist"}
+ADMIN_PW = "the first admin's passphrase"
+SECOND_PW = "the second person's passphrase"
+NEW_PW = "a fresh passphrase after the reset"
+
+PUBLIC, PRIVATE, TEAM = "Spring Colloquium", "Chairs only", "Program committee"
+TASK, LOOSE = "Invite the keynote speaker", "Book the lecture hall"
+NO_MATCH = "That didn't match"
+
+# One field of each type: (name, type, options or settings, how the list edits it).
+FIELDS = (
+    ("Room", "text", {}, "Hall B"),
+    ("Budget", "number", {"unit": "$"}, "1200"),
+    ("Decide by", "date", {}, "2026-12-14"),
+    ("Meeting", "datetime", {}, "2026-12-10T15:30"),
+    ("Stage", "single_select", {"options": "Draft\nReview\nFinal"}, ["Review"]),
+    ("Tags", "multi_select", {"options": "Urgent\nMoney\nTravel"}, ["Urgent", "Travel"]),
+    ("Reviewer", "person", {}, [ADMIN["name"]]),
+)
+
+
+# Resolves once every animation that ends has ended (the loading cairn loops forever).
+SETTLED = """Promise.race([
+  Promise.all(document.getAnimations()
+    .filter((a) => a.effect && a.effect.getComputedTiming().endTime !== Infinity)
+    .map((a) => a.finished.catch(() => null))),
+  new Promise((done) => setTimeout(done, 1500)),
+])"""
+
+
+class StepFailed(Exception):
+    pass
+
+
+def check(condition: object, message: str) -> None:
+    if not condition:
+        raise StepFailed(message)
+
+
+# The command line and the database ---------------------------------------------------------
+
+
+def cairn(data: Path, *args: str) -> str:
+    """Run the real `cairn` command on `data`; its output, or a failure with its stderr."""
+    env = {**os.environ, "CAIRN_MODE": "development", "CAIRN_DATA": str(data)}
+    done = subprocess.run(
+        [sys.executable, "-m", "cairn", *args], env=env, capture_output=True, text=True
+    )
+    check(done.returncode == 0, f"`cairn {' '.join(args)}` failed: {done.stderr.strip()[-300:]}")
+    return done.stdout
+
+
+def peek(data: Path, query: str, *params) -> list[tuple]:
+    """Read the live database (WAL lets a reader in beside the server), read-only."""
+    conn = sqlite3.connect(f"file:{data / 'cairn.db'}?mode=ro", uri=True)
+    try:
+        return conn.execute(query, params).fetchall()
+    finally:
+        conn.close()
+
+
+def door_from(text: str) -> tuple[str, str]:
+    """The path and code of a door printed by `cairn invite` or shown in /admin."""
+    link = re.search(r"https?://\S+/door/(\S+)", text)
+    code = re.search(r"\b(\d{4} \d{4})\b", text)
+    check(link and code, f"no link and code in: {text.strip()[:200]}")
+    return f"/door/{link.group(1)}", code.group(1)
+
+
+# The browser --------------------------------------------------------------------------------
+
+
+def desk(browser: Browser, base: str) -> BrowserContext:
+    return browser.new_context(base_url=base, viewport=DESK)
+
+
+def settle(page: Page) -> None:
+    """Wait until htmx is done: no request out, nothing swapping or settling (autofocus and
+    the like happen as a swap settles, and would take the next keystrokes)."""
+    page.wait_for_load_state("networkidle")
+    expect(page.locator(".htmx-request, .htmx-swapping, .htmx-settling")).to_have_count(0)
+    page.wait_for_timeout(50)
+
+
+def sign_in(page: Page, login: str, password: str) -> None:
+    page.goto("/login")
+    page.fill("#login", login)
+    page.fill("#password", password)
+    page.click("button[type=submit]")
+    page.wait_for_url("**/")
+    expect(page.locator("#view h1")).to_have_text("My Tasks")
+
+
+def walk_door(page: Page, path: str, email: str, code: str) -> None:
+    page.goto(path)
+    page.fill("#email", email)
+    page.fill("#code", code)
+    page.click("button[type=submit]")
+
+
+def nav_to(page: Page, label: str) -> None:
+    """Follow a sidebar link by its label, as a click does (htmx swaps the view)."""
+    page.locator("#sidebar .nav-item", has_text=label).first.click()
+    expect(page.locator("#view h1")).to_have_text(label)
+    settle(page)
+
+
+def row(page: Page, title: str):
+    return step10.task_row(page, title)
+
+
+@contextmanager
+def answered(page: Page, ending: str) -> Iterator:
+    """Wait for the answer to a request whose path ends with `ending`, then for htmx to
+    settle, so the next action meets the new elements with their handlers on."""
+    with page.expect_response(lambda r: urlsplit(r.url).path.endswith(ending)) as answer:
+        yield answer
+    settle(page)
+
+
+def titles_on(page: Page) -> list[str]:
+    """The titles of the list's rows: an editor's inputs or a viewer's text."""
+    return page.locator(".task-row .task-row__title").evaluate_all(
+        "els => els.map((e) => (e.value ?? e.textContent).trim())"
+    )
+
+
+def words_of(locator) -> str:
+    """A row's text together with what its inputs hold."""
+    values = locator.locator("input").evaluate_all("els => els.map((e) => e.value)")
+    return " ".join(" ".join([locator.text_content(), *values]).split())
+
+
+def open_task(page: Page, title: str) -> None:
+    with page.expect_response(lambda r: "/t/" in r.url and r.request.method == "GET"):
+        row(page, title).locator(".task-row__open").click()  # the row's chevron, "Details"
+    expect(page.locator("#pane .detail")).to_be_visible()
+    settle(page)
+
+
+def toast_after(page: Page, method: str, url: str, values: dict | None = None) -> tuple[int, str]:
+    """Send what a control would (htmx, with the page's CSRF header) and read the answer:
+    its status, and what the toast then says (a refusal's sentence)."""
+    page.evaluate("document.getElementById('toast').textContent = ''")
+    with answered(page, url) as answer:
+        page.evaluate(
+            "([m, u, v]) => { htmx.ajax(m, u, {values: v, swap: 'none', source: document.body}); }",
+            [method, url, values or {}],
+        )
+    status = answer.value.status
+    if status >= 400:
+        expect(page.locator("#toast")).not_to_have_text("")
+    return status, page.locator("#toast").text_content().strip()
+
+
+def pick(page: Page, scope, labels: list[str]) -> None:
+    """Open a select or person cell's popover and choose each label in turn."""
+    for label in labels:
+        button = scope.locator(".fval__pick")
+        if not page.locator(".pop:popover-open").count():
+            button.click()
+        item = page.locator(".pop:popover-open .picker__item", has_text=label)
+        with page.expect_response(lambda r: "/fields/" in r.url and r.request.method == "POST"):
+            item.click()
+        settle(page)
+    page.keyboard.press("Escape")
+    expect(page.locator(".pop:popover-open")).to_have_count(0)
+
+
+def where(error: Exception) -> str:
+    """The smoke's own line the failure came from, for the FAIL line."""
+    frames = [f for f in traceback.extract_tb(error.__traceback__) if f.filename == __file__]
+    return f" (smoke.py:{frames[-1].lineno})" if frames else ""
+
+
+# The run ------------------------------------------------------------------------------------
+
+
+class Smoke:
+    def __init__(self, browser: Browser, scratch: Path, shots: Path | None) -> None:
+        self.browser = browser
+        self.scratch = scratch
+        self.shots = shots
+        self.data = scratch / "data"
+        self.base = f"http://127.0.0.1:{MAIN}"
+        self.ids: dict[str, int] = {}
+        self.pages: dict[str, Page] = {}
+        self.key: tuple[str, str] | None = None
+
+    def shoot(self, page: Page, name: str) -> None:
+        """A picture of the page once its finite animations (a pane sliding in) are done."""
+        if self.shots is None:
+            return
+        page.evaluate(SETTLED)
+        page.screenshot(path=str(self.shots / f"{name}.png"), full_page=True)
+
+    def page(self, who: str) -> Page:
+        return self.pages[who]
+
+    def new_page(self, who: str) -> Page:
+        context = desk(self.browser, self.base)
+        self.pages[who] = context.new_page()
+        return self.pages[who]
+
+    def id_of(self, query: str, *params) -> int:
+        rows = peek(self.data, query, *params)
+        check(len(rows) == 1, f"expected one row for {query!r}, found {len(rows)}")
+        return rows[0][0]
+
+    def api(self, token: str | None = None) -> httpx.Client:
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        return httpx.Client(base_url=f"{self.base}/api/v1", headers=headers, timeout=10)
+
+    def token(self) -> str:
+        key_id, secret = self.key
+        with self.api() as client:
+            answer = client.post("/auth/token", json={"key_id": key_id, "secret": secret})
+        check(answer.status_code == 200, f"token trade answered {answer.status_code}")
+        return answer.json()["access_token"]
+
+    # Step 1 --------------------------------------------------------------------------------
+
+    def step1(self, admin_door: tuple[str, str]) -> str:
+        page = self.new_page("admin")
+        path, code = admin_door
+        walk_door(page, path, ADMIN["email"], code)
+        page.wait_for_url("**/door/password")
+        page.fill("#display_name", ADMIN["name"])
+        page.fill("#username", ADMIN["username"])
+        page.fill("#password", ADMIN_PW)
+        page.fill("#again", ADMIN_PW)
+        page.click("button[type=submit]")
+        page.wait_for_url("**/")
+        expect(page.locator("#sidebar .nav-item", has_text="Admin")).to_be_visible()
+
+        # The admin makes a door for a second email in /admin.
+        page.locator("#sidebar .nav-item", has_text="Admin").click()
+        page.wait_for_url("**/admin/people")
+        page.fill("#invite-email", SECOND["email"])
+        page.fill("#invite-note", "Program committee")
+        page.get_by_role("button", name="Invite", exact=True).click()
+        made = page.locator("#door-result .door-made")
+        expect(made).to_be_visible()
+        self.shoot(page, "01-admin-door-made")
+        path, code = door_from(made.text_content())
+        door = self.id_of(
+            "SELECT id FROM door WHERE email = ? AND used_at IS NULL", SECOND["email"]
+        )
+
+        def tries() -> int:
+            return peek(self.data, "SELECT tries_left FROM door WHERE id = ?", door)[0][0]
+
+        bo = self.new_page("bo")
+        start = tries()
+        wrong = f"{(int(code.replace(' ', '')) + 1) % 10**8:08d}"
+        walk_door(bo, path, SECOND["email"], f"{wrong[:4]} {wrong[4:]}")
+        first = bo.locator("[role=alert]").text_content().strip()
+        check(tries() == start - 1, "the wrong code didn't cost a try")
+        walk_door(bo, path, "someone.else@example.org", code)
+        second = bo.locator("[role=alert]").text_content().strip()
+        check(tries() == start - 2, "another email didn't cost a try")
+        check(first == second and NO_MATCH in first, f"different messages: {first!r} / {second!r}")
+        self.shoot(bo, "01-door-no-match")
+
+        walk_door(bo, path, SECOND["email"], code)
+        bo.wait_for_url("**/door/password")
+        expect(bo.locator("h1")).to_have_text("Make yourself at home")
+        bo.fill("#display_name", SECOND["name"])
+        bo.fill("#username", SECOND["username"])
+        bo.fill("#password", SECOND_PW)
+        bo.fill("#again", SECOND_PW)
+        bo.click("button[type=submit]")
+        bo.wait_for_url("**/")
+        expect(bo.locator("#view h1")).to_have_text("My Tasks")
+        expect(bo.locator(".nav-item--me")).to_contain_text(SECOND["name"])
+
+        again = desk(self.browser, self.base).new_page()
+        answer = again.goto(path)
+        expect(again.locator("body")).to_contain_text("This link doesn't open anymore")
+        self.shoot(again, "01-spent-link")
+        again.context.close()
+        check(answer.status >= 400, f"the spent link answered {answer.status}")
+        self.ids["admin"] = self.id_of("SELECT id FROM user WHERE email = ?", ADMIN["email"])
+        self.ids["bo"] = self.id_of("SELECT id FROM user WHERE email = ?", SECOND["email"])
+        return (
+            f"admin joined by the CLI door; 2 misses cost {start}→{tries()} tries with one "
+            "message; Bo joined; the spent link refuses"
+        )
+
+    # Step 2 --------------------------------------------------------------------------------
+
+    def new_project(self, name: str, visibility: str, colour: str, sections: list[str]) -> int:
+        page = self.page("admin")
+        page.locator("#sidebar button", has_text="New project").click()
+        dialog = page.locator("#dialog")
+        expect(dialog.locator("#project-name")).to_be_visible()
+        dialog.locator("#project-name").fill(name)
+        dialog.locator(f"label.swatch:has(input[value={colour}])").click()
+        dialog.locator(f".segmented label:has(input[value={visibility}])").click()
+        dialog.get_by_role("button", name="Create project").click()
+        page.wait_for_url(re.compile(r"/p/\d+$"))
+        expect(page.locator("#view h1")).to_have_text(name)
+        project_id = int(page.url.rsplit("/", 1)[1])
+        for section in sections:
+            field = page.locator(".add-section input[name=name]")
+            field.fill(section)
+            with answered(page, f"/p/{project_id}/sections"):
+                field.press("Enter")
+            expect(page.locator(f".section__name[value='{section}']")).to_have_count(1)
+            settle(page)
+        return project_id
+
+    def step2(self) -> str:
+        page = self.page("admin")
+        self.ids["public"] = self.new_project(PUBLIC, "public", "peach", ["Program", "Venue"])
+        self.shoot(page, "02-public-project")
+        self.ids["private"] = self.new_project(PRIVATE, "private", "slate", ["Shortlist"])
+        expect(page.locator("#sidebar")).to_contain_text(PUBLIC)
+        expect(page.locator("#sidebar")).to_contain_text(PRIVATE)
+
+        page.locator("#sidebar .nav-item", has_text="Admin").click()
+        page.get_by_role("link", name="Teams").click()
+        page.wait_for_url("**/admin/teams")
+        page.fill("#team-name", TEAM)
+        page.fill("#team-description", "Talks, reviews and the schedule")
+        page.get_by_role("button", name="Make team").click()
+        card = page.locator(".team-card", has_text=TEAM)
+        expect(card).to_be_visible()
+        settle(page)
+        with answered(page, "/members"):
+            card.locator("select.chip-add").select_option(label=SECOND["name"])
+        expect(
+            card.locator(".team-card__members .person-chip", has_text=SECOND["name"])
+        ).to_be_visible()
+        self.shoot(page, "02-team")
+        self.ids["team"] = self.id_of("SELECT id FROM team WHERE name = ?", TEAM)
+        found = peek(
+            self.data,
+            "SELECT p.visibility, count(s.id) FROM project p JOIN section s ON s.project_id = p.id"
+            " WHERE p.is_inbox = 0 GROUP BY p.id ORDER BY p.id",
+        )
+        check(found == [("public", 2), ("private", 1)], f"projects and sections: {found}")
+        return "a public project (2 sections), a private one (1), and a team holding Bo"
+
+    # Step 3 --------------------------------------------------------------------------------
+
+    def step3(self) -> str:
+        page = self.page("admin")
+        nav_to(page, PUBLIC)
+        add = page.locator(f"#section-{self.section('Program')} .add-task input[name=title]")
+        add.fill(TASK)
+        with answered(page, f"/p/{self.ids['public']}/tasks"):
+            add.press("Enter")
+        expect(row(page, TASK)).to_be_visible()
+        task = self.id_of("SELECT id FROM task WHERE title = ?", TASK)
+        self.ids["task"] = task
+        open_task(page, TASK)
+        pane = page.locator("#pane")
+        with answered(page, f"/t/{task}"):
+            pane.locator(f"#team-{task}").select_option(label=TEAM)
+        with answered(page, f"/t/{task}/homes"):
+            pane.locator("select[aria-label='Add to another project']").select_option(
+                label=f"{PRIVATE} · Shortlist"
+            )
+        expect(pane.locator(".chips .chip", has_text=PRIVATE)).to_be_visible()
+        with answered(page, f"/t/{task}/people"):
+            pane.locator("select[aria-label='Add someone involved']").select_option(
+                label=ADMIN["name"]
+            )
+        with answered(page, f"/t/{task}/people"):
+            pane.locator("select[aria-label='Add someone interested']").select_option(
+                label=SECOND["name"]
+            )
+        self.shoot(page, "03-task-pane")
+        homes = peek(self.data, "SELECT project_id FROM task_home WHERE task_id = ?", task)
+        check(
+            sorted(h[0] for h in homes) == sorted([self.ids["public"], self.ids["private"]]),
+            f"homes: {homes}",
+        )
+        team = peek(self.data, "SELECT team_id FROM task WHERE id = ?", task)[0][0]
+        check(team == self.ids["team"], "the team didn't take")
+        people = peek(self.data, "SELECT user_id, role FROM task_person WHERE task_id = ?", task)
+        check(
+            sorted(people)
+            == sorted([(self.ids["admin"], "involved"), (self.ids["bo"], "interested")]),
+            f"people: {people}",
+        )
+        return "one task in both projects, owned by the team, Mara involved, Bo interested"
+
+    def section(self, name: str, project: str = "public") -> int:
+        return self.id_of(
+            "SELECT id FROM section WHERE project_id = ? AND name = ?", self.ids[project], name
+        )
+
+    # Step 4 --------------------------------------------------------------------------------
+
+    def step4(self) -> str:
+        page = self.page("admin")
+        task = self.ids["task"]
+        page.goto(f"/p/{self.ids['public']}")
+        for name, kind, extra, _ in FIELDS:
+            page.locator(".list__add-field").click()
+            form = page.locator("#dialog form.new-field")
+            expect(form).to_be_visible()
+            form.locator("#field-name").fill(name)
+            form.locator(f"label.kind:has(input[value={kind}])").click()
+            if "unit" in extra:
+                form.locator("#field-unit").fill(extra["unit"])
+            if "options" in extra:
+                form.locator("#field-options").fill(extra["options"])
+            with answered(page, f"/p/{self.ids['public']}/fields"):
+                form.get_by_role("button", name="Add field").click()
+            expect(page.locator(".list__head .list__col-name", has_text=name)).to_be_visible()
+            settle(page)
+        ids = dict(
+            peek(
+                self.data,
+                "SELECT f.name, f.id FROM field f JOIN project_field pf ON pf.field_id = f.id"
+                " WHERE pf.project_id = ?",
+                self.ids["public"],
+            )
+        )
+        check(len(ids) == len(FIELDS), f"columns: {sorted(ids)}")
+        self.ids.update({f"field:{name}": ids[name] for name, *_ in FIELDS})
+
+        # Edit each one in the list, on the task's row.
+        for name, kind, _, value in FIELDS:
+            cell = page.locator(f"#fv-row-{task}-{ids[name]}")
+            url = f"/t/{task}/fields/{ids[name]}"
+            if kind in ("text", "number"):
+                box = cell.locator("input")
+                box.click()
+                box.fill(value)
+                with answered(page, url) as answer:
+                    box.press("Enter")
+                check(answer.value.ok, f"{name}: {answer.value.status}")
+            elif kind in ("date", "datetime"):
+                # The row's button opens the browser's own picker; type into its input.
+                with answered(page, url) as answer:
+                    cell.locator("input.fval__native").fill(value, force=True)
+                check(answer.value.ok, f"{name}: {answer.value.status}")
+            else:
+                pick(page, cell, value)
+        settle(page)
+        page.reload()
+        row_text = words_of(row(page, TASK)).replace("1,200", "1200")
+        self.shoot(page, "04-fields-in-list")
+        stored = peek(
+            self.data,
+            "SELECT count(*) FROM (SELECT field_id FROM task_value WHERE task_id = ?"
+            " UNION SELECT field_id FROM task_value_option WHERE task_id = ?)",
+            task,
+            task,
+        )[0][0]
+        check(stored == len(FIELDS), f"{stored} of {len(FIELDS)} values stored")
+        for expected in ("Hall B", "1200", "Review", "Urgent", "Travel", "Mara"):
+            check(expected in row_text, f"the row doesn't show {expected!r}: {row_text[:200]}")
+        return "one field of each of the 7 types added to the public project and set in its list"
+
+    # Step 5 --------------------------------------------------------------------------------
+
+    def step5(self) -> str:
+        bo = self.page("bo")
+        bo.goto("/")
+        sidebar = bo.locator("#sidebar")
+        expect(sidebar).to_contain_text(PUBLIC)
+        check(PRIVATE not in sidebar.text_content(), "the private project is in Bo's sidebar")
+        mine = row(bo, TASK)
+        expect(mine).to_be_visible()
+        chips = [c.strip() for c in mine.locator(".task-row__chips .chip").all_text_contents()]
+        check(chips == [PUBLIC], f"My Tasks chips: {chips}")
+        self.shoot(bo, "05-bo-my-tasks")
+        nav_to(bo, PUBLIC)
+        open_task(bo, TASK)
+        homes = [
+            c.split("\n")[0].strip() for c in bo.locator("#pane .chips .chip").all_inner_texts()
+        ]
+        check(len(homes) == 1 and homes[0].startswith(PUBLIC), f"pane chips: {homes}")
+        check(PRIVATE not in bo.content(), "the private project's name reached Bo's page")
+        self.shoot(bo, "05-bo-task-pane")
+        answer = bo.goto(f"/p/{self.ids['private']}")
+        check(answer.status == 404, f"the private project answered Bo {answer.status}")
+        return (
+            "Bo sees the public project and the task with only its public chip, never the "
+            "private project; the task is in his My Tasks through the team"
+        )
+
+    # Step 6 --------------------------------------------------------------------------------
+
+    def snapshot(self) -> list:
+        return [
+            peek(self.data, f"SELECT * FROM {table} ORDER BY 1, 2")
+            for table in ("task", "task_home", "task_person", "task_value", "task_value_option")
+        ] + [peek(self.data, "SELECT count(*) FROM activity")]
+
+    def step6(self) -> str:
+        page = self.page("admin")
+        before = self.snapshot()
+        page.goto("/admin/teams")
+        card = page.locator(".team-card", has_text=TEAM)
+        with page.expect_response(lambda r: "/members/" in r.url and r.url.endswith("/remove")):
+            card.locator(".person-chip", has_text=SECOND["name"]).hover()  # its actions show
+            card.get_by_role("button", name=f"Take {SECOND['name']} off {TEAM}").click()
+        settle(page)
+        expect(
+            card.locator(".team-card__members .person-chip", has_text=SECOND["name"])
+        ).to_have_count(0)
+        self.shoot(page, "06-team-without-bo")
+        bo = self.page("bo")
+        bo.goto("/")
+        expect(bo.locator("#view h1")).to_have_text("My Tasks")
+        expect(row(bo, TASK)).to_have_count(0)
+        self.shoot(bo, "06-bo-my-tasks")
+        check(self.snapshot() == before, "a task (or its homes, people, values, history) changed")
+        return (
+            "off the team, the task left Bo's My Tasks; no task, home, person, value or "
+            "history row changed"
+        )
+
+    # Step 7 --------------------------------------------------------------------------------
+
+    def step7(self) -> str:
+        bo = self.page("bo")
+        bo.locator(".nav-item--me").click()
+        bo.wait_for_url("**/settings")
+        bo.fill("#key-label", "Smoke assistant")
+        bo.get_by_role("button", name="Make a key").click()
+        expect(bo.locator("#new-key-secret")).to_be_visible()
+        self.key = (
+            bo.locator("#new-key-id").inner_text(),
+            bo.locator("#new-key-secret").inner_text(),
+        )
+        self.shoot(bo, "07-api-key")
+        token = self.token()
+        with self.api(token) as client:
+            listed = client.get(f"/projects/{self.ids['public']}/tasks")
+            projects = client.get("/projects")
+            private = client.get(f"/projects/{self.ids['private']}/tasks")
+        check(listed.status_code == 200, f"listing answered {listed.status_code}")
+        titles = [t["title"] for t in listed.json()]
+        check(TASK in titles, f"tasks listed: {titles}")
+        homes = next(t for t in listed.json() if t["title"] == TASK)["homes"]
+        check([h["project"] for h in homes] == [PUBLIC], f"the task's homes: {homes}")
+        names = [p["name"] for p in projects.json()]
+        check(PRIVATE not in names, "the API lists the private project")
+        check(
+            private.status_code == 404,
+            f"the private project's tasks answered {private.status_code}",
+        )
+        return (
+            f"key minted in settings, traded for a token; /api/v1 lists the public project's "
+            f"{len(titles)} task(s) and not the private project"
+        )
+
+    # Step 8 --------------------------------------------------------------------------------
+
+    def step8(self) -> str:
+        page = self.page("admin")
+        page.goto("/admin/people")
+        person = page.locator("#people tr", has_text=SECOND["email"])
+        person.get_by_role("button", name="Reset password").click()
+        made = page.locator("#door-result .door-made")
+        expect(made).to_contain_text(f"Reset for {SECOND['email']}")
+        self.shoot(page, "08-reset-door")
+        path, code = door_from(made.text_content())
+        old_token = self.token()
+
+        fresh = self.new_page("bo-after")
+        walk_door(fresh, path, SECOND["email"], code)
+        fresh.wait_for_url("**/door/password")
+        expect(fresh.locator("h1")).to_have_text("Choose a new password")
+        fresh.fill("#password", NEW_PW)
+        fresh.fill("#again", NEW_PW)
+        fresh.click("button[type=submit]")
+        fresh.wait_for_url("**/")
+        expect(fresh.locator(".nav-item--me")).to_contain_text(SECOND["name"])
+
+        old = self.page("bo")
+        old.goto("/")
+        check("/login" in old.url, f"the old session still opens {old.url}")
+        self.shoot(old, "08-old-session-signed-out")
+        stranger = desk(self.browser, self.base).new_page()
+        stranger.goto("/login")
+        stranger.fill("#login", SECOND["username"])
+        stranger.fill("#password", SECOND_PW)
+        stranger.click("button[type=submit]")
+        expect(stranger.locator("[role=alert]")).to_be_visible()
+        check("/login" in stranger.url, "the old password signed in")
+        stranger.context.close()
+        with self.api(old_token) as client:
+            ended = client.get("/me").status_code
+        check(ended == 401, f"a token from before the reset answered {ended}")
+        old.context.close()
+        self.pages["bo"] = self.pages.pop("bo-after")
+        return (
+            "reset door walked, new password set; the old session is signed out, the old "
+            "password and an old token refused"
+        )
+
+    # Step 9 --------------------------------------------------------------------------------
+
+    def step9(self) -> str:
+        page = self.page("admin")
+        page.goto("/admin/system")
+        with answered(page, "/admin/system/backup"):
+            page.get_by_role("button", name="Back up now").click()
+        last = page.locator("#backups .backups__last code")
+        expect(last).to_be_visible()
+        backup = last.inner_text().strip()
+        self.shoot(page, "09-backup")
+        check(re.fullmatch(r"\d{8}T\d{6}Z\.db", backup), f"backup named {backup!r}")
+        made = self.data / "backups" / backup
+        check(made.exists(), f"{made} isn't there")
+        conn = sqlite3.connect(f"file:{made}?mode=ro", uri=True)
+        try:
+            verdict = conn.execute("PRAGMA quick_check").fetchone()[0]
+        finally:
+            conn.close()
+        check(verdict == "ok", f"quick_check: {verdict}")
+
+        fresh = self.scratch / "restored"
+        fresh.mkdir()
+        said = cairn(fresh, "restore", str(made))
+        expected = {
+            name: sorted(
+                t
+                for (t,) in peek(
+                    self.data,
+                    "SELECT t.title FROM task t JOIN task_home h ON h.task_id = t.id"
+                    " JOIN project p ON p.id = h.project_id WHERE p.name = ?"
+                    " AND t.parent_id IS NULL AND t.deleted_at IS NULL",
+                    name,
+                )
+            )
+            for name in (PUBLIC, PRIVATE)
+        }
+        with step10.serve(fresh, RESTORED) as base:
+            context = desk(self.browser, base)
+            view = context.new_page()
+            sign_in(view, ADMIN["username"], ADMIN_PW)
+            for name, titles in expected.items():
+                nav_to(view, name)
+                shown = sorted(titles_on(view))
+                check(shown == titles, f"{name}: restored list {shown}, expected {titles}")
+                self.shoot(view, f"09-restored-{name.split()[0].lower()}")
+            context.close()
+        counts = said.strip().rsplit(": ", 1)[-1]
+        return (
+            f"Back up now wrote {backup} (quick_check ok); `cairn restore` into a fresh "
+            f"directory ({counts}) serves both projects and their tasks"
+        )
+
+    # Step 10 -------------------------------------------------------------------------------
+
+    def step10(self) -> str:
+        data = self.scratch / "phone"
+        world = step10.seed(data)
+        said = io.StringIO()
+        try:
+            with step10.serve(data, PHONE_PORT) as base, redirect_stdout(said):
+                step10.step10(self.browser, base, world, self.shots)
+        except Exception as error:
+            done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
+            raise StepFailed(
+                f"after {len(done)} checks ({done[-1] if done else 'none'}): {error}"
+            ) from error
+        checks = [line for line in said.getvalue().splitlines() if line.strip().startswith("ok")]
+        size = f"{step10.PHONE['width']}x{step10.PHONE['height']}"
+        return (
+            f"{len(checks)} phone checks at {size}: sign in, drawer, switch projects, sheet "
+            "and back, complete, quick-add, manifest, icons, worker, offline"
+        )
+
+    # Step 11 -------------------------------------------------------------------------------
+
+    def step11(self) -> str:
+        admin, bo = self.page("admin"), self.page("bo")
+        public, task = self.ids["public"], self.ids["task"]
+        room = self.ids["field:Room"]
+
+        # Setting the scene as the admin: Bo back on the team, and a task owned by no one he
+        # belongs to.
+        admin.goto("/admin/teams")
+        card = admin.locator(".team-card", has_text=TEAM)
+        with answered(admin, "/members"):
+            card.locator("select.chip-add").select_option(label=SECOND["name"])
+        admin.goto(f"/p/{public}")
+        add = admin.locator(f"#section-{self.section('Venue')} .add-task input[name=title]")
+        add.fill(LOOSE)
+        with answered(admin, f"/p/{public}/tasks"):
+            add.press("Enter")
+        loose = self.id_of("SELECT id FROM task WHERE title = ?", LOOSE)
+        inbox = self.id_of(
+            "SELECT id FROM project WHERE owner_id = ? AND is_inbox = 1", self.ids["bo"]
+        )
+
+        # The marks, as Bo, who isn't a project editor.
+        bo.goto(f"/p/{public}")
+        marks = []
+        expect(bo.locator(".project__readonly")).to_be_visible()
+        marks.append("pill")
+        for absent in (
+            "[aria-label='Project settings']",
+            ".add-section",
+            ".add-task",
+            ".list__add-field",
+        ):
+            expect(bo.locator(absent)).to_have_count(0)
+        expect(row(bo, LOOSE).locator(".tick--still")).to_be_visible()
+        expect(row(bo, TASK).locator("button.tick")).to_be_visible()
+        marks.append("dotted checkbox")
+        open_task(bo, LOOSE)
+        expect(bo.locator("#pane .view-only")).to_contain_text("View only")
+        expect(bo.locator("#pane h2.detail__title--text")).to_have_text(LOOSE)
+        marks.append("pane line")
+        self.shoot(bo, "11-view-only-pane")
+        open_task(bo, TASK)
+        expect(bo.locator("#pane .view-only")).to_have_count(0)
+        locked = bo.locator("#pane .locked").all_inner_texts()
+        labels = sorted(" ".join(t.split()) for t in locked)
+        check(
+            labels == ["Assignee", "Interested", "Involved", "Projects", "Team"],
+            f"row locks: {labels}",
+        )
+        marks.append("row locks")
+        for absent in (
+            f"#pane select#assignee-{task}",
+            f"#pane select#team-{task}",
+            "#pane select[aria-label='Add to another project']",
+            "#pane .chip__x",
+        ):
+            expect(bo.locator(absent)).to_have_count(0)
+        self.shoot(bo, "11-team-task-pane")
+
+        # What Bo may not do, through the browser (what the control would send; the toast says
+        # why) and through the API, refused in the same words.
+        token = self.token()
+        refused = {
+            "rename the project": (
+                ("POST", f"/p/{public}", {"name": "Renamed", "colour": "peach"}),
+                ("PATCH", f"/projects/{public}", {"name": "Renamed"}),
+            ),
+            "add a section": (
+                ("POST", f"/p/{public}/sections", {"name": "Extra"}),
+                ("POST", f"/projects/{public}/sections", {"name": "Extra"}),
+            ),
+            "create a task": (
+                ("POST", f"/p/{public}/tasks", {"title": "Sneaky"}),
+                ("POST", f"/projects/{public}/tasks", {"title": "Sneaky"}),
+            ),
+            "change the assignee": (
+                ("POST", f"/t/{task}", {"assignee_id": str(self.ids["bo"])}),
+                ("PATCH", f"/tasks/{task}", {"assignee_id": self.ids["bo"]}),
+            ),
+            "change the team": (
+                ("POST", f"/t/{task}", {"team_id": ""}),
+                ("PATCH", f"/tasks/{task}", {"team_id": None}),
+            ),
+            "change the homes": (
+                ("POST", f"/t/{task}/homes", {"place": f"{inbox}:"}),
+                ("POST", f"/tasks/{task}/homes", {"project_id": inbox}),
+            ),
+            "edit a task owned by no one he belongs to": (
+                ("POST", f"/t/{loose}", {"title": "Mine now"}),
+                ("PATCH", f"/tasks/{loose}", {"title": "Mine now"}),
+            ),
+        }
+        before = self.snapshot()
+        with self.api(token) as client:
+            for what, ((method, url, values), (api_method, api_url, body)) in refused.items():
+                status, said = toast_after(bo, method, url, values)
+                answer = client.request(api_method, api_url, json=body)
+                check(status == 403, f"{what}: the page answered {status}")
+                check(answer.status_code == 403, f"{what}: the API answered {answer.status_code}")
+                check(
+                    said == answer.json()["error"],
+                    f"{what}: page said {said!r}, API said {answer.json()['error']!r}",
+                )
+        check(self.snapshot() == before, "a refused edit changed something")
+        check(
+            peek(self.data, "SELECT name FROM project WHERE id = ?", public)[0][0] == PUBLIC,
+            "renamed",
+        )
+
+        # What Bo may do, through the browser...
+        bo.goto(f"/t/{task}")
+        settle(bo)
+        title = bo.locator(f"#detail-title-{task}")
+        title.fill(f"{TASK}, confirmed")
+        with answered(bo, f"/t/{task}") as answer:
+            title.press("Enter")
+        check(answer.value.ok, f"title: {answer.value.status}")
+        box = bo.locator(f"#fv-pane-{task}-{room} input")
+        box.fill("Hall C")
+        with answered(bo, f"/t/{task}/fields/{room}") as answer:
+            box.press("Enter")
+        check(answer.value.ok, f"field: {answer.value.status}")
+        with answered(bo, f"/t/{task}/complete") as answer:
+            bo.locator(f"#detail-done-{task}").click()
+        check(answer.value.ok, f"complete: {answer.value.status}")
+        comment = bo.locator(f"#comments-{task} textarea[name=body]")
+        comment.fill("I'll ask the speaker about Thursday.")
+        with answered(bo, f"/t/{task}/comments"):
+            bo.locator(f"#comments-{task}").get_by_role("button", name="Comment").click()
+        expect(bo.locator(f"#comments-{task} .comment")).to_contain_text("ask the speaker")
+
+        # ...and through the API.
+        with self.api(token) as client:
+            done = client.patch(
+                f"/tasks/{task}",
+                json={"title": TASK, "completed": False, "fields": {str(room): "Hall D"}},
+            )
+            said = client.post(f"/tasks/{task}/comments", json={"body": "And through the API."})
+        check(done.status_code == 200, f"API PATCH answered {done.status_code}: {done.text[:120]}")
+        check(said.status_code == 201, f"API comment answered {said.status_code}")
+        state = peek(self.data, "SELECT title, completed_at FROM task WHERE id = ?", task)[0]
+        check(state == (TASK, None), f"the task after the API: {state}")
+
+        # The history shows who changed what, and which came through the API.
+        bo.goto(f"/t/{task}")
+        history = bo.locator(f"#history-{task}")
+        lines = [
+            " ".join(t.split())
+            for t in history.locator(".history__line .history__body").all_inner_texts()
+        ]
+        bo_lines = [line for line in lines if line.startswith("Bo ")]
+        check(len(bo_lines) >= 6, f"Bo's history lines: {bo_lines}")
+        check(any("via API" in line for line in bo_lines), "no line marked via API")
+        check(any("Hall C" in line for line in bo_lines), "the field change isn't in the history")
+        self.shoot(bo, "11-history")
+
+        # The admin makes the team a project editor: the marks vanish, the refused edits work.
+        admin.goto(f"/p/{public}")
+        admin.locator(".project__header [aria-label='Project settings']").click()
+        editors = admin.locator(f"#editors-{public}")
+        with answered(admin, f"/p/{public}/editors"):
+            editors.locator("select[aria-label='Add an editor']").select_option(label=TEAM)
+        expect(editors.locator(".editors__team", has_text=TEAM)).to_be_visible()
+        self.shoot(admin, "11-team-as-editor")
+        admin.keyboard.press("Escape")
+
+        bo.goto(f"/p/{public}")
+        expect(bo.locator(".project__readonly")).to_have_count(0)
+        expect(bo.locator(".add-section")).to_be_visible()
+        expect(row(bo, LOOSE).locator("button.tick")).to_be_visible()
+        expect(bo.locator(".tick--still")).to_have_count(0)
+        open_task(bo, LOOSE)
+        expect(bo.locator("#pane .view-only")).to_have_count(0)
+        open_task(bo, TASK)
+        expect(bo.locator("#pane .locked")).to_have_count(0)
+        self.shoot(bo, "11-marks-gone")
+
+        # Each refused edit, again, through the controls now there.
+        pane = bo.locator("#pane")
+        with answered(bo, f"/t/{task}"):
+            pane.locator(f"select#assignee-{task}").select_option(label=SECOND["name"])
+        with answered(bo, f"/t/{task}"):
+            pane.locator(f"select#team-{task}").select_option(label="No team")
+        with answered(bo, f"/t/{task}/homes"):
+            pane.locator("select[aria-label='Add to another project']").select_option(label="Inbox")
+        open_task(bo, LOOSE)
+        title = bo.locator(f"#detail-title-{loose}")
+        title.fill(f"{LOOSE} for March")
+        with answered(bo, f"/t/{loose}") as answer:
+            title.press("Enter")
+        check(answer.value.ok, f"the other task's title: {answer.value.status}")
+        bo.goto(f"/p/{public}")
+        section = bo.locator(".add-section input[name=name]")
+        section.fill("Catering")
+        with answered(bo, f"/p/{public}/sections"):
+            section.press("Enter")
+        expect(bo.locator(".section__name[value='Catering']")).to_have_count(1)
+        add = bo.locator(f"#section-{self.section('Venue')} .add-task input[name=title]")
+        add.fill("Order name badges")
+        with answered(bo, f"/p/{public}/tasks"):
+            add.press("Enter")
+        expect(row(bo, "Order name badges")).to_be_visible()
+        bo.locator(".project__header [aria-label='Project settings']").click()
+        bo.locator("#project-name").fill(f"{PUBLIC} 2027")
+        bo.locator("#dialog").get_by_role("button", name="Save").click()
+        expect(bo.locator("#view h1")).to_have_text(f"{PUBLIC} 2027")
+        self.shoot(bo, "11-edits-succeed")
+        with self.api(token) as client:
+            api = [
+                client.patch(f"/projects/{public}", json={"name": PUBLIC}).status_code,
+                client.post(f"/projects/{public}/sections", json={"name": "Extra"}).status_code,
+                client.post(f"/projects/{public}/tasks", json={"title": "Via API"}).status_code,
+                client.patch(f"/tasks/{task}", json={"team_id": self.ids["team"]}).status_code,
+            ]
+        check(api == [200, 201, 201, 200], f"the API, now allowed, answered {api}")
+        final = peek(self.data, "SELECT assignee_id, team_id FROM task WHERE id = ?", task)[0]
+        check(final == (self.ids["bo"], self.ids["team"]), f"the task's assignments: {final}")
+        homes = {
+            h
+            for (h,) in peek(self.data, "SELECT project_id FROM task_home WHERE task_id = ?", task)
+        }
+        check(inbox in homes, "the task didn't join Bo's Inbox")
+        return (
+            f"7 refusals alike in page and API; title, field, completion and comments allowed; "
+            f"history shows Bo, via API too; marks ({', '.join(marks)}) vanish once the "
+            "team edits, and the refused edits succeed"
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--shots", type=Path, default=None, help="save screenshots here")
+    parser.add_argument("--headed", action="store_true", help="show the browser")
+    args = parser.parse_args()
+    if args.shots:
+        args.shots.mkdir(parents=True, exist_ok=True)
+    os.environ.update(
+        {
+            "CAIRN_MODE": "development",
+            "CAIRN_BASE_URL": f"http://127.0.0.1:{MAIN}",
+            "CAIRN_BACKUP_INTERVAL": "0",
+        }
+    )
+    failed = False
+    with tempfile.TemporaryDirectory(prefix="cairn-smoke-") as scratch_dir:
+        scratch = Path(scratch_dir)
+        data = scratch / "data"
+        data.mkdir()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=not args.headed)
+            smoke = Smoke(browser, scratch, args.shots)
+            admin_door: tuple[str, str] | None = None
+
+            def init_and_invite() -> None:
+                nonlocal admin_door
+                cairn(data, "init")
+                admin_door = door_from(
+                    cairn(data, "invite", "--email", ADMIN["email"], "--admin", "--note", "smoke")
+                )
+
+            steps: list[tuple[int, Callable[[], str]]] = [
+                (1, lambda: smoke.step1(admin_door)),
+                (2, smoke.step2),
+                (3, smoke.step3),
+                (4, smoke.step4),
+                (5, smoke.step5),
+                (6, smoke.step6),
+                (7, smoke.step7),
+                (8, smoke.step8),
+                (9, smoke.step9),
+                (10, smoke.step10),
+                (11, smoke.step11),
+            ]
+            try:
+                init_and_invite()
+                with step10.serve(data, MAIN):
+                    for number, run in steps:
+                        if failed:
+                            print(f"SKIP {number:>2}  (an earlier step failed)")
+                            continue
+                        began = time.monotonic()
+                        try:
+                            reason = run()
+                        except Exception as error:
+                            failed = True
+                            message = " ".join(str(error).split())[:400]
+                            print(
+                                f"FAIL {number:>2}  {type(error).__name__}: {message}{where(error)}"
+                            )
+                            for name, page in list(smoke.pages.items()):
+                                if not page.is_closed():
+                                    smoke.shoot(page, f"{number:02d}-FAILED-{name}")
+                        else:
+                            took = time.monotonic() - began
+                            print(f"PASS {number:>2}  {reason} ({took:.1f}s)")
+                        sys.stdout.flush()
+            except StepFailed as error:
+                failed = True
+                print(f"FAIL  1  {error}")
+            finally:
+                browser.close()
+    print("smoke: FAILED" if failed else "smoke: all 11 steps passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
