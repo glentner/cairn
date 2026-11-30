@@ -19,10 +19,85 @@ document.addEventListener("keydown", (event) => {
   }
   if (document.querySelector("dialog[open]")) return;
   if (document.querySelector(".pop:popover-open")) return;  // Esc closes the popover first
-  const pane = document.getElementById("pane");
-  if (!pane || !pane.innerHTML.trim()) return;
-  const close = pane.querySelector("[data-close-pane]");
+  const close = document.querySelector("#pane [data-close-pane]");
   if (close) close.click();
+  else select(null);
+});
+
+// j and k move a selection through the list's rows (carrying the pane along when it's open),
+// Enter opens the selected row, x completes it (or the open task), n focuses the add-task row
+// of the selected row's section. Never while typing, in a dialog or popover, or with a
+// modifier held. x asks only the checkbox: where the task is view-only (B19) there is no
+// button to press, so nothing happens.
+
+function typing(element) {
+  return Boolean(element.closest?.("input, textarea, select, [contenteditable]"));
+}
+
+function visibleRows() {
+  return [...document.querySelectorAll("#view .task-row")].filter((row) => row.offsetParent);
+}
+
+function selected() {
+  return document.querySelector("#view .task-row.is-selected")
+    || document.querySelector("#view .task-row.is-open");
+}
+
+function paneOpen() {
+  return Boolean(document.querySelector("#pane [data-task-id]"));
+}
+
+function select(row) {
+  document.querySelectorAll("#view .task-row.is-selected").forEach((other) => {
+    other.classList.remove("is-selected");
+  });
+  if (!row) return;
+  // Leave a focused link or button, so Enter opens the selected row rather than pressing it.
+  if (document.activeElement !== document.body) document.activeElement?.blur();
+  row.classList.add("is-selected");
+  row.scrollIntoView({ block: "nearest" });
+}
+
+function openRow(row) {
+  if (row && !row.classList.contains("is-open")) htmx.trigger(row, "click");
+}
+
+function step(by) {
+  const rows = visibleRows();
+  if (!rows.length) return;
+  const at = rows.indexOf(selected());
+  const start = by > 0 ? 0 : rows.length - 1;
+  const next = rows[at < 0 ? start : Math.min(rows.length - 1, Math.max(0, at + by))];
+  select(next);
+  if (paneOpen()) openRow(next);
+}
+
+const KEYS = {
+  j: () => step(1),
+  k: () => step(-1),
+  Enter: () => openRow(selected()),
+  x: () => {
+    const row = document.querySelector("#view .task-row.is-selected");
+    const tick = row ? row.querySelector("button.tick") : document.querySelector("#pane button.done-btn");
+    if (tick) tick.click();
+  },
+  n: () => {
+    const section = selected()?.closest(".section");
+    const input = section?.querySelector(".add-task input[name=title]")
+      || document.querySelector("#view .add-task input[name=title]");
+    if (!input) return;
+    input.scrollIntoView({ block: "nearest" });
+    input.focus();
+  },
+};
+
+document.addEventListener("keydown", (event) => {
+  const key = KEYS[event.key];
+  if (!key || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (typing(event.target) || document.querySelector("dialog[open], .pop:popover-open")) return;
+  if (event.key === "Enter" && event.target.closest("button, a, summary, [role=checkbox]")) return;
+  event.preventDefault();
+  key();
 });
 
 // [data-copy="#selector"] copies that element's text and says so on the button.
@@ -40,6 +115,33 @@ document.addEventListener("click", async (event) => {
     button.textContent = "Select and copy by hand";
   }
 });
+
+// View transitions (htmx's swaps): while one runs (~250 ms) the browser hit-tests every
+// click to <html>, so a quick click after navigating was lost. Such a click now ends the
+// transition at once and is replayed on whatever is under the pointer.
+
+let transition = null;
+const startTransition = document.startViewTransition?.bind(document);
+if (startTransition) {
+  document.startViewTransition = (update) => {
+    const running = startTransition(update);
+    transition = running;
+    running.finished.finally(() => { if (transition === running) transition = null; });
+    return running;
+  };
+}
+
+document.addEventListener("click", (event) => {
+  if (!transition || event.target !== document.documentElement) return;
+  const { clientX: x, clientY: y } = event;
+  transition.skipTransition();
+  transition.finished.finally(() => {
+    const element = document.elementFromPoint(x, y);
+    if (!element || element === document.documentElement) return;
+    if (element.matches("input, textarea, select")) element.focus();
+    element.click();
+  });
+}, true);
 
 // The dialog: htmx loads a small form into #dialog, and we show it as a modal. ------------
 
@@ -64,6 +166,26 @@ document.addEventListener("click", (event) => {
   if (!dialog) return;
   // A close button, or a click on the backdrop (the dialog itself, outside its card).
   if (event.target.closest("[data-close-dialog]") || event.target === dialog) dialog.close();
+});
+
+// The soft confirm: an element with hx-confirm asks in #confirm, a small dialog like the
+// project's, instead of the browser's own box. Its button says `data-confirm-label` ("Delete
+// section"), or OK. A page without the dialog (sign-in) lets htmx ask the usual way.
+document.addEventListener("htmx:confirm", (event) => {
+  const dialog = document.getElementById("confirm");
+  if (!event.detail.question || !dialog) return;
+  event.preventDefault();
+  dialog.querySelector("#confirm-question").textContent = event.detail.question;
+  dialog.querySelector("[data-confirm-ok]").textContent = event.detail.elt.dataset.confirmLabel || "OK";
+  dialog.returnValue = "";
+  dialog.addEventListener("close", () => {
+    if (dialog.returnValue === "ok") event.detail.issueRequest(true);
+  }, { once: true });
+  dialog.showModal();
+});
+
+document.getElementById("confirm")?.addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) event.currentTarget.close();  // the backdrop
 });
 
 // Popovers: a picker's choices, a column's menu. Each opens under the button that names it
@@ -159,6 +281,13 @@ function markCurrent() {
     if (link.dataset.nav === here) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
+  // Beside a project the mark's capstone takes its colour (B17); coral elsewhere.
+  const brand = document.querySelector(".sidebar .sidebar__brand");
+  if (brand) {
+    const project = document.querySelector("#view .project");
+    const tint = project && [...project.classList].find((name) => name.startsWith("c-"));
+    brand.className = `sidebar__brand${tint ? ` ${tint}` : ""}`;
+  }
   const open = document.querySelector("#pane [data-task-id]");
   document.querySelectorAll(".task-row").forEach((row) => {
     row.classList.toggle("is-open", Boolean(open) && row.dataset.taskId === open.dataset.taskId);
@@ -166,6 +295,54 @@ function markCurrent() {
 }
 
 document.addEventListener("htmx:afterSettle", markCurrent);
+
+// Closing the pane returns to the list on screen as it stands, "show completed" and all:
+// the list names its own URL (`data-list-url`), so the close button asks for that one.
+document.addEventListener("htmx:configRequest", (event) => {
+  const button = event.detail.elt;
+  const list = document.querySelector("#view [data-list-url]");
+  if (!list || !button.matches?.("[data-close-pane]")) return;
+  event.detail.path = list.dataset.listUrl;
+  button.setAttribute("hx-push-url", list.dataset.listUrl);
+});
+
+// The mark's motion (B17) ----------------------------------------------------------------
+
+// Play settle again on a mark: the capstone drops onto the stack.
+function settle(mark) {
+  if (!mark) return;
+  mark.classList.remove("cairn--settle");
+  mark.getBoundingClientRect();  // restart the animation
+  mark.classList.add("cairn--settle");
+}
+
+// Completing a task settles a stone on the sidebar's cairn.
+document.addEventListener("htmx:afterRequest", (event) => {
+  const config = event.detail.requestConfig;
+  if (!event.detail.successful || !config || !/\/complete$/.test(config.path)) return;
+  if (String(config.parameters?.done) !== "1") return;
+  settle(document.querySelector(".sidebar__brand .cairn"));
+});
+
+// Loading: <html> carries .is-loading while any request is out; the stack shows only after
+// ~300 ms (a CSS delay), so quick answers never flash it. An element with its own indicator
+// (hx-indicator: Back up now) shows that one instead.
+const out = new WeakSet();
+let waiting = 0;
+
+document.addEventListener("htmx:beforeRequest", (event) => {
+  if (event.detail.elt.closest?.("[hx-indicator]")) return;
+  out.add(event.detail.xhr);
+  waiting += 1;
+  document.documentElement.classList.add("is-loading");
+});
+
+document.addEventListener("htmx:afterRequest", (event) => {
+  if (!out.has(event.detail.xhr)) return;
+  out.delete(event.detail.xhr);
+  waiting = Math.max(0, waiting - 1);
+  if (!waiting) document.documentElement.classList.remove("is-loading");
+});
 
 // Sections fold away; the browser remembers which, per section. --------------------------
 

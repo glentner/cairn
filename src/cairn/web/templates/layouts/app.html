@@ -1,5 +1,7 @@
-{# The app shell: sidebar, the view, the detail pane, one dialog for small forms, and a toast
-   for a gentle note when an edit is refused. #}
+{# The app shell: sidebar, the view, the detail pane, one dialog for small forms, a soft
+   confirm for anything with hx-confirm (cairn.js), a toast for a gentle note when an edit is
+   refused, and the loading cairn, shown on requests slower than ~300 ms. #}
+{% from "components/cairn_motion.html" import cairn %}
 {% extends "base.html" %}
 {% block body %}
 <div class="app">
@@ -12,5 +14,15 @@
   </main>
 </div>
 <dialog class="dialog" id="dialog" aria-label="Dialog"></dialog>
+<dialog class="dialog dialog--confirm" id="confirm" aria-labelledby="confirm-question">
+  <form class="dialog__card stack" method="dialog">
+    <p class="confirm__question" id="confirm-question"></p>
+    <div class="actions">
+      <button class="btn btn--quiet" type="submit" value="cancel" autofocus>Cancel</button>
+      <button class="btn btn--danger-solid" type="submit" value="ok" data-confirm-ok>OK</button>
+    </div>
+  </form>
+</dialog>
 <div class="toast" id="toast" popover="manual" role="status" aria-live="polite"></div>
+<div class="loading" id="loading" aria-hidden="true">{{ cairn(22, motion="loading") }}</div>
 {% endblock %}

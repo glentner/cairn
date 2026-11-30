@@ -1,3 +1,4 @@
+{% from "components/empty.html" import empty %}
 <div id="doors" {% if oob %}hx-swap-oob="true"{% endif %}>
   {% if doors %}
   <table class="soft-table">
@@ -20,6 +21,6 @@
     </tbody>
   </table>
   {% else %}
-  <p class="muted">No doors yet.</p>
+  {{ empty("No doors yet", "Invite someone above; their link and code show here once.", compact=True) }}
   {% endif %}
 </div>

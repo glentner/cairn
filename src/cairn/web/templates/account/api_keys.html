@@ -1,4 +1,5 @@
 {# API keys in settings: make one, see its secret once, list and revoke the live ones. #}
+{% from "components/empty.html" import empty %}
 <div id="api-keys" class="keys stack">
   <form class="keys__form" hx-post="/settings/keys" hx-target="#api-keys" hx-swap="outerHTML">
     <div class="field">
@@ -34,12 +35,12 @@
       </div>
       <button class="btn btn--quiet btn--danger" type="button"
               hx-post="/settings/keys/{{ key.id }}/revoke" hx-target="#api-keys" hx-swap="outerHTML"
-              hx-confirm="Revoke “{{ key.label }}”? Programs using it stop working at once."
+              hx-confirm="Revoke “{{ key.label }}”? Programs using it stop working at once." data-confirm-label="Revoke"
               aria-label="Revoke {{ key.label }}">Revoke</button>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="muted small">No keys yet.</p>
+  {{ empty("No keys yet", "A key lets a program, like an assistant, work as you.", compact=True) }}
   {% endif %}
 </div>

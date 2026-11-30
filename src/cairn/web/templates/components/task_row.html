@@ -1,7 +1,8 @@
 {# One task in a list. A click on the row opens the pane; the checkbox, the title (edited
    in place), the chips and the grip keep their clicks. Shaped by tasks.row() / LIST_QUERY.
    In My Tasks (`mine`) there is no dragging, a subtask names its parent, the project chips the
-   viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1.
+   viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1. When the
+   row is narrow the chips fold to dots, then to the first dot and "+N" (cairn.css).
    In a project's list, its field `columns` follow the due date, filled from `values`.
    B19: the grip shows only to the `project`'s editors; the title, checkbox and cells are
    controls only for someone who may change the task's content, and plain text otherwise. #}
@@ -30,10 +31,11 @@
     {% if task.parent_title %}<span class="task-row__parent" title="A subtask of {{ task.parent_title }}">in {{ task.parent_title }}</span>{% endif %}
     <span class="task-row__chips">
       {% for home in row_homes or [] %}
-      <a class="chip chip--sm {{ home.colour | colour }}" href="/p/{{ home.id }}" hx-get="/p/{{ home.id }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/{{ home.id }}" title="{{ home.name }}{% if home.section_name %} · {{ home.section_name }}{% endif %}">
+      <a class="chip chip--sm {{ home.colour | colour }}{% if not loop.first %} chip--extra{% endif %}" href="/p/{{ home.id }}" hx-get="/p/{{ home.id }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/{{ home.id }}" title="{{ home.name }}{% if home.section_name %} · {{ home.section_name }}{% endif %}">
         {% if home.icon %}<span class="chip__icon">{{ home.icon }}</span>{% else %}<span class="dot"></span>{% endif %}<span>{{ home.name }}</span>
       </a>
       {% endfor %}
+      {% if row_homes and row_homes | length > 1 %}<span class="chip chip--sm chip--more" title="In {{ row_homes | length }} projects">+{{ row_homes | length - 1 }}</span>{% endif %}
     </span>
     {% endif %}
   </span>

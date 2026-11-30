@@ -22,7 +22,8 @@ src/cairn/
     ├── routes/         one module per area, each ending in ROUTES = [...]
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token
     ├── templates/      layouts/, components/ (one partial per component), and views
-    └── static/         cairn.css, cairn.js, vendored htmx and SortableJS
+    └── static/         cairn.css, cairn.js, vendored htmx and SortableJS; the mark (cairn.svg),
+                        icons/ (favicon and app icons), fonts/ (Nunito 800 and its OFL)
 ```
 
 ## Conventions
@@ -66,7 +67,10 @@ bodies are msgspec Structs in `cairn.web.api.schemas`, and `docs/api.md` is the 
 
 **Feel.** Colours are the twelve pastel names (`sky`, `lilac`, … `slate`); `{{ name | colour }}`
 gives the class that sets `--tint`, `--tint-ink` and `--tint-dot`. Spacing uses `--s1`…`--s8`,
-radii `--r1`…`--r3`, motion `--fast`/`--mid`/`--slow` with `--spring`.
+radii `--r1`…`--r3`, motion `--fast`/`--mid`/`--slow` with `--spring`. The mark is one
+component, `components/cairn_motion.html` (`cairn(size, motion)`): three stones coloured by
+`--stone-1`, `--stone-2` and `--capstone` (the capstone takes `--tint-dot` beside a project), and
+its motions `settle`, `cascade` and `loading`. The wordmark alone uses `--font-brand`.
 
 ## Working on it
 

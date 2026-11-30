@@ -10,7 +10,8 @@
 {% block title %}{{ project.name }} · Cairn{% endblock %}
 {% block main %}
 {% set may_change = can_edit("project", project.id) %}
-<div class="project {{ project.colour | colour }}" data-nav-here="{{ here }}" data-project-id="{{ project.id }}">
+<div class="project {{ project.colour | colour }}" data-nav-here="{{ here }}" data-project-id="{{ project.id }}"
+     data-list-url="{{ here }}{{ '?completed=1' if completed else '' }}">
   <header class="view__header project__header">
     <div class="view__title">
       {% if project.icon %}<span class="project__icon">{{ project.icon }}</span>{% else %}<span class="dot project__dot"></span>{% endif %}
@@ -87,9 +88,9 @@
     </div>
     {% if is_empty %}
     {% if may_change %}
-    {{ empty("A fresh project", "Add a first task below, or a section to group them.") }}
+    {{ empty("A fresh project", "Add a first task below, or a section to group them.", motion="cascade") }}
     {% else %}
-    {{ empty("Nothing here yet", "This project's editors haven't added any tasks.") }}
+    {{ empty("Nothing here yet", "This project's editors haven't added any tasks.", motion="cascade") }}
     {% endif %}
     {% endif %}
     {% with section=None, rows=loose %}{% include "components/section.html" %}{% endwith %}

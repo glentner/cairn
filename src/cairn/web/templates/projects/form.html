@@ -44,7 +44,7 @@
   <div class="actions">
     {% if editing and not project.is_inbox and not project.archived_at %}
     <button class="btn btn--quiet btn--danger" type="button" hx-post="/p/{{ project.id }}/archive"
-            hx-confirm="Archive “{{ project.name }}”? It leaves the sidebar; its tasks stay.">Archive</button>
+            hx-confirm="Archive “{{ project.name }}”? It leaves the sidebar; its tasks stay." data-confirm-label="Archive">Archive</button>
     <div class="grow"></div>
     {% endif %}
     <button class="btn btn--quiet" type="button" data-close-dialog>Cancel</button>

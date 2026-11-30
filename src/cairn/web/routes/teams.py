@@ -1,6 +1,11 @@
-"""`/admin/teams` (B9): make teams, rename and recolour them, add and remove members.
+"""Teams (B9): a team's own page, and `/admin/teams` to make and staff them.
 
-Admins only, like the rest of `/admin`. Each team is one card (`admin/team_card.html`) that
+`/teams/<id>` shows a team's members and its open tasks, and the sidebar lists the teams you're
+on. Teams aren't secret (their names show on every task they own), so anyone signed in may open
+one; its tasks still pass the visibility rule (B8), so a private project's task never shows.
+
+`/admin/teams` is admins only, like the rest of `/admin`: make teams, rename and recolour
+them, add and remove members. Each team is one card (`admin/team_card.html`) that
 answers its own edits; making a team redraws the list. Membership changes write only
 `team_member`, never a task: that is what lets a committee change hands without reassigning.
 """
@@ -13,12 +18,32 @@ from litestar import Request
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import Database, teams, users
+from cairn.db import Database, tasks, teams, users, visibility
 from cairn.web.filters import COLOURS
 from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, page, post
 from cairn.web.routes.admin import admins_only
 
 GUARDS = {"guards": [admins_only]}
+
+
+@get("/teams/{team_id:int}")
+def team_page(request: Request, db: DB, team_id: FromPath[int]) -> Template:
+    """A team: who is on it, and its open tasks that the viewer can see, soonest due first."""
+    conn = db.read
+    team = teams.get(conn, team_id)
+    if team is None:
+        raise NotFoundException()
+    rows = tasks.for_team(conn, request.user.id, team_id)
+    return page(
+        request,
+        "teams/team.html",
+        team=team,
+        members=teams.members(conn, team_id),
+        rows=rows,
+        homes_of=visibility.visible_homes_of(conn, request.user.id, [r["id"] for r in rows]),
+        here=f"/teams/{team_id}",
+        mine=True,  # rows as in My Tasks: chips, no dragging, the pane at /t/<id>?mine=1
+    )
 
 
 def _card(db: Database, team_id: int, **extra: Any) -> Template:
@@ -108,4 +133,4 @@ def remove_member(db: DB, team_id: FromPath[int], user_id: FromPath[int]) -> Tem
     return _card(db, team_id)
 
 
-ROUTES = [team_list, create_team, team_card, update_team, add_member, remove_member]
+ROUTES = [team_page, team_list, create_team, team_card, update_team, add_member, remove_member]

@@ -1,0 +1,48 @@
+{# A team's page (B9): who is on it, and its open tasks the viewer can see, soonest due first.
+   Rows are My Tasks' rows (`mine`, set by the route): each shows the project chips the viewer
+   can see, opens the pane beside the list, and offers only the edits the viewer may make (B19).
+   Closing the pane comes back here (cairn.js: the pane closes to the list on screen). #}
+{% extends layout %}
+{% from "components/empty.html" import empty %}
+{% block title %}{{ team.name }} · Cairn{% endblock %}
+{% block main %}
+<div class="team-page" data-nav-here="{{ here }}" data-list-url="{{ here }}">
+  <header class="view__header">
+    <div class="view__title">
+      <span class="dot project__dot {{ team.colour | colour }}"></span>
+      <h1>{{ team.name }}</h1>
+      <span class="pill" title="A team owns tasks; its members share them">Team</span>
+    </div>
+  </header>
+  {% if team.description %}<p class="mine__lede muted">{{ team.description }}</p>{% endif %}
+
+  <section class="team-page__members" aria-label="Members">
+    <h2 class="detail__label">Members</h2>
+    <div class="chips team-page__chips">
+      {% for person in members %}
+      {% with actions=[], short=False %}{% include "components/person_chip.html" %}{% endwith %}
+      {% else %}
+      <span class="faint small">No one on it yet.</span>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="list list--mine">
+    <section class="section mine__group" id="team-{{ team.id }}-open" data-section-id="team-{{ team.id }}-open">
+      <header class="section__head">
+        <h2 class="section__title">Open tasks</h2>
+        <span class="section__count">{{ rows | length }}</span>
+      </header>
+      <div class="section__body">
+        <div class="rows">
+          {% for task in rows %}{% with row_homes=homes_of[task.id] %}{% include "components/task_row.html" %}{% endwith %}{% endfor %}
+        </div>
+        {% if not rows %}
+        {{ empty("All clear", "Nothing open for this team that you can see.", compact=True) }}
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block pane %}{% endblock %}

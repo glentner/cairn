@@ -4,7 +4,7 @@
 {% from "components/empty.html" import empty %}
 {% block title %}My Tasks · Cairn{% endblock %}
 {% block main %}
-<div class="mine" data-nav-here="{{ here }}">
+<div class="mine" data-nav-here="{{ here }}" data-list-url="/{{ '?completed=1' if completed else '' }}">
   <header class="view__header">
     <div class="view__title">
       <span class="project__icon">✅</span>

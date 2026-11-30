@@ -1,13 +1,11 @@
-{# An empty state: a small drawn cairn, a friendly line, and an optional hint. #}
-{% macro empty(title, hint="") %}
-<div class="empty">
-  <svg viewBox="0 0 96 72" aria-hidden="true" style="opacity: 0.7">
-    <ellipse cx="48" cy="62" rx="30" ry="7" fill="var(--hairline)"/>
-    <ellipse cx="48" cy="54" rx="24" ry="8" fill="var(--sand-dot)"/>
-    <ellipse cx="48" cy="39" rx="17" ry="7" fill="var(--sage-dot)"/>
-    <ellipse cx="48" cy="26.5" rx="11" ry="5.5" fill="var(--sky-dot)"/>
-    <ellipse cx="48" cy="16" rx="6" ry="4" fill="var(--rose-dot)"/>
-  </svg>
+{# An empty state: the small drawn cairn, a friendly line, and an optional hint.
+   `motion="cascade"` drops the stack in as it appears (B17: the empty project's stack);
+   `compact` is the smaller form for a list inside a card (admin, settings, a team page).
+   The capstone takes the colour of whatever project it sits in, coral elsewhere. #}
+{% from "components/cairn_motion.html" import cairn %}
+{% macro empty(title, hint="", motion="", compact=False) %}
+<div class="empty{% if compact %} empty--compact{% endif %}">
+  {{ cairn(44 if compact else 72, motion=motion, class="empty__mark") }}
   <div class="empty__title">{{ title }}</div>
   {% if hint %}<div class="muted">{{ hint }}</div>{% endif %}
 </div>

@@ -18,6 +18,7 @@ from litestar.config.csrf import CSRFConfig
 from litestar.datastructures import State
 from litestar.di import Provide
 from litestar.exceptions import (
+    MethodNotAllowedException,
     NotAuthorizedException,
     NotFoundException,
     PermissionDeniedException,
@@ -104,6 +105,7 @@ def create_app(config: Settings | None = None) -> Litestar:
             NotAuthorizedException: not_signed_in,
             PermissionDeniedException: not_allowed,
             NotFoundException: not_found,
+            MethodNotAllowedException: wrong_method,
         },
         lifespan=[lifespan],
         state=State({"db": db, "config": config}),
@@ -138,3 +140,11 @@ def not_found(request: Request, exc: NotFoundException) -> Response:
     if request.headers.get("hx-request"):
         return Response(None, status_code=404)
     return Template("errors/not_found.html", status_code=404)
+
+
+def wrong_method(request: Request, exc: MethodNotAllowedException) -> Response:
+    """A 405 keeps its `Allow` header; the API says so in its own `{"error": …}` shape."""
+    headers = dict(exc.headers or {})
+    if request.url.path.startswith("/api/"):
+        return Response({"error": "method not allowed"}, status_code=405, headers=headers)
+    return Response("Method not allowed", status_code=405, media_type="text/plain", headers=headers)

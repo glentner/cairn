@@ -1,4 +1,5 @@
 {% extends layout %}
+{% from "components/cairn_motion.html" import cairn %}
 {% block title %}System · Cairn{% endblock %}
 {% block main %}
 <header class="view__header"><h1>Admin</h1></header>
@@ -25,7 +26,10 @@
         keeping the newest {{ keep }}. Each is checked with <code>quick_check</code>.
       </p>
     </div>
-    <button class="btn btn--primary" hx-post="/admin/system/backup" hx-target="#backups">Back up now</button>
+    <div class="row">
+      <span class="htmx-indicator" id="backup-running" aria-hidden="true">{{ cairn(22, motion="loading") }}</span>
+      <button class="btn btn--primary" hx-post="/admin/system/backup" hx-target="#backups" hx-indicator="#backup-running">Back up now</button>
+    </div>
   </div>
   {% include "admin/backups.html" %}
 </section>

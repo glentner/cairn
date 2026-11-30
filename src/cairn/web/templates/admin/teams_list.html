@@ -1,7 +1,8 @@
+{% from "components/empty.html" import empty %}
 <div id="teams" class="team-list"{% if oob %} hx-swap-oob="true"{% endif %}>
   {% for card in cards %}
   {% with team=card.team, members=card.members, joinable=card.joinable, editing=False, error=None %}{% include "admin/team_card.html" %}{% endwith %}
   {% else %}
-  <p class="muted">No teams yet. A committee is a good first one.</p>
+  {{ empty("No teams yet", "A committee is a good first one.", compact=True) }}
   {% endfor %}
 </div>

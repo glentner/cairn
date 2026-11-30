@@ -100,7 +100,10 @@ def back_up_now(db: DB, config: Config) -> Template:
         backup.run(db, config.backups, keep=config.backup_keep)
     except backup.BackupError as failure:
         error = str(failure)
-    return fragment("admin/backups.html", error=error, **_system_context(db, config))
+    # `made`: the answer's notice drops a small cairn in (B17's motion for Back up now).
+    return fragment(
+        "admin/backups.html", error=error, made=error is None, **_system_context(db, config)
+    )
 
 
 def _system_context(db: DB, config: Config) -> dict[str, Any]:

@@ -5,6 +5,18 @@
  * the system. Motion is short and springy, and stops for prefers-reduced-motion.
  */
 
+/* The wordmark's face: Nunito ExtraBold (800), latin subset, SIL Open Font License 1.1
+   (fonts/OFL.txt). From the @fontsource/nunito 5.2.7 package on npm, fetched through jsDelivr:
+   https://cdn.jsdelivr.net/npm/@fontsource/nunito@5.2.7/files/nunito-latin-800-normal.woff2
+   Only the wordmark uses it (--font-brand); Safari shows SF Pro Rounded (ui-rounded) instead. */
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("../fonts/nunito-800.woff2") format("woff2");
+}
+
 /* Tokens ----------------------------------------------------------------------------- */
 
 :root {
@@ -13,6 +25,7 @@
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Helvetica Neue",
     Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-brand: ui-rounded, "Nunito", var(--font);  /* the wordmark only, weight 800 */
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
   --r1: 10px; --r2: 14px; --r3: 20px; --r-pill: 999px;
@@ -36,6 +49,11 @@
   --danger: #e5484d;
   --danger-soft: #fde8e8;
   --focus: rgba(10, 132, 255, 0.45);
+
+  /* The mark (B17, study 2 p. 8): grey stones and a coral capstone. */
+  --stone-1: #6e6459;
+  --stone-2: #a69c8f;
+  --capstone: #e8634d;
 
   --shadow-1: 0 1px 1px rgba(0, 0, 0, 0.03), 0 1px 3px rgba(0, 0, 0, 0.05);
   --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.06);
@@ -73,6 +91,10 @@
     --danger: #ff6369;
     --danger-soft: rgba(255, 99, 105, 0.14);
     --focus: rgba(64, 156, 255, 0.55);
+
+    --stone-1: #c9bfb2;
+    --stone-2: #8a8075;
+    --capstone: #ff8a73;
 
     --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-2: 0 2px 4px rgba(0, 0, 0, 0.35), 0 6px 16px rgba(0, 0, 0, 0.3);
@@ -174,9 +196,10 @@ hr { border: 0; border-top: 1px solid var(--hairline); margin: var(--s4) 0; }
 }
 
 .sidebar__brand {
-  display: flex; align-items: center; gap: var(--s2);
-  padding: var(--s1) var(--s2) var(--s3);
-  font-weight: 700; font-size: 15px; letter-spacing: -0.01em;
+  display: flex; align-items: center; gap: 4px;
+  align-self: flex-start;
+  padding: var(--s1) var(--s2) var(--s3) 6px;
+  border-radius: var(--r1);
 }
 
 .sidebar__heading {
@@ -363,8 +386,11 @@ input.code {
   padding: var(--s8) var(--s5);
   text-align: center; color: var(--ink-2);
 }
-.empty svg { width: 96px; height: 72px; }
+.empty__mark { margin-bottom: var(--s1); }
 .empty__title { font-size: 15px; font-weight: 600; color: var(--ink); }
+.empty--compact { gap: var(--s2); padding: var(--s5) var(--s4); font-size: 13px; }
+.empty--compact .empty__mark { margin-bottom: 0; }
+.empty--compact .empty__title { font-size: 14px; }
 
 /* Motion ------------------------------------------------------------------------------- */
 
@@ -379,6 +405,105 @@ input.code {
     transition-duration: 1ms !important;
   }
 }
+
+/* The mark and its motion (B17) ---------------------------------------------------------- */
+/* components/cairn_motion.html draws the stones as .base, .mid and .cap. Each moves about
+   its own bottom centre, in the mark's 24-unit box (1px here is one unit). The motions:
+   settle (the capstone drops on), cascade (the stack drops in, base first, ~90 ms apart), and
+   loading (cascade, hold ~400 ms, lift away top-first and fade, repeat; 1.4 s a cycle). */
+
+.cairn { flex: none; display: block; overflow: visible; }
+.cairn path { transform-box: fill-box; transform-origin: 50% 100%; }
+.cairn .base { fill: var(--stone-1); }
+.cairn .mid { fill: var(--stone-2); }
+/* Beside a project, the capstone takes its colour; coral everywhere else. */
+.cairn .cap { fill: var(--tint-dot, var(--capstone)); transition: fill var(--slow) var(--ease); }
+
+/* Lift 5 units, fall, touch down with a 6 % squash, rebound, rest: ~260 ms (study 2, p. 8). */
+@keyframes cairn-settle {
+  0% { transform: translateY(-5px); opacity: 0; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  34.6% { transform: translateY(-2.2px); opacity: 1; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  65.4% { transform: scale(1.06, 0.94); animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1); }
+  80.8% { transform: translateY(-0.35px) scale(0.98, 1.02); animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1); }
+  100% { transform: none; opacity: 1; }
+}
+.cairn--settle .cap { animation: cairn-settle 260ms both; }
+.cairn--cascade path { animation: cairn-settle 260ms both; }
+.cairn--cascade .mid { animation-delay: 90ms; }
+.cairn--cascade .cap { animation-delay: 180ms; }
+
+/* Loading: the same settle per stone, staggered, then the hold and the lift-away. */
+.cairn--loading .base { animation: cairn-load-base 1.4s infinite; }
+.cairn--loading .mid { animation: cairn-load-mid 1.4s infinite; }
+.cairn--loading .cap { animation: cairn-load-cap 1.4s infinite; }
+@keyframes cairn-load-base {
+  0% { transform: translateY(-5px); opacity: 0; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  6.43% { transform: translateY(-2.2px); opacity: 1; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  12.14% { transform: scale(1.06, 0.94); animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1); }
+  15% { transform: translateY(-0.35px) scale(0.98, 1.02); animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1); }
+  18.57%, 70% { transform: none; opacity: 1; animation-timing-function: ease-in; }
+  85.71%, 100% { transform: translateY(-4px); opacity: 0; }
+}
+@keyframes cairn-load-mid {
+  0%, 6.43% { transform: translateY(-5px); opacity: 0; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  12.86% { transform: translateY(-2.2px); opacity: 1; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  18.57% { transform: scale(1.06, 0.94); animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1); }
+  21.43% { transform: translateY(-0.35px) scale(0.98, 1.02); animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1); }
+  25%, 65% { transform: none; opacity: 1; animation-timing-function: ease-in; }
+  80.71%, 100% { transform: translateY(-4px); opacity: 0; }
+}
+@keyframes cairn-load-cap {
+  0%, 12.86% { transform: translateY(-5px); opacity: 0; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  19.29% { transform: translateY(-2.2px); opacity: 1; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  25% { transform: scale(1.06, 0.94); animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1); }
+  27.86% { transform: translateY(-0.35px) scale(0.98, 1.02); animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1); }
+  31.43%, 60% { transform: none; opacity: 1; animation-timing-function: ease-in; }
+  75.71%, 100% { transform: translateY(-4px); opacity: 0; }
+}
+
+/* Reduced motion: settle and cascade show the stack at rest; loading is a slow pulse. */
+@keyframes cairn-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .cairn--settle path, .cairn--cascade path, .cairn--loading path { animation: none !important; }
+  .cairn--loading {
+    animation: cairn-pulse 1.8s ease-in-out infinite !important;
+  }
+}
+
+/* The wordmark: lowercase, weight 800, tracking −1 %. */
+.wordmark {
+  font-family: var(--font-brand);
+  font-weight: 800; font-size: 18px; line-height: 1; letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.brand--stage { justify-content: center; align-self: center; gap: 6px; padding: 0 0 var(--s2); }
+.brand--stage .cairn { width: 34px; height: 34px; }
+.brand--stage .wordmark { font-size: 28px; }
+
+/* Loading: the stack in a soft round tile, top right, on any request slower than ~300 ms
+   (cairn.js sets .is-loading on <html> while one is out; the delay is the transition's). */
+.loading {
+  position: fixed; top: var(--s3); right: var(--s4); z-index: 30;
+  display: grid; place-items: center;
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  opacity: 0; visibility: hidden; transform: scale(0.9);
+  pointer-events: none;
+  transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease),
+    visibility 0s linear var(--fast);
+}
+.loading .cairn path { animation-play-state: paused; }
+.is-loading .loading {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity var(--mid) var(--ease) 300ms, transform var(--mid) var(--spring) 300ms,
+    visibility 0s linear 300ms;
+}
+.is-loading .loading .cairn path { animation-play-state: running; }
+/* An element's own indicator (Back up now) shows the same stack beside it. */
+.htmx-indicator { opacity: 0; transition: opacity var(--fast) var(--ease); }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
 
 /* Small screens: the sidebar folds away ------------------------------------------------- */
 
@@ -1292,3 +1417,51 @@ input.option-row__label:hover { background: var(--hover); }
 .fval--still *, .notes--still, .fields dd > span:not(.fval):not(.pill-select), .view-only {
   cursor: default;
 }
+
+/* The soft confirm: any hx-confirm asks here, not in the browser's own box (cairn.js). ---- */
+
+.dialog--confirm { width: min(380px, calc(100vw - 2 * var(--s4))); }
+.dialog--confirm .dialog__card { padding: var(--s5) var(--s5) var(--s4); }
+.confirm__question { margin: 0; font-size: 15px; font-weight: 560; line-height: 1.4; overflow-wrap: anywhere; }
+.dialog--confirm .actions { margin-top: var(--s5); }
+.btn--danger-solid { color: #fff; background: var(--danger); border-color: transparent; }
+.btn--danger-solid:hover { background: var(--danger); filter: brightness(1.06); }
+
+/* Keys: the row j/k has selected, a soft ring inside the row's own shape. -------------- */
+
+.task-row.is-selected { box-shadow: inset 0 0 0 1.5px var(--focus); }
+
+/* My Tasks and team pages: the title comes first; project chips give way as the row narrows,
+   to coloured dots, then to the first dot and "+N" (each row is its own container). ----- */
+
+.view:has(.list--mine) { container: view / inline-size; }
+@container view (max-width: 720px) {
+  /* Beside the pane: narrower assignee and due columns, so the title keeps the room. */
+  .list--mine { --cols: 0 28px minmax(0, 1fr) 104px 84px 28px; }
+  .list--mine .task-row__team { display: inline-block; max-width: 72px; }  /* block, to ellipsize */
+}
+.list--mine .task-row__name { container-type: inline-size; }
+.list--mine input.task-row__title, .list--mine .task-row__title--text { flex: 1 1 auto; min-width: min(16ch, 60%); }
+.list--mine .task-row__chips { flex: 0 1 auto; max-width: 55%; }
+.chip--more { display: none; flex: none !important; background: var(--hover); color: var(--ink-2); }
+@container (max-width: 460px) {
+  .list--mine .task-row__chips { flex: none; gap: 3px; max-width: none; }
+  .task-row__chips .chip { flex: none; padding: 3px; }
+  .task-row__chips .chip > span:not(.dot):not(.chip__icon) { display: none; }
+  .task-row__chips .chip .dot { width: 8px; height: 8px; }
+  .task-row__parent { max-width: 22%; }
+}
+@container (max-width: 300px) {
+  .task-row__chips .chip--extra { display: none; }
+  .task-row__chips .chip--more { display: inline-flex; padding: 0 6px; font-size: 11px; }
+  .task-row__parent { display: none; }
+}
+
+/* A team's page: its members, then its open tasks. ---------------------------------------- */
+
+.team-page__members { margin-bottom: var(--s5); }
+.team-page__members .detail__label { margin-top: 0 !important; margin-bottom: var(--s2); }
+.team-page__chips { padding: 0; }
+.team-page .section { margin-top: 0; }
+.dot--team { border-radius: 3px; }
+.backups__last { display: flex; align-items: center; gap: var(--s2); }

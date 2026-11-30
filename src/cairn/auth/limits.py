@@ -1,7 +1,8 @@
 """A small in-memory rate limit, per client address and per kind of attempt.
 
 One process serves Cairn, so memory is the right place for this. It forgets on restart,
-which is fine: it is there to slow guessing, not to keep records.
+which is fine: it is there to slow guessing, not to keep records. A key whose attempts have all
+aged out of the window is dropped, so memory doesn't grow with every address that ever tried.
 """
 
 from __future__ import annotations
@@ -17,11 +18,14 @@ class RateLimit:
         self.seconds = seconds
         self._seen: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
+        self._swept = time.monotonic()
 
     def allow(self, key: str) -> bool:
         """Record an attempt for `key`; False once it has had too many in the window."""
         now = time.monotonic()
         with self._lock:
+            if now - self._swept > self.seconds:
+                self._sweep(now)
             seen = self._seen[key]
             while seen and now - seen[0] > self.seconds:
                 seen.popleft()
@@ -29,6 +33,20 @@ class RateLimit:
                 return False
             seen.append(now)
             return True
+
+    def _sweep(self, now: float) -> None:
+        """Forget every key whose newest attempt has left the window: at most once a window,
+        so each attempt stays cheap and the table holds only keys seen within about two."""
+        stale = [
+            key for key, seen in self._seen.items() if not seen or now - seen[-1] > self.seconds
+        ]
+        for key in stale:
+            del self._seen[key]
+        self._swept = now
+
+    def __len__(self) -> int:
+        """How many keys are remembered (for tests)."""
+        return len(self._seen)
 
     def reset(self) -> None:
         with self._lock:

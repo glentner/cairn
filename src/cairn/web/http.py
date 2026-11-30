@@ -6,8 +6,8 @@ the route decorators here are Litestar's, wrapped by `threaded()`.
 `page()` renders a view whole on a direct load and only its fragment on an htmx request:
 view templates start with `{% extends layout %}`, and `layout` is the full app shell or a
 bare fragment depending on who asked. Every view therefore has a URL that loads by itself.
-A full page also gets `nav`, the sidebar's projects, built here once instead of in every
-handler; an htmx fragment doesn't need it, since the sidebar stays put.
+A full page also gets `nav`, the sidebar's teams and projects, built here once instead of in
+every handler; an htmx fragment doesn't need it, since the sidebar stays put.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from litestar.params import Body, FromPath, FromQuery
 from litestar.response import Template
 
 from cairn.config import Settings
-from cairn.db import Database, editing, projects
+from cairn.db import Database, editing, projects, teams
 from cairn.db.activity import Actor
 
 __all__ = ["FromPath", "FromQuery"]
@@ -93,9 +93,11 @@ def page(
 
 
 def navigation(db: Database, user_id: int) -> dict[str, list[Any]]:
-    """The sidebar's projects, split the way it shows them: public, then private."""
+    """The sidebar's teams (the ones you're on) and projects, split the way it shows them:
+    public, then private."""
     rows = projects.sidebar(db.read, user_id)
     return {
+        "teams": teams.of_user(db.read, user_id),
         "public": [p for p in rows if p["visibility"] == "public"],
         "private": [p for p in rows if p["visibility"] == "private"],
     }

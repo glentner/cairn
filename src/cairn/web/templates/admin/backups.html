@@ -1,14 +1,16 @@
+{% from "components/empty.html" import empty %}
+{% from "components/cairn_motion.html" import cairn %}
 <div id="backups" class="stack">
   {% if error %}<div class="notice notice--error" role="alert">Backup failed: {{ error }}</div>{% endif %}
   {% set last = runs[0] if runs else None %}
   {% if last %}
     {% if last.ok == 1 %}
-    <div class="notice c-mint" role="status">Last backup {{ last.finished_at | relative_time }}: <code>{{ last.file }}</code>, {{ last.bytes | filesize }}.</div>
+    <div class="notice c-mint backups__last" role="status">{% if made %}{{ cairn(18, motion="cascade") }}{% endif %}<span>Last backup {{ last.finished_at | relative_time }}: <code>{{ last.file }}</code>, {{ last.bytes | filesize }}.</span></div>
     {% elif last.ok == 0 %}
     <div class="notice notice--error" role="alert">The last backup failed {{ last.finished_at | relative_time }}: {{ last.error }}</div>
     {% endif %}
   {% else %}
-    <p class="muted">No backups yet.</p>
+    {{ empty("No backups yet", "Back up now makes the first one.", compact=True) }}
   {% endif %}
   {% if backups %}
   <table class="soft-table">

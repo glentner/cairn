@@ -3,8 +3,8 @@
 {% block body %}
 <div class="center-stage">
   <div class="stack" style="width: min(420px, 100%)">
-    <a class="sidebar__brand" href="/" style="justify-content: center">
-      {% include "components/logo.html" %}<span>Cairn</span>
+    <a class="sidebar__brand brand--stage" href="/">
+      {% with motion="cascade" %}{% include "components/logo.html" %}{% endwith %}<span class="wordmark">cairn</span>
     </a>
     {% block main %}{% endblock %}
   </div>

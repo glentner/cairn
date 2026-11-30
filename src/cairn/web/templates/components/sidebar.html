@@ -1,9 +1,10 @@
-{# The sidebar: you, My Tasks, then public and private projects, "+ New project", admin and sign out.
-   `nav` comes from page() on a full load. Links load the view with htmx (#view) and push the URL;
-   cairn.js moves the highlight after each swap. #}
+{# The sidebar: the mark, you, My Tasks, your teams, then public and private projects,
+   "+ New project", admin and sign out. `nav` comes from page() on a full load. Links load the
+   view with htmx (#view) and push the URL; cairn.js moves the highlight after each swap, and
+   gives the mark's capstone the colour of the project in view (B17). #}
 {% set here = here or path %}
 <nav class="sidebar" id="sidebar" aria-label="Navigation">
-  <a class="sidebar__brand" href="/">{% include "components/logo.html" %}<span>Cairn</span></a>
+  <a class="sidebar__brand" href="/" aria-label="Cairn, My Tasks">{% include "components/logo.html" %}<span class="wordmark">cairn</span></a>
   {% if me %}
   <a class="nav-item nav-item--me" href="/settings" data-nav="/settings" {% if here == "/settings" %}aria-current="page"{% endif %}>
     <span class="avatar {{ me.colour | colour }}">{{ me.display_name | initials }}</span>
@@ -13,6 +14,16 @@
     <a class="nav-item" href="/" hx-get="/" data-nav="/" {% if here == "/" %}aria-current="page"{% endif %}>
       <span class="emoji">✅</span><span class="nav-item__label">My Tasks</span>
     </a>
+
+    {% if nav.teams %}
+    <div class="sidebar__heading">Teams</div>
+    {% for team in nav.teams %}
+    <a class="nav-item {{ team.colour | colour }}" href="/teams/{{ team.id }}" hx-get="/teams/{{ team.id }}"
+       data-nav="/teams/{{ team.id }}" {% if here == "/teams/%d" % team.id %}aria-current="page"{% endif %}>
+      <span class="emoji"><span class="dot dot--team"></span></span><span class="nav-item__label">{{ team.name }}</span>
+    </a>
+    {% endfor %}
+    {% endif %}
 
     <div class="sidebar__heading">Public projects</div>
     {% for p in nav.public %}

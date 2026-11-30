@@ -81,6 +81,15 @@ def everything(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def of_user(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
+    """The teams someone is on, by name: the sidebar's Teams group."""
+    return conn.execute(
+        f"SELECT {_COLUMNS} FROM team_member m JOIN team t ON t.id = m.team_id"
+        " WHERE m.user_id = ? ORDER BY t.name COLLATE NOCASE, t.id",
+        (user_id,),
+    ).fetchall()
+
+
 def members(conn: sqlite3.Connection, team_id: int) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT u.id, u.display_name, u.colour, u.disabled FROM team_member m"
