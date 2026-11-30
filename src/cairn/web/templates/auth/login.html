@@ -1,0 +1,20 @@
+{% extends layout %}
+{% block title %}Sign in · Cairn{% endblock %}
+{% block main %}
+<form class="card stack" method="post" action="/login">
+  {% include "components/csrf.html" %}
+  <input type="hidden" name="next" value="{{ next or '/' }}">
+  <h1>Welcome back</h1>
+  {% if error %}<div class="notice notice--error" role="alert">{{ error }}</div>{% endif %}
+  <div class="field">
+    <label for="login">Username or email</label>
+    <input id="login" name="login" type="text" autocomplete="username" required autofocus value="{{ login or '' }}">
+  </div>
+  <div class="field">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+  </div>
+  <button class="btn btn--primary btn--block" type="submit">Sign in</button>
+  <p class="small faint">Forgot your password? Ask an admin for a reset link.</p>
+</form>
+{% endblock %}

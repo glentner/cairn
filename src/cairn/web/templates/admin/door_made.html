@@ -1,0 +1,18 @@
+{# The one time a door's link and code are shown. Also refreshes both tables. #}
+{% if error %}
+<div class="notice notice--error" role="alert">{{ error }}</div>
+{% else %}
+<div class="door-made c-mint">
+  <div class="spread">
+    <strong>{{ "Invite" if door.purpose == "join" else "Reset" }} for {{ door.email }}</strong>
+    <span class="small faint">Shown once. Expires {{ door.expires_at | relative_date }}.</span>
+  </div>
+  <div class="door-made__link"><code>{{ door.link }}</code></div>
+  <div class="door-made__code" aria-label="Code">{{ door.code_display }}</div>
+  <pre class="sr-only" id="door-message-{{ door.id }}">{{ door.message }}</pre>
+  <div class="actions" style="justify-content: flex-start">
+    <button class="btn btn--primary btn--small" type="button" data-copy="#door-message-{{ door.id }}">Copy message</button>
+  </div>
+</div>
+{% endif %}
+{% with oob=True %}{% include "admin/people_table.html" %}{% include "admin/doors_table.html" %}{% endwith %}

@@ -1,4 +1,25 @@
 {# The sidebar: you, My Tasks, Teams, then public and private projects. #}
-<nav class="sidebar" id="sidebar" aria-label="Projects">
+<nav class="sidebar" id="sidebar" aria-label="Navigation">
   <a class="sidebar__brand" href="/">{% include "components/logo.html" %}<span>Cairn</span></a>
+  {% if me %}
+  <a class="nav-item" href="/" {% if path == "/" %}aria-current="page"{% endif %}>
+    <span class="emoji">✅</span><span class="nav-item__label">My Tasks</span>
+  </a>
+  <div class="grow"></div>
+  {% if me.is_admin %}
+  <a class="nav-item nav-item--quiet" href="/admin/people" {% if path.startswith("/admin") %}aria-current="page"{% endif %}>
+    <span class="emoji">🗝️</span><span class="nav-item__label">Admin</span>
+  </a>
+  {% endif %}
+  <a class="nav-item nav-item--quiet" href="/settings" {% if path == "/settings" %}aria-current="page"{% endif %}>
+    <span class="avatar {{ me.colour | colour }}" style="width: 20px; height: 20px; font-size: 9px">{{ me.display_name | initials }}</span>
+    <span class="nav-item__label">{{ me.display_name }}</span>
+  </a>
+  <form method="post" action="/logout">
+    {% include "components/csrf.html" %}
+    <button class="nav-item nav-item--quiet btn--quiet" style="width: 100%; border: 0; background: none; font: inherit; cursor: pointer" type="submit">
+      <span class="emoji">👋</span><span class="nav-item__label" style="text-align: left">Sign out</span>
+    </button>
+  </form>
+  {% endif %}
 </nav>

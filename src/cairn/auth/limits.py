@@ -1,0 +1,41 @@
+"""A small in-memory rate limit, per client address and per kind of attempt.
+
+One process serves Cairn, so memory is the right place for this. It forgets on restart,
+which is fine: it is there to slow guessing, not to keep records.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import defaultdict, deque
+
+
+class RateLimit:
+    def __init__(self, attempts: int, seconds: float) -> None:
+        self.attempts = attempts
+        self.seconds = seconds
+        self._seen: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def allow(self, key: str) -> bool:
+        """Record an attempt for `key`; False once it has had too many in the window."""
+        now = time.monotonic()
+        with self._lock:
+            seen = self._seen[key]
+            while seen and now - seen[0] > self.seconds:
+                seen.popleft()
+            if len(seen) >= self.attempts:
+                return False
+            seen.append(now)
+            return True
+
+    def reset(self) -> None:
+        with self._lock:
+            self._seen.clear()
+
+
+# Ten tries every five minutes from one address, for each form that takes a secret.
+SIGN_IN = RateLimit(attempts=10, seconds=300)
+DOORS = RateLimit(attempts=10, seconds=300)
+TOKENS = RateLimit(attempts=20, seconds=300)

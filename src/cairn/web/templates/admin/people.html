@@ -1,0 +1,34 @@
+{% extends layout %}
+{% block title %}People · Cairn{% endblock %}
+{% block main %}
+<header class="view__header"><h1>Admin</h1></header>
+{% include "admin/tabs.html" %}
+
+<section class="card stack">
+  <h2>Invite someone</h2>
+  <p class="muted small">Cairn makes a link and an 8-digit code bound to their email. Send both yourself; nothing is emailed.</p>
+  <form class="invite-form" hx-post="/admin/doors" hx-target="#door-result" hx-swap="innerHTML">
+    <div class="field grow">
+      <label for="invite-email">Email</label>
+      <input id="invite-email" name="email" type="email" required placeholder="someone@example.org">
+    </div>
+    <div class="field grow">
+      <label for="invite-note">Note <span class="faint">(optional)</span></label>
+      <input id="invite-note" name="note" type="text" placeholder="Program committee">
+    </div>
+    <label class="check"><input type="checkbox" name="admin"> Admin</label>
+    <button class="btn btn--primary" type="submit">Invite</button>
+  </form>
+  <div id="door-result"></div>
+</section>
+
+<section class="stack" style="margin-top: var(--s5)">
+  <h2>People</h2>
+  {% include "admin/people_table.html" %}
+</section>
+
+<section class="stack" style="margin-top: var(--s5)">
+  <h2>Doors</h2>
+  {% include "admin/doors_table.html" %}
+</section>
+{% endblock %}

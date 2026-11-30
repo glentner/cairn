@@ -1,0 +1,61 @@
+# How Cairn is put together
+
+One Python process, one SQLite file, server-rendered HTML with htmx. This page is the map;
+each module's docstring says the rest.
+
+```
+src/cairn/
+├── config.py           settings: CAIRN_* env over cairn.toml over defaults
+├── db/                 plain SQL, one module per aggregate; no ORM
+│   ├── __init__.py     Database: one writer (BEGIN IMMEDIATE) + a read-only connection per thread
+│   ├── migrate.py      numbered .sql files, PRAGMA user_version, a backup before migrating data
+│   └── migrations/     001_initial.sql holds the whole schema and its conventions
+├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
+├── backup.py           VACUUM INTO, quick_check, retention, and the scheduler thread
+├── cli/                `cairn …` subcommands, one small CmdKit Application each
+└── web/
+    ├── __init__.py     create_app(): lifespan, auth, CSRF, templates, static files
+    ├── http.py         route decorators, page()/fragment(), Form, DB/Config dependencies
+    ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
+    ├── routes/         one module per area, each ending in ROUTES = [...]
+    ├── templates/      layouts/, components/ (one partial per component), and views
+    └── static/         cairn.css, cairn.js, vendored htmx and SortableJS
+```
+
+## Conventions
+
+**SQL.** Functions in `cairn.db.<aggregate>` take the connection as their first argument and
+return `sqlite3.Row`s (or a small frozen dataclass, like `User`). Reads use `db.read`; writes
+happen inside `with db.write() as conn:`, which is one `BEGIN IMMEDIATE` transaction. Nothing
+slow (password hashing, rendering) runs inside a write. Instants are UTC text
+(`'YYYY-MM-DDTHH:MM:SSZ'`, `cairn.db.now()`), dates `'YYYY-MM-DD'`.
+
+**Schema changes** are a new `NNN_name.sql` in `db/migrations/`. Migrating a database that
+already has data writes a backup first, automatically.
+
+**Visibility** is one rule in one place (`cairn.db.visibility`): a user sees every public
+project and the private projects they own; a task is visible when one of its homes is.
+
+**Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
+thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values
+as `FromPath[int]`. `request.user` is the signed-in `User`.
+
+**Views and fragments.** A view template starts with `{% extends layout %}` and fills
+`{% block main %}`; `page()` makes it the whole app shell on a direct load and only the block
+on an htmx request, so every URL loads by itself. A component (a row, a cell, the pane) is
+one partial under `templates/components/` and is returned alone with `fragment()`.
+
+**Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
+forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF.
+
+**Feel.** Colours are the twelve pastel names (`sky`, `lilac`, … `slate`); `{{ name | colour }}`
+gives the class that sets `--tint`, `--tint-ink` and `--tint-dot`. Spacing uses `--s1`…`--s8`,
+radii `--r1`…`--r3`, motion `--fast`/`--mid`/`--slow` with `--spring`.
+
+## Working on it
+
+```sh
+uv sync
+uv run ruff check . && uv run ruff format --check . && uv run pytest
+CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
+```

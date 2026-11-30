@@ -1,0 +1,8 @@
+{% extends "layouts/bare.html" %}
+{% from "components/empty.html" import empty %}
+{% block main %}
+<div class="card">
+  {{ empty("Not for you, sorry", message) }}
+  <div class="actions" style="justify-content: center"><a class="btn" href="/">Back to Cairn</a></div>
+</div>
+{% endblock %}

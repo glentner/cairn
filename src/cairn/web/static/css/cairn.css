@@ -388,3 +388,39 @@ input.code {
   .view { padding: var(--s4); }
   .pane { position: fixed; inset: 0; width: 100%; z-index: 10; }
 }
+
+/* Tabs ---------------------------------------------------------------------------------- */
+
+.tabs {
+  display: inline-flex; gap: 2px;
+  padding: 3px;
+  margin-bottom: var(--s5);
+  background: var(--hover);
+  border-radius: var(--r-pill);
+}
+.tab {
+  padding: 5px var(--s4);
+  border-radius: var(--r-pill);
+  color: var(--ink-2); font-weight: 560; font-size: 13px;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.tab:hover { color: var(--ink); }
+.tab[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
+
+/* Admin: invite form and the one-time door card ----------------------------------------- */
+
+.invite-form { display: flex; align-items: flex-end; gap: var(--s3); flex-wrap: wrap; }
+.invite-form .field { margin: 0; min-width: 200px; }
+.check { display: inline-flex; align-items: center; gap: var(--s2); margin: 0 0 9px; font-size: 13px; color: var(--ink); }
+
+.door-made {
+  margin-top: var(--s4);
+  padding: var(--s4);
+  border-radius: var(--r2);
+  background: var(--tint);
+  color: var(--tint-ink);
+  animation: fade-in var(--mid) var(--spring);
+}
+.door-made__link { margin: var(--s3) 0 var(--s2); word-break: break-all; }
+.door-made__link code { font-size: 13px; }
+.door-made__code { font-family: var(--font-mono); font-size: 28px; font-weight: 600; letter-spacing: 0.12em; }

@@ -12,15 +12,19 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from litestar import Litestar
+from litestar import Litestar, Request, Response
+from litestar.config.csrf import CSRFConfig
 from litestar.datastructures import State
 from litestar.di import Provide
+from litestar.exceptions import NotAuthorizedException, PermissionDeniedException
 from litestar.plugins.jinja import JinjaTemplateEngine
+from litestar.response import Redirect, Template
 from litestar.static_files import create_static_files_router
 from litestar.template.config import TemplateConfig
 from litestar_htmx import HTMXPlugin
 
 from cairn import __version__
+from cairn.auth.sessions import build_auth
 from cairn.backup import Scheduler
 from cairn.config import Settings, settings
 from cairn.db import Database
@@ -65,6 +69,16 @@ def create_app(config: Settings | None = None) -> Litestar:
         engine_callback=configure_jinja,
     )
 
+    auth = build_auth(config)
+    csrf = CSRFConfig(
+        secret=config.secret,
+        cookie_name="cairn_csrf",
+        header_name="x-csrftoken",
+        cookie_secure=config.secure_cookies,
+        cookie_samesite="lax",
+        exclude=["^/api/", "^/healthz$"],
+    )
+
     return Litestar(
         route_handlers=[
             *ROUTES,
@@ -76,7 +90,29 @@ def create_app(config: Settings | None = None) -> Litestar:
         },
         template_config=templates,
         plugins=[HTMXPlugin()],
+        on_app_init=[auth.on_app_init],
+        csrf_config=csrf,
+        exception_handlers={
+            NotAuthorizedException: not_signed_in,
+            PermissionDeniedException: not_allowed,
+        },
         lifespan=[lifespan],
         state=State({"db": db, "config": config}),
         debug=config.development,
     )
+
+
+def not_signed_in(request: Request, exc: NotAuthorizedException) -> Response:
+    """The API answers 401; a page sends the browser to sign in, and comes back after."""
+    if request.url.path.startswith("/api/"):
+        return Response({"error": "not signed in"}, status_code=401)
+    target = "/login" if request.url.path == "/" else f"/login?next={request.url.path}"
+    if request.headers.get("hx-request"):
+        return Response(None, status_code=401, headers={"HX-Redirect": target})
+    return Redirect(target)
+
+
+def not_allowed(request: Request, exc: PermissionDeniedException) -> Response:
+    if request.url.path.startswith("/api/"):
+        return Response({"error": exc.detail}, status_code=403)
+    return Template("errors/forbidden.html", context={"message": exc.detail}, status_code=403)

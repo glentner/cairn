@@ -1,6 +1,6 @@
 {% extends layout %}
 {% from "components/empty.html" import empty %}
 {% block main %}
-<header class="view__header"><h1>Welcome</h1></header>
-{{ empty("Nothing here yet", "Make the first admin with  cairn invite --email you@example.org --admin") }}
+<header class="view__header"><h1>Hello, {{ me.display_name }}</h1></header>
+{{ empty("Nothing here yet", "Projects and tasks arrive in the next slice.") }}
 {% endblock %}

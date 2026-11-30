@@ -127,8 +127,8 @@ def test_static_assets(client):
 
 
 def test_views_render_whole_or_as_a_fragment(client):
-    whole = client.get("/")
+    whole = client.get("/login")
     assert whole.status_code == 200
-    assert "<!doctype html>" in whole.text and 'class="sidebar"' in whole.text
-    part = client.get("/", headers={"hx-request": "true"})
-    assert "<!doctype html>" not in part.text and "Nothing here yet" in part.text
+    assert "<!doctype html>" in whole.text and "Welcome back" in whole.text
+    part = client.get("/login", headers={"hx-request": "true"})
+    assert "<!doctype html>" not in part.text and "Welcome back" in part.text

@@ -1,0 +1,9 @@
+{% extends layout %}
+{% block title %}Settings · Cairn{% endblock %}
+{% block main %}
+<header class="view__header"><h1>Settings</h1></header>
+<section class="card stack" style="max-width: 520px">
+  <h2>Password</h2>
+  {% include "account/password_form.html" %}
+</section>
+{% endblock %}

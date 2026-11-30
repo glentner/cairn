@@ -1,7 +1,7 @@
 """Small helpers every route module uses.
 
-Handlers are plain functions that run in a worker thread (SQLite calls are synchronous),
-so the route decorators here are Litestar's with `sync_to_thread=True` already set.
+Handlers are plain functions that run in a worker thread (SQLite calls are synchronous):
+the route decorators here are Litestar's, wrapped by `threaded()`.
 
 `page()` renders a view whole on a direct load and only its fragment on an htmx request:
 view templates start with `{% extends layout %}`, and `layout` is the full app shell or a
@@ -10,26 +10,60 @@ bare fragment depending on who asked. Every view therefore has a URL that loads 
 
 from __future__ import annotations
 
-from functools import partial
-from typing import Any
+from collections.abc import Callable
+from functools import partial, wraps
+from typing import Annotated, Any
 
+import anyio
 import litestar
 from litestar import Request
 from litestar.di import NamedDependency
+from litestar.enums import RequestEncodingType
+from litestar.params import Body, FromPath
 from litestar.response import Template
 
 from cairn.config import Settings
 from cairn.db import Database
 
+__all__ = ["FromPath"]
+
 # What a handler can ask for by name.
 DB = NamedDependency[Database]
 Config = NamedDependency[Settings]
 
-get = partial(litestar.get, sync_to_thread=True)
-post = partial(litestar.post, sync_to_thread=True)
-put = partial(litestar.put, sync_to_thread=True)
-patch = partial(litestar.patch, sync_to_thread=True)
-delete = partial(litestar.delete, sync_to_thread=True, status_code=200)
+# A submitted HTML form, as a plain dict of strings.
+Form = Annotated[dict[str, str], Body(media_type=RequestEncodingType.URL_ENCODED)]
+
+
+def threaded(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Run a plain handler in a worker thread, so SQLite and argon2 never block the loop.
+
+    Litestar's own `sync_to_thread=True` wraps a GET handler twice when a POST shares its
+    path (2.25.0), so handlers reach Litestar already async, through this.
+    """
+
+    @wraps(fn)
+    async def handler(*args: Any, **kwargs: Any) -> Any:
+        return await anyio.to_thread.run_sync(partial(fn, *args, **kwargs))
+
+    return handler
+
+
+def _route(decorator: Callable[..., Any], **defaults: Any) -> Callable[..., Any]:
+    def route(path: str, **options: Any) -> Callable[[Callable[..., Any]], Any]:
+        def register(fn: Callable[..., Any]) -> Any:
+            return decorator(path, **defaults, **options)(threaded(fn))
+
+        return register
+
+    return route
+
+
+get = _route(litestar.get)
+post = _route(litestar.post)
+put = _route(litestar.put)
+patch = _route(litestar.patch)
+delete = _route(litestar.delete, status_code=200)
 
 APP_LAYOUT = "layouts/app.html"
 BARE_LAYOUT = "layouts/bare.html"
@@ -47,9 +81,20 @@ def page(
 ) -> Template:
     """A view: whole page on a direct load, fragment on an htmx request."""
     context.setdefault("layout", FRAGMENT_LAYOUT if is_htmx(request) else layout)
+    context.setdefault("me", request.scope.get("user"))
+    context.setdefault("path", request.url.path)
     return Template(template_name=template, context=context, status_code=status)
 
 
 def fragment(template: str, *, status: int = 200, **context: Any) -> Template:
     """A component on its own, for htmx swaps (a row, a cell, the pane)."""
     return Template(template_name=template, context=context, status_code=status)
+
+
+def client_ip(request: Request) -> str:
+    """The client's address; uvicorn rewrites it from forwarded headers of trusted proxies."""
+    return request.client.host if request.client else "unknown"
+
+
+def checked(form: dict[str, str], name: str) -> bool:
+    return form.get(name) in ("on", "true", "1", "yes")

@@ -1,0 +1,20 @@
+{% extends layout %}
+{% block title %}Come in · Cairn{% endblock %}
+{% block main %}
+<form class="card stack" method="post" action="/door/{{ token }}">
+  {% include "components/csrf.html" %}
+  <h1>Come on in</h1>
+  <p class="muted">Enter the email address this link was made for, and the 8-digit code that came with it.</p>
+  {% if error %}<div class="notice notice--error" role="alert">{{ error }}</div>{% endif %}
+  <div class="field">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="email" required autofocus value="{{ email or '' }}">
+  </div>
+  <div class="field">
+    <label for="code">Code</label>
+    <input id="code" name="code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+           placeholder="1234 5678" maxlength="12" required>
+  </div>
+  <button class="btn btn--primary btn--block" type="submit">Continue</button>
+</form>
+{% endblock %}

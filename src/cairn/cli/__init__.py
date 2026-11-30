@@ -9,7 +9,8 @@ from cmdkit.app import Application, ApplicationGroup
 from cmdkit.cli import Interface
 
 from cairn import __version__
-from cairn.cli import data, serve
+from cairn.auth.doors import DoorError
+from cairn.cli import data, doors, serve
 from cairn.config import ConfigError
 
 USAGE = """\
@@ -40,6 +41,11 @@ Settings come from CAIRN_* environment variables over cairn.toml; see README.md.
 """
 
 
+def _door_error(error: Exception) -> int:
+    print(f"cairn: {error}", file=sys.stderr)
+    return 1
+
+
 class Cairn(ApplicationGroup):
     interface = Interface("cairn", USAGE, HELP)
     interface.add_argument("command")
@@ -47,6 +53,8 @@ class Cairn(ApplicationGroup):
     commands: dict[str, type[Application]] = {
         "init": data.Init,
         "serve": serve.Serve,
+        "invite": doors.Invite,
+        "reset": doors.Reset,
         "backup": data.Backup,
         "backups": data.Backups,
         "restore": data.Restore,
@@ -62,5 +70,9 @@ def main() -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
-    Application.exceptions = {**Application.exceptions, ConfigError: report_config_error}
+    Application.exceptions = {
+        **Application.exceptions,
+        ConfigError: report_config_error,
+        DoorError: _door_error,
+    }
     return Cairn.main(sys.argv[1:])

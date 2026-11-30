@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from cairn import db as sql
-from cairn.db import Database
+from cairn.db import Database, doors
 
 log = logging.getLogger(__name__)
 
@@ -186,8 +186,6 @@ class Scheduler:
         except Exception:
             log.exception("scheduler: backup crashed")
         try:
-            from cairn.db import doors
-
             with self.db.write() as conn:
                 doors.prune_expired(conn)
         except Exception:
