@@ -123,6 +123,10 @@ def _move(
         raise Invalid("A subtask lives where its parent does.")
     if section_id is not None:
         section = sections.get(conn, section_id)
+        if section is not None and not visibility.can_see_project(
+            conn, me.id, section["project_id"]
+        ):
+            section = None  # a private project's section answers like a missing one
         if section is None or project_id not in (UNSET, section["project_id"]):
             raise Invalid("That section isn't in that project.")
         project_id = section["project_id"]

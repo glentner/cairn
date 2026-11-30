@@ -19,8 +19,9 @@ Authorization: Bearer ck_<id>.<secret>
 There is no token to trade and nothing to refresh: the key itself is checked on every request,
 so revoking it takes effect on the next one (and walking a password-reset door revokes all of
 a person's keys). A missing, wrong or revoked key, or a disabled account, gets a `401`
-before any MCP is spoken; too many wrong tries from one address, or for one key id, get a
-`429` for a few minutes (the same limits as `POST /api/v1/auth/token`, counted together).
+before any MCP is spoken; twenty wrong keys from one address within five minutes get that
+address a `429` for a few minutes. Only wrong keys count, so a client with the right key is
+never slowed, and nothing anyone sends can lock a key out.
 
 A client's configuration, in the usual JSON shape (the key here is made up):
 
@@ -75,9 +76,10 @@ A key carries exactly its owner's rights (B19): every tool goes through the same
 - **Seeing:** every public project and your own private ones; a task when one of its projects
   is visible. Anything else is the tool error `not found`, exactly like a task that doesn't
   exist.
-- **Changing:** a project's structure (its sections, creating tasks in it) is for its editors;
-  a task's content (title, notes, dates, completing) for its assignee, its owning team's
-  members and its projects' editors; its assignee and team for its projects' editors only;
+- **Changing:** a project's structure (its sections, creating tasks in it) is for its editors
+  and admins; a task's content (title, notes, dates, completing) for its assignee, its owning
+  team's members, its projects' editors and admins; its assignee and team for its projects'
+  editors and admins;
   comments for anyone who sees the task. A refusal is a tool error with the rule's sentence,
   the same one the web page shows ("Only the project's editors can change who this task is
   assigned to."), and changes nothing. If any part of an `update_task` is refused, none of it

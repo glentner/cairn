@@ -42,6 +42,15 @@ class RateLimit:
             seen = self._seen.get(key)
             return bool(seen) and sum(now - t <= self.seconds for t in seen) >= self.attempts
 
+    def forgive(self, key: str) -> None:
+        """Take back the newest attempt for `key`: a slot reserved with `allow()` before
+        checking a secret, returned when the secret was right. Reserving first keeps
+        concurrent requests from slipping past the limit between the check and the record."""
+        with self._lock:
+            seen = self._seen.get(key)
+            if seen:
+                seen.pop()
+
     def _sweep(self, now: float) -> None:
         """Forget every key whose newest attempt has left the window: at most once a window,
         so each attempt stays cheap and the table holds only keys seen within about two."""
@@ -67,3 +76,7 @@ ACCOUNT = RateLimit(attempts=10, seconds=300)  # per person signed in as (else n
 DOORS = RateLimit(attempts=10, seconds=300)
 TOKENS = RateLimit(attempts=20, seconds=300)
 TOKEN_KEYS = RateLimit(attempts=10, seconds=300)  # per API key id, from anywhere
+# Wrong keys at /mcp, per address. Only misses count (a standing connection sends its key on
+# every request), and there's no per-key-id limit: a key's secret is 256 random bits, so such
+# a limit would protect nothing and would let anyone who knows an id lock the real key out.
+MCP = RateLimit(attempts=20, seconds=300)

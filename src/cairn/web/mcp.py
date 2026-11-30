@@ -79,10 +79,10 @@ one of its projects. Anything else answers "not found", exactly like something t
 exist.
 
 Changing (a refused change says who may make it, and changes nothing):
-- A project's structure (sections, creating tasks in it): its editors only.
+- A project's structure (sections, creating tasks in it): its editors, and admins.
 - A task's content (title, notes, dates, completing it): its assignee, its owning team's
-  members, and the editors of its projects.
-- A task's assignee and team: the editors of its projects only.
+  members, the editors of its projects, and admins.
+- A task's assignee and team: the editors of its projects, and admins.
 - Comments: anyone who can see the task.
 
 Every id is an integer from these tools. Dates are YYYY-MM-DD. Every change you make is
@@ -127,7 +127,9 @@ def _invalid(error: msgspec.ValidationError) -> str:
     return f"{where[1]}: {message}" if where else message
 
 
-def tool(fn: Callable[..., Any] | None = None, *, read_only: bool = False) -> Any:
+def tool(
+    fn: Callable[..., Any] | None = None, *, read_only: bool = False, destructive: bool = False
+) -> Any:
     """Register a tool, its refusals turned into tool errors carrying the API's sentences."""
 
     def register(fn: Callable[..., Any]) -> Any:
@@ -144,7 +146,9 @@ def tool(fn: Callable[..., Any] | None = None, *, read_only: bool = False) -> An
             except msgspec.ValidationError as error:
                 raise ToolError(_invalid(error)) from None
 
-        annotations = {"readOnlyHint": True} if read_only else {"destructiveHint": False}
+        # MCP's hints: read-only tools change nothing; a destructive one can overwrite or
+        # clear what's there (so a client may ask first); the rest only add.
+        annotations = {"readOnlyHint": True} if read_only else {"destructiveHint": destructive}
         return server.tool(run, annotations=annotations)
 
     return register(fn) if fn is not None else register
@@ -239,7 +243,7 @@ def list_attachments(
 
 def _target(task_id: int | None, project_id: int | None) -> Target:
     if (task_id is None) == (project_id is None):
-        raise ToolError("Give either task_id or project_id, not both.")
+        raise ToolError("Give exactly one of task_id or project_id.")
     return Target("task", task_id) if task_id is not None else Target("project", project_id)
 
 
@@ -281,7 +285,7 @@ def create_task(
     return _detail(c, task_id)
 
 
-@tool
+@tool(destructive=True)
 def update_task(
     task_id: TaskId,
     title: Annotated[str | None, Field(description="A new title.")] = None,
@@ -399,13 +403,12 @@ def authenticate(request: Request) -> Caller | tuple[int, str]:
         return 401, NO_KEY
     key_id, _, secret = credential.strip().partition(".")
     address = client_ip(request)
-    if limits.TOKENS.blocked(address) or limits.TOKEN_KEYS.blocked(key_id):
+    if not limits.MCP.allow(address):  # reserve a slot first, so a burst can't slip past
         return 429, token.SLOW_DOWN
     key = api_keys.verify(db.read, key_id, secret) if secret else None
     if key is None:
-        limits.TOKENS.allow(address)
-        limits.TOKEN_KEYS.allow(key_id)
-        return 401, token.NO_MATCH
+        return 401, token.NO_MATCH  # the reserved slot stays spent: a miss counts
+    limits.MCP.forgive(address)  # the right key: hand the slot back
     with db.write() as conn:
         api_keys.touch(conn, key["key_id"])
     user = users.get(db.read, key["user_id"])

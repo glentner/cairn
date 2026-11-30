@@ -523,3 +523,20 @@ def test_patch_logs_completion_once_and_takes_fields_alone(client, db, people, b
     )
     assert again.status_code == 200, again.text
     assert completions() == [("false", "true")]
+
+
+def test_a_section_in_a_private_project_answers_like_a_missing_one(client, db, people, bo_api):
+    """Review finding: moving a task to a section of a project you can't see said "the task
+    isn't in that project", revealing that the section exists."""
+    ada, bo = people
+    _, _, auth = bo_api
+    shared = make_project(db, ada, "Workshop")
+    secret = make_project(db, ada, "Ada's private", visibility="private")
+    make_editor(db, shared, bo)
+    task = make_task(db, ada, shared, "Print badges")
+    with db.write() as conn:
+        hidden = sections.create(conn, secret, "Hidden")
+    private = client.patch(f"/api/v1/tasks/{task}", headers=auth, json={"section_id": hidden})
+    missing = client.patch(f"/api/v1/tasks/{task}", headers=auth, json={"section_id": 999999})
+    assert private.status_code == missing.status_code == 400
+    assert private.json() == missing.json()

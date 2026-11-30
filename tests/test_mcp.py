@@ -212,29 +212,59 @@ def test_a_request_needs_a_live_key(client, db, people, browser):
     assert initialize(client, {"Authorization": f"Bearer {key_id}.{secret}"}).status_code == 401
 
 
-def test_failed_keys_are_rate_limited(client, db, people, browser):
+def test_failed_keys_are_rate_limited_per_address_only(client, db, people, browser):
+    """Only wrong keys count, per address; no one can lock a key out by knowing its id."""
     key_id, secret = key_for(client, browser, "bo")
     good = {"Authorization": f"Bearer {key_id}.{secret}"}
     # The right key isn't counted: a standing connection sends it on every request.
-    for _ in range(limits.TOKEN_KEYS.attempts + 5):
+    for _ in range(limits.MCP.attempts + 5):
         assert initialize(client, good).status_code == 200
-    # Wrong secrets for this key id are, the same as at the token exchange.
-    for _ in range(limits.TOKEN_KEYS.attempts):
+    # Successful token exchanges don't spend /mcp's tries either.
+    for _ in range(limits.TOKEN_KEYS.attempts - 1):
+        assert (
+            client.post("/api/v1/auth/token", json={"key_id": key_id, "secret": secret}).status_code
+            == 200
+        )
+    assert initialize(client, good).status_code == 200
+    # Wrong secrets run out the address's tries, after which even the right key waits there.
+    for _ in range(limits.MCP.attempts):
         assert initialize(client, {"Authorization": f"Bearer {key_id}.wrong"}).status_code == 401
     slowed = initialize(client, good)
     assert slowed.status_code == 429
     assert slowed.json() == {"error": "Too many tries. Wait a few minutes, then try again."}
-    # And the token exchange shares the count.
-    traded = client.post("/api/v1/auth/token", json={"key_id": key_id, "secret": secret})
-    assert traded.status_code == 429
+    # From another address the real key still works: wrong tries for its id locked nothing.
+    limits.MCP.reset()
+    assert initialize(client, good).status_code == 200
 
-    # Per address, too: other key ids from the same place run out the address's tries.
-    limits.TOKEN_KEYS.reset()
-    limits.TOKENS.reset()
-    for n in range(limits.TOKENS.attempts):
-        bad = {"Authorization": f"Bearer ck_guess{n:014d}.wrong"}
-        assert initialize(client, bad).status_code == 401
-    assert initialize(client, good).status_code == 429
+
+def test_a_burst_of_wrong_keys_cant_slip_past_the_limit(client, db, people, browser):
+    """Review finding: check, verify and record were separate steps, so concurrent requests
+    got past the limit. A slot is now reserved before the key is checked."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from cairn.web.mcp import authenticate
+
+    key_id, _ = key_for(client, browser, "bo")
+
+    from litestar import Request
+
+    def attempt(_):
+        scope = {
+            "type": "http",
+            "app": client.app,
+            "method": "POST",
+            "path": "/mcp",
+            "headers": [(b"authorization", f"Bearer {key_id}.wrong".encode())],
+            "client": ("198.51.100.7", 1),
+            "query_string": b"",
+            "litestar_app": client.app,
+        }
+        return authenticate(Request(scope))[0]
+
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        statuses = list(pool.map(attempt, range(100)))
+    assert statuses.count(401) == limits.MCP.attempts
+    assert statuses.count(429) == 100 - limits.MCP.attempts
 
 
 def test_mcp_is_outside_csrf_and_sessions(client, people, browser):
@@ -306,7 +336,7 @@ def test_reads(client, db, people, world, browser):
     assert link["kind"] == "link" and link["provider"]["label"] == "Google Sheets"
     assert bo_mcp.call("list_attachments", task_id=w.owned) == detail["attachments"]
     assert bo_mcp.call("list_attachments", project_id=w.conference) == []
-    assert "not both" in bo_mcp.refusal("list_attachments")
+    assert "exactly one" in bo_mcp.refusal("list_attachments")
 
     teams_listed = {t["name"]: t for t in bo_mcp.call("list_teams")}
     assert teams_listed["Program committee"]["member_ids"] == [bo.id]
