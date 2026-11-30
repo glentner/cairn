@@ -1,0 +1,408 @@
+"""Custom fields (B11): a project's columns, the shared library's fields and options, and the
+value edits made from a list cell or from the pane.
+
+Columns. The "+" at the end of the list's column header opens a dialog that adds a library
+field, or a new one, as the project's last column. Each column's header has a small menu:
+edit the field, move it left or right, or remove it (its values stay with the tasks). These
+answer with the list, redrawn; a pane that is open stays open.
+
+Fields and options. Anyone signed in may rename a field and edit its options (add, rename,
+recolour, reorder, archive) in its dialog; the library is shared, so there is no project to
+check. Closing the dialog redraws the list it was opened from.
+
+Values. A value belongs to the task, so one edit shows wherever the task's row or pane does:
+the answer carries the row cell's and the pane's copies out of band, whichever asked. Pickers
+(selects and person) load their choices when they open. Every value route first checks that
+the viewer can see the task, and that the field is one of its visible homes' columns.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from litestar import Request, Response
+from litestar.exceptions import NotFoundException
+from litestar.response import Template
+
+from cairn.db import fields, tasks, users, visibility
+from cairn.db.fields import Field
+from cairn.db.users import User
+from cairn.web.filters import COLOURS
+from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, post
+from cairn.web.routes.projects import project_or_404, project_page
+from cairn.web.routes.tasks import _pane_shows, _refuse, pane_context, task_or_404
+
+_PANE_URL = re.compile(r"^/t/(\d+)$")
+
+
+def _int(value: str | None) -> int | None:
+    value = (value or "").strip()
+    return int(value) if value.isdigit() else None
+
+
+def field_or_404(conn: sqlite3.Connection, field_id: int) -> Field:
+    found = fields.get(conn, field_id)
+    if found is None:
+        raise NotFoundException()
+    return found
+
+
+def _list(request: Request, conn: sqlite3.Connection, project: sqlite3.Row) -> Template:
+    """The project's list, redrawn after a column changed, as the page shows it now.
+
+    The list keeps "show completed" from the page's URL, and a pane open on one of the
+    project's tasks (`/t/<id>`) stays open beside it.
+    """
+    current = urlparse(request.headers.get("hx-current-url", ""))
+    completed = parse_qs(current.query).get("completed", [""])[0] in ("1", "true")
+    extra: dict[str, Any] = {}
+    if (match := _PANE_URL.match(current.path)) and visibility.can_see_task(
+        conn, request.user.id, int(match[1])
+    ):
+        task = tasks.get(conn, int(match[1]))
+        context = pane_context(conn, request.user, task, back=project["id"])
+        if context["back"]["id"] == project["id"]:
+            extra = {**context, "open_id": task["id"]}
+            completed = completed or bool(task["completed_at"])
+    return project_page(request, conn, project, completed=completed, **extra)
+
+
+def _to_list(template: Template) -> Template:
+    """Send a redrawn list to the view, whatever element asked (a dialog, a menu)."""
+    template.headers.update({"HX-Retarget": "#view", "HX-Reswap": "innerHTML"})
+    return template
+
+
+@get("/p/{project_id:int}/list")
+def refresh_list(request: Request, db: DB, project_id: FromPath[int]) -> Template:
+    """The list alone, as the page shows it: what a closing field dialog asks for."""
+    return _list(request, db.read, project_or_404(db.read, request.user, project_id))
+
+
+# Columns ----------------------------------------------------------------------------------
+
+
+def _add_dialog(request: Request, conn: sqlite3.Connection, project: sqlite3.Row, **extra: Any):
+    shown = {f.id for f in fields.columns(conn, project["id"])}
+    return fragment(
+        "fields/add.html",
+        project=project,
+        library=[f for f in fields.library(conn) if f.id not in shown],
+        types=fields.TYPES,
+        precisions=range(fields.PRECISION_MAX + 1),
+        values=extra.pop("values", {"type": "text", "precision": "0"}),
+        **extra,
+    )
+
+
+@get("/p/{project_id:int}/fields/new")
+def new_column(request: Request, db: DB, project_id: FromPath[int]) -> Template:
+    project = project_or_404(db.read, request.user, project_id)
+    return _add_dialog(request, db.read, project)
+
+
+@post("/p/{project_id:int}/fields")
+def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) -> Template:
+    """Add a library field (`field`) as the last column, or make a new one and add it."""
+    project = project_or_404(db.read, request.user, project_id)
+    try:
+        if "field" in data:
+            existing = _int(data.get("field"))
+            if existing is None or fields.get(db.read, existing) is None:
+                raise tasks.Invalid("Pick a field to add.")
+            with db.write() as conn:
+                fields.add_column(conn, project_id, existing)
+        else:
+            kind = data.get("type", "")
+            settings = fields.clean_settings(kind, data)
+            labels = _labels(data.get("options", "")) if kind in fields.SELECTS else []
+            with db.write() as conn:
+                field_id = fields.create(
+                    conn,
+                    name=data.get("name", ""),
+                    type=kind,
+                    settings=settings,
+                    created_by=request.user.id,
+                )
+                for i, label in enumerate(labels):
+                    fields.add_option(conn, field_id, label, COLOURS[i % len(COLOURS)])
+                fields.add_column(conn, project_id, field_id)
+    except tasks.Invalid as error:
+        return _add_dialog(request, db.read, project, values=data, error=str(error))
+    return _to_list(_list(request, db.read, project))
+
+
+def _labels(text: str) -> list[str]:
+    """Options typed one per line in the new-field dialog, blanks and repeats dropped."""
+    labels = [" ".join(line.split()) for line in text.splitlines()]
+    return list(dict.fromkeys(label for label in labels if label))
+
+
+@post("/p/{project_id:int}/fields/{field_id:int}/remove")
+def remove_column(
+    request: Request, db: DB, project_id: FromPath[int], field_id: FromPath[int]
+) -> Template:
+    """Stop showing a field here; every task keeps its value."""
+    project = project_or_404(db.read, request.user, project_id)
+    with db.write() as conn:
+        fields.remove_column(conn, project_id, field_id)
+    return _to_list(_list(request, db.read, project))
+
+
+@post("/p/{project_id:int}/fields/{field_id:int}/move")
+def move_column(
+    request: Request, db: DB, project_id: FromPath[int], field_id: FromPath[int], data: Form
+) -> Template:
+    project = project_or_404(db.read, request.user, project_id)
+    step = {"left": -1, "right": 1}.get(data.get("to", ""), 0)
+    if step:
+        with db.write() as conn:
+            fields.move_column(conn, project_id, field_id, step)
+    return _to_list(_list(request, db.read, project))
+
+
+# A field and its options: the field's dialog ------------------------------------------------
+
+
+def _field_dialog(conn: sqlite3.Connection, fld: Field, project_id: int | None, **extra: Any):
+    return fragment(
+        "fields/edit.html",
+        field=fld,
+        options=fields.options(conn, fld.id, archived=True),
+        project_id=project_id,
+        colours=COLOURS,
+        precisions=range(fields.PRECISION_MAX + 1),
+        **extra,
+    )
+
+
+def _back_to(request: Request, conn: sqlite3.Connection, p: int | None) -> int | None:
+    """The list the dialog was opened from, if the viewer can see it (it gets redrawn)."""
+    return p if p and visibility.can_see_project(conn, request.user.id, p) else None
+
+
+@get("/f/{field_id:int}/edit")
+def edit_field(
+    request: Request,
+    db: DB,
+    field_id: FromPath[int],
+    p: FromQuery[int | None] = None,
+    mine: FromQuery[bool] = False,
+) -> Template:
+    """The field's dialog. Opened beside a project's list (`p`), closing it redraws that list;
+    from My Tasks (`mine`) there is no list of columns to redraw."""
+    conn = db.read
+    back = None if mine else _back_to(request, conn, p)
+    return _field_dialog(conn, field_or_404(conn, field_id), back)
+
+
+@post("/f/{field_id:int}")
+def update_field(
+    request: Request, db: DB, field_id: FromPath[int], data: Form
+) -> Template | Response:
+    """Rename a field, and for a number its places and unit; saved as each one changes."""
+    fld = field_or_404(db.read, field_id)
+    try:
+        settings = {**fld.settings, **fields.clean_settings(fld.type, {**fld.settings, **data})}
+        with db.write() as conn:
+            fields.update(conn, field_id, name=data.get("name", fld.name), settings=settings)
+    except tasks.Invalid as error:
+        return _refuse(error)
+    return Response(None, status_code=204)
+
+
+@post("/f/{field_id:int}/options")
+def add_option(
+    request: Request, db: DB, field_id: FromPath[int], data: Form
+) -> Template | Response:
+    """A new option at the end, in the next colour round the wheel; answered as its line."""
+    fld = field_or_404(db.read, field_id)
+    if fld.type not in fields.SELECTS:
+        raise NotFoundException()
+    try:
+        with db.write() as conn:
+            colour = COLOURS[fields.option_count(conn, field_id) % len(COLOURS)]
+            option_id = fields.add_option(conn, field_id, data.get("label", ""), colour)
+    except tasks.Invalid as error:
+        return _refuse(error)
+    return _option_line(db.read, option_id, fresh=True)
+
+
+def option_or_404(conn: sqlite3.Connection, option_id: int) -> sqlite3.Row:
+    found = fields.option(conn, option_id)
+    if found is None or fields.get(conn, found["field_id"]) is None:
+        raise NotFoundException()
+    return found
+
+
+def _option_line(conn: sqlite3.Connection, option_id: int, **extra: Any) -> Template:
+    return fragment(
+        "fields/option_row.html", option=fields.option(conn, option_id), colours=COLOURS, **extra
+    )
+
+
+@post("/o/{option_id:int}")
+def update_option(
+    request: Request, db: DB, option_id: FromPath[int], data: Form
+) -> Template | Response:
+    """Rename or recolour an option; answered as its line."""
+    option_or_404(db.read, option_id)
+    colour = data.get("colour")
+    if colour is not None and colour not in COLOURS:
+        return _refuse(tasks.Invalid("Pick one of the colours."))
+    try:
+        with db.write() as conn:
+            fields.update_option(conn, option_id, label=data.get("label"), colour=colour)
+    except tasks.Invalid as error:
+        return _refuse(error)
+    return _option_line(db.read, option_id)
+
+
+@post("/o/{option_id:int}/archive")
+def archive_option(request: Request, db: DB, option_id: FromPath[int], data: Form) -> Template:
+    """Archive an option (or, with `restore=1`, bring it back); tasks keep what they hold."""
+    option_or_404(db.read, option_id)
+    with db.write() as conn:
+        fields.archive_option(conn, option_id, archived=data.get("restore") != "1")
+    return _option_line(db.read, option_id)
+
+
+@post("/o/{option_id:int}/move")
+def move_option(request: Request, db: DB, option_id: FromPath[int], data: Form) -> Template:
+    """Move an option up or down its field's list; answered as the whole list."""
+    found = option_or_404(db.read, option_id)
+    step = {"up": -1, "down": 1}.get(data.get("to", ""), 0)
+    if step:
+        with db.write() as conn:
+            fields.move_option(conn, option_id, step)
+    return fragment(
+        "fields/options.html",
+        field=field_or_404(db.read, found["field_id"]),
+        options=fields.options(db.read, found["field_id"], archived=True),
+        colours=COLOURS,
+    )
+
+
+# Values -------------------------------------------------------------------------------------
+
+
+def _task_field(
+    conn: sqlite3.Connection, me: User, task_id: int, field_id: int
+) -> tuple[sqlite3.Row, Field]:
+    """The task, if the viewer can see it, and the field, if one of its visible homes shows it."""
+    task = task_or_404(conn, me, task_id)
+    for fld in fields.of_task(conn, me.id, task_id):
+        if fld.id == field_id:
+            return task, fld
+    raise NotFoundException()
+
+
+@get("/t/{task_id:int}/fields/{field_id:int}/pick")
+def pick(
+    request: Request,
+    db: DB,
+    task_id: FromPath[int],
+    field_id: FromPath[int],
+    where: FromQuery[str] = "row",
+    p: FromQuery[int | None] = None,
+) -> Template:
+    """A picker's choices, loaded as it opens: options with pills, or people with avatars."""
+    conn = db.read
+    task, fld = _task_field(conn, request.user, task_id, field_id)
+    return fragment("fields/picker.html", **_picker(conn, task, fld, where, p))
+
+
+def _picker(
+    conn: sqlite3.Connection, task: sqlite3.Row, fld: Field, where: str, p: int | None
+) -> dict[str, Any]:
+    if not fld.picked:
+        raise NotFoundException()
+    return {
+        "task_id": task["id"],
+        "field": fld,
+        "value": fields.value(conn, task["id"], fld.id),
+        "where": "pane" if where == "pane" else "row",
+        "choices": fields.options(conn, fld.id) if fld.type in fields.SELECTS else [],
+        "people": users.everyone(conn, include_disabled=False) if fld.type == "person" else [],
+        "project_id": p,
+    }
+
+
+@post("/t/{task_id:int}/fields/{field_id:int}")
+def set_value(
+    request: Request, db: DB, task_id: FromPath[int], field_id: FromPath[int], data: Form
+) -> Template | Response:
+    """Set or clear one value (`value`; blank clears); answered with its copies out of band."""
+    task, fld = _task_field(db.read, request.user, task_id, field_id)
+    try:
+        with db.write() as conn:
+            fields.set_value(conn, task_id, fld, data.get("value", ""))
+    except tasks.Invalid as error:
+        return _refuse(error)
+    return _value_changed(request, db.read, task, fld, data)
+
+
+@post("/t/{task_id:int}/fields/{field_id:int}/toggle")
+def toggle_option(
+    request: Request, db: DB, task_id: FromPath[int], field_id: FromPath[int], data: Form
+) -> Template | Response:
+    """A multi select's option on or off; answered with the picker, which stays open."""
+    task, fld = _task_field(db.read, request.user, task_id, field_id)
+    try:
+        with db.write() as conn:
+            fields.toggle_option(conn, task_id, fld, data.get("option", ""))
+    except tasks.Invalid as error:
+        return _refuse(error)
+    where = "pane" if data.get("from") == "pane" else "row"
+    picker = _picker(db.read, task, fld, where, _int(data.get("p")))
+    return _value_changed(request, db.read, task, fld, data, picker=picker)
+
+
+def _value_changed(
+    request: Request,
+    conn: sqlite3.Connection,
+    task: sqlite3.Row,
+    fld: Field,
+    data: dict[str, str],
+    picker: dict[str, Any] | None = None,
+) -> Template:
+    """The value's copies on the page, out of band: the row's cell when the list shows this
+    field (the one that asked, or the list beside the pane), and the pane's when it shows
+    this task."""
+    came_from = data.get("from", "row")
+    project_id = _int(data.get("p"))
+    in_list = came_from == "row" or (
+        data.get("mine") != "1"
+        and project_id is not None
+        and any(c.id == fld.id for c in fields.columns(conn, project_id))
+    )
+    in_pane = came_from == "pane" or _pane_shows(request, task["id"])
+    context = {"task_id": task["id"], "field": fld, "value": fields.value(conn, task["id"], fld.id)}
+    return fragment(
+        "fields/changed.html",
+        **{**context, **(picker or {})},
+        picker=picker is not None,
+        in_list=in_list,
+        in_pane=in_pane,
+    )
+
+
+ROUTES = [
+    refresh_list,
+    new_column,
+    add_column,
+    remove_column,
+    move_column,
+    edit_field,
+    update_field,
+    add_option,
+    update_option,
+    archive_option,
+    move_option,
+    pick,
+    set_value,
+    toggle_option,
+]

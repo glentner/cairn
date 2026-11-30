@@ -15,7 +15,7 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import projects, sections, tasks, visibility
+from cairn.db import fields, projects, sections, tasks, visibility
 from cairn.db.users import User
 from cairn.web.filters import COLOURS
 from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, page, post
@@ -44,7 +44,8 @@ def list_context(
     """What the list template needs: tasks grouped under their sections, in order.
 
     The list query already returns rows grouped by section id and in position order, so
-    grouping is one pass; sections come in their own order from their own query.
+    grouping is one pass; sections come in their own order from their own query. The
+    project's field columns and every row's values come in a few set queries of their own.
     """
     rows = tasks.for_project(conn, project["id"], completed=completed)
     grouped: dict[int | None, list[sqlite3.Row]] = defaultdict(list)
@@ -58,6 +59,18 @@ def list_context(
         "completed": completed,
         "is_empty": not rows and not groups,
         "here": f"/p/{project['id']}",
+        **columns_context(conn, project["id"], [r["id"] for r in rows]),
+    }
+
+
+def columns_context(
+    conn: sqlite3.Connection, project_id: int, task_ids: list[int]
+) -> dict[str, Any]:
+    """A project's field columns and these tasks' values in them, for rows (B11)."""
+    columns = fields.columns(conn, project_id)
+    return {
+        "columns": columns,
+        "values": fields.values_of(conn, task_ids, [f.id for f in columns]),
     }
 
 

@@ -1,6 +1,6 @@
 """Every route handler the app serves, gathered in one list."""
 
-from cairn.web.routes import account, admin, auth, mine, projects, system, tasks, teams
+from cairn.web.routes import account, admin, auth, fields, mine, projects, system, tasks, teams
 
 ROUTES = [
     *system.ROUTES,
@@ -11,4 +11,5 @@ ROUTES = [
     *mine.ROUTES,
     *projects.ROUTES,
     *tasks.ROUTES,
+    *fields.ROUTES,
 ]

@@ -1,0 +1,10 @@
+{# The pane's custom fields (B11): the columns of every home the viewer can see, once each,
+   the list's own project first. Edited the same way as the list's cells. #}
+{% if task_fields %}
+<dl class="fields fields--custom" id="fields-{{ detail.id }}">
+  {% for field in task_fields %}
+  <dt title="{{ field.type_label }}">{{ field.name }}</dt>
+  <dd>{% with task_id=detail.id, value=task_values.get(field.id), where="pane" %}{% include "components/field_cell.html" %}{% endwith %}</dd>
+  {% endfor %}
+</dl>
+{% endif %}

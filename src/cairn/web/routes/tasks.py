@@ -23,11 +23,11 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import projects, sections, tasks, teams, users, visibility
+from cairn.db import fields, projects, sections, tasks, teams, users, visibility
 from cairn.db.users import User
 from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, is_htmx, post
 from cairn.web.routes.mine import mine_page
-from cairn.web.routes.projects import project_or_404, project_page
+from cairn.web.routes.projects import columns_context, project_or_404, project_page
 
 CHANGED = "tasks/changed.html"
 
@@ -60,6 +60,7 @@ def pane_context(
     here = next((h for h in homes if h["id"] == back), homes[0])
     parent = tasks.get(conn, task["parent_id"]) if task["parent_id"] else None
     everyone = users.everyone(conn, include_disabled=False)
+    task_fields = fields.of_task(conn, me.id, task["id"], first=here["id"])
     return {
         "detail": task,
         "homes": homes,
@@ -71,6 +72,10 @@ def pane_context(
         "places": [] if parent else _places(conn, me, homes),
         "note": sight_note(conn, me, task),
         "mine": mine,
+        "task_fields": task_fields,
+        "task_values": fields.values_of(conn, [task["id"]], [f.id for f in task_fields]).get(
+            task["id"], {}
+        ),
         **people_context(conn, task, everyone),
     }
 
@@ -189,7 +194,12 @@ def add_task(
             )
     except tasks.Invalid as error:
         return _refuse(error)
-    return fragment("components/task_row.html", task=tasks.row(db.read, task_id), fresh=True)
+    return fragment(
+        "components/task_row.html",
+        task=tasks.row(db.read, task_id),
+        fresh=True,
+        **columns_context(db.read, project_id, [task_id]),
+    )
 
 
 @post("/t/{task_id:int}")
@@ -259,7 +269,19 @@ def _pane_after(
     """
     mine = data.get("mine") == "1"
     context = pane_context(conn, me, tasks.get(conn, task_id), _int(data.get("p")), mine=mine)
-    return {**context, "row_homes": context["homes"], **extra}
+    rows = row_context(conn, data, [task_id, context["detail"]["parent_id"]])
+    return {**context, "row_homes": context["homes"], **rows, **extra}
+
+
+def row_context(
+    conn: sqlite3.Connection, data: dict[str, str], task_ids: list[int | None]
+) -> dict[str, Any]:
+    """What a redrawn row needs besides the task: in a project's list (`p`), its field
+    columns and the task's values in them, so the row keeps its cells. My Tasks has none."""
+    project_id = _int(data.get("p"))
+    if data.get("mine") == "1" or project_id is None:
+        return {"columns": [], "values": {}}
+    return columns_context(conn, project_id, [t for t in task_ids if t is not None])
 
 
 def _refuse(error: Exception) -> Response:
@@ -333,6 +355,7 @@ def add_subtask(
         main="subtask",
         sub=tasks.get(db.read, sub_id),
         oob_parent_row=tasks.row(db.read, task_id) if parent["parent_id"] is None else None,
+        **row_context(db.read, data, [task_id]),
     )
 
 

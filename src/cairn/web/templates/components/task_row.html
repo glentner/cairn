@@ -1,12 +1,13 @@
 {# One task in a list. A click on the row opens the pane; the checkbox, the title (edited
    in place), the chips and the grip keep their clicks. Shaped by tasks.row() / LIST_QUERY.
    In My Tasks (`mine`) there is no dragging, a subtask names its parent, the project chips the
-   viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1. #}
+   viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1.
+   In a project's list, its field `columns` follow the due date, filled from `values`. #}
 {% set open_url = "/t/%d?mine=1" % task.id if mine else "/t/%d" % task.id %}
 <div class="task-row{% if task.completed_at %} is-done{% endif %}{% if open_id == task.id %} is-open{% endif %}{% if fresh %} is-fresh{% endif %}"
      id="task-{{ task.id }}" data-task-id="{{ task.id }}"{% if oob %} hx-swap-oob="true"{% endif %}
      hx-get="{{ open_url }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="{{ open_url }}"
-     hx-trigger="click[!target.closest('input, button, a, .grip')]" hx-vals='{"from": "row"{% if mine %}, "mine": "1"{% endif %}}'>
+     hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"{% if mine %}, "mine": "1"{% endif %}}'>
   {% if mine %}<span></span>{% else %}<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true"></span>{% endif %}
   {% with id=task.id, done=task.completed_at, target="closest .task-row" %}{% include "components/check.html" %}{% endwith %}
   <span class="task-row__name">
@@ -35,6 +36,9 @@
   <span class="task-row__due{% if task.due_date | overdue and not task.completed_at %} is-overdue{% endif %}">
     {{ task.due_date | relative_date }}{% if task.due_time %} <span class="faint">{{ task.due_time }}</span>{% endif %}
   </span>
+  {% for field in columns or [] %}
+  {% with task_id=task.id, value=values.get(task.id, {}).get(field.id), where="row" %}{% include "components/field_cell.html" %}{% endwith %}
+  {% endfor %}
   <a class="task-row__open" href="{{ open_url }}" hx-get="{{ open_url }}" aria-label="Open {{ task.title }}" title="Details">
     <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </a>

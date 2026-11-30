@@ -1,0 +1,5 @@
+{# A select field's options in order, archived ones dimmed at their place. Moving one answers
+   with this list (routes/fields.py → move_option). #}
+<ul class="options" id="options-{{ field.id }}">
+  {% for option in options %}{% include "fields/option_row.html" %}{% endfor %}
+</ul>

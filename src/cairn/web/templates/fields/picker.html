@@ -1,0 +1,56 @@
+{# A picker's choices, loaded into its popover as it opens (routes/fields.py → pick).
+   Single select and person: a choice saves and closes. Multi select: a choice toggles and the
+   picker comes back redrawn, still open. Selects end with a way to edit their options. #}
+{% set url = "/t/%d/fields/%d" % (task_id, field.id) %}
+<div class="picker">
+{% if field.type == "multi_select" %}
+  {% set chosen = value.options | map(attribute="id") | list if value else [] %}
+  {% set listed = choices | map(attribute="id") | list %}
+  {% for option in choices + (value.options | rejectattr("id", "in", listed) | list if value else []) %}
+  {% set on = option.id in chosen %}
+  <button class="picker__item{% if on %} is-on{% endif %}" type="button" name="option" value="{{ option.id }}"
+          role="menuitemcheckbox" aria-checked="{{ 'true' if on else 'false' }}"
+          hx-post="{{ url }}/toggle" hx-target="closest .pop" hx-swap="innerHTML">
+    <span class="picker__box" aria-hidden="true"></span>
+    <span class="pill {{ option.colour | colour }}">{{ option.label }}</span>
+  </button>
+  {% else %}
+  <p class="picker__none">No options yet.</p>
+  {% endfor %}
+{% elif field.type == "single_select" %}
+  {% set current = value.option.id if value and value.option else none %}
+  {% for option in choices %}
+  <button class="picker__item{% if option.id == current %} is-on{% endif %}" type="button" name="value" value="{{ option.id }}"
+          role="menuitemradio" aria-checked="{{ 'true' if option.id == current else 'false' }}"
+          hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">
+    <span class="pill {{ option.colour | colour }}">{{ option.label }}</span>
+    <svg class="picker__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
+  </button>
+  {% else %}
+  <p class="picker__none">No options yet.</p>
+  {% endfor %}
+  {% if current %}
+  <button class="picker__item picker__item--quiet" type="button" name="value" value="" hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">Clear</button>
+  {% endif %}
+{% else %}
+  {% set current = value.person.id if value and value.person else none %}
+  {% for person in people %}
+  <button class="picker__item{% if person.id == current %} is-on{% endif %}" type="button" name="value" value="{{ person.id }}"
+          role="menuitemradio" aria-checked="{{ 'true' if person.id == current else 'false' }}"
+          hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">
+    <span class="avatar avatar--sm {{ person.colour | colour }}">{{ person.display_name | initials }}</span>
+    <span class="picker__label">{{ person.display_name }}</span>
+    <svg class="picker__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
+  </button>
+  {% endfor %}
+  {% if current %}
+  <button class="picker__item picker__item--quiet" type="button" name="value" value="" hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">No one</button>
+  {% endif %}
+{% endif %}
+{% if field.type != "person" %}
+  <div class="picker__foot">
+    <button class="picker__item picker__item--quiet" type="button" hx-get="/f/{{ field.id }}/edit" hx-target="#dialog" hx-swap="innerHTML"
+            hx-on::after-request="closePopover(this)">Edit options…</button>
+  </div>
+{% endif %}
+</div>

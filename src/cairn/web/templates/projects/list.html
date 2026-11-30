@@ -1,5 +1,7 @@
 {# A project's list view: header, the sticky column names, the loose tasks above the first
-   section, the sections in order, and an add-section row. The pane opens beside it. #}
+   section, the sections in order, and an add-section row. The pane opens beside it.
+   The project's custom fields (`columns`) follow the due date, each name a small menu, and
+   the "+" at the end adds one; their widths set the grid (`--field-cols`). #}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
 {% block title %}{{ project.name }} · Cairn{% endblock %}
@@ -34,9 +36,39 @@
   </div>
   {% endif %}
 
-  <div class="list" hx-vals='{"p": "{{ project.id }}"}'>
-    <div class="list__head" aria-hidden="true">
-      <span></span><span></span><span>Task name</span><span>Assignee</span><span>Due date</span><span></span>
+  {% set fields_w = columns | sum(attribute="width") + 8 * columns | length %}
+  <div class="list{% if columns %} list--fields{% endif %}" hx-vals='{"p": "{{ project.id }}"}'
+       {%- if columns %} style="--field-cols: {{ columns | map(attribute='width') | join('px ') }}px; --fields-w: {{ fields_w }}px"{% endif %}>
+    <div class="list__head">
+      <span></span><span></span><span>Task name</span><span>Assignee</span><span>Due date</span>
+      {% for field in columns %}
+      <span class="list__col list__col--{{ field.type }}">
+        <button class="list__col-btn" type="button" popovertarget="col-{{ field.id }}" title="{{ field.name }} · {{ field.type_label }}">
+          <span class="list__col-name">{{ field.name }}</span>
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="pop pop--menu" popover id="col-{{ field.id }}" aria-label="{{ field.name }} column">
+          <div class="picker">
+            <button class="picker__item" type="button" hx-get="/f/{{ field.id }}/edit" hx-target="#dialog" hx-swap="innerHTML"
+                    hx-on::after-request="closePopover(this)">Edit field…</button>
+            {% if not loop.first %}
+            <button class="picker__item" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/move" hx-vals='{"to": "left"}'
+                    hx-target="#view" hx-swap="innerHTML">Move left</button>
+            {% endif %}
+            {% if not loop.last %}
+            <button class="picker__item" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/move" hx-vals='{"to": "right"}'
+                    hx-target="#view" hx-swap="innerHTML">Move right</button>
+            {% endif %}
+            <button class="picker__item picker__item--danger" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/remove"
+                    hx-target="#view" hx-swap="innerHTML" title="Its values stay with the tasks">Remove from project</button>
+          </div>
+        </div>
+      </span>
+      {% endfor %}
+      <button class="icon-btn list__add-field" type="button" aria-label="Add a field" title="Add a field"
+              hx-get="/p/{{ project.id }}/fields/new" hx-target="#dialog" hx-swap="innerHTML">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
     </div>
     {% if is_empty %}
     {{ empty("A fresh project", "Add a first task below, or a section to group them.") }}

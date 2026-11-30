@@ -1,0 +1,48 @@
+{# A field's dialog: rename it, a number's places and unit, and a select's options (add,
+   rename, recolour, reorder, archive). Each change saves as it is made. Opened beside a
+   project's list (`project_id`), closing the dialog redraws that list (cairn.js). #}
+<div class="dialog__card stack field-dialog"{% if project_id %} data-refresh-on-close="/p/{{ project_id }}/list"{% endif %}>
+  <div class="spread">
+    <h2>Edit field</h2>
+    <span class="pill pill--outline">{{ field.type_label }}</span>
+    <div class="grow"></div>
+    <button class="icon-btn" type="button" data-close-dialog aria-label="Close">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <p class="faint small field-dialog__note">Fields are shared: every project that shows this one sees the change.</p>
+  <form class="stack" hx-post="/f/{{ field.id }}" hx-trigger="change" hx-swap="none" onsubmit="return false">
+    <div class="field">
+      <label for="edit-field-name">Name</label>
+      <input id="edit-field-name" name="name" type="text" value="{{ field.name }}" maxlength="60" required autocomplete="off" data-enter-blurs>
+    </div>
+    {% if field.type == "number" %}
+    <div class="new-field__number is-shown">
+      <div class="field">
+        <label for="edit-field-precision">Decimal places</label>
+        <select id="edit-field-precision" name="precision">
+          {% for n in precisions %}<option value="{{ n }}" {% if field.precision == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="edit-field-unit">Unit <span class="faint">(optional)</span></label>
+        <input id="edit-field-unit" name="unit" type="text" value="{{ field.unit }}" maxlength="8" placeholder="h, kg, $" autocomplete="off" data-enter-blurs>
+      </div>
+    </div>
+    {% endif %}
+  </form>
+  {% if field.type in ("single_select", "multi_select") %}
+  <div>
+    <h3 class="detail__label">Options</h3>
+    {% include "fields/options.html" %}
+    <form class="add-task add-task--sub add-option" hx-post="/f/{{ field.id }}/options" hx-target="#options-{{ field.id }}" hx-swap="beforeend"
+          hx-on::after-request="if (event.detail.successful && event.detail.elt === this) { this.reset(); this.querySelector('input').focus(); }">
+      <span class="add-task__plus" aria-hidden="true">+</span>
+      <input name="label" placeholder="Add option…" aria-label="New option" maxlength="60" autocomplete="off" required>
+    </form>
+  </div>
+  {% endif %}
+  <div class="actions">
+    <button class="btn btn--primary" type="button" data-close-dialog>Done</button>
+  </div>
+</div>

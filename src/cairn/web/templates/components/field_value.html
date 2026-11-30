@@ -1,0 +1,54 @@
+{# One task's value for one field, as a list cell shows it (`where` "row") or the pane does
+   ("pane"). Text and numbers edit inline; a row's dates show relative words and open the
+   browser's picker, the pane's are the plain inputs; selects and people open the popover
+   beside this element (components/field_cell.html). Needs `task_id`, `field`, `value`
+   (a fields.Value or none) and `where`; `value_oob` sends it out of band (fields/changed.html). #}
+{% set row = where == "row" %}
+{% set slot = "%s-%d-%d" % (where, task_id, field.id) %}
+{% set url = "/t/%d/fields/%d" % (task_id, field.id) %}
+{% set empty_mark = "—" if row else "Empty" %}
+<span class="fval fval--{{ field.type }}{% if not value %} is-empty{% endif %}" id="fv-{{ slot }}"{% if value_oob %} hx-swap-oob="true"{% endif %}>
+{% if field.type == "text" %}
+  <input class="fval__input" name="value" value="{{ value.text if value else '' }}" placeholder="{{ empty_mark }}"
+         aria-label="{{ field.name }}" title="{{ value.text if value else '' }}" autocomplete="off"
+         hx-post="{{ url }}" hx-trigger="change" hx-swap="none" data-enter-blurs>
+{% elif field.type == "number" %}
+  {% set show_unit = field.unit and (value or not row) %}
+  {% if show_unit and field.unit_first %}<span class="fval__unit">{{ field.unit }}</span>{% endif %}
+  <input class="fval__input fval__input--number" name="value" inputmode="decimal" value="{{ field.number(value.number) if value else '' }}"
+         placeholder="{{ empty_mark }}" aria-label="{{ field.name }}{% if field.unit %} ({{ field.unit }}){% endif %}" autocomplete="off"
+         hx-post="{{ url }}" hx-trigger="change" hx-swap="none" data-enter-blurs>
+  {% if show_unit and not field.unit_first %}<span class="fval__unit">{{ field.unit }}</span>{% endif %}
+{% elif field.type in ("date", "datetime") %}
+  {% set kind = "date" if field.type == "date" else "datetime-local" %}
+  {% if row %}
+  <button class="fval__btn" type="button" data-picker title="{{ value.text | replace('T', ' ') if value else 'Pick a date' }}">
+    {% if value %}{{ value.date | relative_date }}{% if value.time %} <span class="faint">{{ value.time }}</span>{% endif %}{% else %}<span class="fval__empty">{{ empty_mark }}</span>{% endif %}
+  </button>
+  {% endif %}
+  <input class="{{ 'fval__native' if row else 'fval__input' }}" type="{{ kind }}" name="value" value="{{ value.text if value else '' }}"
+         aria-label="{{ field.name }}"{% if row %} tabindex="-1"{% endif %}
+         hx-post="{{ url }}" hx-trigger="change" hx-swap="none">
+  {% if value %}
+  <button class="fval__clear" type="button" name="value" value="" aria-label="Clear {{ field.name }}" title="Clear"
+          hx-post="{{ url }}" hx-swap="none">
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+  </button>
+  {% endif %}
+{% else %}
+  <button class="fval__pick" type="button" popovertarget="pop-{{ slot }}" aria-label="{{ field.name }}: choose">
+  {% if field.type == "single_select" and value and value.option %}
+    <span class="pill {{ value.option.colour | colour }}" title="{{ value.option.label }}">{{ value.option.label }}</span>
+  {% elif field.type == "multi_select" and value and value.options %}
+    {% set most = 2 if row else 99 %}
+    {% for option in value.options[:most] %}<span class="pill {{ option.colour | colour }}" title="{{ option.label }}">{{ option.label }}</span>{% endfor %}
+    {% if value.options | length > most %}<span class="pill pill--more" title="{{ value.options[most:] | map(attribute='label') | join(', ') }}">+{{ value.options | length - most }}</span>{% endif %}
+  {% elif field.type == "person" and value and value.person %}
+    <span class="avatar avatar--sm {{ value.person.colour | colour }}">{{ value.person.display_name | initials }}</span>
+    <span class="fval__name" title="{{ value.person.display_name }}">{{ value.person.display_name.split()[0] if row else value.person.display_name }}</span>
+  {% else %}
+    <span class="fval__empty">{{ empty_mark }}</span>
+  {% endif %}
+  </button>
+{% endif %}
+</span>

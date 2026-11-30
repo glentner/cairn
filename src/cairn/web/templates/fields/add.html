@@ -1,0 +1,66 @@
+{# Add a column to a project (B11), in the app's one dialog: a field from the shared library,
+   or a new one. Either way it lands as the project's last column and the list is redrawn
+   (routes/fields.py → add_column); a refusal comes back here with its note. #}
+{% set glyphs = {"text": "Aa", "number": "#", "date": "31", "datetime": "31:", "single_select": "◉", "multi_select": "◉◉", "person": "☺"} %}
+<div class="dialog__card stack add-field">
+  <div class="spread">
+    <h2>Add a field to {{ project.name }}</h2>
+    <button class="icon-btn" type="button" data-close-dialog aria-label="Close">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  {% if error %}<div class="notice notice--error" role="alert">{{ error }}</div>{% endif %}
+
+  {% if library %}
+  <form class="add-field__library" hx-post="/p/{{ project.id }}/fields" hx-target="#dialog" hx-swap="innerHTML">
+    <label for="library-field">From the library</label>
+    <div class="row">
+      <select id="library-field" name="field" required>
+        <option value="">Choose a field…</option>
+        {% for field in library %}<option value="{{ field.id }}">{{ field.name }} · {{ field.type_label }}</option>{% endfor %}
+      </select>
+      <button class="btn" type="submit">Add</button>
+    </div>
+  </form>
+  <p class="add-field__or faint small"><span>or make a new one</span></p>
+  {% endif %}
+
+  <form class="stack new-field" hx-post="/p/{{ project.id }}/fields" hx-target="#dialog" hx-swap="innerHTML">
+    <div class="field">
+      <label for="field-name">Name</label>
+      <input id="field-name" name="name" type="text" value="{{ values.name or '' }}" maxlength="60" required autocomplete="off"
+             placeholder="Priority, Estimate, Reviewer…"{% if not library %} autofocus{% endif %}>
+    </div>
+    <fieldset class="field">
+      <legend class="label">Kind</legend>
+      <div class="kinds">
+        {% for key, label in types.items() %}
+        <label class="kind">
+          <input type="radio" name="type" value="{{ key }}" {% if (values.type or "text") == key %}checked{% endif %}>
+          <span class="kind__glyph" aria-hidden="true">{{ glyphs[key] }}</span><span class="kind__label">{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <div class="new-field__number">
+      <div class="field">
+        <label for="field-precision">Decimal places</label>
+        <select id="field-precision" name="precision">
+          {% for n in precisions %}<option value="{{ n }}" {% if (values.precision or "0") | string == n | string %}selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="field-unit">Unit <span class="faint">(optional)</span></label>
+        <input id="field-unit" name="unit" type="text" value="{{ values.unit or '' }}" maxlength="8" placeholder="h, kg, $" autocomplete="off">
+      </div>
+    </div>
+    <div class="field new-field__options">
+      <label for="field-options">Options, one per line</label>
+      <textarea id="field-options" name="options" rows="4" placeholder="Low&#10;Medium&#10;High">{{ values.options or '' }}</textarea>
+    </div>
+    <div class="actions">
+      <button class="btn btn--quiet" type="button" data-close-dialog>Cancel</button>
+      <button class="btn btn--primary" type="submit">Add field</button>
+    </div>
+  </form>
+</div>

@@ -1,0 +1,26 @@
+{# One option in a field's dialog: its colour (a select dressed as a dot), its label, up and
+   down, and archive or restore. Each answers with this line, or the list for a move. #}
+<li class="option-row{% if option.archived_at %} is-archived{% endif %}{% if fresh %} is-fresh{% endif %}" id="option-{{ option.id }}">
+  <select class="option-row__colour {{ option.colour | colour }}" name="colour" aria-label="Colour of {{ option.label }}" title="Colour"
+          hx-post="/o/{{ option.id }}" hx-trigger="change" hx-target="closest .option-row" hx-swap="outerHTML">
+    {% for name in colours %}<option value="{{ name }}" {% if option.colour == name %}selected{% endif %}>{{ name | capitalize }}</option>{% endfor %}
+  </select>
+  <input class="option-row__label" name="label" value="{{ option.label }}" maxlength="60" aria-label="Option label" autocomplete="off"
+         hx-post="/o/{{ option.id }}" hx-trigger="change" hx-swap="none" data-enter-blurs>
+  {% if option.archived_at %}<span class="faint small">Archived</span>{% endif %}
+  <button class="icon-btn" type="button" aria-label="Move {{ option.label }} up" title="Move up"
+          hx-post="/o/{{ option.id }}/move" hx-vals='{"to": "up"}' hx-target="closest .options" hx-swap="outerHTML">
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button class="icon-btn" type="button" aria-label="Move {{ option.label }} down" title="Move down"
+          hx-post="/o/{{ option.id }}/move" hx-vals='{"to": "down"}' hx-target="closest .options" hx-swap="outerHTML">
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  {% if option.archived_at %}
+  <button class="btn btn--small btn--quiet" type="button" hx-post="/o/{{ option.id }}/archive" hx-vals='{"restore": "1"}'
+          hx-target="closest .option-row" hx-swap="outerHTML">Restore</button>
+  {% else %}
+  <button class="btn btn--small btn--quiet" type="button" hx-post="/o/{{ option.id }}/archive"
+          hx-target="closest .option-row" hx-swap="outerHTML" title="Leaves the pickers; tasks keep it">Archive</button>
+  {% endif %}
+</li>

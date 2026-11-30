@@ -475,7 +475,9 @@ input.code {
 /* The list: sticky column names, sections, rows. No grid lines, only hairlines. ---------- */
 
 .list {
-  --cols: 16px 28px minmax(0, 1fr) 156px 112px 28px;
+  /* The project's field columns (B11) slot in after the due date: --field-cols is set on the
+     list by projects/list.html from each field's width. */
+  --cols: 16px 28px minmax(0, 1fr) 156px 112px var(--field-cols,) 28px;
   max-width: 1080px;
 }
 
@@ -921,7 +923,229 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
 
 @media (max-width: 760px) {
   .list { --cols: 0 26px minmax(0, 1fr) 28px 76px 0; }
-  .task-row__team, .task-row__chips, .task-row__parent { display: none; }
+  .list--fields { min-width: 0; }
+  .task-row__team, .task-row__chips, .task-row__parent, .task-row .fcell { display: none; }
   .list__head { display: none; }
   .grip, .task-row__open { visibility: hidden; }
 }
+
+/* Custom fields (B11): columns in the list, cells, pickers, the pane, the field dialogs ---- */
+
+/* With fields the list may grow past the view, which then scrolls sideways (the header stays
+   sticky, since .view is the scroller both ways); the title keeps at least ~260px. */
+.list--fields { max-width: none; min-width: calc(580px + var(--fields-w)); }
+
+.list__col { min-width: 0; }
+.list__col--number { justify-self: end; }
+.list__col--number .list__col-btn { margin: 0 -2px 0 0; }
+.list__col-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  max-width: calc(100% + 6px);
+  margin-left: -6px; padding: 2px 6px;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit;
+  background: none; border: 0; border-radius: 6px;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.list__col-btn:hover, .list__col-btn[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.list__col-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list__col-btn svg { flex: none; width: 10px; height: 10px; opacity: 0; transition: opacity var(--fast) var(--ease); }
+.list__col-btn:hover svg, .list__col-btn:focus-visible svg { opacity: 1; }
+.list__add-field { width: 24px; height: 24px; justify-self: center; }
+.list__add-field svg { width: 12px; height: 12px; }
+
+/* A cell: one line, never wider than its column; long values end in an ellipsis. */
+.fcell { position: relative; display: flex; align-items: center; min-width: 0; }
+.fval { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; width: 100%; }
+.fval__unit { flex: none; font-size: 12px; color: var(--ink-3); }
+.fval__empty { color: var(--ink-3); }
+.fval__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+input.fval__input { min-width: 0; text-overflow: ellipsis; }
+.fval__input--number { text-align: right; font-variant-numeric: tabular-nums; }
+.task-row input.fval__input {
+  flex: 1;
+  padding: 3px 6px; margin-left: -6px;
+  font-size: 13px;
+  background: transparent; border-color: transparent;
+}
+.task-row .fval--number input.fval__input { margin-left: 0; margin-right: -2px; }
+.task-row input.fval__input:hover { border-color: var(--hairline); background: var(--surface); }
+.task-row input.fval__input:focus { background: var(--surface); }
+
+.fval__btn, .fval__pick {
+  display: flex; align-items: center; gap: 4px;
+  min-width: 0; max-width: calc(100% + 6px); min-height: 28px;
+  margin-left: -6px; padding: 0 6px;
+  font: inherit; font-size: 13px; color: var(--ink-2); text-align: left;
+  white-space: nowrap; overflow: hidden;
+  background: none; border: 0; border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+.fval__btn:hover, .fval__pick:hover, .fval__pick:popover-open { background: var(--hover); }
+.fval__pick { color: var(--ink); }
+.fval__pick .pill { flex: 0 1 auto; min-width: 1.5em; }
+.pill--more { flex: none !important; background: var(--hover); color: var(--ink-2); }
+
+/* A row's date sits under its words; the button opens the browser's own picker. */
+.fval__native {
+  position: absolute; left: 0; bottom: 0;
+  width: 100%; height: 100%; padding: 0;
+  opacity: 0; pointer-events: none; border: 0;
+}
+.fval__clear {
+  flex: none;
+  display: inline-grid; place-items: center;
+  width: 18px; height: 18px; padding: 0;
+  color: var(--ink-3); background: none; border: 0; border-radius: 50%;
+  opacity: 0; cursor: pointer;
+  transition: opacity var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.fval__clear svg { width: 10px; height: 10px; }
+.fcell:hover .fval__clear, .fval__clear:focus-visible { opacity: 0.8; }
+.fval__clear:hover { opacity: 1; background: var(--hover); color: var(--ink); }
+
+/* Empty cells stay quiet until the row is hovered. */
+.task-row .fval__empty { opacity: 0; transition: opacity var(--fast) var(--ease); }
+.task-row:hover .fval__empty, .task-row .fval__pick:focus-visible .fval__empty { opacity: 1; }
+.task-row input.fval__input::placeholder { color: transparent; }
+.task-row:hover input.fval__input::placeholder { color: var(--ink-3); }
+
+/* In the pane, the same values, with room to wrap. */
+.fields--custom { margin-top: var(--s2) !important; }
+.fields--custom dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fields--custom .fval__pick {
+  flex-wrap: wrap; white-space: normal; gap: 4px;
+  min-height: 32px; margin-left: 0; padding: 4px var(--s2);
+}
+.fields--custom .fval__unit { padding: 0 var(--s1); }
+.fields--custom .fval--number input.fval__input { flex: 0 1 10em; text-align: left; }
+
+/* A popover: a picker's choices, a column's menu. Placed under its button by cairn.js. */
+.pop {
+  position: fixed; inset: auto; margin: 0;
+  min-width: 200px; max-width: 280px; max-height: min(360px, 60vh);
+  overflow-y: auto;
+  padding: 6px;
+  color: var(--ink); background: var(--surface);
+  border: 1px solid var(--hairline); border-radius: var(--r2);
+  box-shadow: var(--shadow-3);
+  font-size: 13px; font-weight: 400; letter-spacing: normal; text-transform: none;
+}
+.pop:popover-open { animation: pop-in var(--mid) var(--spring); }
+.pop:empty { min-height: 44px; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+.pop--menu { min-width: 180px; }
+
+.picker { display: grid; gap: 2px; }
+.picker__item {
+  display: flex; align-items: center; gap: var(--s2);
+  width: 100%; min-height: 32px;
+  padding: 4px var(--s2);
+  font: inherit; color: inherit; text-align: left;
+  background: none; border: 0; border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+.picker__item:hover, .picker__item:focus-visible { background: var(--hover); }
+.picker__item.is-on { background: var(--selected); }
+.picker__item--quiet { color: var(--ink-2); }
+.picker__item--danger { color: var(--danger); }
+.picker__item .pill { max-width: 210px; }
+.picker__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker__tick {
+  flex: none; width: 14px; height: 14px; margin-left: auto;
+  fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  opacity: 0;
+}
+.picker__item.is-on .picker__tick { opacity: 1; }
+.picker__box {
+  flex: none; display: inline-grid; place-items: center;
+  width: 16px; height: 16px;
+  border: 1.5px solid var(--ink-3); border-radius: 5px;
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+.picker__item.is-on .picker__box { background: var(--accent); border-color: var(--accent); }
+.picker__item.is-on .picker__box::after {
+  content: ""; width: 7px; height: 4px; margin-top: -2px;
+  border-left: 2px solid #fff; border-bottom: 2px solid #fff;
+  transform: rotate(-45deg);
+}
+.picker__foot { margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--hairline); }
+.picker__none { margin: 0; padding: var(--s2); color: var(--ink-3); }
+
+/* The add-a-field dialog. */
+.add-field__library .row select { flex: 1; min-width: 0; }
+.add-field__library label { margin-bottom: var(--s2); }
+.add-field__or { display: flex; align-items: center; gap: var(--s2); margin: var(--s4) 0 0; }
+.add-field__or::before, .add-field__or::after { content: ""; flex: 1; border-top: 1px solid var(--hairline); }
+.kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; }
+.kind {
+  position: relative;
+  display: flex; align-items: center; gap: var(--s2);
+  margin: 0; padding: 7px var(--s2);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: 13px; font-weight: 500; color: var(--ink);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), box-shadow var(--fast) var(--ease), transform var(--fast) var(--spring);
+}
+.kind:active { transform: scale(0.97); }
+.kind input { position: absolute; opacity: 0; pointer-events: none; }
+.kind__glyph {
+  flex: none; display: inline-grid; place-items: center;
+  min-width: 26px; height: 22px; padding: 0 4px;
+  border-radius: 6px; background: var(--hover);
+  font-size: 11px; font-weight: 700; color: var(--ink-2);
+}
+.kind:has(input:checked) { background: var(--selected); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.kind:has(input:checked) .kind__glyph { background: var(--accent); color: var(--accent-ink); }
+.kind:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--focus); }
+.new-field__number, .new-field__options { display: none; }
+.new-field:has(input[name="type"][value="number"]:checked) .new-field__number,
+.new-field__number.is-shown { display: flex; gap: var(--s3); }
+.new-field__number .field { flex: 1; margin: 0; }
+.new-field:has(input[name="type"][value$="_select"]:checked) .new-field__options { display: block; }
+
+/* The field dialog: its options, each a dot of colour, a label, and small actions. */
+.field-dialog .spread { justify-content: flex-start; }
+.field-dialog__note { margin: 0; }
+.options { list-style: none; margin: 0; padding: 0; }
+.option-row {
+  display: flex; align-items: center; gap: 6px;
+  min-height: 38px;
+  border-bottom: 1px solid var(--hairline);
+}
+.option-row.is-fresh { animation: fade-in var(--mid) var(--spring); }
+.option-row.is-archived .option-row__label, .option-row.is-archived .option-row__colour { opacity: 0.5; }
+select.option-row__colour, select.option-row__colour:focus {
+  flex: none;
+  width: 18px; height: 18px; padding: 0;
+  border: 0; border-radius: 50%;
+  background: var(--tint-dot); color: transparent;
+  appearance: none; -webkit-appearance: none;
+  cursor: pointer;
+}
+select.option-row__colour:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+select.option-row__colour option { color: var(--ink); background: var(--surface); }
+input.option-row__label { flex: 1; min-width: 0; padding: 4px 6px; background: transparent; border-color: transparent; }
+input.option-row__label:hover { background: var(--hover); }
+.option-row .icon-btn { width: 24px; height: 24px; }
+.option-row .icon-btn svg { width: 12px; height: 12px; fill: none; }
+.add-option { padding-left: 0; }
+
+/* A gentle note when an edit is refused: a soft pill at the bottom, in the top layer. */
+.toast {
+  position: fixed; inset: auto auto var(--s5) 50%; margin: 0;
+  max-width: min(420px, calc(100vw - 2 * var(--s4)));
+  padding: var(--s2) var(--s4);
+  border: 0; border-radius: var(--r-pill);
+  background: var(--ink); color: var(--bg);
+  font-size: 13px; font-weight: 560;
+  box-shadow: var(--shadow-3);
+  opacity: 0; transform: translate(-50%, 8px);
+  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--spring);
+}
+.toast.is-shown { opacity: 1; transform: translate(-50%, 0); }
