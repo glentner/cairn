@@ -1,0 +1,51 @@
+{# One team: its pill, slug and description, and its members (add, remove), or its edit form.
+   Every action answers with this card. #}
+<article class="card team-card {{ team.colour | colour }}" id="team-{{ team.id }}">
+  {% if editing %}
+  <form class="team-form stack" hx-post="/admin/teams/{{ team.id }}" hx-target="#team-{{ team.id }}">
+    {% if error %}<div class="notice notice--error" role="alert">{{ error }}</div>{% endif %}
+    {% set values = values or team %}
+    <div class="team-form__row">
+      <div class="field grow">
+        <label for="team-name-{{ team.id }}">Name</label>
+        <input id="team-name-{{ team.id }}" name="name" type="text" value="{{ values.name }}" maxlength="80" required autocomplete="off" autofocus>
+      </div>
+      <div class="field grow">
+        <label for="team-description-{{ team.id }}">Description</label>
+        <input id="team-description-{{ team.id }}" name="description" type="text" value="{{ values.description }}" maxlength="280" autocomplete="off">
+      </div>
+    </div>
+    {% include "admin/team_colours.html" %}
+    <div class="actions" style="margin-top: 0">
+      <button class="btn btn--quiet" type="button" hx-get="/admin/teams/{{ team.id }}" hx-target="#team-{{ team.id }}">Cancel</button>
+      <button class="btn btn--primary" type="submit">Save</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="spread">
+    <div class="row team-card__name">
+      <span class="pill">{{ team.name }}</span>
+      <span class="faint small">@{{ team.slug }}</span>
+    </div>
+    <button class="btn btn--small btn--quiet" type="button" hx-get="/admin/teams/{{ team.id }}?edit=1" hx-target="#team-{{ team.id }}">Edit</button>
+  </div>
+  {% if team.description %}<p class="muted small team-card__about">{{ team.description }}</p>{% endif %}
+  {% if error %}<div class="notice notice--error" role="alert">{{ error }}</div>{% endif %}
+  <div class="chips team-card__members">
+    {% for person in members %}
+    {% with short=False, target="#team-%d" % team.id, actions=[("Take %s off %s" % (person.display_name, team.name), "/admin/teams/%d/members/%d/remove" % (team.id, person.id), None, "remove")] %}
+    {% include "components/person_chip.html" %}
+    {% endwith %}
+    {% else %}
+    <span class="faint small">No one on it yet.</span>
+    {% endfor %}
+    {% if joinable %}
+    <select class="chip-add" name="user" aria-label="Add someone to {{ team.name }}"
+            hx-post="/admin/teams/{{ team.id }}/members" hx-trigger="change" hx-target="#team-{{ team.id }}">
+      <option value="">+ Add someone…</option>
+      {% for person in joinable %}<option value="{{ person.id }}">{{ person.display_name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+  </div>
+  {% endif %}
+</article>

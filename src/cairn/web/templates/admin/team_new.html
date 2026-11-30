@@ -1,0 +1,19 @@
+{# The make-a-team form. After a team is made it comes back empty, and the list follows out of band. #}
+<form class="team-form stack" hx-post="/admin/teams" hx-target="#team-new" hx-swap="innerHTML">
+  {% if error %}<div class="notice notice--error" role="alert">{{ error }}</div>{% endif %}
+  <div class="team-form__row">
+    <div class="field grow">
+      <label for="team-name">Name</label>
+      <input id="team-name" name="name" type="text" value="{{ values.name or '' }}" maxlength="80" required autocomplete="off" placeholder="Program committee">
+    </div>
+    <div class="field grow">
+      <label for="team-description">Description <span class="faint">(optional)</span></label>
+      <input id="team-description" name="description" type="text" value="{{ values.description or '' }}" maxlength="280" autocomplete="off" placeholder="Reviews and the schedule">
+    </div>
+  </div>
+  {% with prefix="new" %}{% include "admin/team_colours.html" %}{% endwith %}
+  <div class="actions" style="justify-content: flex-start">
+    <button class="btn btn--primary" type="submit">Make team</button>
+  </div>
+</form>
+{% if made %}{% with oob=True %}{% include "admin/teams_list.html" %}{% endwith %}{% endif %}

@@ -1,0 +1,9 @@
+{# The task's owning team (B9), a select dressed as the team's pill. Redrawn out of band after
+   an edit from the pane, so the pill takes the new team's colour. #}
+<select id="team-{{ detail.id }}" name="team_id" class="pill-select{% if detail.team_id %} has-value {{ detail.team_colour | colour }}{% endif %}"
+        hx-post="/t/{{ detail.id }}" hx-trigger="change" hx-swap="none"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <option value="">No team</option>
+  {% for team in teams %}
+  <option value="{{ team.id }}" {% if team.id == detail.team_id %}selected{% endif %}>{{ team.name }}</option>
+  {% endfor %}
+</select>

@@ -1,0 +1,35 @@
+{# A task's homes (B7): a chip per project the viewer can see, with its section, and a picker
+   for another visible project. Answers redraw the whole pane (routes/tasks.py → add_home,
+   remove_home), since the project the pane returns to can change. Subtasks follow their parent. #}
+<div class="chips">
+  {% for home in homes %}
+  <span class="chip {{ home.colour | colour }}">
+    <a class="chip__link" href="/p/{{ home.id }}" hx-get="/p/{{ home.id }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/{{ home.id }}">
+      {% if home.icon %}<span class="chip__icon">{{ home.icon }}</span>{% else %}<span class="dot"></span>{% endif %}
+      <span>{{ home.name }}</span><span class="chip__section">{{ home.section_name or "No section" }}</span>
+    </a>
+    {% if not parent %}
+    <button class="chip__x" type="button" aria-label="Remove from {{ home.name }}" title="Remove from {{ home.name }}"
+            hx-post="/t/{{ detail.id }}/homes/{{ home.id }}/remove" hx-target="#pane" hx-swap="innerHTML">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
+    {% endif %}
+  </span>
+  {% endfor %}
+  {% if places %}
+  <select class="chip-add" name="place" aria-label="Add to another project"
+          hx-post="/t/{{ detail.id }}/homes" hx-trigger="change" hx-target="#pane" hx-swap="innerHTML">
+    <option value="">+ Add to project…</option>
+    {% for project, project_sections in places %}
+    <optgroup label="{{ project.icon ~ ' ' if project.icon }}{{ project.name }}">
+      <option value="{{ project.id }}:">{{ project.name }}</option>
+      {% for section in project_sections %}
+      <option value="{{ project.id }}:{{ section.id }}">{{ project.name }} · {{ section.name }}</option>
+      {% endfor %}
+    </optgroup>
+    {% endfor %}
+  </select>
+  {% endif %}
+</div>
+{% if parent %}<div class="field-note">A subtask lives where its parent does.</div>{% endif %}
+{% if homes_note %}<div class="field-note field-note--soft" role="status">{{ homes_note }}</div>{% endif %}

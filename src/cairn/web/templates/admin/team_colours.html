@@ -1,0 +1,10 @@
+{# The twelve colours as swatches, for a team's form. Needs `values`, `colours` and a `prefix`. #}
+<fieldset class="field swatches">
+  <legend class="label">Colour</legend>
+  {% for name in colours %}
+  <label class="swatch {{ name | colour }}" title="{{ name | capitalize }}">
+    <input type="radio" name="colour" value="{{ name }}" {% if (values.colour or "lilac") == name %}checked{% endif %}>
+    <span class="sr-only">{{ name | capitalize }}</span>
+  </label>
+  {% endfor %}
+</fieldset>

@@ -12,6 +12,7 @@ Routes answer 404 for anything invisible, never 403, so a private project's exis
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 
@@ -46,6 +47,16 @@ def can_see_task(conn: sqlite3.Connection, user_id: int, task_id: int) -> bool:
     return row is not None
 
 
+_HOMES = (
+    "SELECT h.task_id, p.id, p.name, p.icon, p.colour, p.visibility, p.is_inbox, p.archived_at,"
+    "       h.section_id, s.name AS section_name, h.position"
+    " FROM task_home h"
+    " JOIN project p ON p.id = h.project_id"
+    " LEFT JOIN section s ON s.id = h.section_id"
+)
+_HOMES_ORDER = " ORDER BY p.archived_at IS NOT NULL, p.id"
+
+
 def visible_homes(conn: sqlite3.Connection, user_id: int, task_id: int) -> list[sqlite3.Row]:
     """The task's homes the viewer can see, with each project's look and the home's section.
 
@@ -53,12 +64,28 @@ def visible_homes(conn: sqlite3.Connection, user_id: int, task_id: int) -> list[
     anyone who can't see the project. Unarchived homes come first, then the oldest project.
     """
     return conn.execute(
-        "SELECT p.id, p.name, p.icon, p.colour, p.visibility, p.is_inbox, p.archived_at,"
-        "       h.section_id, s.name AS section_name, h.position"
-        " FROM task_home h"
-        " JOIN project p ON p.id = h.project_id"
-        " LEFT JOIN section s ON s.id = h.section_id"
-        f" WHERE h.task_id = :task AND {project_visible('p')}"
-        " ORDER BY p.archived_at IS NOT NULL, p.id",
+        _HOMES + f" WHERE h.task_id = :task AND {project_visible('p')}" + _HOMES_ORDER,
         {"task": task_id, "me": user_id},
     ).fetchall()
+
+
+def visible_homes_of(
+    conn: sqlite3.Connection, user_id: int, task_ids: list[int]
+) -> dict[int, list[sqlite3.Row]]:
+    """`visible_homes` for many tasks in one query (My Tasks' chips), keyed by task id."""
+    rows = conn.execute(
+        _HOMES
+        + " WHERE h.task_id IN (SELECT value FROM json_each(:tasks))"
+        + f" AND {project_visible('p')}"
+        + _HOMES_ORDER,
+        {"tasks": json.dumps(task_ids), "me": user_id},
+    )
+    homes: dict[int, list[sqlite3.Row]] = {task_id: [] for task_id in task_ids}
+    for row in rows:
+        homes[row["task_id"]].append(row)
+    return homes
+
+
+def who_cannot_see(conn: sqlite3.Connection, user_ids: list[int], task_id: int) -> list[int]:
+    """Of these people, the ones the task is hidden from (B8's gentle note asks this)."""
+    return [u for u in dict.fromkeys(user_ids) if not can_see_task(conn, u, task_id)]

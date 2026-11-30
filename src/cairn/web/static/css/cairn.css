@@ -475,7 +475,7 @@ input.code {
 /* The list: sticky column names, sections, rows. No grid lines, only hairlines. ---------- */
 
 .list {
-  --cols: 16px 28px minmax(0, 1fr) 84px 112px 28px;
+  --cols: 16px 28px minmax(0, 1fr) 156px 112px 28px;
   max-width: 1080px;
 }
 
@@ -572,7 +572,8 @@ input.task-row__title:focus { background: var(--surface); }
   font-size: 12px; color: var(--ink-3);
 }
 .task-row__subs svg { width: 11px; height: 11px; }
-.task-row__assignee { display: flex; }
+.task-row__assignee { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.task-row__team { min-width: 0; flex: 0 1 auto; }
 .task-row__due { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
 .task-row__due.is-overdue { color: var(--danger); }
 .task-row__open {
@@ -710,6 +711,7 @@ textarea.detail__title:focus { background: var(--surface-2); }
 }
 .fields dt, .fields dt label { margin: 0; font-size: 13px; font-weight: 500; color: var(--ink-2); }
 .fields dd { margin: 0; min-width: 0; }
+.fields dt.fields__top { align-self: start; padding-top: 7px; }
 .fields select, .fields input { padding: 6px var(--s2); background: transparent; border-color: transparent; }
 .fields select:hover, .fields input:hover { background: var(--hover); }
 .fields select:focus, .fields input:focus { background: var(--surface-2); }
@@ -729,10 +731,83 @@ textarea.detail__title:focus { background: var(--surface-2); }
   transition: filter var(--fast) var(--ease);
 }
 .chip:hover { filter: brightness(0.97); }
+.chip__link { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.chip:has(.chip__x) { padding-right: 3px; }
+.chip__x, .person-chip__btn {
+  flex: none;
+  display: inline-grid; place-items: center;
+  width: 18px; height: 18px; padding: 0;
+  color: inherit; background: none; border: 0; border-radius: 50%;
+  opacity: 0.55; cursor: pointer;
+  transition: opacity var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.chip__x:hover, .person-chip__btn:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
+.chip__x svg, .person-chip__btn svg { width: 10px; height: 10px; }
+.chip--sm { padding: 1px var(--s2) 1px 6px; font-size: 11px; gap: 4px; }
+.chip--sm .dot { width: 6px; height: 6px; }
+
+/* "+ Add …": a select dressed as a dashed chip. */
+select.chip-add {
+  width: auto; max-width: 100%;
+  padding: 2px var(--s3);
+  border: 1px dashed color-mix(in srgb, var(--ink-3) 45%, transparent);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px; font-weight: 500;
+  cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+}
+select.chip-add:hover { background: var(--hover); color: var(--ink); }
+
+/* The team field: a select dressed as the team's pill. */
+.fields select.pill-select { width: auto; max-width: 100%; border-radius: var(--r-pill); padding: 4px var(--s3); }
+.fields select.pill-select.has-value { background: var(--tint); color: var(--tint-ink); font-weight: 560; }
+.fields select.pill-select.has-value:hover { filter: brightness(0.97); }
+
+/* Someone on a task or a team: avatar and name, actions on hover. */
+.person-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  max-width: 100%;
+  padding: 2px 4px 2px 2px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: 12px; font-weight: 520;
+}
+.person-chip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2px; }
+.person-chip__btn { opacity: 0; width: 0; margin-left: -6px; color: var(--ink-2); }
+.person-chip:hover .person-chip__btn, .person-chip:focus-within .person-chip__btn { opacity: 0.6; width: 18px; margin-left: 0; }
+.person-chip:hover .person-chip__btn:hover { opacity: 1; }
+.person-chip .avatar--sm { width: 20px; height: 20px; }
+.fields--people { margin-top: var(--s2) !important; }
+.field-note--soft:not(:empty) { margin-top: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r1); background: var(--tint); color: var(--tint-ink); }
 .chip__icon { font-size: 12px; }
 .chip .dot { width: 8px; height: 8px; }
 .chip__section { font-weight: 450; opacity: 0.75; }
 .chip__section::before { content: "·"; margin-right: 6px; }
+
+/* My Tasks: groups that fold like sections, rows with their project chips. */
+.mine__lede { margin: calc(-1 * var(--s4)) 0 var(--s4); font-size: 13px; }
+.section__title { padding: 2px var(--s1); font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+.section__count { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.mine__group--overdue .section__title { color: var(--danger); }
+.mine__group--done .section__title { color: var(--ink-2); }
+.task-row__parent { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-3); }
+.task-row__chips { display: flex; gap: var(--s1); margin-left: auto; min-width: 0; max-width: 45%; overflow: hidden; }
+.list--mine input.task-row__title { min-width: min(14ch, 50%); flex: 0 1 auto; text-overflow: ellipsis; }
+.task-row__chips .chip { flex: 0 1 auto; }
+
+/* Admin → Teams. */
+.team-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.team-form__row { display: flex; gap: var(--s3); flex-wrap: wrap; }
+.team-form__row .field { margin: 0; min-width: 200px; }
+.team-list { display: grid; gap: var(--s3); }
+.team-card { padding: var(--s4) var(--s5); }
+.team-card > * + * { margin-top: var(--s3); }
+.team-card__name .pill { font-size: 13px; padding: 3px var(--s3); }
+.team-card__about { margin-bottom: 0; }
+.team-card__members { padding: 0; align-items: center; }
 
 .detail__label {
   margin-top: var(--s5) !important;
@@ -846,6 +921,7 @@ textarea.detail__title:focus { background: var(--surface-2); }
 
 @media (max-width: 760px) {
   .list { --cols: 0 26px minmax(0, 1fr) 28px 76px 0; }
+  .task-row__team, .task-row__chips, .task-row__parent { display: none; }
   .list__head { display: none; }
   .grip, .task-row__open { visibility: hidden; }
 }

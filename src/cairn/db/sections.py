@@ -6,6 +6,7 @@ a section never deletes its tasks: they move to the end of that no-section group
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from cairn.db import positions
@@ -15,6 +16,15 @@ def of_project(conn: sqlite3.Connection, project_id: int) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT id, project_id, name, position FROM section WHERE project_id = ? ORDER BY position",
         (project_id,),
+    ).fetchall()
+
+
+def of_projects(conn: sqlite3.Connection, project_ids: list[int]) -> list[sqlite3.Row]:
+    """The sections of several projects in one query, by project and then in order."""
+    return conn.execute(
+        "SELECT id, project_id, name, position FROM section"
+        " WHERE project_id IN (SELECT value FROM json_each(?)) ORDER BY project_id, position",
+        (json.dumps(project_ids),),
     ).fetchall()
 
 

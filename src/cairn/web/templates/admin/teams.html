@@ -1,0 +1,17 @@
+{% extends layout %}
+{% block title %}Teams · Cairn{% endblock %}
+{% block main %}
+<header class="view__header"><h1>Admin</h1></header>
+{% include "admin/tabs.html" %}
+
+<section class="card stack">
+  <h2>Make a team</h2>
+  <p class="muted small">A team can own tasks. Change who's on it here, and their My Tasks follow; no task needs reassigning.</p>
+  <div id="team-new">{% include "admin/team_new.html" %}</div>
+</section>
+
+<section class="stack" style="margin-top: var(--s5)">
+  <h2>Teams</h2>
+  {% include "admin/teams_list.html" %}
+</section>
+{% endblock %}

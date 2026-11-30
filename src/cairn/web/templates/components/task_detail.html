@@ -1,8 +1,9 @@
 {# The detail pane: one task. Fields save as they change; notes have their own editor.
-   `back` is the project the list shows: its colour tints the pane and closing returns there.
-   Every request from inside carries from=pane and p=<back>, so answers know where they land. #}
+   `back` is the project the list shows: its colour tints the pane and closing returns there,
+   or to My Tasks when the pane was opened from it (`mine`). Every request from inside carries
+   from=pane, p=<back> and mine, so answers know where they land. #}
 <div class="detail {{ back.colour | colour }}" data-task-id="{{ detail.id }}"
-     hx-vals='{"from": "pane", "p": "{{ back.id }}"}'>
+     hx-vals='{"from": "pane", "p": "{{ back.id }}"{% if mine %}, "mine": "1"{% endif %}}'>
   <div class="detail__bar">
     {% include "components/done_button.html" %}
     <div class="grow"></div>
@@ -12,8 +13,9 @@
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6m-6 0l.7 9.2a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8L14 6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     {% endif %}
+    {% set close_to = "/" if mine else "/p/%d" % back.id %}
     <button class="icon-btn" type="button" data-close-pane aria-label="Close" title="Close (Esc)"
-            hx-get="/p/{{ back.id }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/{{ back.id }}">
+            hx-get="{{ close_to }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="{{ close_to }}">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     </button>
   </div>
@@ -42,6 +44,11 @@
         <option value="{{ person.id }}" {% if person.id == detail.assignee_id %}selected{% endif %}>{{ person.display_name }}</option>
         {% endfor %}
       </select>
+    </dd>
+
+    <dt class="fields__top"><label for="team-{{ detail.id }}">Team</label></dt>
+    <dd>
+      {% include "components/team_field.html" %}
       {% include "components/assignee_note.html" %}
     </dd>
 
@@ -59,16 +66,11 @@
              hx-post="/t/{{ detail.id }}" hx-trigger="change" hx-swap="none">
     </dd>
 
-    <dt>Projects</dt>
-    <dd class="chips">
-      {% for home in homes %}
-      <a class="chip {{ home.colour | colour }}" href="/p/{{ home.id }}" hx-get="/p/{{ home.id }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/{{ home.id }}">
-        {% if home.icon %}<span class="chip__icon">{{ home.icon }}</span>{% else %}<span class="dot"></span>{% endif %}
-        <span>{{ home.name }}</span><span class="chip__section">{{ home.section_name or "No section" }}</span>
-      </a>
-      {% endfor %}
-    </dd>
+    <dt class="fields__top">Projects</dt>
+    <dd>{% include "components/task_homes.html" %}</dd>
   </dl>
+
+  {% include "components/task_people.html" %}
 
   <h3 class="detail__label">Notes</h3>
   {% include "components/notes.html" %}
@@ -86,3 +88,4 @@
   <p class="detail__meta faint small">Created by {{ detail.creator_name }} · {{ detail.created_at | relative_time }}</p>
 </div>
 {% if remove_row %}<div id="task-{{ detail.id }}" hx-swap-oob="delete"></div>{% endif %}
+{% if oob_row %}{% with task=oob_row, oob=True %}{% include "components/task_row.html" %}{% endwith %}{% endif %}

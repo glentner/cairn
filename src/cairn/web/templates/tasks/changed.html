@@ -9,4 +9,4 @@
 {% if oob_pane %}
 {% with oob=True %}{% include "components/done_button.html" %}{% include "components/detail_title.html" %}{% endwith %}
 {% endif %}
-{% if main is none and came_from == "pane" %}{% with oob=True %}{% include "components/assignee_note.html" %}{% endwith %}{% endif %}
+{% if main is none and came_from == "pane" %}{% with oob=True %}{% include "components/assignee_note.html" %}{% include "components/team_field.html" %}{% endwith %}{% endif %}

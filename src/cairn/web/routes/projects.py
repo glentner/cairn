@@ -68,14 +68,6 @@ def project_page(
     return page(request, "projects/list.html", **{**context, **extra})
 
 
-@get("/")
-def home(request: Request, db: DB) -> Template:
-    """For now, home is your Inbox; My Tasks takes this URL in the next slice."""
-    conn = db.read
-    inbox = projects.get(conn, projects.inbox_of(conn, request.user.id))
-    return project_page(request, conn, inbox, here="/")
-
-
 @get("/p/{project_id:int}")
 def project_view(
     request: Request, db: DB, project_id: FromPath[int], completed: FromQuery[bool] = False
@@ -230,7 +222,6 @@ def _sibling(value: str | None, allowed: set[int]) -> int | None:
 
 
 ROUTES = [
-    home,
     project_view,
     new_project,
     create_project,

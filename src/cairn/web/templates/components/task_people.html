@@ -1,0 +1,23 @@
+{# People on a task (B10): involved and interested, as avatars. Adding, switching role and
+   removing answer with this block (routes/tasks.py → set_person, remove_person). #}
+<dl class="fields fields--people" id="people-{{ detail.id }}">
+  {% for role, label, listed, other in [("involved", "Involved", involved, "interested"), ("interested", "Interested", interested, "involved")] %}
+  <dt>{{ label }}</dt>
+  <dd class="chips">
+    {% for person in listed %}
+    {% with short=True, target="#people-%d" % detail.id, actions=[
+         ("Move %s to %s" % (person.display_name, other), "/t/%d/people" % detail.id, {"user": person.id | string, "role": other}, "swap"),
+         ("Remove %s" % person.display_name, "/t/%d/people/%d/remove" % (detail.id, person.id), None, "remove")] %}
+    {% include "components/person_chip.html" %}
+    {% endwith %}
+    {% endfor %}
+    {% if addable %}
+    <select class="chip-add" name="user" aria-label="Add someone {{ role }}"
+            hx-post="/t/{{ detail.id }}/people" hx-vals='{"role": "{{ role }}"}' hx-trigger="change" hx-target="#people-{{ detail.id }}">
+      <option value="">+ Add</option>
+      {% for person in addable %}<option value="{{ person.id }}">{{ person.display_name }}</option>{% endfor %}
+    </select>
+    {% elif not listed %}<span class="faint small">No one</span>{% endif %}
+  </dd>
+  {% endfor %}
+</dl>

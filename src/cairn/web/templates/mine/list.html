@@ -1,0 +1,48 @@
+{# My Tasks: what's assigned to me or to a team I'm on, grouped by when it's due. Each group
+   folds like a section (the browser remembers which). The pane opens beside it. #}
+{% extends layout %}
+{% from "components/empty.html" import empty %}
+{% block title %}My Tasks · Cairn{% endblock %}
+{% block main %}
+<div class="mine" data-nav-here="{{ here }}">
+  <header class="view__header">
+    <div class="view__title">
+      <span class="project__icon">✅</span>
+      <h1>My Tasks</h1>
+    </div>
+    <div class="grow"></div>
+    {% set toggle = "/" if completed else "/?completed=1" %}
+    <button class="btn btn--small btn--quiet" type="button" aria-pressed="{{ 'true' if completed else 'false' }}"
+            hx-get="{{ toggle }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="{{ toggle }}">
+      {{ "Hide completed" if completed else "Show completed" }}
+    </button>
+  </header>
+  <p class="mine__lede muted">Assigned to you, or to a team you're on.</p>
+
+  <div class="list list--mine">
+    <div class="list__head" aria-hidden="true">
+      <span></span><span></span><span>Task name</span><span>Assignee</span><span>Due date</span><span></span>
+    </div>
+    {% if not groups %}
+    {{ empty("Nothing on your plate", "Tasks assigned to you, or to a team you're on, gather here.") }}
+    {% endif %}
+    {% for key, label, rows in groups %}
+    <section class="section mine__group mine__group--{{ key }}" id="mine-{{ key }}" data-section-id="mine-{{ key }}">
+      <header class="section__head">
+        <button class="section__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-mine-{{ key }}" aria-label="Collapse {{ label }}">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <h2 class="section__title">{{ label }}</h2>
+        <span class="section__count">{{ rows | length }}</span>
+      </header>
+      <div class="section__body" id="body-mine-{{ key }}">
+        <div class="rows">
+          {% for task in rows %}{% with row_homes=homes_of[task.id] %}{% include "components/task_row.html" %}{% endwith %}{% endfor %}
+        </div>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+{% block pane %}{% if detail %}{% include "components/task_detail.html" %}{% endif %}{% endblock %}

@@ -199,11 +199,12 @@ def test_task_view_whole_and_fragment(db, people, browser):
     assert 'aria-current="page">' in whole.text.split(f'id="nav-project-{club}"')[1][:200]
 
 
-def test_home_is_the_inbox_for_now(db, people, browser):
+def test_home_is_my_tasks(db, people, browser):
     sign_in(browser, "ada")
     home = browser.get("/")
-    assert home.status_code == 200 and "Inbox" in home.text
+    assert home.status_code == 200 and "<h1>My Tasks</h1>" in home.text
     assert 'data-nav-here="/"' in home.text
+    assert "Inbox" in home.text  # in the sidebar, first of the private projects
 
 
 # Tasks: create, edit, complete, reorder, trash -------------------------------------------

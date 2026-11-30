@@ -4,9 +4,12 @@ A task lives in one or more projects (B7): each `task_home` row places it in a p
 section of that project (or none), at a fractional position. A task always has at least one
 home, because visibility is decided by homes alone.
 
-Subtasks are tasks with a `parent_id`. They are created with their parent's homes, so the one
-visibility rule covers them too; the list view shows top-level tasks only and the detail pane
-lists a task's subtasks.
+Subtasks are tasks with a `parent_id`. They carry a copy of their parent's homes, made at
+creation and kept in step whenever the parent gains or loses a home, so the one visibility rule
+covers them too; the list view shows top-level tasks only and the detail pane lists subtasks.
+
+People (B10) are listed on a task as `involved` or `interested` in `task_person`. My Tasks is
+the tasks assigned to someone or owned by a team they're in (B9), as far as they can see.
 
 Deleting is soft: `deleted_at` sends a task to the trash, and `restore()` brings it back.
 """
@@ -19,6 +22,7 @@ from datetime import date
 from typing import Any
 
 from cairn.db import now, positions
+from cairn.db.visibility import TASK_VISIBLE
 
 TITLE_MAX = 500
 
@@ -26,6 +30,7 @@ TITLE_MAX = 500
 _ROW_COLUMNS = """
 SELECT t.id, t.title, t.assignee_id, t.due_date, t.due_time, t.completed_at, t.parent_id,
        u.display_name AS assignee_name, u.colour AS assignee_colour,
+       t.team_id, tm.name AS team_name, tm.colour AS team_colour,
        (SELECT count(*) FROM task s WHERE s.parent_id = t.id AND s.deleted_at IS NULL)
            AS subtask_count,
        (SELECT count(*) FROM task s WHERE s.parent_id = t.id AND s.deleted_at IS NULL
@@ -42,6 +47,7 @@ LIST_QUERY = (
   FROM task_home h
   JOIN task t ON t.id = h.task_id
   LEFT JOIN user u ON u.id = t.assignee_id
+  LEFT JOIN team tm ON tm.id = t.team_id
  WHERE h.project_id = :project
    AND t.parent_id IS NULL
    AND t.deleted_at IS NULL
@@ -50,11 +56,50 @@ LIST_QUERY = (
 """
 )
 
+
+def _my_tasks_query(*, completed: bool) -> str:
+    """My Tasks (B9): assigned to `:me`, or owned by a team `:me` is in, and visible to `:me`.
+
+    The two ways in are two index searches: on `task_assignee`, and through `team_member_user`
+    on `task_team`. For open tasks the WHERE matches the partial `…_open` indexes exactly, so
+    the planner may take those instead, by its statistics. UNION ALL needs no merge in id
+    order; the team half skips tasks assigned to `:me`, which the first half already has.
+    Each candidate is looked up by primary key and checked by the visibility rule.
+    `tests/test_teams.py` runs EXPLAIN QUERY PLAN on both and fails on a scan of `task`.
+    """
+    live = "{a}.deleted_at IS NULL" + ("" if completed else " AND {a}.completed_at IS NULL")
+    return (
+        f"""
+WITH mine(id) AS (
+    SELECT a.id FROM task a WHERE a.assignee_id = :me AND {live.format(a="a")}
+    UNION ALL
+    SELECT k.id FROM team_member m JOIN task k ON k.team_id = m.team_id
+     WHERE m.user_id = :me AND k.assignee_id IS NOT :me AND {live.format(a="k")}
+)
+"""
+        + _ROW_COLUMNS
+        + f"""     , pt.title AS parent_title
+  FROM mine
+  JOIN task t ON t.id = mine.id
+  LEFT JOIN user u ON u.id = t.assignee_id
+  LEFT JOIN team tm ON tm.id = t.team_id
+  LEFT JOIN task pt ON pt.id = t.parent_id
+ WHERE {TASK_VISIBLE}
+ ORDER BY t.completed_at IS NOT NULL, t.due_date IS NULL, t.due_date, t.due_time IS NULL,
+          t.due_time, t.id
+"""
+    )
+
+
+MY_TASKS_OPEN = _my_tasks_query(completed=False)
+MY_TASKS_ALL = _my_tasks_query(completed=True)
+
 _DETAIL = """
 SELECT t.*, u.display_name AS assignee_name, u.colour AS assignee_colour,
-       c.display_name AS creator_name
+       tm.name AS team_name, tm.colour AS team_colour, c.display_name AS creator_name
   FROM task t
   LEFT JOIN user u ON u.id = t.assignee_id
+  LEFT JOIN team tm ON tm.id = t.team_id
   JOIN user c ON c.id = t.created_by
 """
 
@@ -70,10 +115,18 @@ def for_project(
     return conn.execute(LIST_QUERY, {"project": project_id, "completed": int(completed)}).fetchall()
 
 
+def mine(conn: sqlite3.Connection, user_id: int, *, completed: bool = False) -> list[sqlite3.Row]:
+    """My Tasks: open ones first, by due date (undated last); completed ones only if asked."""
+    query = MY_TASKS_ALL if completed else MY_TASKS_OPEN
+    return conn.execute(query, {"me": user_id}).fetchall()
+
+
 def row(conn: sqlite3.Connection, task_id: int) -> sqlite3.Row | None:
     """One task shaped like a list row, to redraw a row after an edit."""
     return conn.execute(
-        _ROW_COLUMNS + " FROM task t LEFT JOIN user u ON u.id = t.assignee_id WHERE t.id = ?",
+        _ROW_COLUMNS
+        + " FROM task t LEFT JOIN user u ON u.id = t.assignee_id"
+        + " LEFT JOIN team tm ON tm.id = t.team_id WHERE t.id = ?",
         (task_id,),
     ).fetchone()
 
@@ -134,24 +187,91 @@ def create(
 
 def add_home(
     conn: sqlite3.Connection, task_id: int, project_id: int, section_id: int | None = None
-) -> None:
-    """Put a task at the end of a section of another project (B7). Already there: no change."""
-    conn.execute(
+) -> bool:
+    """Put a task at the end of a section of another project (B7), and its subtasks with it.
+
+    Already there: no change, and False.
+    """
+    added = conn.execute(
         "INSERT INTO task_home (task_id, project_id, section_id, position) VALUES (?, ?, ?, ?)"
         " ON CONFLICT DO NOTHING",
         (task_id, project_id, section_id, _end_of(conn, project_id, section_id)),
-    )
+    ).rowcount
+    for sub in descendants(conn, task_id):
+        conn.execute(
+            "INSERT INTO task_home (task_id, project_id, section_id, position) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT DO NOTHING",
+            (sub, project_id, section_id, _end_of(conn, project_id, section_id)),
+        )
+    return bool(added)
 
 
 def remove_home(conn: sqlite3.Connection, task_id: int, project_id: int) -> bool:
-    """Take a task out of a project, unless that is its last home; True if it was removed."""
-    homes = conn.execute("SELECT count(*) FROM task_home WHERE task_id = ?", (task_id,))
-    if homes.fetchone()[0] <= 1:
+    """Take a task, and its subtasks, out of a project, unless that is its last home.
+
+    True if it was removed. A subtask never loses its own last home this way either.
+    """
+    if home_count(conn, task_id) <= 1:
         return False
     conn.execute(
         "DELETE FROM task_home WHERE task_id = ? AND project_id = ?", (task_id, project_id)
     )
+    for sub in descendants(conn, task_id):
+        if home_count(conn, sub) > 1:
+            conn.execute(
+                "DELETE FROM task_home WHERE task_id = ? AND project_id = ?", (sub, project_id)
+            )
     return True
+
+
+def home_count(conn: sqlite3.Connection, task_id: int) -> int:
+    return conn.execute("SELECT count(*) FROM task_home WHERE task_id = ?", (task_id,)).fetchone()[
+        0
+    ]
+
+
+def descendants(conn: sqlite3.Connection, task_id: int) -> list[int]:
+    """Every subtask under a task, at any depth (trashed ones too: they keep their homes)."""
+    rows = conn.execute(
+        "WITH RECURSIVE d(id) AS ("
+        "  SELECT id FROM task WHERE parent_id = ?"
+        "  UNION SELECT t.id FROM task t JOIN d ON t.parent_id = d.id"
+        ") SELECT id FROM d",
+        (task_id,),
+    )
+    return [r[0] for r in rows]
+
+
+# People on a task (B10) -------------------------------------------------------------------
+
+ROLES = ("involved", "interested")
+
+
+def people(conn: sqlite3.Connection, task_id: int) -> list[sqlite3.Row]:
+    """The people listed on a task, involved first, each with their look."""
+    return conn.execute(
+        "SELECT p.user_id AS id, p.role, u.display_name, u.colour FROM task_person p"
+        " JOIN user u ON u.id = p.user_id WHERE p.task_id = ?"
+        " ORDER BY p.role = 'interested', u.display_name COLLATE NOCASE",
+        (task_id,),
+    ).fetchall()
+
+
+def set_person(conn: sqlite3.Connection, task_id: int, user_id: int, role: str) -> None:
+    """List someone on a task, or switch their role; only active people can be added."""
+    if role not in ROLES:
+        raise Invalid("Involved or interested?")
+    if not conn.execute("SELECT 1 FROM user WHERE id = ? AND disabled = 0", (user_id,)).fetchone():
+        raise Invalid("That person isn't here.")
+    conn.execute(
+        "INSERT INTO task_person (task_id, user_id, role) VALUES (?, ?, ?)"
+        " ON CONFLICT (task_id, user_id) DO UPDATE SET role = excluded.role",
+        (task_id, user_id, role),
+    )
+
+
+def remove_person(conn: sqlite3.Connection, task_id: int, user_id: int) -> None:
+    conn.execute("DELETE FROM task_person WHERE task_id = ? AND user_id = ?", (task_id, user_id))
 
 
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -186,6 +306,17 @@ def clean(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, Any]:
             if row is None:
                 raise Invalid("That person isn't here.")
             out["assignee_id"] = row["id"]
+    if "team_id" in changes:
+        value = str(changes["team_id"] or "").strip()
+        if not value:
+            out["team_id"] = None
+        else:
+            row = conn.execute(
+                "SELECT id FROM team WHERE id = ?", (int(value) if value.isdigit() else -1,)
+            ).fetchone()
+            if row is None:
+                raise Invalid("That team isn't here.")
+            out["team_id"] = row["id"]
     if "start_date" in changes:
         out["start_date"] = _clean_date(changes["start_date"], "start date")
     if "due_date" in changes:
