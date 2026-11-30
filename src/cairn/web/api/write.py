@@ -101,11 +101,11 @@ def change_task(
             raise Invalid("Send project_id only with section_id, to say where to move it.")
         if changes.completed is not UNSET and changes.completed != bool(task["completed_at"]):
             tasks.set_done(conn, task["id"], changes.completed)
+            activity.task(
+                conn, who, task["id"], "completed", bool(task["completed_at"]), changes.completed
+            )
         if changes.fields is not UNSET:
             _set_values(conn, me, who, task["id"], changes.fields)
-            activity.task(
-                conn, who, task["id"], "completed", not changes.completed, changes.completed
-            )
 
 
 def _move(

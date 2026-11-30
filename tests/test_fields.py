@@ -419,3 +419,23 @@ def test_a_list_loads_its_values_in_set_queries(db, people):
         steps = plan(db.read, query, params)
         scans = [s for s in steps if s.startswith("SCAN") and "json_each" not in s]
         assert not scans, f"a full scan loading values: {steps}"
+
+
+def test_a_forged_list_parameter_never_renders_a_private_project_s_columns(db, people, browser):
+    """Review finding 1: `p` on an edit names the list a redrawn row belongs to. A project the
+    viewer can't see (or that isn't the task's home) must not lend the row its columns."""
+    ada, _, _ = people
+    secret = make_project(db, ada, "Ada's private", visibility="private")
+    club = make_project(db, ada, "Garden club")
+    shared = make_task(db, ada, secret, "Shared chore")
+    with db.write() as conn:
+        tasks.add_home(conn, shared, club)
+    sign_in(browser, "ada")
+    mood = add_field(browser, secret, "Chairs secret rating", "text")
+    assert set_value(browser, shared, mood, "TOPSECRET-VALUE", p=secret).status_code == 200
+
+    sign_in(browser, "bo")
+    for data in ({"p": str(secret), "from": "pane"}, {"p": str(secret), "from": "row"}):
+        answer = browser.post(f"/t/{shared}", data, htmx=True)
+        assert "TOPSECRET-VALUE" not in answer.text
+        assert "Chairs secret rating" not in answer.text

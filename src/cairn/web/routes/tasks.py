@@ -323,17 +323,26 @@ def _pane_after(
     """
     mine = data.get("mine") == "1"
     context = pane_context(conn, me, tasks.get(conn, task_id), _int(data.get("p")), mine=mine)
-    rows = row_context(conn, data, [task_id, context["detail"]["parent_id"]])
+    rows = row_context(conn, me, data, [task_id, context["detail"]["parent_id"]])
     return {**context, "row_homes": context["homes"], **rows, **extra}
 
 
 def row_context(
-    conn: sqlite3.Connection, data: dict[str, str], task_ids: list[int | None]
+    conn: sqlite3.Connection, me: User, data: dict[str, str], task_ids: list[int | None]
 ) -> dict[str, Any]:
     """What a redrawn row needs besides the task: in a project's list (`p`), the project (its
     editors get the grip) and its field columns with the task's values in them, so the row
-    keeps its cells. My Tasks has none."""
+    keeps its cells. My Tasks has none.
+
+    `p` comes from the client, so it counts only when it names one of the task's homes the
+    viewer can see; anything else would render another project's columns and values.
+    """
     project_id = _int(data.get("p"))
+    task_id = next((t for t in task_ids if t is not None), None)
+    if project_id is not None and task_id is not None:
+        homes = {home["id"] for home in visibility.visible_homes(conn, me.id, task_id)}
+        if project_id not in homes:
+            project_id = None
     if data.get("mine") == "1" or project_id is None:
         return {"columns": [], "values": {}}
     return {
@@ -480,7 +489,7 @@ def add_subtask(
         main="subtask",
         sub=tasks.get(db.read, sub_id),
         oob_parent_row=tasks.row(db.read, task_id) if parent["parent_id"] is None else None,
-        **row_context(db.read, data, [task_id]),
+        **row_context(db.read, request.user, data, [task_id]),
     )
 
 

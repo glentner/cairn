@@ -493,3 +493,33 @@ def test_malformed_json_is_a_400(client, bo_api):
     assert answer.status_code == 400 and "error" in answer.json()
     bad = client.get("/api/v1/my-tasks", params={"completed": "maybe"}, headers=auth)
     assert bad.status_code == 400 and "error" in bad.json()
+
+
+def test_patch_logs_completion_once_and_takes_fields_alone(client, db, people, bo_api):
+    """Review finding 4: completion was logged only beside `fields`, and `fields` alone crashed."""
+    ada, bo = people
+    _, _, auth = bo_api
+    project = make_project(db, ada, "Workshop")
+    make_editor(db, project, bo)
+    task = make_task(db, ada, project, "Print badges")
+
+    def completions() -> list[tuple[str, str]]:
+        rows = db.read.execute(
+            "SELECT before, after FROM activity WHERE target_kind = 'task' AND target_id = ?"
+            " AND field = 'completed' ORDER BY id",
+            (task,),
+        )
+        return [tuple(r) for r in rows]
+
+    assert (
+        client.patch(f"/api/v1/tasks/{task}", headers=auth, json={"fields": {}}).status_code == 200
+    )
+    assert completions() == []
+    done = client.patch(f"/api/v1/tasks/{task}", headers=auth, json={"completed": True})
+    assert done.status_code == 200, done.text
+    assert completions() == [("false", "true")]
+    again = client.patch(
+        f"/api/v1/tasks/{task}", headers=auth, json={"completed": True, "fields": {}}
+    )
+    assert again.status_code == 200, again.text
+    assert completions() == [("false", "true")]
