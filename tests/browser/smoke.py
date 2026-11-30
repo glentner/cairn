@@ -1,4 +1,4 @@
-"""The acceptance smoke: §5 steps 1 to 12, in order, in a real headless browser.
+"""The acceptance smoke: §5 steps 1 to 13, in order, in a real headless browser.
 
     uv run python -m tests.browser.smoke                  # PASS or FAIL per step
     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
@@ -8,9 +8,10 @@ door made by the real `cairn invite --admin`. From there everything a person doe
 Chromium (clicks and typing), the API parts through HTTP with a key minted in the browser,
 and `cairn restore` through the real command into a second fresh data directory, which it then
 serves. Step 10 is `tests/browser/step10.py`'s phone flow, on its own seeded data. Step 12
-uploads sample files made here from invented content (`tests/samples.py`). Cairn runs on
-127.0.0.1: port 8791 for the main server, 8792 for the restored one, 8793 for the phone. Links
-are only ever read, never followed: nothing leaves 127.0.0.1.
+uploads sample files made here from invented content (`tests/samples.py`). Step 13 connects
+FastMCP's own client to the server's `/mcp` over HTTP, with a key minted in the browser.
+Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one, 8793 for
+the phone. Links are only ever read, never followed: nothing leaves 127.0.0.1.
 
 The database is only ever read here: for ids, and to confirm what the screens can't show (a
 door's tries left, that removing someone from a team changed no task, a backup's
@@ -23,6 +24,7 @@ Each step prints one PASS or FAIL line with its reason; the first failure skips 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import io
 import os
@@ -34,11 +36,14 @@ import tempfile
 import time
 import traceback
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
 from tests import samples
@@ -56,6 +61,7 @@ NEW_PW = "a fresh passphrase after the reset"
 PUBLIC, PRIVATE, TEAM = "Spring Colloquium", "Chairs only", "Program committee"
 TASK, LOOSE = "Invite the keynote speaker", "Book the lecture hall"
 TRAVEL, TRAINS = "Speaker travel", "Book the trains"
+BADGES = "Order the name badges"
 SHEET = "https://docs.google.com/spreadsheets/d/1XmplEsAmpleOnlyNotReal/edit#gid=0"
 ELSEWHERE = "https://intranet.example.org/rooms/plan"
 NO_MATCH = "That didn't match"
@@ -1202,6 +1208,101 @@ class Smoke:
             f"the pane dragged {before:.0f} → {wider:.0f} px and kept it after a reload"
         )
 
+    # Step 13 -------------------------------------------------------------------------------
+
+    def mcp(self, credential: str, work: Callable) -> object:
+        """`work(session)` in FastMCP's own client, connected to this server's /mcp over HTTP.
+        Playwright's sync API keeps an event loop on this thread, so the client runs on its own."""
+
+        async def run() -> object:
+            headers = {"Authorization": f"Bearer {credential}"}
+            transport = StreamableHttpTransport(f"{self.base}/mcp", headers=headers)
+            async with Client(transport, timeout=10) as session:
+                return await work(session)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, run()).result()
+
+    def step13(self) -> str:
+        admin = self.page("admin")
+        admin.goto("/settings")
+        admin.fill("#key-label", "Smoke MCP")
+        admin.get_by_role("button", name="Make a key").click()
+        expect(admin.locator("#new-key-secret")).to_be_visible()
+        key_id = admin.locator("#new-key-id").inner_text()
+        secret = admin.locator("#new-key-secret").inner_text()
+        self.shoot(admin, "13-mcp-key")
+        me = self.id_of("SELECT id FROM user WHERE username = ?", ADMIN["username"])
+        public = self.ids["public"]
+
+        with httpx.Client(base_url=self.base, timeout=10) as client:
+            wrong = client.post(
+                "/mcp", json={}, headers={"Authorization": f"Bearer {key_id}.not-it"}
+            )
+        check(wrong.status_code == 401, f"a wrong secret answered {wrong.status_code}")
+
+        async def work(session) -> dict:
+            async def call(name: str, **arguments) -> object:
+                return (await session.call_tool(name, arguments)).data
+
+            seen = {"tools": {t.name for t in await session.list_tools()}}
+            seen["before"] = await call("my_tasks")
+            seen["made"] = await call(
+                "create_task",
+                project_id=public,
+                title=BADGES,
+                assignee_id=me,
+                due_date="2026-12-18",
+            )
+            seen["mine"] = await call("my_tasks")
+            seen["done"] = await call("complete_task", task_id=seen["made"]["id"])
+            seen["after"] = await call("my_tasks")
+            missing = await session.call_tool("get_task", {"task_id": 999999}, raise_on_error=False)
+            seen["missing"] = (missing.is_error, missing.content[0].text)
+            return seen
+
+        seen = self.mcp(f"{key_id}.{secret}", work)
+        check(len(seen["tools"]) == 12, f"the tools: {sorted(seen['tools'])}")
+        made = seen["made"]
+        check(made["title"] == BADGES and made["due_date"] == "2026-12-18", f"made: {made}")
+        check(made["assignee"] == {"id": me, "name": ADMIN["name"]}, f"its assignee: {made}")
+        check(
+            BADGES not in [t["title"] for t in seen["before"]]
+            and BADGES in [t["title"] for t in seen["mine"]],
+            "the new task isn't in My Tasks",
+        )
+        check(seen["done"]["completed"] is True, "complete_task didn't complete it")
+        check(BADGES not in [t["title"] for t in seen["after"]], "a done task stays in My Tasks")
+        check(seen["missing"] == (True, "not found"), f"a missing task: {seen['missing']}")
+        used = peek(self.data, "SELECT last_used_at FROM api_key WHERE key_id = ?", key_id)
+        check(used and used[0][0], "the key's last use wasn't stamped")
+
+        # The task's history, in the browser: made and completed by Mara, through the API.
+        admin.goto(f"/t/{made['id']}")
+        history = admin.locator(f"#history-{made['id']}")
+        expect(history).to_be_visible()
+        lines = [
+            " ".join(t.split())
+            for t in history.locator(".history__line .history__body").all_inner_texts()
+        ]
+        first = ADMIN["name"].split()[0]
+        for said in ("created this task", "completed it"):
+            check(
+                any(
+                    line.startswith(first) and said in line and "via API" in line for line in lines
+                ),
+                f"no '{said}' line via the API in: {lines}",
+            )
+        check(all("via API" in line for line in lines), f"a line not via the API: {lines}")
+        history.scroll_into_view_if_needed()
+        self.shoot(admin, "13-mcp-history")
+        return (
+            f"key minted in settings; FastMCP's client over HTTP lists {len(seen['tools'])} "
+            f"tools and My Tasks ({len(seen['before'])}), creates '{BADGES}' (in My Tasks), "
+            "completes it (gone from My Tasks); a wrong secret is a 401, a missing task "
+            f"'not found'; its history shows {len(lines)} lines by {first}, all via API"
+        )
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -1247,6 +1348,7 @@ def main() -> int:
                 (10, smoke.step10),
                 (11, smoke.step11),
                 (12, smoke.step12),
+                (13, smoke.step13),
             ]
             try:
                 init_and_invite()
@@ -1276,7 +1378,7 @@ def main() -> int:
                 print(f"FAIL  1  {error}")
             finally:
                 browser.close()
-    print("smoke: FAILED" if failed else "smoke: all 12 steps passed")
+    print("smoke: FAILED" if failed else f"smoke: all {len(steps)} steps passed")
     return 1 if failed else 0
 
 

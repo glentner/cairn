@@ -53,8 +53,8 @@ lentner.io apps. Nothing in Cairn needs caching; Cloudflare's defaults leave HTM
 
 ### The client's address
 
-Sign-in, doors and API tokens are rate-limited per client address (and sign-in per account
-too). Cairn reads the address itself (`cairn serve` turns uvicorn's own forwarded-header rewrite
+Sign-in, doors, API tokens and wrong keys at `/mcp` are rate-limited per client address (and
+sign-in per account too). Cairn reads the address itself (`cairn serve` turns uvicorn's own forwarded-header rewrite
 off): when the connection comes from a trusted proxy (`CAIRN_TRUSTED_PROXIES`) it believes
 `CF-Connecting-IP` (`CAIRN_CLIENT_IP_HEADER`); from anyone else it uses the peer's address.
 

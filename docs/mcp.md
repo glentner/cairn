@@ -1,0 +1,88 @@
+# Cairn over MCP
+
+Cairn serves its tasks to models (Claude, or any client of the Model Context Protocol) at
+`/mcp`, in the same server as the web pages and `/api/v1`. It speaks MCP's streamable HTTP,
+statelessly, with JSON answers. A model connected with your key can do what you can do in
+the browser, and nothing more.
+
+## Connecting
+
+1. In **Settings → API keys**, make a key with a label ("Claude", say). Cairn shows its id
+   (`ck_…`) and its secret **once**. Revoke it there when you're done with it.
+2. Point your client at `https://<your server>/mcp` with the key, the id and the secret joined
+   by a dot, as a bearer header on every request:
+
+```
+Authorization: Bearer ck_<id>.<secret>
+```
+
+There is no token to trade and nothing to refresh: the key itself is checked on every request,
+so revoking it takes effect on the next one (and walking a password-reset door revokes all of
+a person's keys). A missing, wrong or revoked key, or a disabled account, gets a `401`
+before any MCP is spoken; too many wrong tries from one address, or for one key id, get a
+`429` for a few minutes (the same limits as `POST /api/v1/auth/token`, counted together).
+
+A client's configuration, in the usual JSON shape (the key here is made up):
+
+```json
+{
+  "mcpServers": {
+    "cairn": {
+      "type": "http",
+      "url": "https://cairn.example.org/mcp",
+      "headers": {
+        "Authorization": "Bearer ck_Zm9vYmFyYmF6cXV4.dG9wLXNlY3JldC1leGFtcGxlLW9ubHktbm90LXJlYWwtMDA"
+      }
+    }
+  }
+}
+```
+
+Or, in Claude Code:
+
+```sh
+claude mcp add --transport http cairn https://cairn.example.org/mcp \
+  --header "Authorization: Bearer ck_Zm9vYmFyYmF6cXV4.dG9wLXNlY3JldC1leGFtcGxlLW9ubHktbm90LXJlYWwtMDA"
+```
+
+Keep the key out of anything you share or commit: it is your password for this purpose.
+
+## Tools
+
+Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in the API's shape
+(`docs/api.md` → Routes), as plain JSON.
+
+| Tool | What |
+| --- | --- |
+| `my_tasks(include_completed=False)` | Tasks assigned to you or your teams, soonest due first. |
+| `list_projects()` | Your projects (public, then your private ones), each with its sections. |
+| `list_tasks(project_id, include_completed=False)` | A project's top-level tasks in list order. |
+| `get_task(task_id)` | One task with subtasks, people, fields, comments, attachments, its visible homes. |
+| `list_teams()` | Teams, with their members' ids. |
+| `list_people()` | Active people; your own entry carries `"you": true`. |
+| `create_task(project_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?)` | Add a task to a project. |
+| `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, clear?)` | Change what you give; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`). |
+| `complete_task(task_id, completed=True)` | Complete a task, or reopen it with `completed=false`. |
+| `add_comment(task_id, body)` | Comment on a task. |
+| `list_attachments(task_id or project_id)` | A task's or a project's files and links. |
+| `add_link(url, task_id or project_id, title?)` | Attach a link. **Cairn never fetches it.** |
+
+## Rights
+
+A key carries exactly its owner's rights (B19): every tool goes through the same functions as
+`/api/v1`, and so through the same visibility rule and `can_edit`.
+
+- **Seeing:** every public project and your own private ones; a task when one of its projects
+  is visible. Anything else is the tool error `not found`, exactly like a task that doesn't
+  exist.
+- **Changing:** a project's structure (its sections, creating tasks in it) is for its editors;
+  a task's content (title, notes, dates, completing) for its assignee, its owning team's
+  members and its projects' editors; its assignee and team for its projects' editors only;
+  comments for anyone who sees the task. A refusal is a tool error with the rule's sentence,
+  the same one the web page shows ("Only the project's editors can change who this task is
+  assigned to."), and changes nothing. If any part of an `update_task` is refused, none of it
+  is made.
+- **Validation:** a change that can't be stored is a tool error with the reason, in the API's
+  words ("due_date: Dates are YYYY-MM-DD.", "That section isn't in this project.").
+- **History:** every change is in the task's (or project's) history under your name, marked
+  **via API**.

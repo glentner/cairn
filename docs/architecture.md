@@ -24,6 +24,7 @@ src/cairn/
     ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
     ├── routes/         one module per area, each ending in ROUTES = [...]
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token
+    ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
     ├── templates/      layouts/, components/ (one partial per component), and views
     └── static/         cairn.css, cairn.js, vendored htmx and SortableJS; the mark (cairn.svg),
                         icons/ (favicon and app icons), fonts/ (Nunito 800 and its OFL)
@@ -68,6 +69,14 @@ one partial under `templates/components/` and is returned alone with `fragment()
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their
 bodies are msgspec Structs in `cairn.web.api.schemas`, and `docs/api.md` is the API's guide.
 
+**The MCP (B20).** FastMCP's streamable-HTTP app is mounted at `/mcp` in the same Litestar
+app (`cairn.web.mcp`), stateless and answering JSON, its session manager run inside Cairn's
+lifespan. Every request carries the API key itself (`Bearer ck_<id>.<secret>`), checked like
+the token exchange before any MCP; failed tries share the exchange's rate limits. Each tool
+calls the same functions as `/api/v1` (`api.read`, `api.write`, `api.attachments`) as the
+key's owner, so visibility and `can_edit` decide and changes log `via_api`. `/mcp` is outside
+CSRF and the session auth; `docs/mcp.md` is its guide.
+
 **Attachments (B22).** A file's bytes live once in `CAIRN_DATA/files/<aa>/<sha256>`
 (`cairn.files.Store`), a `blob` row each; an `attachment` names a blob or carries a link, on a
 task or a project. Uploads are async handlers that ask the rule first, then stream the
@@ -109,7 +118,7 @@ uv sync
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
 uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
-uv run python -m tests.browser.smoke [--shots DIR]    # §5 steps 1-12, PASS or FAIL per step
+uv run python -m tests.browser.smoke [--shots DIR]    # §5 steps 1-13, PASS or FAIL per step
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 ```
 

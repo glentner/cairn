@@ -1,10 +1,11 @@
 """The web app: `create_app()` builds the Litestar application.
 
-Startup opens the database, applies migrations and starts the backup scheduler; shutdown
-stops the scheduler and closes the database. Routes live in `cairn.web.routes`, one module
-per area, and templates in `templates/`, one partial per component; the JSON API under
-`/api/v1` is `cairn.web.api`. A browser session renews itself as it is used, in one hook on
-every response (`cairn.auth.sessions.renew_session`).
+Startup opens the database, applies migrations, starts the backup scheduler and the MCP's
+session manager; shutdown stops them and closes the database. Routes live in
+`cairn.web.routes`, one module per area, and templates in `templates/`, one partial per
+component; the JSON API under `/api/v1` is `cairn.web.api`, and the MCP at `/mcp`
+(FastMCP, mounted in this app) is `cairn.web.mcp`. A browser session renews itself as it is
+used, in one hook on every response (`cairn.auth.sessions.renew_session`).
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from cairn.backup import Scheduler
 from cairn.config import Settings, settings
 from cairn.db import Database
 from cairn.db.migrate import migrate
-from cairn.web import api, assets, filters, http
+from cairn.web import api, assets, filters, http, mcp
 from cairn.web.routes import ROUTES
 from cairn.web.routes.attachments import upload_router
 
@@ -48,6 +49,7 @@ HERE = Path(__file__).parent
 def create_app(config: Settings | None = None) -> Litestar:
     config = config or settings()
     db = Database(config.database)
+    mcp_app = mcp.app()
 
     @asynccontextmanager
     async def lifespan(app: Litestar) -> AsyncIterator[None]:
@@ -63,7 +65,8 @@ def create_app(config: Settings | None = None) -> Litestar:
         scheduler.start()
         log.info("cairn %s serving %s", __version__, config.database)
         try:
-            yield
+            async with mcp_app.router.lifespan_context(mcp_app):
+                yield
         finally:
             scheduler.stop()
             db.close()
@@ -94,7 +97,7 @@ def create_app(config: Settings | None = None) -> Litestar:
         header_name="x-csrftoken",
         cookie_secure=config.secure_cookies,
         cookie_samesite="lax",
-        exclude=["^/api/", "^/healthz$"],
+        exclude=["^/api/", "^/healthz$", mcp.EXCLUDE],
     )
 
     return Litestar(
@@ -103,6 +106,7 @@ def create_app(config: Settings | None = None) -> Litestar:
             upload_router(config.max_upload),
             api.router,
             api.uploads(config.max_upload),
+            mcp.endpoint(mcp_app),
             create_static_files_router(path="/static", directories=[HERE / "static"]),
         ],
         dependencies={

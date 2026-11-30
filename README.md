@@ -44,7 +44,8 @@ database that already has people unless `--force`.
 [docs/deploy.md](docs/deploy.md): the container, its volume and settings, the first admin, a
 restore drill. Moving servers is a file copy: stop the old one, copy its newest backup **and
 its `files/` directory** (attachments, which the backup doesn't hold) to the new one,
-`cairn restore` the backup there, start. [docs/architecture.md](docs/architecture.md) maps the code.
+`cairn restore` the backup there, start. [docs/architecture.md](docs/architecture.md) maps the code;
+[docs/api.md](docs/api.md) and [docs/mcp.md](docs/mcp.md) are for programs and models.
 
 ## Development
 

@@ -1,7 +1,8 @@
 # The Cairn API
 
 JSON over HTTPS under `/api/v1`, for programs rather than browsers. Every answer is JSON;
-every refusal is `{"error": "…"}`.
+every refusal is `{"error": "…"}`. For a model (Claude and other MCP clients), the same
+rights and rules are served as MCP tools at `/mcp`: see `docs/mcp.md`.
 
 ## Keys and tokens
 

@@ -1,0 +1,442 @@
+"""The MCP service at `/mcp` (B20): Cairn's tasks for a model, in the same process.
+
+FastMCP's streamable-HTTP app is mounted at `/mcp` inside the Litestar app (`endpoint`), and its
+session manager runs inside Cairn's lifespan (`cairn.web.create_app`). It is stateless and
+answers in plain JSON: every request stands alone, so nothing is kept between them but the
+database, and nothing new is deployed.
+
+**Auth.** Every request carries the API key itself, `Authorization: Bearer ck_<id>.<secret>`,
+checked before any MCP processing the way `POST /api/v1/auth/token` checks it
+(`api_keys.verify`: hashed, constant time; a revoked key or a disabled person is refused the
+same as a wrong secret) and stamping the key's `last_used_at`. A refusal is a 401 with
+`{"error": …}`. Failed tries count against the token exchange's limits, per address and per
+key id, and once either is spent every request is a 429 until the window passes; a request
+with the right key isn't counted, since a standing connection sends the key on every call.
+
+**Rights.** A tool acts as the key's owner, exactly: the same functions as `/api/v1`
+(`cairn.web.api.read`, `.write`, `.attachments`), so visibility (`cairn.db.visibility`) and
+B19's `can_edit` decide, and every change is in the activity log with `via_api`. A refusal is
+a tool error carrying the API's sentence: "not found" for anything missing or invisible, the
+rule's words for a change the owner may not make, the reason for a change that can't be stored.
+"""
+
+from __future__ import annotations
+
+import functools
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
+
+import anyio
+import msgspec
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+from fastmcp.server.dependencies import get_http_request
+from litestar import Request, asgi
+from litestar.exceptions import NotFoundException, PermissionDeniedException
+from litestar.handlers import ASGIRouteHandler
+from litestar.types import Receive, Scope, Send
+from pydantic import Field
+from starlette.applications import Starlette
+
+from cairn import __version__
+from cairn.auth import limits
+from cairn.db import Database, api_keys, users
+from cairn.db.activity import Actor
+from cairn.db.attachments import Target
+from cairn.db.tasks import Invalid
+from cairn.db.users import User
+from cairn.web.api import attachments, read, schemas, token, write
+from cairn.web.http import client_ip
+from cairn.web.routes.projects import project_or_404
+
+# The MCP SDK logs "Terminating session" at INFO for every stateless request; keep the
+# server log for things that happened, not for each request.
+logging.getLogger("mcp.server.streamable_http").setLevel(logging.WARNING)
+
+PATH = "/mcp"
+EXCLUDE = "^/mcp/?$"  # from CSRF and the session auth: a bearer key, checked here
+CALLER = "cairn.mcp.caller"  # where the scope carries who is calling, for the tools
+NO_KEY = "Send your API key: Authorization: Bearer ck_<id>.<secret>."
+NOT_FOUND = "not found"
+
+INSTRUCTIONS = """\
+Cairn is a small task tracker for a committee. You act as the person whose API key you hold,
+with exactly their rights: nothing you do here could not be done by them in the browser.
+
+The model:
+- Projects hold tasks, grouped into ordered sections. Every person has a private Inbox project.
+- A task can live in several projects at once (its "homes"), in a section of each.
+- A task has at most one assignee (a person) and at most one owning team.
+- My Tasks is every open task assigned to you or owned by a team you are in.
+- Tasks have subtasks, comments, people involved or interested, custom fields, and
+  attachments (stored files, or links to things kept elsewhere, which Cairn never fetches).
+
+Seeing: you see every public project and your own private ones, and a task when you can see
+one of its projects. Anything else answers "not found", exactly like something that doesn't
+exist.
+
+Changing (a refused change says who may make it, and changes nothing):
+- A project's structure (sections, creating tasks in it): its editors only.
+- A task's content (title, notes, dates, completing it): its assignee, its owning team's
+  members, and the editors of its projects.
+- A task's assignee and team: the editors of its projects only.
+- Comments: anyone who can see the task.
+
+Every id is an integer from these tools. Dates are YYYY-MM-DD. Every change you make is
+recorded in the task's history as made through the API.
+"""
+
+server = FastMCP(
+    name="Cairn",
+    instructions=INSTRUCTIONS,
+    version=__version__,
+    mask_error_details=True,  # only the sentences below reach the client, never a traceback
+)
+
+
+@dataclass(frozen=True)
+class Caller:
+    """Who a request is from (the key's owner), and the database to answer from."""
+
+    db: Database
+    user: User
+
+    @property
+    def who(self) -> Actor:
+        return Actor(self.user.id, via_api=True)
+
+
+def caller() -> Caller:
+    found = get_http_request().scope.get(CALLER)
+    if not isinstance(found, Caller):  # never: the endpoint lets no request in without one
+        raise ToolError(NO_KEY)
+    return found
+
+
+def _invalid(error: msgspec.ValidationError) -> str:
+    """msgspec's reason in the API's words: "due_date: Dates are YYYY-MM-DD."."""
+    message = str(error)
+    where = re.search(r" - at `\$\.(\w+)`$", message)
+    if where:
+        message = message[: where.start()]
+    if "RFC3339 encoded date" in message:
+        message = "Dates are YYYY-MM-DD."
+    return f"{where[1]}: {message}" if where else message
+
+
+def tool(fn: Callable[..., Any] | None = None, *, read_only: bool = False) -> Any:
+    """Register a tool, its refusals turned into tool errors carrying the API's sentences."""
+
+    def register(fn: Callable[..., Any]) -> Any:
+        @functools.wraps(fn)
+        def run(*args: Any, **kwargs: Any) -> Any:
+            try:
+                return fn(*args, **kwargs)
+            except NotFoundException:
+                raise ToolError(NOT_FOUND) from None
+            except PermissionDeniedException as refused:
+                raise ToolError(refused.detail) from None
+            except Invalid as error:
+                raise ToolError(str(error)) from None
+            except msgspec.ValidationError as error:
+                raise ToolError(_invalid(error)) from None
+
+        annotations = {"readOnlyHint": True} if read_only else {"destructiveHint": False}
+        return server.tool(run, annotations=annotations)
+
+    return register(fn) if fn is not None else register
+
+
+def plain(value: Any) -> Any:
+    """A Struct (or a list of them) as plain JSON values."""
+    return msgspec.to_builtins(value)
+
+
+# Arguments, described for the model -------------------------------------------------------
+
+TaskId = Annotated[int, Field(description="The task's id.")]
+ProjectId = Annotated[int, Field(description="The project's id (from list_projects).")]
+Completed = Annotated[bool, Field(description="Include completed tasks too.")]
+Day = Annotated[str | None, Field(description="A date, YYYY-MM-DD.")]
+Clearable = Literal["section_id", "assignee_id", "team_id", "due_date", "start_date"]
+
+
+# Reads -----------------------------------------------------------------------------------
+
+
+@tool(read_only=True)
+def my_tasks(include_completed: Completed = False) -> list[dict[str, Any]]:
+    """My Tasks: the tasks assigned to you or owned by a team you're in, that you can see;
+    open ones first, soonest due first (undated last).
+
+    Each task has id, title, notes (Markdown), parent_id, assignee and team ({id, name} or
+    null), start_date and due_date (YYYY-MM-DD or null), completed, homes (the projects it is
+    in that you can see, with its section in each) and its custom fields ({name: value})."""
+    c = caller()
+    return plain(read.tasks_of_mine(c.db.read, c.user, completed=include_completed))
+
+
+@tool(read_only=True)
+def list_projects() -> list[dict[str, Any]]:
+    """The projects you can see: public ones, then your private ones (your Inbox among them).
+    Each has id, name, visibility ("public" or "private"), owner_id, is_inbox, archived, and
+    its sections in order as [{id, name}]."""
+    c = caller()
+    return plain(read.projects_for(c.db.read, c.user))
+
+
+@tool(read_only=True)
+def list_tasks(project_id: ProjectId, include_completed: Completed = False) -> list[dict[str, Any]]:
+    """A project's top-level tasks in the order its list shows them: those in no section, then
+    each section's in turn. Each task carries section_id and section (its place in this
+    project) and the project's custom fields, besides what my_tasks gives."""
+    c = caller()
+    return plain(read.tasks_of_project(c.db.read, c.user, project_id, completed=include_completed))
+
+
+@tool(read_only=True)
+def get_task(task_id: TaskId) -> dict[str, Any]:
+    """One task in full: what my_tasks gives for a task, plus its subtasks
+    ([{id, title, assignee, due_date, completed}]), people ([{id, display_name, role}], role
+    "involved" or "interested"), comments ([{id, author, body, created_at, edited_at}], oldest
+    first), and attachments (as list_attachments gives them)."""
+    return _detail(caller(), task_id)
+
+
+@tool(read_only=True)
+def list_teams() -> list[dict[str, Any]]:
+    """Every team: id, name, slug, colour, description, and member_ids (people's ids)."""
+    return plain(read.teams_all(caller().db.read))
+
+
+@tool(read_only=True)
+def list_people() -> list[dict[str, Any]]:
+    """Every active person: id, username, display_name (and email, to an admin only). The
+    entry for you, the key's owner, carries "you": true."""
+    c = caller()
+    people = plain(read.people_for(c.db.read, c.user))
+    for person in people:
+        if person["id"] == c.user.id:
+            person["you"] = True
+    return people
+
+
+@tool(read_only=True)
+def list_attachments(
+    task_id: Annotated[int | None, Field(description="A task's id; or give project_id.")] = None,
+    project_id: Annotated[int | None, Field(description="A project's id; or task_id.")] = None,
+) -> list[dict[str, Any]]:
+    """The attachments of one task or one project (give exactly one id), oldest first: id,
+    kind ("file" or "link"), name, type (pdf, table, markdown, text, image, slides, archive,
+    generic, or web), added_by, added_at; a link adds url and provider, a file adds bytes,
+    mime and download (a path under /api/v1 for its bytes)."""
+    c = caller()
+    return plain(attachments.list_of(c.db.read, c.user, _target(task_id, project_id)))
+
+
+def _target(task_id: int | None, project_id: int | None) -> Target:
+    if (task_id is None) == (project_id is None):
+        raise ToolError("Give either task_id or project_id, not both.")
+    return Target("task", task_id) if task_id is not None else Target("project", project_id)
+
+
+# Writes ----------------------------------------------------------------------------------
+
+
+def _given(**values: Any) -> dict[str, Any]:
+    return {name: value for name, value in values.items() if value is not None}
+
+
+@tool
+def create_task(
+    project_id: ProjectId,
+    title: Annotated[str, Field(description="The task's title.")],
+    notes: Annotated[str | None, Field(description="Notes, in Markdown.")] = None,
+    section_id: Annotated[int | None, Field(description="A section of this project.")] = None,
+    assignee_id: Annotated[int | None, Field(description="A person's id.")] = None,
+    team_id: Annotated[int | None, Field(description="The owning team's id.")] = None,
+    due_date: Day = None,
+    start_date: Day = None,
+) -> dict[str, Any]:
+    """Add a task to a project (its editors only), at the end of a section or of the tasks in
+    none. Returns the new task as get_task does."""
+    c = caller()
+    new = msgspec.convert(
+        _given(
+            title=title,
+            notes=notes,
+            section_id=section_id,
+            assignee_id=assignee_id,
+            team_id=team_id,
+            due_date=due_date,
+            start_date=start_date,
+        ),
+        schemas.NewTask,
+    )
+    project = project_or_404(c.db.read, c.user, project_id)
+    task_id = write.add_task(c.db, c.user, c.who, project, new)
+    return _detail(c, task_id)
+
+
+@tool
+def update_task(
+    task_id: TaskId,
+    title: Annotated[str | None, Field(description="A new title.")] = None,
+    notes: Annotated[str | None, Field(description="New notes, in Markdown (replaces).")] = None,
+    section_id: Annotated[
+        int | None, Field(description="Move it to the end of this section of one of its projects.")
+    ] = None,
+    project_id: Annotated[
+        int | None,
+        Field(description='With clear=["section_id"]: the project whose section to leave.'),
+    ] = None,
+    assignee_id: Annotated[int | None, Field(description="A person's id.")] = None,
+    team_id: Annotated[int | None, Field(description="The owning team's id.")] = None,
+    due_date: Day = None,
+    start_date: Day = None,
+    completed: Annotated[bool | None, Field(description="Complete it, or reopen it.")] = None,
+    clear: Annotated[
+        list[Clearable] | None,
+        Field(description='Fields to empty (set to none), e.g. ["due_date", "assignee_id"].'),
+    ] = None,
+) -> dict[str, Any]:
+    """Change a task: only the arguments you give change; to empty a field, name it in clear.
+    Its content (title, notes, dates, completing) is for its assignee, its team's members and
+    its projects' editors; its assignee and team for its projects' editors only. If any part
+    is refused, nothing changes. Returns the task as get_task does."""
+    c = caller()
+    changes = _given(
+        title=title,
+        notes=notes,
+        section_id=section_id,
+        project_id=project_id,
+        assignee_id=assignee_id,
+        team_id=team_id,
+        due_date=due_date,
+        start_date=start_date,
+        completed=completed,
+    )
+    for name in clear or ():
+        if name in changes:
+            raise ToolError(f"{name}: give a value or clear it, not both.")
+        changes[name] = None
+    body = msgspec.convert(changes, schemas.TaskChanges)
+    task = read.live_task_or_404(c.db.read, c.user, task_id)
+    write.change_task(c.db, c.user, c.who, task, body)
+    return _detail(c, task_id)
+
+
+@tool
+def complete_task(
+    task_id: TaskId,
+    completed: Annotated[bool, Field(description="False reopens it.")] = True,
+) -> dict[str, Any]:
+    """Mark a task done (or, with completed=false, open again): its assignee, its team's
+    members and its projects' editors may. Returns the task as get_task does."""
+    c = caller()
+    task = read.live_task_or_404(c.db.read, c.user, task_id)
+    write.change_task(c.db, c.user, c.who, task, schemas.TaskChanges(completed=completed))
+    return _detail(c, task_id)
+
+
+@tool
+def add_comment(
+    task_id: TaskId, body: Annotated[str, Field(description="The comment, in Markdown.")]
+) -> dict[str, Any]:
+    """Comment on a task (anyone who can see it may). Returns the comment: id, author
+    ({id, name}), body, created_at."""
+    c = caller()
+    comment_id = write.comment_on(c.db, c.user, c.who, task_id, body)
+    return plain(write.comment_shape(c.db.read, comment_id))
+
+
+@tool
+def add_link(
+    url: Annotated[str, Field(description="An http:// or https:// URL. Cairn never fetches it.")],
+    task_id: Annotated[int | None, Field(description="A task's id; or give project_id.")] = None,
+    project_id: Annotated[int | None, Field(description="A project's id; or task_id.")] = None,
+    title: Annotated[str | None, Field(description="A name to show; else the URL's.")] = None,
+) -> dict[str, Any]:
+    """Attach a link (a Google Drive folder, a Sheet, any page) to one task or one project
+    (give exactly one id). A task's links are for whoever may change the task; a project's for
+    its editors. Returns the attachment as list_attachments gives it."""
+    c = caller()
+    target = _target(task_id, project_id)
+    link = schemas.NewLink(url=url, name=title)
+    return plain(attachments.link_on(c.db, c.user, c.who, target, link))
+
+
+def _detail(c: Caller, task_id: int) -> dict[str, Any]:
+    detail = plain(read.task_for(c.db.read, c.user, task_id))
+    detail["attachments"] = plain(attachments.list_of(c.db.read, c.user, Target("task", task_id)))
+    return detail
+
+
+# The endpoint ----------------------------------------------------------------------------
+
+
+def app() -> Starlette:
+    """FastMCP's streamable-HTTP app for one Cairn app; its `lifespan` runs in Cairn's."""
+    return server.http_app(
+        path=PATH,
+        stateless_http=True,
+        json_response=True,
+        # A browser can't send the bearer key without CORS, which /mcp doesn't answer, so
+        # FastMCP's DNS-rebinding guard has nothing to add (and would refuse a proxied Host).
+        host_origin_protection=False,
+    )
+
+
+def authenticate(request: Request) -> Caller | tuple[int, str]:
+    """The key in the request's Authorization header, checked as the token exchange checks
+    it: the caller, or the status and sentence to refuse with. Runs in a worker thread."""
+    db: Database = request.app.state.db
+    scheme, _, credential = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not credential.strip():
+        return 401, NO_KEY
+    key_id, _, secret = credential.strip().partition(".")
+    address = client_ip(request)
+    if limits.TOKENS.blocked(address) or limits.TOKEN_KEYS.blocked(key_id):
+        return 429, token.SLOW_DOWN
+    key = api_keys.verify(db.read, key_id, secret) if secret else None
+    if key is None:
+        limits.TOKENS.allow(address)
+        limits.TOKEN_KEYS.allow(key_id)
+        return 401, token.NO_MATCH
+    with db.write() as conn:
+        api_keys.touch(conn, key["key_id"])
+    user = users.get(db.read, key["user_id"])
+    if user is None or user.disabled:  # verify() already refuses these; belt and braces
+        return 401, token.NO_MATCH
+    return Caller(db, user)
+
+
+def endpoint(mcp_app: Starlette) -> ASGIRouteHandler:
+    """The route at `/mcp`: refuse a request without a good key, else hand it to FastMCP with
+    its caller in the scope. Excluded from the session auth and from CSRF (`cairn.web`)."""
+
+    @asgi(PATH, copy_scope=True)
+    async def mcp(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return
+        found = await anyio.to_thread.run_sync(authenticate, Request(scope))
+        if not isinstance(found, Caller):
+            status, message = found
+            await _refuse(send, status, message)
+            return
+        scope[CALLER] = found  # type: ignore[literal-required]
+        scope["path"] = PATH  # "/mcp/" as well; FastMCP's route is the bare path
+        await mcp_app(scope, receive, send)  # type: ignore[arg-type]
+
+    return mcp
+
+
+async def _refuse(send: Send, status: int, message: str) -> None:
+    headers = [(b"content-type", b"application/json")]
+    if status == 401:
+        headers.append((b"www-authenticate", b'Bearer realm="cairn"'))
+    await send({"type": "http.response.start", "status": status, "headers": headers})
+    await send({"type": "http.response.body", "body": msgspec.json.encode({"error": message})})

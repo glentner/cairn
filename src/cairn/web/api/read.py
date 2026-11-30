@@ -1,7 +1,10 @@
 """The API's reads: who I am, people, teams, projects, a project's tasks, a task, My Tasks.
 
-Everything answers under the visibility rule: a project or task the caller can't see is a
-404, the same as one that doesn't exist. Trashed tasks are gone as far as the API knows.
+Each route is a thin wrapper over a function of the connection and the caller
+(`projects_for`, `tasks_of_project`, `task_for`, …), which the MCP's tools (`cairn.web.mcp`)
+call too. Everything answers under the visibility rule: a project or task the caller can't
+see is a 404, the same as one that doesn't exist. Trashed tasks are gone as far as the API
+knows.
 """
 
 from __future__ import annotations
@@ -40,22 +43,28 @@ def me(request: Request) -> schemas.Me:
 
 @get("/users")
 def people(request: Request, db: DB) -> list[schemas.Person]:
+    return people_for(db.read, request.user)
+
+
+def people_for(conn: sqlite3.Connection, me: User) -> list[schemas.Person]:
     """Active people; their emails only for an admin."""
-    admin = request.user.is_admin
     return [
         schemas.Person(
             id=u.id,
             username=u.username,
             display_name=u.display_name,
-            **({"email": u.email} if admin else {}),
+            **({"email": u.email} if me.is_admin else {}),
         )
-        for u in users.everyone(db.read, include_disabled=False)
+        for u in users.everyone(conn, include_disabled=False)
     ]
 
 
 @get("/teams")
 def all_teams(db: DB) -> list[schemas.Team]:
-    conn = db.read
+    return teams_all(db.read)
+
+
+def teams_all(conn: sqlite3.Connection) -> list[schemas.Team]:
     return [
         schemas.Team(
             id=t["id"],
@@ -85,9 +94,12 @@ def _project(row: sqlite3.Row, its_sections: list[sqlite3.Row]) -> schemas.Proje
 
 @get("/projects")
 def all_projects(request: Request, db: DB) -> list[schemas.Project]:
+    return projects_for(db.read, request.user)
+
+
+def projects_for(conn: sqlite3.Connection, me: User) -> list[schemas.Project]:
     """The caller's projects as the sidebar has them: public, then their own private ones."""
-    conn = db.read
-    rows = projects.sidebar(conn, request.user.id)
+    rows = projects.sidebar(conn, me.id)
     by_project: dict[int, list[sqlite3.Row]] = {p["id"]: [] for p in rows}
     for section in sections.of_projects(conn, list(by_project)):
         by_project[section["project_id"]].append(section)
@@ -108,30 +120,44 @@ def one_project_shape(conn: sqlite3.Connection, project_id: int) -> schemas.Proj
 def project_tasks(
     request: Request, db: DB, project_id: FromPath[int], completed: FromQuery[bool] = False
 ) -> list[schemas.Task]:
+    return tasks_of_project(db.read, request.user, project_id, completed=completed)
+
+
+def tasks_of_project(
+    conn: sqlite3.Connection, me: User, project_id: int, *, completed: bool = False
+) -> list[schemas.Task]:
     """A project's top-level tasks in the order the list shows them: those with no section,
     then each section's in turn."""
-    conn = db.read
-    project_or_404(conn, request.user, project_id)
+    project_or_404(conn, me, project_id)
     rows = tasks.for_project(conn, project_id, completed=completed)
     order = [None] + [s["id"] for s in sections.of_project(conn, project_id)]
     rank = {section_id: i for i, section_id in enumerate(order)}
     rows = sorted(rows, key=lambda r: rank.get(r["section_id"], len(order)))  # stable
-    return shape.task_list(conn, request.user, [r["id"] for r in rows], in_project=project_id)
+    return shape.task_list(conn, me, [r["id"] for r in rows], in_project=project_id)
 
 
 @get("/tasks/{task_id:int}")
 def one_task(request: Request, db: DB, task_id: FromPath[int]) -> schemas.TaskDetail:
-    conn = db.read
-    live_task_or_404(conn, request.user, task_id)
-    return shape.task_detail(conn, request.user, task_id)
+    return task_for(db.read, request.user, task_id)
+
+
+def task_for(conn: sqlite3.Connection, me: User, task_id: int) -> schemas.TaskDetail:
+    """One live task the caller can see, in detail (else 404)."""
+    live_task_or_404(conn, me, task_id)
+    return shape.task_detail(conn, me, task_id)
 
 
 @get("/my-tasks")
 def my_tasks(request: Request, db: DB, completed: FromQuery[bool] = False) -> list[schemas.Task]:
+    return tasks_of_mine(db.read, request.user, completed=completed)
+
+
+def tasks_of_mine(
+    conn: sqlite3.Connection, me: User, *, completed: bool = False
+) -> list[schemas.Task]:
     """Assigned to me or owned by a team I'm in, and visible to me (B9), soonest due first."""
-    conn = db.read
-    rows = tasks.mine(conn, request.user.id, completed=completed)
-    return shape.task_list(conn, request.user, [r["id"] for r in rows])
+    rows = tasks.mine(conn, me.id, completed=completed)
+    return shape.task_list(conn, me, [r["id"] for r in rows])
 
 
 ROUTES = [me, people, all_teams, all_projects, one_project, project_tasks, one_task, my_tasks]

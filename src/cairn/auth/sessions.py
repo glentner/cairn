@@ -43,6 +43,7 @@ PUBLIC_PATHS = [
     "^/manifest\\.webmanifest$",
     "^/sw\\.js$",
     "^/offline$",
+    "^/mcp/?$",  # the MCP checks the API key itself on every request (cairn.web.mcp)
 ]
 
 

@@ -20,9 +20,11 @@ from litestar.response import Stream
 from msgspec import UNSET
 
 from cairn import files
-from cairn.db import attachments
+from cairn.db import Database, attachments
+from cairn.db.activity import Actor
 from cairn.db.attachments import Target
 from cairn.db.tasks import Invalid
+from cairn.db.users import User
 from cairn.web.api import schemas
 from cairn.web.http import DB, FromPath, actor, delete, get, patch, post
 from cairn.web.routes import attachments as pages
@@ -60,8 +62,13 @@ def shape(row: sqlite3.Row) -> schemas.Attachment:
 
 
 def _list(request: Request, db: DB, target: Target) -> list[schemas.Attachment]:
-    target_or_404(db.read, request.user, target, live=True)
-    return [shape(r) for r in attachments.of(db.read, target)]
+    return list_of(db.read, request.user, target)
+
+
+def list_of(conn: sqlite3.Connection, me: User, target: Target) -> list[schemas.Attachment]:
+    """The attachments of a live task or a project the caller can see (else 404)."""
+    target_or_404(conn, me, target, live=True)
+    return [shape(r) for r in attachments.of(conn, target)]
 
 
 @get("/tasks/{task_id:int}/attachments")
@@ -77,11 +84,18 @@ def project_attachments(
 
 
 def _link(request: Request, db: DB, target: Target, body: schemas.NewLink) -> schemas.Attachment:
-    target_or_404(db.read, request.user, target, live=True)
+    return link_on(db, request.user, actor(request), target, body)
+
+
+def link_on(
+    db: Database, me: User, who: Actor, target: Target, body: schemas.NewLink
+) -> schemas.Attachment:
+    """Attach a link to a live task or a project the caller may change. Never fetched."""
+    target_or_404(db.read, me, target, live=True)
     with db.write() as conn:
-        require_attach(conn, request.user, target)
+        require_attach(conn, me, target)
         try:
-            attachment_id = attachments.add_link(conn, actor(request), target, body.url, body.name)
+            attachment_id = attachments.add_link(conn, who, target, body.url, body.name)
         except attachments.Invalid as error:
             raise Invalid(str(error)) from None
     return shape(attachments.get(db.read, attachment_id))

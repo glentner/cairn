@@ -3,7 +3,8 @@
 comment on it, and edit or delete a comment.
 
 Each write is one small action function (`change_project`, `add_section`, `add_task`,
-`change_task`, `add_home`, `remove_home`) that its route goes through. The route has already
+`change_task`, `add_home`, `remove_home`, `comment_on`) that its route goes through, and
+that the MCP's tools (`cairn.web.mcp`) call too. The route has already
 answered 404 for anything the caller can't see; the action asks B19's rule
 (`cairn.db.editing`) inside its transaction, exactly as the pages do, and a refusal answers
 `403 {"error": …}` with the same sentence a page shows. An API key carries exactly its
@@ -304,20 +305,24 @@ def add_comment(
     request: Request, db: DB, task_id: FromPath[int], data: JSONBody[schemas.NewComment]
 ) -> schemas.Comment:
     """Comment on a task the caller can see (anyone who sees it may)."""
-    live_task_or_404(db.read, request.user, task_id)
+    comment_id = comment_on(db, request.user, actor(request), task_id, data.body)
+    return comment_shape(db.read, comment_id)
+
+
+def comment_on(db: Database, me: User, who: Actor, task_id: int, body: str) -> int:
+    """Comment on a live task the caller can see; returns the comment's id."""
+    live_task_or_404(db.read, me, task_id)
     with db.write() as conn:
-        editing.require(conn, request.user, task_id, Action.COMMENT)
+        editing.require(conn, me, task_id, Action.COMMENT)
         try:
-            comment_id = comments.add(conn, task_id, request.user.id, data.body)
+            comment_id = comments.add(conn, task_id, me.id, body)
         except comments.Invalid as error:
             raise Invalid(str(error)) from None
-        comments.log(
-            conn, actor(request), task_id, None, comments.ref(comments.get(conn, comment_id))
-        )
-    return _comment(db.read, comment_id)
+        comments.log(conn, who, task_id, None, comments.ref(comments.get(conn, comment_id)))
+    return comment_id
 
 
-def _comment(conn: sqlite3.Connection, comment_id: int) -> schemas.Comment:
+def comment_shape(conn: sqlite3.Connection, comment_id: int) -> schemas.Comment:
     made = conn.execute(
         "SELECT c.id, c.author_id, u.display_name AS author_name, c.body, c.created_at,"
         " c.edited_at FROM comment c JOIN user u ON u.id = c.author_id WHERE c.id = ?",
@@ -355,7 +360,7 @@ def update_comment(
             raise Invalid(str(error)) from None
         after = comments.ref(comments.get(conn, comment_id))
         comments.log(conn, actor(request), found["task_id"], comments.ref(found), after)
-    return _comment(db.read, comment_id)
+    return comment_shape(db.read, comment_id)
 
 
 @delete("/comments/{comment_id:int}")

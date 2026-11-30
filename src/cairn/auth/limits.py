@@ -34,6 +34,14 @@ class RateLimit:
             seen.append(now)
             return True
 
+    def blocked(self, key: str) -> bool:
+        """Whether `key` has had too many attempts in the window, without recording one: for
+        `/mcp`, where every request carries the key, so only failures are counted."""
+        now = time.monotonic()
+        with self._lock:
+            seen = self._seen.get(key)
+            return bool(seen) and sum(now - t <= self.seconds for t in seen) >= self.attempts
+
     def _sweep(self, now: float) -> None:
         """Forget every key whose newest attempt has left the window: at most once a window,
         so each attempt stays cheap and the table holds only keys seen within about two."""

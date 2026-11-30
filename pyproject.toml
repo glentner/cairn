@@ -8,6 +8,7 @@ license = "Apache-2.0"
 dependencies = [
     "argon2-cffi==25.1.0",
     "cmdkit==2.8.0",
+    "fastmcp==4.2.6",
     "litestar[jinja,jwt]==2.25.0",
     "markdown-it-py==4.3.0",
     "msgspec==0.23.0",
