@@ -2,13 +2,30 @@
    ("pane"). Text and numbers edit inline; a row's dates show relative words and open the
    browser's picker, the pane's are the plain inputs; selects and people open the popover
    beside this element (components/field_cell.html). Needs `task_id`, `field`, `value`
-   (a fields.Value or none) and `where`; `value_oob` sends it out of band (fields/changed.html). #}
+   (a fields.Value or none) and `where`; `value_oob` sends it out of band (fields/changed.html).
+   For someone who can't change the task (B19, `can_edit("task", …)`), the same value as plain
+   text: no input, no picker button, no clear. #}
+{% set may_value = can_edit("task", task_id) %}
 {% set row = where == "row" %}
 {% set slot = "%s-%d-%d" % (where, task_id, field.id) %}
 {% set url = "/t/%d/fields/%d" % (task_id, field.id) %}
 {% set empty_mark = "—" if row else "Empty" %}
-<span class="fval fval--{{ field.type }}{% if not value %} is-empty{% endif %}" id="fv-{{ slot }}"{% if value_oob %} hx-swap-oob="true"{% endif %}>
-{% if field.type == "text" %}
+<span class="fval fval--{{ field.type }}{% if not value %} is-empty{% endif %}{% if not may_value %} fval--still{% endif %}" id="fv-{{ slot }}"{% if value_oob %} hx-swap-oob="true"{% endif %}>
+{% if not may_value %}
+  {% if not value %}<span class="fval__empty">{{ empty_mark }}</span>
+  {% elif field.type == "text" %}<span class="fval__text" title="{{ value.text }}">{{ value.text }}</span>
+  {% elif field.type == "number" %}<span class="fval__text">{% if field.unit and field.unit_first %}{{ field.unit }}{% endif %}{{ field.number(value.number) }}{% if field.unit and not field.unit_first %} {{ field.unit }}{% endif %}</span>
+  {% elif field.type in ("date", "datetime") %}<span class="fval__text" title="{{ value.text | replace('T', ' ') }}">{{ value.date | relative_date }}{% if value.time %} <span class="faint">{{ value.time }}</span>{% endif %}</span>
+  {% elif field.type == "single_select" and value.option %}<span class="pill {{ value.option.colour | colour }}" title="{{ value.option.label }}">{{ value.option.label }}</span>
+  {% elif field.type == "multi_select" and value.options %}
+    {% set most = 2 if row else 99 %}
+    {% for option in value.options[:most] %}<span class="pill {{ option.colour | colour }}" title="{{ option.label }}">{{ option.label }}</span>{% endfor %}
+    {% if value.options | length > most %}<span class="pill pill--more" title="{{ value.options[most:] | map(attribute='label') | join(', ') }}">+{{ value.options | length - most }}</span>{% endif %}
+  {% elif field.type == "person" and value.person %}<span class="avatar avatar--sm {{ value.person.colour | colour }}">{{ value.person.display_name | initials }}</span>
+    <span class="fval__name" title="{{ value.person.display_name }}">{{ value.person.display_name.split()[0] if row else value.person.display_name }}</span>
+  {% else %}<span class="fval__empty">{{ empty_mark }}</span>
+  {% endif %}
+{% elif field.type == "text" %}
   <input class="fval__input" name="value" value="{{ value.text if value else '' }}" placeholder="{{ empty_mark }}"
          aria-label="{{ field.name }}" title="{{ value.text if value else '' }}" autocomplete="off"
          hx-post="{{ url }}" hx-trigger="change" hx-swap="none" data-enter-blurs>

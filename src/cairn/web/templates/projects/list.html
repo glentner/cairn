@@ -1,11 +1,15 @@
 {# A project's list view: header, the sticky column names, the loose tasks above the first
    section, the sections in order, and an add-section row. The pane opens beside it.
    The project's custom fields (`columns`) follow the due date, each name a small menu, and
-   the "+" at the end adds one; their widths set the grid (`--field-cols`). #}
+   the "+" at the end adds one; their widths set the grid (`--field-cols`).
+   Only the project's editors (B19, `can_edit("project", …)`) get the structure's controls:
+   settings, the column menus and "+", section names and menus, add-section, add-task and
+   dragging. Everyone else reads the same list as plain text. #}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
 {% block title %}{{ project.name }} · Cairn{% endblock %}
 {% block main %}
+{% set may_change = can_edit("project", project.id) %}
 <div class="project {{ project.colour | colour }}" data-nav-here="{{ here }}" data-project-id="{{ project.id }}">
   <header class="view__header project__header">
     <div class="view__title">
@@ -14,8 +18,9 @@
       {% if project.visibility == "private" %}
       <span class="pill pill--outline" title="Only you can see this project">{% include "components/lock.html" %}Private</span>
       {% else %}
-      <span class="pill" title="Everyone on this server can see and edit it">Public</span>
+      <span class="pill" title="Everyone on this server can see it; its editors change it">Public</span>
       {% endif %}
+      {% if not may_change %}<span class="pill c-slate project__readonly" title="Only this project's editors can change it">{% include "components/lock.html" %}View only</span>{% endif %}
     </div>
     <div class="grow"></div>
     {% set toggle = "/p/%d" % project.id ~ ("" if completed else "?completed=1") %}
@@ -23,16 +28,18 @@
             hx-get="{{ toggle }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="{{ toggle }}">
       {{ "Hide completed" if completed else "Show completed" }}
     </button>
+    {% if may_change %}
     <button class="btn btn--small btn--quiet icon-btn" type="button" aria-label="Project settings" title="Project settings"
             hx-get="/p/{{ project.id }}/edit" hx-target="#dialog" hx-swap="innerHTML">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="15" cy="10" r="1.6"/></svg>
     </button>
+    {% endif %}
   </header>
 
   {% if project.archived_at %}
   <div class="notice c-butter spread project__archived">
     <span>This project is archived, so it's out of the sidebar. Its tasks are all still here.</span>
-    <button class="btn btn--small" hx-post="/p/{{ project.id }}/unarchive">Unarchive</button>
+    {% if may_change %}<button class="btn btn--small" hx-post="/p/{{ project.id }}/unarchive">Unarchive</button>{% endif %}
   </div>
   {% endif %}
 
@@ -43,14 +50,19 @@
       <span></span><span></span><span>Task name</span><span>Assignee</span><span>Due date</span>
       {% for field in columns %}
       <span class="list__col list__col--{{ field.type }}">
+        {% if not may_change %}
+        <span class="list__col-name" title="{{ field.name }} · {{ field.type_label }}">{{ field.name }}</span>
+        {% else %}
         <button class="list__col-btn" type="button" popovertarget="col-{{ field.id }}" title="{{ field.name }} · {{ field.type_label }}">
           <span class="list__col-name">{{ field.name }}</span>
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="pop pop--menu" popover id="col-{{ field.id }}" aria-label="{{ field.name }} column">
           <div class="picker">
+            {% if can_edit("field", field.id) %}
             <button class="picker__item" type="button" hx-get="/f/{{ field.id }}/edit" hx-target="#dialog" hx-swap="innerHTML"
                     hx-on::after-request="closePopover(this)">Edit field…</button>
+            {% endif %}
             {% if not loop.first %}
             <button class="picker__item" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/move" hx-vals='{"to": "left"}'
                     hx-target="#view" hx-swap="innerHTML">Move left</button>
@@ -63,24 +75,33 @@
                     hx-target="#view" hx-swap="innerHTML" title="Its values stay with the tasks">Remove from project</button>
           </div>
         </div>
+        {% endif %}
       </span>
       {% endfor %}
+      {% if may_change %}
       <button class="icon-btn list__add-field" type="button" aria-label="Add a field" title="Add a field"
               hx-get="/p/{{ project.id }}/fields/new" hx-target="#dialog" hx-swap="innerHTML">
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
+      {% else %}<span></span>{% endif %}
     </div>
     {% if is_empty %}
+    {% if may_change %}
     {{ empty("A fresh project", "Add a first task below, or a section to group them.") }}
+    {% else %}
+    {{ empty("Nothing here yet", "This project's editors haven't added any tasks.") }}
+    {% endif %}
     {% endif %}
     {% with section=None, rows=loose %}{% include "components/section.html" %}{% endwith %}
-    <div class="sections" id="sections" data-sortable-sections>
+    <div class="sections" id="sections"{% if may_change %} data-sortable-sections{% endif %}>
       {% for section, rows in groups %}{% include "components/section.html" %}{% endfor %}
     </div>
+    {% if may_change %}
     <form class="add-section" hx-post="/p/{{ project.id }}/sections" hx-target="#view" hx-swap="innerHTML">
       <span class="add-section__plus" aria-hidden="true">+</span>
       <input name="name" placeholder="Add section" aria-label="New section name" autocomplete="off" required>
     </form>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

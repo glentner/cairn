@@ -10,7 +10,10 @@ one), its team (B9) and the people involved or interested (B10). A pane opened f
 carries `mine=1`, so its rows come back with their project chips and closing it returns there.
 
 Every handler first checks `cairn.db.visibility` and answers 404 for a task the signed-in
-person can't see.
+person can't see. Then every change asks `cairn.db.editing` (B19) and is refused with a 403
+naming the rule, and records itself in `cairn.db.activity` in the same transaction. The pane
+offers only the edits the viewer may make, and shows the task's history, from which a project
+editor can restore a previous value.
 """
 
 from __future__ import annotations
@@ -23,9 +26,22 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import fields, projects, sections, tasks, teams, users, visibility
+from cairn.db import (
+    activity,
+    comments,
+    editing,
+    fields,
+    projects,
+    sections,
+    tasks,
+    teams,
+    users,
+    visibility,
+)
+from cairn.db.editing import Action
 from cairn.db.users import User
-from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, is_htmx, post
+from cairn.web import history
+from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, is_htmx, post
 from cairn.web.routes.mine import mine_page
 from cairn.web.routes.projects import columns_context, project_or_404, project_page
 
@@ -69,7 +85,10 @@ def pane_context(
         "subtasks": tasks.subtasks(conn, task["id"]),
         "people": everyone,
         "teams": teams.everything(conn),
-        "places": [] if parent else _places(conn, me, homes),
+        "places": [] if parent else _places(conn, me, task, homes),
+        "history": history.lines(conn, me.id, task["id"], task_fields),
+        "comments": comments.of_task(conn, task["id"]),
+        "view_only": view_only(conn, me, task["id"]),
         "note": sight_note(conn, me, task),
         "mine": mine,
         "task_fields": task_fields,
@@ -78,6 +97,14 @@ def pane_context(
         ),
         **people_context(conn, task, everyone),
     }
+
+
+def view_only(conn: sqlite3.Connection, me: User, task_id: int) -> str | None:
+    """The pane's quiet line for a task the viewer can't change (B19): whom to ask."""
+    if editing.can_edit(conn, me, task_id, Action.TASK):
+        return None
+    who = editing.who_can_edit(conn, me, task_id)
+    return f"{_and(who)} can change it" if who else "Only its project's editors can change it"
 
 
 def people_context(
@@ -95,11 +122,18 @@ def people_context(
 
 
 def _places(
-    conn: sqlite3.Connection, me: User, homes: list[sqlite3.Row]
+    conn: sqlite3.Connection, me: User, task: sqlite3.Row, homes: list[sqlite3.Row]
 ) -> list[tuple[sqlite3.Row, list[sqlite3.Row]]]:
-    """Where else the task could live: the viewer's visible projects, each with its sections."""
+    """Where else the task could live: projects the viewer edits, each with its sections, if
+    they may change where this task lives at all (`add_home`)."""
+    if not editing.can_edit(conn, me, task["id"], Action.ASSIGN):
+        return []
     taken = {h["id"] for h in homes}
-    candidates = [p for p in projects.sidebar(conn, me.id) if p["id"] not in taken]
+    candidates = [
+        p
+        for p in projects.sidebar(conn, me.id)
+        if p["id"] not in taken and editing.can_edit(conn, me, p["id"], Action.PROJECT)
+    ]
     by_project: dict[int, list[sqlite3.Row]] = {p["id"]: [] for p in candidates}
     for section in sections.of_projects(conn, list(by_project)):
         by_project[section["project_id"]].append(section)
@@ -176,6 +210,7 @@ def add_task(
 ) -> Template | Response:
     """The add-task row: a new task at the end of its section, answered as its row."""
     project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, TASKS)
     section_id = _int(data.get("section"))
     if section_id is not None:
         section = db.read.execute(
@@ -192,11 +227,13 @@ def add_task(
                 project_id=project_id,
                 section_id=section_id,
             )
+            created(conn, actor(request), task_id, project_id)
     except tasks.Invalid as error:
         return _refuse(error)
     return fragment(
         "components/task_row.html",
         task=tasks.row(db.read, task_id),
+        project=projects.get(db.read, project_id),
         fresh=True,
         **columns_context(db.read, project_id, [task_id]),
     )
@@ -208,9 +245,11 @@ def update_task(
 ) -> Template | Response:
     """Edit fields in place: the title from a row, anything from the pane."""
     task = task_or_404(db.read, request.user, task_id)
+    require_changes(db.read, request.user, task_id, data)
     try:
         with db.write() as conn:
-            tasks.update(conn, task_id, data)
+            stored = tasks.update(conn, task_id, data)
+            activity.task_edits(conn, actor(request), task, stored)
     except tasks.Invalid as error:
         return _refuse(error)
     return _changed(request, db, task, data, main=None)
@@ -220,9 +259,11 @@ def update_task(
 def complete_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Template:
     """The round checkbox (row, subtask) and the pane's button: the asker comes back filled."""
     task = task_or_404(db.read, request.user, task_id)
+    editing.require(db.read, request.user, task_id, Action.TASK, "whether this task is done")
     done = data.get("done") == "1"
     with db.write() as conn:
         tasks.set_done(conn, task_id, done)
+        activity.task(conn, actor(request), task_id, "completed", bool(task["completed_at"]), done)
     main = {"row": "row", "subtask": "subtask"}.get(data.get("from", ""), "done")
     return _changed(request, db, task, data, main=main, just_done=done)
 
@@ -276,12 +317,39 @@ def _pane_after(
 def row_context(
     conn: sqlite3.Connection, data: dict[str, str], task_ids: list[int | None]
 ) -> dict[str, Any]:
-    """What a redrawn row needs besides the task: in a project's list (`p`), its field
-    columns and the task's values in them, so the row keeps its cells. My Tasks has none."""
+    """What a redrawn row needs besides the task: in a project's list (`p`), the project (its
+    editors get the grip) and its field columns with the task's values in them, so the row
+    keeps its cells. My Tasks has none."""
     project_id = _int(data.get("p"))
     if data.get("mine") == "1" or project_id is None:
         return {"columns": [], "values": {}}
-    return columns_context(conn, project_id, [t for t in task_ids if t is not None])
+    return {
+        "project": projects.get(conn, project_id),
+        **columns_context(conn, project_id, [t for t in task_ids if t is not None]),
+    }
+
+
+TASKS = "its tasks"
+CONTENT = ("title", "notes", "start_date", "due_date", "due_time")
+ASSIGNMENTS = {"assignee_id": "who this task is assigned to", "team_id": "this task's team"}
+
+
+def require_changes(
+    conn: sqlite3.Connection, me: User, task_id: int, changes: dict[str, Any]
+) -> None:
+    """The rule for an edit of a task's own fields: its content (`Action.TASK`) and its
+    assignments (`Action.ASSIGN`) are asked separately, each only if the edit touches it.
+    Pages and the API share this, so a refusal reads the same in both."""
+    if any(key in changes for key in CONTENT):
+        editing.require(conn, me, task_id, Action.TASK)
+    for key, what in ASSIGNMENTS.items():
+        if key in changes:
+            editing.require(conn, me, task_id, Action.ASSIGN, what)
+
+
+def created(conn: sqlite3.Connection, who: activity.Actor, task_id: int, project_id: int) -> None:
+    """Log a new task: its creation, in the project it was made in."""
+    activity.task(conn, who, task_id, "created", None, True, project_id=project_id)
 
 
 def _refuse(error: Exception) -> Response:
@@ -292,17 +360,21 @@ def _refuse(error: Exception) -> Response:
 @post("/t/{task_id:int}/trash")
 def trash_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Template:
     task = task_or_404(db.read, request.user, task_id)
+    editing.require(db.read, request.user, task_id, Action.TRASH)
     with db.write() as conn:
         tasks.trash(conn, task_id)
+        activity.task(conn, actor(request), task_id, "trashed", bool(task["deleted_at"]), True)
     context = _pane_after(db.read, request.user, task_id, data)
     return fragment("components/task_detail.html", **context, remove_row=task["parent_id"] is None)
 
 
 @post("/t/{task_id:int}/restore")
 def restore_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Template:
-    task_or_404(db.read, request.user, task_id)
+    task = task_or_404(db.read, request.user, task_id)
+    editing.require(db.read, request.user, task_id, Action.TRASH, "bring it back")
     with db.write() as conn:
         tasks.restore(conn, task_id)
+        activity.task(conn, actor(request), task_id, "trashed", bool(task["deleted_at"]), False)
     return fragment(
         "components/task_detail.html", **_pane_after(db.read, request.user, task_id, data)
     )
@@ -317,6 +389,7 @@ def move_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> R
     if project_id is None or tasks.home(conn, task_id, project_id) is None:
         raise NotFoundException()
     project_or_404(conn, request.user, project_id)
+    editing.require(conn, request.user, project_id, Action.PROJECT, "the order of its tasks")
     section_id = _int(data.get("section"))
     if (
         section_id is not None
@@ -326,6 +399,7 @@ def move_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> R
     ):
         raise NotFoundException()
     with db.write() as write:
+        before = place(write, task_id, project_id)
         tasks.move(
             write,
             task_id,
@@ -334,7 +408,38 @@ def move_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> R
             above=_int(data.get("above")),
             below=_int(data.get("below")),
         )
+        moved(write, actor(request), task_id, project_id, before)
     return Response(None, status_code=204)
+
+
+def place(conn: sqlite3.Connection, task_id: int, project_id: int) -> dict[str, Any] | None:
+    """Where a task sits in one project, as the activity log keeps it."""
+    row = conn.execute(
+        "SELECT h.section_id, s.name, h.position FROM task_home h"
+        " LEFT JOIN section s ON s.id = h.section_id"
+        " WHERE h.task_id = ? AND h.project_id = ?",
+        (task_id, project_id),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "project": project_id,
+        "section": row["section_id"],
+        "name": row["name"],
+        "position": row["position"],
+    }
+
+
+def moved(
+    conn: sqlite3.Connection,
+    who: activity.Actor,
+    task_id: int,
+    project_id: int,
+    before: dict[str, Any] | None,
+) -> None:
+    """Log a move inside one project, from where it was (`place` before the move)."""
+    after = place(conn, task_id, project_id)
+    activity.task(conn, who, task_id, "position", before, after, project_id=project_id)
 
 
 @post("/t/{task_id:int}/subtasks")
@@ -343,10 +448,17 @@ def add_subtask(
 ) -> Template | Response:
     """A subtask joins its parent's projects; answered as its line in the pane."""
     parent = task_or_404(db.read, request.user, task_id)
+    editing.require(db.read, request.user, task_id, Action.TASK, "this task's subtasks")
+    who = actor(request)
     try:
         with db.write() as conn:
             sub_id = tasks.create(
                 conn, title=data.get("title", ""), created_by=request.user.id, parent_id=task_id
+            )
+            sub = tasks.get(conn, sub_id)
+            activity.task(conn, who, sub_id, "created", None, True)
+            activity.task(
+                conn, who, task_id, "subtask", None, {"id": sub_id, "title": sub["title"]}
             )
     except tasks.Invalid as error:
         return _refuse(error)
@@ -363,16 +475,20 @@ def add_subtask(
 def notes(
     request: Request, db: DB, task_id: FromPath[int], edit: FromQuery[bool] = False
 ) -> Template:
-    """Notes read as Markdown; a click swaps in the editor (`?edit=1`)."""
+    """Notes read as Markdown; a click swaps in the editor (`?edit=1`), for those who may."""
     task = task_or_404(db.read, request.user, task_id)
+    if edit:
+        editing.require(db.read, request.user, task_id, Action.TASK, "this task's notes")
     return fragment("components/notes.html", detail=task, editing=edit)
 
 
 @post("/t/{task_id:int}/notes")
 def save_notes(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Template:
-    task_or_404(db.read, request.user, task_id)
+    task = task_or_404(db.read, request.user, task_id)
+    editing.require(db.read, request.user, task_id, Action.TASK, "this task's notes")
     with db.write() as conn:
-        tasks.update(conn, task_id, {"notes": data.get("notes", "")})
+        stored = tasks.update(conn, task_id, {"notes": data.get("notes", "")})
+        activity.task_edits(conn, actor(request), task, stored)
     return fragment("components/notes.html", detail=tasks.get(db.read, task_id), editing=False)
 
 
@@ -388,6 +504,7 @@ def add_home(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Te
     """
     conn = db.read
     task = task_or_404(conn, request.user, task_id)
+    editing.require(conn, request.user, task_id, Action.ASSIGN, "which projects this task is in")
     if task["parent_id"]:
         return _refuse(tasks.Invalid("A subtask lives where its parent does."))
     project, _, section = data.get("place", "").partition(":")
@@ -396,12 +513,17 @@ def add_home(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Te
     if project_id is None:
         return _refuse(tasks.Invalid("Which project?"))
     project_or_404(conn, request.user, project_id)
+    editing.require(conn, request.user, project_id, Action.PROJECT, TASKS)
     if section_id is not None:
         found = sections.get(conn, section_id)
         if found is None or found["project_id"] != project_id:
             raise NotFoundException()
     with db.write() as write:
-        tasks.add_home(write, task_id, project_id, section_id)
+        if tasks.add_home(write, task_id, project_id, section_id):
+            home = {"project": project_id}
+            activity.task(
+                write, actor(request), task_id, "homes", None, home, project_id=project_id
+            )
     context = _pane_after(db.read, request.user, task_id, data)
     return fragment(
         "components/task_detail.html",
@@ -427,6 +549,7 @@ def remove_home(
     homes = visibility.visible_homes(conn, request.user.id, task_id)
     if project_id not in {h["id"] for h in homes}:
         raise NotFoundException()
+    editing.require(conn, request.user, project_id, Action.PROJECT, TASKS)
     if len(homes) <= 1:
         note = "A task needs at least one project. Add it somewhere else first, then remove this."
         return fragment(
@@ -434,7 +557,11 @@ def remove_home(
             **_pane_after(conn, request.user, task_id, data, homes_note=note),
         )
     with db.write() as write:
-        tasks.remove_home(write, task_id, project_id)
+        if tasks.remove_home(write, task_id, project_id):
+            home = {"project": project_id}
+            activity.task(
+                write, actor(request), task_id, "homes", home, None, project_id=project_id
+            )
     context = _pane_after(db.read, request.user, task_id, data)
     in_this_list = data.get("mine") != "1" and _int(data.get("p")) == project_id
     return fragment(
@@ -452,12 +579,16 @@ def remove_home(
 def set_person(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Template | Response:
     """List someone as involved or interested, or switch their role; answered as the block."""
     task = task_or_404(db.read, request.user, task_id)
+    editing.require(db.read, request.user, task_id, Action.ASSIGN, PEOPLE)
     user_id = _int(data.get("user"))
     try:
         if user_id is None:
             raise tasks.Invalid("Who?")
         with db.write() as conn:
+            before = _listed(conn, task_id, user_id)
             tasks.set_person(conn, task_id, user_id, data.get("role", "involved"))
+            after = _listed(conn, task_id, user_id)
+            activity.task(conn, actor(request), task_id, "people", before, after)
     except tasks.Invalid as error:
         return _refuse(error)
     return fragment("components/task_people.html", detail=task, **people_context(db.read, task))
@@ -468,9 +599,102 @@ def remove_person(
     request: Request, db: DB, task_id: FromPath[int], user_id: FromPath[int]
 ) -> Template:
     task = task_or_404(db.read, request.user, task_id)
+    editing.require(db.read, request.user, task_id, Action.ASSIGN, PEOPLE)
     with db.write() as conn:
+        before = _listed(conn, task_id, user_id)
         tasks.remove_person(conn, task_id, user_id)
+        activity.task(conn, actor(request), task_id, "people", before, None)
     return fragment("components/task_people.html", detail=task, **people_context(db.read, task))
+
+
+PEOPLE = "who is on this task"
+
+
+def _listed(conn: sqlite3.Connection, task_id: int, user_id: int) -> dict[str, Any] | None:
+    """Someone's place on a task (B10), as the activity log keeps it."""
+    row = conn.execute(
+        "SELECT role FROM task_person WHERE task_id = ? AND user_id = ?", (task_id, user_id)
+    ).fetchone()
+    return {"user": user_id, "role": row["role"]} if row else None
+
+
+# Comments ---------------------------------------------------------------------------------
+
+
+def _comments(conn: sqlite3.Connection, task: sqlite3.Row, **extra: Any) -> Template:
+    return fragment(
+        "components/task_comments.html",
+        detail=task,
+        comments=comments.of_task(conn, task["id"]),
+        **extra,
+    )
+
+
+@post("/t/{task_id:int}/comments")
+def add_comment(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Template:
+    """Anyone who can see a task may comment on it (B19); answered as the conversation."""
+    task = task_or_404(db.read, request.user, task_id)
+    editing.require(db.read, request.user, task_id, Action.COMMENT)
+    try:
+        with db.write() as conn:
+            comments.add(conn, task_id, request.user.id, data.get("body", ""))
+    except comments.Invalid as error:
+        return _comments(db.read, task, error=str(error), draft=data.get("body", ""))
+    return _comments(db.read, task)
+
+
+@post("/c/{comment_id:int}/delete")
+def delete_comment(request: Request, db: DB, comment_id: FromPath[int]) -> Template:
+    """Its author, or an admin, deletes a comment (softly); answered as the conversation."""
+    found = comments.get(db.read, comment_id)
+    if found is None or found["deleted_at"] is not None:
+        raise NotFoundException()
+    task = task_or_404(db.read, request.user, found["task_id"])
+    editing.require(db.read, request.user, comment_id, Action.COMMENT_EDIT, "a comment")
+    with db.write() as conn:
+        comments.delete(conn, comment_id)
+    return _comments(db.read, task)
+
+
+# History (B19) ------------------------------------------------------------------------------
+
+
+@post("/t/{task_id:int}/history/{activity_id:int}/restore")
+def restore_value(
+    request: Request, db: DB, task_id: FromPath[int], activity_id: FromPath[int], data: Form
+) -> Template | Response:
+    """Put back a field's value from before one change in the history; answered as the pane.
+
+    Project editors and admins only. The restore is itself a change, logged like any other.
+    """
+    conn = db.read
+    task_or_404(conn, request.user, task_id)
+    editing.require(conn, request.user, task_id, Action.RESTORE)
+    shown = {
+        line.id
+        for line in history.lines(
+            conn, request.user.id, task_id, _fields(conn, request.user, task_id)
+        )
+    }
+    row = activity.get(conn, activity_id)
+    if row is None or activity_id not in shown or not history.restorable(row["field"]):
+        raise NotFoundException()
+    try:
+        with db.write() as write:
+            history.put_back(write, actor(request), task_id, row)
+    except tasks.Invalid as error:
+        return _refuse(error)
+    context = _pane_after(db.read, request.user, task_id, data)
+    in_list = context["detail"]["parent_id"] is None or context["mine"]
+    return fragment(
+        "components/task_detail.html",
+        **context,
+        oob_row=tasks.row(db.read, task_id) if in_list else None,
+    )
+
+
+def _fields(conn: sqlite3.Connection, me: User, task_id: int) -> list[fields.Field]:
+    return fields.of_task(conn, me.id, task_id)
 
 
 ROUTES = [
@@ -488,4 +712,7 @@ ROUTES = [
     remove_home,
     set_person,
     remove_person,
+    add_comment,
+    delete_comment,
+    restore_value,
 ]

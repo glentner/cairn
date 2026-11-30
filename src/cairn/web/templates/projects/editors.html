@@ -1,0 +1,56 @@
+{# A project's Editors (B19), in its settings: who besides the owner may change the project
+   and its structure. People and teams are added from one picker and removed from their chip;
+   each answer is this block (routes/projects.py → add_editor, remove_editor). Admins can
+   always edit, and the owner always is an editor, so neither is listed as removable. #}
+<section class="editors stack" id="editors-{{ project.id }}" aria-labelledby="editors-title-{{ project.id }}">
+  <div>
+    <h3 class="detail__label" id="editors-title-{{ project.id }}">Editors</h3>
+    {% if project.visibility == "private" %}
+    <p class="faint small">Only you can see a private project, so only you change it. Editors count once it's public.</p>
+    {% else %}
+    <p class="faint small">Everyone here can see this project. Its editors change it: its name, sections, columns and tasks. Others can still work on tasks assigned to them or their team.</p>
+    {% endif %}
+  </div>
+  {% if error %}<div class="notice notice--error" role="alert">{{ error }}</div>{% endif %}
+  <div class="chips">
+    {% if owner %}
+    <span class="person-chip" title="{{ owner.display_name }}, the owner">
+      <span class="avatar avatar--sm {{ owner.colour | colour }}">{{ owner.display_name | initials }}</span>
+      <span class="person-chip__name">{{ owner.display_name }}</span>
+      <span class="faint small">owner</span>
+    </span>
+    {% endif %}
+    {% for editor in editors %}
+    {% if editor.team_id %}
+    <span class="pill editors__team {{ editor.colour | colour }}" title="Team: {{ editor.name }}">
+      {{ editor.name }}
+      <button class="person-chip__btn" type="button" aria-label="Remove {{ editor.name }} as editors" title="Remove"
+              hx-post="/p/{{ project.id }}/editors/{{ editor.id }}/remove" hx-target="#editors-{{ project.id }}" hx-swap="outerHTML">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </span>
+    {% else %}
+    {% with person={"display_name": editor.name, "colour": editor.colour}, short=False, target="#editors-%d" % project.id,
+         actions=[("Remove %s as an editor" % editor.name, "/p/%d/editors/%d/remove" % (project.id, editor.id), None, "remove")] %}
+    {% include "components/person_chip.html" %}
+    {% endwith %}
+    {% endif %}
+    {% endfor %}
+    {% if addable_people or addable_teams %}
+    <select class="chip-add" name="editor" aria-label="Add an editor"
+            hx-post="/p/{{ project.id }}/editors" hx-trigger="change" hx-target="#editors-{{ project.id }}" hx-swap="outerHTML">
+      <option value="">+ Add editor…</option>
+      {% if addable_teams %}
+      <optgroup label="Teams">
+        {% for team in addable_teams %}<option value="team:{{ team.id }}">{{ team.name }}</option>{% endfor %}
+      </optgroup>
+      {% endif %}
+      {% if addable_people %}
+      <optgroup label="People">
+        {% for person in addable_people %}<option value="user:{{ person.id }}">{{ person.display_name }}</option>{% endfor %}
+      </optgroup>
+      {% endif %}
+    </select>
+    {% endif %}
+  </div>
+</section>

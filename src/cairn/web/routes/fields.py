@@ -6,9 +6,14 @@ field, or a new one, as the project's last column. Each column's header has a sm
 edit the field, move it left or right, or remove it (its values stay with the tasks). These
 answer with the list, redrawn; a pane that is open stays open.
 
-Fields and options. Anyone signed in may rename a field and edit its options (add, rename,
-recolour, reorder, archive) in its dialog; the library is shared, so there is no project to
-check. Closing the dialog redraws the list it was opened from.
+Fields and options. A field is shared by every project that shows it, so renaming it or
+editing its options (add, rename, recolour, reorder, archive) takes the project editors of all
+of them (`cairn.db.editing`, `Action.FIELD`). Closing the dialog redraws the list it was opened
+from.
+
+Who may change what is B19's rule: a project's columns are its editors'; a task's values are
+its content (`Action.TASK`). Each change to a column or a value records itself in
+`cairn.db.activity` in the same transaction.
 
 Values. A value belongs to the task, so one edit shows wherever the task's row or pane does:
 the answer carries the row cell's and the pane's copies out of band, whichever asked. Pickers
@@ -27,11 +32,13 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import fields, tasks, users, visibility
+from cairn.db import activity, editing, fields, tasks, users, visibility
+from cairn.db.activity import Actor
+from cairn.db.editing import Action
 from cairn.db.fields import Field
 from cairn.db.users import User
 from cairn.web.filters import COLOURS
-from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, post
+from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post
 from cairn.web.routes.projects import project_or_404, project_page
 from cairn.web.routes.tasks import _pane_shows, _refuse, pane_context, task_or_404
 
@@ -98,9 +105,17 @@ def _add_dialog(request: Request, conn: sqlite3.Connection, project: sqlite3.Row
     )
 
 
+COLUMNS = "its columns"
+
+
+def _columns(conn: sqlite3.Connection, project_id: int) -> list[int]:
+    return [f.id for f in fields.columns(conn, project_id)]
+
+
 @get("/p/{project_id:int}/fields/new")
 def new_column(request: Request, db: DB, project_id: FromPath[int]) -> Template:
     project = project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, COLUMNS)
     return _add_dialog(request, db.read, project)
 
 
@@ -108,13 +123,16 @@ def new_column(request: Request, db: DB, project_id: FromPath[int]) -> Template:
 def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) -> Template:
     """Add a library field (`field`) as the last column, or make a new one and add it."""
     project = project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, COLUMNS)
+    who = actor(request)
     try:
         if "field" in data:
             existing = _int(data.get("field"))
             if existing is None or fields.get(db.read, existing) is None:
                 raise tasks.Invalid("Pick a field to add.")
             with db.write() as conn:
-                fields.add_column(conn, project_id, existing)
+                if fields.add_column(conn, project_id, existing):
+                    activity.project(conn, who, project_id, "column", None, {"field": existing})
         else:
             kind = data.get("type", "")
             settings = fields.clean_settings(kind, data)
@@ -130,6 +148,7 @@ def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) 
                 for i, label in enumerate(labels):
                     fields.add_option(conn, field_id, label, COLOURS[i % len(COLOURS)])
                 fields.add_column(conn, project_id, field_id)
+                activity.project(conn, who, project_id, "column", None, {"field": field_id})
     except tasks.Invalid as error:
         return _add_dialog(request, db.read, project, values=data, error=str(error))
     return _to_list(_list(request, db.read, project))
@@ -147,8 +166,11 @@ def remove_column(
 ) -> Template:
     """Stop showing a field here; every task keeps its value."""
     project = project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, COLUMNS)
     with db.write() as conn:
-        fields.remove_column(conn, project_id, field_id)
+        if field_id in _columns(conn, project_id):
+            fields.remove_column(conn, project_id, field_id)
+            activity.project(conn, actor(request), project_id, "column", {"field": field_id})
     return _to_list(_list(request, db.read, project))
 
 
@@ -157,10 +179,14 @@ def move_column(
     request: Request, db: DB, project_id: FromPath[int], field_id: FromPath[int], data: Form
 ) -> Template:
     project = project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, COLUMNS)
     step = {"left": -1, "right": 1}.get(data.get("to", ""), 0)
     if step:
         with db.write() as conn:
+            before = _columns(conn, project_id)
             fields.move_column(conn, project_id, field_id, step)
+            after = _columns(conn, project_id)
+            activity.project(conn, actor(request), project_id, "column_order", before, after)
     return _to_list(_list(request, db.read, project))
 
 
@@ -196,7 +222,9 @@ def edit_field(
     from My Tasks (`mine`) there is no list of columns to redraw."""
     conn = db.read
     back = None if mine else _back_to(request, conn, p)
-    return _field_dialog(conn, field_or_404(conn, field_id), back)
+    fld = field_or_404(conn, field_id)
+    editing.require(conn, request.user, field_id, Action.FIELD)
+    return _field_dialog(conn, fld, back)
 
 
 @post("/f/{field_id:int}")
@@ -205,6 +233,7 @@ def update_field(
 ) -> Template | Response:
     """Rename a field, and for a number its places and unit; saved as each one changes."""
     fld = field_or_404(db.read, field_id)
+    editing.require(db.read, request.user, field_id, Action.FIELD)
     try:
         settings = {**fld.settings, **fields.clean_settings(fld.type, {**fld.settings, **data})}
         with db.write() as conn:
@@ -220,6 +249,7 @@ def add_option(
 ) -> Template | Response:
     """A new option at the end, in the next colour round the wheel; answered as its line."""
     fld = field_or_404(db.read, field_id)
+    editing.require(db.read, request.user, field_id, Action.FIELD, "its options")
     if fld.type not in fields.SELECTS:
         raise NotFoundException()
     try:
@@ -231,10 +261,12 @@ def add_option(
     return _option_line(db.read, option_id, fresh=True)
 
 
-def option_or_404(conn: sqlite3.Connection, option_id: int) -> sqlite3.Row:
+def option_or_404(conn: sqlite3.Connection, me: User, option_id: int) -> sqlite3.Row:
+    """An option of a field in the library, which the viewer may change (`Action.FIELD`)."""
     found = fields.option(conn, option_id)
     if found is None or fields.get(conn, found["field_id"]) is None:
         raise NotFoundException()
+    editing.require(conn, me, found["field_id"], Action.FIELD, "its options")
     return found
 
 
@@ -249,7 +281,7 @@ def update_option(
     request: Request, db: DB, option_id: FromPath[int], data: Form
 ) -> Template | Response:
     """Rename or recolour an option; answered as its line."""
-    option_or_404(db.read, option_id)
+    option_or_404(db.read, request.user, option_id)
     colour = data.get("colour")
     if colour is not None and colour not in COLOURS:
         return _refuse(tasks.Invalid("Pick one of the colours."))
@@ -264,7 +296,7 @@ def update_option(
 @post("/o/{option_id:int}/archive")
 def archive_option(request: Request, db: DB, option_id: FromPath[int], data: Form) -> Template:
     """Archive an option (or, with `restore=1`, bring it back); tasks keep what they hold."""
-    option_or_404(db.read, option_id)
+    option_or_404(db.read, request.user, option_id)
     with db.write() as conn:
         fields.archive_option(conn, option_id, archived=data.get("restore") != "1")
     return _option_line(db.read, option_id)
@@ -273,7 +305,7 @@ def archive_option(request: Request, db: DB, option_id: FromPath[int], data: For
 @post("/o/{option_id:int}/move")
 def move_option(request: Request, db: DB, option_id: FromPath[int], data: Form) -> Template:
     """Move an option up or down its field's list; answered as the whole list."""
-    found = option_or_404(db.read, option_id)
+    found = option_or_404(db.read, request.user, option_id)
     step = {"up": -1, "down": 1}.get(data.get("to", ""), 0)
     if step:
         with db.write() as conn:
@@ -312,6 +344,7 @@ def pick(
     """A picker's choices, loaded as it opens: options with pills, or people with avatars."""
     conn = db.read
     task, fld = _task_field(conn, request.user, task_id, field_id)
+    editing.require(conn, request.user, task_id, Action.TASK, VALUES)
     return fragment("fields/picker.html", **_picker(conn, task, fld, where, p))
 
 
@@ -337,9 +370,13 @@ def set_value(
 ) -> Template | Response:
     """Set or clear one value (`value`; blank clears); answered with its copies out of band."""
     task, fld = _task_field(db.read, request.user, task_id, field_id)
+    editing.require(db.read, request.user, task_id, Action.TASK, VALUES)
+    who = actor(request)
     try:
         with db.write() as conn:
+            before = activity.raw(fld, fields.value(conn, task_id, fld.id))
             fields.set_value(conn, task_id, fld, data.get("value", ""))
+            _logged(conn, who, task_id, fld, before)
     except tasks.Invalid as error:
         return _refuse(error)
     return _value_changed(request, db.read, task, fld, data)
@@ -351,14 +388,27 @@ def toggle_option(
 ) -> Template | Response:
     """A multi select's option on or off; answered with the picker, which stays open."""
     task, fld = _task_field(db.read, request.user, task_id, field_id)
+    editing.require(db.read, request.user, task_id, Action.TASK, VALUES)
+    who = actor(request)
     try:
         with db.write() as conn:
+            before = activity.raw(fld, fields.value(conn, task_id, fld.id))
             fields.toggle_option(conn, task_id, fld, data.get("option", ""))
+            _logged(conn, who, task_id, fld, before)
     except tasks.Invalid as error:
         return _refuse(error)
     where = "pane" if data.get("from") == "pane" else "row"
     picker = _picker(db.read, task, fld, where, _int(data.get("p")))
     return _value_changed(request, db.read, task, fld, data, picker=picker)
+
+
+VALUES = "this task's fields"
+
+
+def _logged(conn: sqlite3.Connection, who: Actor, task_id: int, fld: Field, before) -> None:
+    """Log a value's change, against what it was (`activity.raw` before the edit)."""
+    after = activity.raw(fld, fields.value(conn, task_id, fld.id))
+    activity.task(conn, who, task_id, f"field:{fld.id}", before, after)
 
 
 def _value_changed(

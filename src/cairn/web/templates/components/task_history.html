@@ -1,0 +1,29 @@
+{# A task's history (B19), newest first: who changed what, when, and whether through the API.
+   Lines come from cairn.web.history (rows about projects the viewer can't see are left out).
+   A project editor or admin (`may_restore`) can put back the value from before a change;
+   the answer is the pane, redrawn (routes/tasks.py → restore_value). #}
+<details class="history" id="history-{{ detail.id }}" open>
+  <summary class="detail__label history__head">History <span class="section__count">{{ history | length }}</span></summary>
+  {% if history %}
+  <ol class="history__list">
+    {% for line in history %}
+    <li class="history__line">
+      <span class="avatar avatar--xs {{ line.colour | colour }}" aria-hidden="true">{{ line.who | initials }}</span>
+      <div class="history__body">
+        <p class="history__text"><strong>{{ line.who.split()[0] }}</strong> {{ line.text }}{% if line.before is not none or line.after is not none %}<span class="history__change">{% if line.before not in (none, "none", "empty") %} <span class="history__from">{{ line.before }}</span>{% endif %} → <span class="history__to">{{ line.after if line.after is not none else "none" }}</span></span>{% endif %}</p>
+        <p class="history__meta faint small">
+          <time datetime="{{ line.at }}" title="{{ line.at | replace('T', ' ') | replace('Z', ' UTC') }}">{{ line.at | relative_time }}</time>
+          {% if line.via_api %}<span class="pill pill--outline pill--tiny" title="Made through the API">via API</span>{% endif %}
+        </p>
+      </div>
+      {% if may_restore and line.restorable %}
+      <button class="btn btn--small btn--quiet history__restore" type="button" title="Put back what it was before this change"
+              hx-post="/t/{{ detail.id }}/history/{{ line.id }}/restore" hx-target="#pane" hx-swap="innerHTML">Restore</button>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="faint small">No changes yet.</p>
+  {% endif %}
+</details>

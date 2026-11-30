@@ -6,7 +6,8 @@ API tokens don't work on pages (`cairn.auth.sessions`); CSRF doesn't apply under
 
 Bodies both ways are msgspec Structs (`schemas`), shaped from rows in one place (`shape`).
 Reads are in `read`, writes in `write`. Errors are JSON, `{"error": "…"}`: 400 for a body or
-a change that can't be taken, 401 for no valid token, 404 for anything missing or invisible.
+a change that can't be taken, 401 for no valid token, 403 for a change the caller may not
+make (B19's rule, in words), 404 for anything missing or invisible.
 """
 
 from __future__ import annotations

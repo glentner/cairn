@@ -34,7 +34,7 @@ from cairn.backup import Scheduler
 from cairn.config import Settings, settings
 from cairn.db import Database
 from cairn.db.migrate import migrate
-from cairn.web import api, filters
+from cairn.web import api, filters, http
 from cairn.web.routes import ROUTES
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,9 @@ def create_app(config: Settings | None = None) -> Litestar:
 
     def configure_jinja(engine: JinjaTemplateEngine) -> None:
         env = engine.engine
-        env.globals.update(version=__version__, development=config.development)
+        env.globals.update(
+            version=__version__, development=config.development, can_edit=http.can_edit
+        )
         env.filters.update(filters.FILTERS)
         env.trim_blocks = True
         env.lstrip_blocks = True
@@ -120,8 +122,12 @@ def not_signed_in(request: Request, exc: NotAuthorizedException) -> Response:
 
 
 def not_allowed(request: Request, exc: PermissionDeniedException) -> Response:
+    """A refused change (B19): the API names the rule in JSON; an htmx request gets the same
+    sentence as plain text, which the page shows in its toast and changes nothing."""
     if request.url.path.startswith("/api/"):
         return Response({"error": exc.detail}, status_code=403)
+    if request.headers.get("hx-request"):
+        return Response(exc.detail, status_code=403, media_type="text/plain")
     return Template("errors/forbidden.html", context={"message": exc.detail}, status_code=403)
 
 

@@ -1189,3 +1189,106 @@ input.option-row__label:hover { background: var(--hover); }
   transition: opacity var(--mid) var(--ease), transform var(--mid) var(--spring);
 }
 .toast.is-shown { opacity: 1; transform: translate(-50%, 0); }
+
+/* Read-only (B19): what a viewer can't change reads as plain text, not a dimmed control. --- */
+
+.tick--still:hover svg { opacity: 0; }
+.tick--still.is-checked:hover { border-color: var(--tint-dot, var(--accent)); }
+.tick--still.is-checked:hover svg { opacity: 1; }
+.tick--still:active { transform: none; }
+.done-btn--still { cursor: default; }
+.done-btn--still:hover { background: var(--surface); color: var(--ink-2); }
+.done-btn--still.is-checked:hover { background: var(--tint); color: var(--tint-ink); }
+.done-btn--still:active { transform: none; }
+.task-row__title--text {
+  min-width: 0; padding: 3px 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.detail__title--text {
+  margin: 0; padding: var(--s1) 0;
+  font-size: 22px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.fval--still { min-height: 28px; font-size: 13px; }
+.fields--custom .fval--still { font-size: 14px; padding: 0 var(--s2); }
+.fval__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fval--number.fval--still { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.fields--custom .fval--number.fval--still { justify-content: flex-start; }
+.notes--still:hover { background: none !important; }
+.fields dd > .faint, .fields dd > span:not(.fval):not(.pill-select) { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--s2); }
+.fields dd > .pill { min-height: 0; padding: 2px var(--s3); margin-left: var(--s2); }
+.project__readonly { font-weight: 500; }
+
+/* A task's history, at the foot of the pane. -------------------------------------------- */
+
+.history > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: var(--s2); }
+.history > summary::-webkit-details-marker { display: none; }
+.history > summary::after {
+  content: ""; width: 6px; height: 6px; margin-left: 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg); transition: transform var(--mid) var(--spring);
+}
+.history[open] > summary::after { transform: rotate(45deg); }
+.history__list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
+.history__line {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start;
+  gap: var(--s2); padding: var(--s2) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.history__line:last-child { border-bottom: 0; }
+.avatar--xs { width: 20px; height: 20px; font-size: 9px; margin-top: 1px; }
+.history__body { min-width: 0; }
+.history__text { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.history__text strong { font-weight: 600; }
+.history__change { color: var(--ink-2); }
+.history__from { text-decoration: line-through; text-decoration-color: var(--ink-3); }
+.history__meta { display: flex; align-items: center; gap: var(--s2); margin: 2px 0 0; }
+.pill--tiny { font-size: 10px; padding: 0 6px; line-height: 16px; }
+.history__restore { align-self: center; }
+@media (pointer: coarse) {
+  .history__restore { min-height: 44px; }
+}
+
+/* A project's Editors, in its settings. ------------------------------------------------- */
+
+.project-settings > .editors { padding-top: var(--s4); border-top: 1px solid var(--hairline); }
+.editors .detail__label { margin-top: 0 !important; }
+.editors p { margin: var(--s1) 0 0; }
+.editors__team { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; }
+.editors__team .person-chip__btn { opacity: 0.7; width: 18px; margin-left: 0; color: currentColor; }
+
+/* A task's comments, in the pane. ------------------------------------------------------- */
+
+.comments__list { list-style: none; margin: 0; padding: 0; }
+.comment { padding: var(--s2) 0; border-bottom: 1px solid var(--hairline); }
+.comment__head { display: flex; align-items: center; gap: var(--s2); font-size: 13px; }
+.comment__delete { margin-left: auto; opacity: 0.5; }
+.comment__delete:hover, .comment__delete:focus-visible { opacity: 1; }
+.comment__body { margin-top: 2px; font-size: 14px; }
+.comment-form { margin-top: var(--s2); }
+.comment-form textarea { min-height: 0; field-sizing: content; font-size: 16px; }
+.comment-form .actions { margin-top: var(--s2); }
+
+/* View-only marks (B19): quiet, never red. The lock in --ink-3, the pill in slate. ------- */
+
+.view-only {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: var(--s1) !important;
+  font-size: 12px; color: var(--ink-3);
+}
+.view-only .lock { width: 11px; height: 11px; color: var(--ink-3); }
+.locked { display: inline-flex; align-items: center; gap: 4px; cursor: default; }
+.locked .lock { width: 10px; height: 10px; color: var(--ink-3); }
+.project__readonly { display: inline-flex; align-items: center; gap: 4px; }
+.project__readonly .lock { color: currentColor; }
+/* A checkbox that isn't one: a faint dotted outline, no hover. */
+.tick--still, .tick--still:hover {
+  border-style: dotted; border-color: color-mix(in srgb, var(--ink-3) 70%, transparent);
+}
+.tick--still.is-checked { border-style: solid; }
+.done-btn--still { border-style: dotted; }
+/* The arrow over values a click doesn't edit; text and pointer cursors only where it does. */
+.tick--still, .done-btn--still, .task-row__title--text, .detail__title--text, .fval--still,
+.fval--still *, .notes--still, .fields dd > span:not(.fval):not(.pill-select), .view-only {
+  cursor: default;
+}

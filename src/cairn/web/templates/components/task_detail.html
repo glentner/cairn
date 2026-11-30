@@ -1,13 +1,22 @@
 {# The detail pane: one task. Fields save as they change; notes have their own editor.
    `back` is the project the list shows: its colour tints the pane and closing returns there,
    or to My Tasks when the pane was opened from it (`mine`). Every request from inside carries
-   from=pane, p=<back> and mine, so answers know where they land. #}
+   from=pane, p=<back> and mine, so answers know where they land.
+   B19: each part is a control only for someone who may change it (`can_edit`): the content
+   (title, done, dates, fields, notes, subtasks) for the assignee, the owning team and the
+   project editors; the assignments (assignee, team, people, projects) for project editors.
+   Everyone else reads plain text. The history at the foot is everyone's to read; project
+   editors can restore a previous value from it. #}
+{% set may_task = can_edit("task", detail.id) %}
+{% set may_assign = can_edit("assign", detail.id) %}
+{% set may_trash = can_edit("trash", detail.id) %}
+{% set may_restore = can_edit("restore", detail.id) %}
 <div class="detail {{ back.colour | colour }}" data-task-id="{{ detail.id }}"
      hx-vals='{"from": "pane", "p": "{{ back.id }}"{% if mine %}, "mine": "1"{% endif %}}'>
   <div class="detail__bar">
     {% include "components/done_button.html" %}
     <div class="grow"></div>
-    {% if not detail.deleted_at %}
+    {% if not detail.deleted_at and may_trash %}
     <button class="icon-btn" type="button" aria-label="Move to trash" title="Move to trash"
             hx-post="/t/{{ detail.id }}/trash" hx-target="#pane" hx-swap="innerHTML">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6m-6 0l.7 9.2a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8L14 6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -23,7 +32,7 @@
   {% if detail.deleted_at %}
   <div class="notice c-sand spread">
     <span>This task is in the trash.</span>
-    <button class="btn btn--small" type="button" hx-post="/t/{{ detail.id }}/restore" hx-target="#pane" hx-swap="innerHTML">Restore</button>
+    {% if may_trash %}<button class="btn btn--small" type="button" hx-post="/t/{{ detail.id }}/restore" hx-target="#pane" hx-swap="innerHTML">Restore</button>{% endif %}
   </div>
   {% endif %}
 
@@ -34,39 +43,57 @@
   {% endif %}
 
   {% include "components/detail_title.html" %}
+  {% if view_only %}
+  <p class="view-only" id="view-only-{{ detail.id }}">{% include "components/lock.html" %}<span>View only · {{ view_only }}</span></p>
+  {% endif %}
+  {% set assign_lock = may_task and not may_assign %}
 
   <dl class="fields">
-    <dt><label for="assignee-{{ detail.id }}">Assignee</label></dt>
+    <dt>{% if assign_lock %}<span class="locked" title="Only project editors change this">Assignee {% include "components/lock.html" %}</span>{% else %}<label for="assignee-{{ detail.id }}">Assignee</label>{% endif %}</dt>
     <dd>
+      {% if may_assign %}
       <select id="assignee-{{ detail.id }}" name="assignee_id" hx-post="/t/{{ detail.id }}" hx-trigger="change" hx-swap="none">
         <option value="">No one</option>
         {% for person in people %}
         <option value="{{ person.id }}" {% if person.id == detail.assignee_id %}selected{% endif %}>{{ person.display_name }}</option>
         {% endfor %}
       </select>
+      {% elif detail.assignee_id %}
+      <span class="person-chip" id="assignee-{{ detail.id }}">
+        <span class="avatar avatar--sm {{ detail.assignee_colour | colour }}">{{ detail.assignee_name | initials }}</span>
+        <span class="person-chip__name">{{ detail.assignee_name }}</span>
+      </span>
+      {% else %}<span class="faint" id="assignee-{{ detail.id }}">No one</span>{% endif %}
     </dd>
 
-    <dt class="fields__top"><label for="team-{{ detail.id }}">Team</label></dt>
+    <dt class="fields__top">{% if assign_lock %}<span class="locked" title="Only project editors change this">Team {% include "components/lock.html" %}</span>{% else %}<label for="team-{{ detail.id }}">Team</label>{% endif %}</dt>
     <dd>
       {% include "components/team_field.html" %}
       {% include "components/assignee_note.html" %}
     </dd>
 
     <dt><label for="due-{{ detail.id }}">Due</label></dt>
+    {% if may_task %}
     <dd class="fields__pair">
       <input id="due-{{ detail.id }}" type="date" name="due_date" value="{{ detail.due_date or '' }}"
              hx-post="/t/{{ detail.id }}" hx-trigger="change" hx-swap="none">
       <input type="time" name="due_time" value="{{ detail.due_time or '' }}" aria-label="Due time (optional)"
              hx-post="/t/{{ detail.id }}" hx-trigger="change" hx-swap="none">
     </dd>
+    {% else %}
+    <dd id="due-{{ detail.id }}">{% if detail.due_date %}<span title="{{ detail.due_date }}">{{ detail.due_date | relative_date }}</span>{% if detail.due_time %} <span class="faint">{{ detail.due_time }}</span>{% endif %}{% else %}<span class="faint">No date</span>{% endif %}</dd>
+    {% endif %}
 
     <dt><label for="start-{{ detail.id }}">Start</label></dt>
     <dd>
+      {% if may_task %}
       <input id="start-{{ detail.id }}" type="date" name="start_date" value="{{ detail.start_date or '' }}"
              hx-post="/t/{{ detail.id }}" hx-trigger="change" hx-swap="none">
+      {% elif detail.start_date %}<span id="start-{{ detail.id }}" title="{{ detail.start_date }}">{{ detail.start_date | relative_date }}</span>
+      {% else %}<span class="faint" id="start-{{ detail.id }}">No date</span>{% endif %}
     </dd>
 
-    <dt class="fields__top">Projects</dt>
+    <dt class="fields__top">{% if assign_lock %}<span class="locked" title="Only project editors change this">Projects {% include "components/lock.html" %}</span>{% else %}Projects{% endif %}</dt>
     <dd>{% include "components/task_homes.html" %}</dd>
   </dl>
 
@@ -80,11 +107,17 @@
   <ul class="subtasks" id="subtasks-{{ detail.id }}">
     {% for sub in subtasks %}{% include "components/subtask.html" %}{% endfor %}
   </ul>
+  {% if may_task %}
   <form class="add-task add-task--sub" hx-post="/t/{{ detail.id }}/subtasks" hx-target="#subtasks-{{ detail.id }}" hx-swap="beforeend"
         hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
     <span class="add-task__plus" aria-hidden="true">+</span>
     <input name="title" placeholder="Add subtask…" aria-label="New subtask" autocomplete="off" required>
   </form>
+  {% elif not subtasks %}<p class="faint small">None.</p>{% endif %}
+
+  {% include "components/task_comments.html" %}
+
+  {% include "components/task_history.html" %}
 
   <p class="detail__meta faint small">Created by {{ detail.creator_name }} · {{ detail.created_at | relative_time }}</p>
 </div>

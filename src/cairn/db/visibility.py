@@ -1,9 +1,9 @@
 """Who sees what (B8), in one place.
 
 The whole rule: a user sees every public project and the private projects they own; a task is
-visible exactly when one of its homes is a visible project. Seeing is also editing: public means
-anyone on the server may change it. Archiving hides a project from lists, not from its people,
-so an archived project still answers by its URL.
+visible exactly when one of its homes is a visible project. Seeing is not editing: who may
+change what is B19's rule, `cairn.db.editing`, which asks here first. Archiving hides a project
+from lists, not from its people, so an archived project still answers by its URL.
 
 Everything else asks here, either by calling a function or by splicing one of the SQL fragments
 below into its own query. The fragments use the named parameter `:me` for the viewer's id.

@@ -1,8 +1,10 @@
-"""The list view: a project's sections and tasks; new and edited projects; sections.
+"""The list view: a project's sections and tasks; new and edited projects; sections; editors.
 
 Every handler that touches a project or a section first asks `cairn.db.visibility` whether
 the signed-in person can see it, and answers 404 when not, so a private project's URL never
-confirms that it exists. Seeing is editing: public projects are everyone's to change.
+confirms that it exists. Seeing is not editing (B19): every change then asks
+`cairn.db.editing` and is refused with a 403 naming the rule, and records itself in
+`cairn.db.activity` in the same transaction.
 """
 
 from __future__ import annotations
@@ -15,13 +17,16 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import fields, projects, sections, tasks, visibility
+from cairn.db import activity, editing, fields, projects, sections, tasks, teams, users, visibility
+from cairn.db.editing import Action
 from cairn.db.users import User
 from cairn.web.filters import COLOURS
-from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, page, post
+from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, page, post
 
 NAME_MAX = 120
 ICON_MAX = 8
+LOOK = "its name and look"
+ARCHIVING = "whether it's archived"
 
 
 def project_or_404(conn: sqlite3.Connection, me: User, project_id: int) -> sqlite3.Row:
@@ -94,7 +99,7 @@ def project_view(
 # New and edited projects: a small dialog -----------------------------------------------------
 
 
-def _clean_project(data: dict[str, str]) -> tuple[dict[str, str], str | None]:
+def clean_project(data: dict[str, str]) -> tuple[dict[str, str], str | None]:
     values = {
         "name": " ".join(data.get("name", "").split()),
         "icon": data.get("icon", "").strip(),
@@ -130,18 +135,22 @@ def new_project(request: Request) -> Template:
 
 @post("/projects")
 def create_project(request: Request, db: DB, data: Form) -> Template | Response:
-    values, error = _clean_project(data)
+    values, error = clean_project(data)
     if error:
         return _form(request, values=values, error=error)
     with db.write() as conn:
         project_id = projects.create(conn, owner_id=request.user.id, **values)
+        activity.project(conn, actor(request), project_id, "created", None, values["name"])
     return _go(f"/p/{project_id}")
 
 
 @get("/p/{project_id:int}/edit")
 def edit_project(request: Request, db: DB, project_id: FromPath[int]) -> Template:
     project = project_or_404(db.read, request.user, project_id)
-    return _form(request, project=project, values=dict(project))
+    editing.require(db.read, request.user, project_id, Action.PROJECT, "its settings")
+    return _form(
+        request, project=project, values=dict(project), **editors_context(db.read, project)
+    )
 
 
 @post("/p/{project_id:int}")
@@ -149,11 +158,20 @@ def update_project(
     request: Request, db: DB, project_id: FromPath[int], data: Form
 ) -> Template | Response:
     project = project_or_404(db.read, request.user, project_id)
-    values, error = _clean_project({"visibility": project["visibility"], **data})
+    editing.require(db.read, request.user, project_id, Action.PROJECT, LOOK)
+    values, error = clean_project({"visibility": project["visibility"], **data})
     if error:
-        return _form(request, project=project, values=values, error=error)
+        return _form(
+            request,
+            project=project,
+            values=values,
+            error=error,
+            **editors_context(db.read, project),
+        )
     # Only the owner moves a project between public and private, and the Inbox stays private.
-    mine = project["owner_id"] == request.user.id and not project["is_inbox"]
+    if values["visibility"] != project["visibility"]:
+        editing.require(db.read, request.user, project_id, Action.VISIBILITY)
+    who = actor(request)
     with db.write() as conn:
         projects.update(
             conn,
@@ -161,24 +179,34 @@ def update_project(
             name=values["name"],
             icon=values["icon"],
             colour=values["colour"],
-            visibility=values["visibility"] if mine else None,
+            visibility=values["visibility"],
         )
+        for key in ("name", "icon", "colour", "visibility"):
+            activity.project(conn, who, project_id, key, project[key], values[key])
     return _go(f"/p/{project_id}")
 
 
 @post("/p/{project_id:int}/archive")
 def archive_project(request: Request, db: DB, project_id: FromPath[int]) -> Response:
-    project_or_404(db.read, request.user, project_id)
+    project = project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, ARCHIVING)
+    if project["is_inbox"]:
+        return _go(f"/p/{project_id}")  # quick-add needs somewhere to land
     with db.write() as conn:
         projects.archive(conn, project_id)
+        activity.project(conn, actor(request), project_id, "archived", False, True)
     return _go("/")
 
 
 @post("/p/{project_id:int}/unarchive")
 def unarchive_project(request: Request, db: DB, project_id: FromPath[int]) -> Response:
-    project_or_404(db.read, request.user, project_id)
+    project = project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, ARCHIVING)
     with db.write() as conn:
         projects.unarchive(conn, project_id)
+        activity.project(
+            conn, actor(request), project_id, "archived", bool(project["archived_at"]), False
+        )
     return _go(f"/p/{project_id}")
 
 
@@ -193,20 +221,31 @@ def _section_name(data: dict[str, str]) -> str:
 def create_section(request: Request, db: DB, project_id: FromPath[int], data: Form) -> Template:
     """Add a section at the end; the list comes back whole with its add-task row focused."""
     project = project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, SECTIONS)
     name = _section_name(data)
     if not name:
         return project_page(request, db.read, project)
     with db.write() as conn:
         section_id = sections.create(conn, project_id, name)
+        activity.project(conn, actor(request), project_id, "section", None, _ref(section_id, name))
     return project_page(request, db.read, project, focus_section=section_id)
 
 
 @post("/s/{section_id:int}")
 def rename_section(request: Request, db: DB, section_id: FromPath[int], data: Form) -> Response:
-    section_or_404(db.read, request.user, section_id)
+    section = section_or_404(db.read, request.user, section_id)
+    editing.require(db.read, request.user, section["project_id"], Action.PROJECT, SECTIONS)
     if name := _section_name(data):
         with db.write() as conn:
             sections.rename(conn, section_id, name)
+            activity.project(
+                conn,
+                actor(request),
+                section["project_id"],
+                "section",
+                _ref(section_id, section["name"]),
+                _ref(section_id, name),
+            )
     return Response(None, status_code=204)
 
 
@@ -214,24 +253,119 @@ def rename_section(request: Request, db: DB, section_id: FromPath[int], data: Fo
 def delete_section(request: Request, db: DB, section_id: FromPath[int]) -> Template:
     """Delete a section; its tasks move to the top of the project rather than vanish."""
     section = section_or_404(db.read, request.user, section_id)
+    editing.require(db.read, request.user, section["project_id"], Action.PROJECT, SECTIONS)
     with db.write() as conn:
         sections.delete(conn, section_id)
+        activity.project(
+            conn,
+            actor(request),
+            section["project_id"],
+            "section",
+            _ref(section_id, section["name"]),
+        )
     return project_page(request, db.read, projects.get(db.read, section["project_id"]))
 
 
 @post("/s/{section_id:int}/move")
 def move_section(request: Request, db: DB, section_id: FromPath[int], data: Form) -> Response:
     section = section_or_404(db.read, request.user, section_id)
+    editing.require(db.read, request.user, section["project_id"], Action.PROJECT, SECTIONS)
     siblings = {s["id"] for s in sections.of_project(db.read, section["project_id"])}
     above, below = (_sibling(data.get(key), siblings) for key in ("above", "below"))
     with db.write() as conn:
+        order = [s["id"] for s in sections.of_project(conn, section["project_id"])]
         sections.move(conn, section_id, above=above, below=below)
+        activity.project(
+            conn,
+            actor(request),
+            section["project_id"],
+            "section_order",
+            order,
+            [s["id"] for s in sections.of_project(conn, section["project_id"])],
+        )
     return Response(None, status_code=204)
 
 
 def _sibling(value: str | None, allowed: set[int]) -> int | None:
     """A neighbour id from a drop, if it names one of the allowed rows."""
     return int(value) if value and value.isdigit() and int(value) in allowed else None
+
+
+SECTIONS = "its sections"
+
+
+def _ref(id_: int, name: str) -> dict[str, object]:
+    """A section, as the activity log keeps it: its id and the name it had."""
+    return {"id": id_, "name": name}
+
+
+# Editors (B19) ------------------------------------------------------------------------------
+
+EDITORS = "its editors"
+
+
+def editors_context(conn: sqlite3.Connection, project: sqlite3.Row) -> dict[str, Any]:
+    """The settings dialog's Editors control: the owner, who is listed, and who could be."""
+    listed = projects.editors(conn, project["id"])
+    people_on = {e["user_id"] for e in listed if e["user_id"]} | {project["owner_id"]}
+    teams_on = {e["team_id"] for e in listed if e["team_id"]}
+    return {
+        "editors": listed,
+        "owner": users.get(conn, project["owner_id"]),
+        "addable_people": [
+            u for u in users.everyone(conn, include_disabled=False) if u.id not in people_on
+        ],
+        "addable_teams": [t for t in teams.everything(conn) if t["id"] not in teams_on],
+    }
+
+
+def _editors(request: Request, conn: sqlite3.Connection, project_id: int, **extra: Any):
+    project = projects.get(conn, project_id)
+    return fragment(
+        "projects/editors.html",
+        me=request.user,
+        project=project,
+        **editors_context(conn, project),
+        **extra,
+    )
+
+
+@post("/p/{project_id:int}/editors")
+def add_editor(request: Request, db: DB, project_id: FromPath[int], data: Form) -> Template:
+    """List a person (`user:<id>`) or a team (`team:<id>`) as an editor; answered as the block."""
+    project = project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, EDITORS)
+    kind, _, value = data.get("editor", "").partition(":")
+    user_id = team_id = None
+    if kind == "user" and value.isdigit() and (person := users.get(db.read, int(value))):
+        user_id = None if person.disabled or person.id == project["owner_id"] else person.id
+    elif kind == "team" and value.isdigit() and teams.get(db.read, int(value)):
+        team_id = int(value)
+    if user_id is None and team_id is None:
+        return _editors(request, db.read, project_id, error="Pick someone, or a team, to add.")
+    with db.write() as conn:
+        if projects.add_editor(
+            conn, project_id, added_by=request.user.id, user_id=user_id, team_id=team_id
+        ):
+            after = {"user": user_id} if user_id else {"team": team_id}
+            activity.project(conn, actor(request), project_id, "editors", None, after)
+    return _editors(request, db.read, project_id)
+
+
+@post("/p/{project_id:int}/editors/{editor_id:int}/remove")
+def remove_editor(
+    request: Request, db: DB, project_id: FromPath[int], editor_id: FromPath[int]
+) -> Template:
+    project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, EDITORS)
+    listed = projects.editor(db.read, editor_id)
+    if listed is None or listed["project_id"] != project_id:
+        raise NotFoundException()
+    with db.write() as conn:
+        projects.remove_editor(conn, editor_id)
+        before = {"user": listed["user_id"]} if listed["user_id"] else {"team": listed["team_id"]}
+        activity.project(conn, actor(request), project_id, "editors", before, None)
+    return _editors(request, db.read, project_id)
 
 
 ROUTES = [
@@ -246,4 +380,6 @@ ROUTES = [
     rename_section,
     delete_section,
     move_section,
+    add_editor,
+    remove_editor,
 ]

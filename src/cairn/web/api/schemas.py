@@ -41,6 +41,25 @@ class TaskChanges(Struct, forbid_unknown_fields=True):
     due_date: date | UnsetType | None = UNSET
     start_date: date | UnsetType | None = UNSET
     completed: bool | UnsetType = UNSET
+    # Custom-field values by field id, typed as a task's `fields` reads them; `null` clears.
+    fields: dict[int, Any] | UnsetType = UNSET
+
+
+class ProjectChanges(Struct, forbid_unknown_fields=True):
+    name: str | UnsetType = UNSET
+    icon: str | UnsetType = UNSET
+    colour: str | UnsetType = UNSET
+    visibility: str | UnsetType = UNSET
+    archived: bool | UnsetType = UNSET
+
+
+class NewSection(Struct, forbid_unknown_fields=True):
+    name: str
+
+
+class NewHome(Struct, forbid_unknown_fields=True):
+    project_id: int
+    section_id: int | None = None
 
 
 # Answered -------------------------------------------------------------------------------
@@ -144,6 +163,10 @@ class TaskPerson(Struct):
     id: int
     display_name: str
     role: str
+
+
+class NewComment(Struct, forbid_unknown_fields=True):
+    body: str
 
 
 class Comment(Struct):

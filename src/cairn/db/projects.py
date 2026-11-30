@@ -89,3 +89,50 @@ def sidebar(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
         " ORDER BY visibility DESC, is_inbox DESC, name COLLATE NOCASE",
         {"me": user_id},
     ).fetchall()
+
+
+# Editors (B19): who besides the owner may change a project. The rule is `cairn.db.editing`.
+
+
+def editors(conn: sqlite3.Connection, project_id: int) -> list[sqlite3.Row]:
+    """A project's listed editors, people then teams, each with a name and colour."""
+    return conn.execute(
+        "SELECT e.id, e.user_id, e.team_id, coalesce(u.display_name, t.name) AS name,"
+        "       coalesce(u.colour, t.colour) AS colour"
+        "  FROM project_editor e"
+        "  LEFT JOIN user u ON u.id = e.user_id"
+        "  LEFT JOIN team t ON t.id = e.team_id"
+        " WHERE e.project_id = ?"
+        " ORDER BY e.team_id IS NOT NULL, name COLLATE NOCASE",
+        (project_id,),
+    ).fetchall()
+
+
+def editor(conn: sqlite3.Connection, editor_id: int) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT id, project_id, user_id, team_id FROM project_editor WHERE id = ?", (editor_id,)
+    ).fetchone()
+
+
+def add_editor(
+    conn: sqlite3.Connection,
+    project_id: int,
+    *,
+    added_by: int,
+    user_id: int | None = None,
+    team_id: int | None = None,
+) -> bool:
+    """List a user or a team (exactly one) as a project's editor; False if already listed."""
+    if (user_id is None) == (team_id is None):
+        raise ValueError("an editor is a user or a team")
+    return bool(
+        conn.execute(
+            "INSERT INTO project_editor (project_id, user_id, team_id, added_by)"
+            " VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+            (project_id, user_id, team_id, added_by),
+        ).rowcount
+    )
+
+
+def remove_editor(conn: sqlite3.Connection, editor_id: int) -> None:
+    conn.execute("DELETE FROM project_editor WHERE id = ?", (editor_id,))

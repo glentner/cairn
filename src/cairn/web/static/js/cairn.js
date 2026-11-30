@@ -117,8 +117,9 @@ document.addEventListener("click", (event) => {
   }
 });
 
-// A refused edit (400, with a short plain-text reason) says why in a toast, and an input
-// goes back to what it held, since nothing was saved.
+// A refused edit (400 for a value that can't be stored, 403 for one the viewer may not make,
+// each with a short plain-text reason) says why in a toast, and an input goes back to what it
+// held, since nothing was saved.
 
 function toast(message) {
   const note = document.getElementById("toast");
@@ -140,7 +141,7 @@ function toast(message) {
 
 document.addEventListener("htmx:responseError", (event) => {
   const xhr = event.detail.xhr;
-  if (xhr.status !== 400) return;
+  if (xhr.status !== 400 && xhr.status !== 403) return;
   const type = xhr.getResponseHeader("content-type") || "";
   if (type.startsWith("text/plain") && xhr.responseText && xhr.responseText.length < 240) {
     toast(xhr.responseText);

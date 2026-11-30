@@ -11,7 +11,7 @@ from cairn.auth import doors, passwords
 from cairn.db import api_keys, fields, sections, tasks, teams, users
 from tests.conftest import Browser, join
 from tests.test_auth import make_invite
-from tests.test_projects import PASSWORD, make_project, make_task, sign_in
+from tests.test_projects import PASSWORD, make_editor, make_project, make_task, sign_in
 
 ADMIN_PW = "correct horse battery"
 SECOND_PW = "staple paper clip tree"
@@ -361,6 +361,7 @@ def test_create_and_patch_a_task(client, db, people, bo_api):
     ada, bo = people
     _, _, auth = bo_api
     project = make_project(db, ada, "Workshop")
+    make_editor(db, project, bo)
     with db.write() as conn:
         first = sections.create(conn, project, "First")
         second = sections.create(conn, project, "Second")
@@ -439,10 +440,11 @@ def test_writes_follow_visibility(client, db, people, bo_api):
     ],
 )
 def test_create_validation(client, db, people, bo_api, body, message):
-    ada, _ = people
+    ada, bo = people
     _, _, auth = bo_api
     project = make_project(db, ada, "Workshop")
     other = make_project(db, ada, "Elsewhere")
+    make_editor(db, project, bo)
     with db.write() as conn:
         other_section = sections.create(conn, other, "There")
     if body.get("section_id") == "OTHER":
@@ -467,10 +469,11 @@ def test_create_validation(client, db, people, bo_api, body, message):
     ],
 )
 def test_patch_validation(client, db, people, bo_api, body, message):
-    ada, _ = people
+    ada, bo = people
     _, _, auth = bo_api
     project = make_project(db, ada, "Workshop")
     other = make_project(db, ada, "Elsewhere")
+    make_editor(db, project, bo)
     with db.write() as conn:
         other_section = sections.create(conn, other, "There")
     task = make_task(db, ada, project, "Keep me")

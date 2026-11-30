@@ -1,0 +1,146 @@
+"""The activity log (B19): every change to a project or a task, as it happens.
+
+One row per field changed: who (`Actor`, which also says whether it came through the API),
+when, the target, the field, and the value before and after as JSON. A row is written in the
+same transaction as its change, by the code that makes the change, in one line:
+
+    activity.task(conn, who, task_id, "title", before, after)
+    activity.project(conn, who, project_id, "name", before, after)
+
+Nothing is written when before and after are equal. Values are stored raw (ids, ISO dates,
+booleans), so a restore can put one back; labels are looked up when a history is shown.
+`project_id` on a task's row marks the project it is about (a new home, a move inside a
+project), so a history can leave out projects its viewer can't see.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from typing import Any
+
+from cairn.db.fields import Field, Value
+from cairn.db.visibility import project_visible
+
+# The task fields a history can put back, besides custom fields (`field:<id>`).
+RESTORABLE = frozenset(
+    ("title", "notes", "start_date", "due_date", "due_time", "assignee_id", "team_id", "completed")
+)
+
+
+@dataclass(frozen=True)
+class Actor:
+    """Who is making a change, and whether through `/api/v1`."""
+
+    user_id: int
+    via_api: bool = False
+
+
+def record(
+    conn: sqlite3.Connection,
+    who: Actor,
+    kind: str,
+    target_id: int,
+    field: str,
+    before: Any = None,
+    after: Any = None,
+    *,
+    project_id: int | None = None,
+    restores: int | None = None,
+) -> int | None:
+    """Write one row; returns its id, or None when nothing changed."""
+    if before == after:
+        return None
+    return conn.execute(
+        "INSERT INTO activity (actor_id, target_kind, target_id, project_id, field, before,"
+        " after, via_api, restores) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (
+            who.user_id,
+            kind,
+            target_id,
+            project_id,
+            field,
+            json.dumps(before),
+            json.dumps(after),
+            int(who.via_api),
+            restores,
+        ),
+    ).fetchone()[0]
+
+
+def task(
+    conn: sqlite3.Connection,
+    who: Actor,
+    task_id: int,
+    field: str,
+    before: Any = None,
+    after: Any = None,
+    **extra: Any,
+) -> int | None:
+    return record(conn, who, "task", task_id, field, before, after, **extra)
+
+
+def project(
+    conn: sqlite3.Connection,
+    who: Actor,
+    project_id: int,
+    field: str,
+    before: Any = None,
+    after: Any = None,
+) -> int | None:
+    return record(conn, who, "project", project_id, field, before, after, project_id=project_id)
+
+
+def task_edits(
+    conn: sqlite3.Connection,
+    who: Actor,
+    before: sqlite3.Row,
+    stored: dict[str, Any],
+    **extra: Any,
+) -> None:
+    """`tasks.update`'s answer (what it stored) against the task's row from before it."""
+    for name, value in stored.items():
+        task(conn, who, before["id"], name, before[name], value, **extra)
+
+
+def raw(fld: Field, value: Value | None) -> Any:
+    """A custom-field value as the log keeps it, in the form `fields.set_value` takes back."""
+    if value is None:
+        return None
+    match fld.type:
+        case "number":
+            return value.number
+        case "single_select":
+            return value.option["id"] if value.option else None
+        case "person":
+            return value.person["id"] if value.person else None
+        case "multi_select":
+            return sorted(o["id"] for o in value.options) or None
+    return value.text
+
+
+def of_task(conn: sqlite3.Connection, user_id: int, task_id: int) -> list[sqlite3.Row]:
+    """A task's history, newest first, without rows about projects the viewer can't see."""
+    return conn.execute(
+        "SELECT a.id, a.actor_id, u.display_name AS actor_name, u.colour AS actor_colour, a.at,"
+        "       a.field, a.before, a.after, a.via_api, a.restores, a.project_id"
+        "  FROM activity a JOIN user u ON u.id = a.actor_id"
+        "  LEFT JOIN project p ON p.id = a.project_id"
+        " WHERE a.target_kind = 'task' AND a.target_id = :task"
+        f"  AND (a.project_id IS NULL OR {project_visible('p')})"
+        " ORDER BY a.id DESC",
+        {"task": task_id, "me": user_id},
+    ).fetchall()
+
+
+def get(conn: sqlite3.Connection, activity_id: int) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM activity WHERE id = ?", (activity_id,)).fetchone()
+
+
+def of_project(conn: sqlite3.Connection, project_id: int, limit: int = 100) -> list[sqlite3.Row]:
+    """A project's history, newest first: its own changes, and its tasks' homes and moves."""
+    return conn.execute(
+        "SELECT * FROM activity WHERE project_id = ? ORDER BY id DESC LIMIT ?",
+        (project_id, limit),
+    ).fetchall()

@@ -1,8 +1,11 @@
 {# New project, or a project's settings, in the app's one dialog. Saving reloads the page
-   at the project (HX-Redirect) so the sidebar shows it too. #}
+   at the project (HX-Redirect) so the sidebar shows it too. Settings open only for project
+   editors (B19); public or private is the owner's alone, and the Editors control below the
+   form answers for itself (projects/editors.html). #}
 {% set editing = project is defined and project %}
-{% set can_change_visibility = not editing or (project.owner_id == me.id and not project.is_inbox) %}
-<form class="dialog__card stack" hx-post="{{ '/p/%d' % project.id if editing else '/projects' }}" hx-target="#dialog" hx-swap="innerHTML">
+{% set can_change_visibility = not editing or can_edit("visibility", project.id) %}
+<div class="dialog__card stack project-settings">
+<form class="stack" hx-post="{{ '/p/%d' % project.id if editing else '/projects' }}" hx-target="#dialog" hx-swap="innerHTML">
   <div class="spread">
     <h2>{{ "Project settings" if editing else "New project" }}</h2>
     <button class="icon-btn" type="button" data-close-dialog aria-label="Close">
@@ -48,3 +51,5 @@
     <button class="btn btn--primary" type="submit">{{ "Save" if editing else "Create project" }}</button>
   </div>
 </form>
+{% if editing and not project.is_inbox %}{% include "projects/editors.html" %}{% endif %}
+</div>

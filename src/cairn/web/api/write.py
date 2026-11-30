@@ -1,8 +1,13 @@
-"""The API's writes: add a task to a project, change a task.
+"""The API's writes: change a project, add a section, add a task to a project, change a task
+(its fields, custom-field values, section, completion), give it a home or take one away, and
+comment on it.
 
-Each write is one small action function (`add_task`, `change_task`) that every route goes
-through, so a rule about who may change what has one place to live. Today the rule is B8's:
-seeing is editing, and the route has already answered 404 for anything the caller can't see.
+Each write is one small action function (`change_project`, `add_section`, `add_task`,
+`change_task`, `add_home`, `remove_home`) that its route goes through. The route has already
+answered 404 for anything the caller can't see; the action asks B19's rule
+(`cairn.db.editing`) inside its transaction, exactly as the pages do, and a refusal answers
+`403 {"error": …}` with the same sentence a page shows. An API key carries exactly its
+owner's rights. Every change records itself in `cairn.db.activity` with `via_api`.
 
 A change that can't be stored raises `tasks.Invalid`, which rolls the write back and answers
 400 with its message (`cairn.web.api`).
@@ -14,15 +19,30 @@ import sqlite3
 from typing import Any
 
 from litestar import Request
+from litestar.exceptions import NotFoundException
 from litestar.params import JSONBody
 from msgspec import UNSET
 
-from cairn.db import Database, sections, tasks, visibility
+from cairn.db import (
+    Database,
+    activity,
+    comments,
+    editing,
+    fields,
+    projects,
+    sections,
+    tasks,
+    visibility,
+)
+from cairn.db.activity import Actor
+from cairn.db.editing import Action
 from cairn.db.users import User
-from cairn.web.api import schemas, shape
+from cairn.web.api import read, schemas, shape
 from cairn.web.api.read import live_task_or_404
-from cairn.web.http import DB, FromPath, patch, post
-from cairn.web.routes.projects import project_or_404
+from cairn.web.http import DB, FromPath, actor, delete, patch, post
+from cairn.web.routes.fields import VALUES
+from cairn.web.routes.projects import ARCHIVING, LOOK, SECTIONS, clean_project, project_or_404
+from cairn.web.routes.tasks import TASKS, created, moved, place, require_changes
 
 Invalid = tasks.Invalid
 _EDITABLE = ("title", "notes", "assignee_id", "team_id", "due_date", "start_date")
@@ -41,9 +61,10 @@ def _edits(body: schemas.NewTask | schemas.TaskChanges) -> dict[str, Any]:
 # The actions ----------------------------------------------------------------------------
 
 
-def add_task(db: Database, me: User, project: sqlite3.Row, new: schemas.NewTask) -> int:
-    """Add a task to a project the caller can see; returns its id."""
+def add_task(db: Database, me: User, who: Actor, project: sqlite3.Row, new: schemas.NewTask) -> int:
+    """Add a task to a project the caller can see and edit; returns its id."""
     with db.write() as conn:
+        editing.require(conn, me, project["id"], Action.PROJECT, TASKS)
         if new.section_id is not None:
             section = sections.get(conn, new.section_id)
             if section is None or section["project_id"] != project["id"]:
@@ -55,28 +76,42 @@ def add_task(db: Database, me: User, project: sqlite3.Row, new: schemas.NewTask)
             project_id=project["id"],
             section_id=new.section_id,
         )
+        created(conn, who, task_id, project["id"])
         edits = _edits(new)
         edits.pop("title")
-        tasks.update(conn, task_id, edits)
+        before = tasks.get(conn, task_id)
+        activity.task_edits(conn, who, before, tasks.update(conn, task_id, edits))
     return task_id
 
 
-def change_task(db: Database, me: User, task: sqlite3.Row, changes: schemas.TaskChanges) -> None:
+def change_task(
+    db: Database, me: User, who: Actor, task: sqlite3.Row, changes: schemas.TaskChanges
+) -> None:
     """Change a task the caller can see: its fields, its section in one of its projects, and
-    whether it is done."""
+    whether it is done; each part only if B19 lets the caller change it."""
+    edits = _edits(changes)
     with db.write() as conn:
-        tasks.update(conn, task["id"], _edits(changes))
+        require_changes(conn, me, task["id"], edits)
+        if changes.completed is not UNSET:
+            editing.require(conn, me, task["id"], Action.TASK, "whether this task is done")
+        activity.task_edits(conn, who, task, tasks.update(conn, task["id"], edits))
         if changes.section_id is not UNSET:
-            _move(conn, me, task, changes.section_id, changes.project_id)
+            _move(conn, me, who, task, changes.section_id, changes.project_id)
         elif changes.project_id is not UNSET:
             raise Invalid("Send project_id only with section_id, to say where to move it.")
         if changes.completed is not UNSET and changes.completed != bool(task["completed_at"]):
             tasks.set_done(conn, task["id"], changes.completed)
+        if changes.fields is not UNSET:
+            _set_values(conn, me, who, task["id"], changes.fields)
+            activity.task(
+                conn, who, task["id"], "completed", not changes.completed, changes.completed
+            )
 
 
 def _move(
     conn: sqlite3.Connection,
     me: User,
+    who: Actor,
     task: sqlite3.Row,
     section_id: int | None,
     project_id: int | object,
@@ -95,11 +130,155 @@ def _move(
     homes = {h["id"]: h for h in visibility.visible_homes(conn, me.id, task["id"])}
     if project_id not in homes:
         raise Invalid("The task isn't in that project.")
+    editing.require(conn, me, project_id, Action.PROJECT, "the order of its tasks")
     if homes[project_id]["section_id"] != section_id:
+        before = place(conn, task["id"], project_id)
         tasks.move_to_end(conn, task["id"], project_id=project_id, section_id=section_id)
+        moved(conn, who, task["id"], project_id, before)
+
+
+def _set_values(
+    conn: sqlite3.Connection, me: User, who: Actor, task_id: int, values: dict[int, Any]
+) -> None:
+    """Custom-field values by field id, each typed as the task's `fields` reads it."""
+    editing.require(conn, me, task_id, Action.TASK, VALUES)
+    shown = {f.id: f for f in fields.of_task(conn, me.id, task_id)}
+    for field_id, value in values.items():
+        fld = shown.get(field_id)
+        if fld is None:
+            raise Invalid(f"fields: {field_id} isn't one of this task's fields.")
+        before = activity.raw(fld, fields.value(conn, task_id, fld.id))
+        fields.set_value(conn, task_id, fld, _raw(value))
+        after = activity.raw(fld, fields.value(conn, task_id, fld.id))
+        activity.task(conn, who, task_id, f"field:{fld.id}", before, after)
+
+
+def _raw(value: Any) -> str:
+    """A JSON value as the field editors send it: ids for selects and people (a list, or the
+    `{id, …}` objects a task reads back, for a multi select), text and numbers as they are."""
+    if value is None:
+        return ""
+    if isinstance(value, dict):
+        return str(value.get("id", ""))
+    if isinstance(value, list):
+        return ",".join(_raw(v) for v in value)
+    if isinstance(value, bool):
+        raise Invalid("fields: a value can't be true or false.")
+    return str(value)
+
+
+def change_project(
+    db: Database, me: User, who: Actor, project: sqlite3.Row, changes: schemas.ProjectChanges
+) -> None:
+    """Rename, restyle, archive or unarchive a project; make it public or private (its owner)."""
+    looks = {
+        key: getattr(changes, key)
+        for key in ("name", "icon", "colour", "visibility")
+        if getattr(changes, key) is not UNSET
+    }
+    with db.write() as conn:
+        if looks:
+            editing.require(conn, me, project["id"], Action.PROJECT, LOOK)
+            values, error = clean_project({**dict(project), **looks})
+            if error:
+                raise Invalid(error)
+            if values["visibility"] != project["visibility"]:
+                editing.require(conn, me, project["id"], Action.VISIBILITY)
+            projects.update(conn, project["id"], **values)
+            for key in ("name", "icon", "colour", "visibility"):
+                activity.project(conn, who, project["id"], key, project[key], values[key])
+        if changes.archived is not UNSET:
+            editing.require(conn, me, project["id"], Action.PROJECT, ARCHIVING)
+            was = project["archived_at"] is not None
+            if changes.archived and project["is_inbox"]:
+                raise Invalid("The Inbox can't be archived.")
+            if changes.archived != was:
+                (projects.archive if changes.archived else projects.unarchive)(conn, project["id"])
+                activity.project(conn, who, project["id"], "archived", was, changes.archived)
+
+
+def add_section(db: Database, me: User, who: Actor, project: sqlite3.Row, name: str) -> int:
+    """A new section at the end of a project."""
+    with db.write() as conn:
+        editing.require(conn, me, project["id"], Action.PROJECT, SECTIONS)
+        name = " ".join(name.split())
+        if not name:
+            raise Invalid("A section needs a name.")
+        section_id = sections.create(conn, project["id"], name)
+        after = {"id": section_id, "name": name}
+        activity.project(conn, who, project["id"], "section", None, after)
+    return section_id
+
+
+def add_home(db: Database, me: User, who: Actor, task: sqlite3.Row, new: schemas.NewHome) -> None:
+    """Put a task in another project, at the end of one of its sections (or of none)."""
+    with db.write() as conn:
+        editing.require(conn, me, task["id"], Action.ASSIGN, "which projects this task is in")
+        if task["parent_id"]:
+            raise Invalid("A subtask lives where its parent does.")
+        project_or_404(conn, me, new.project_id)
+        editing.require(conn, me, new.project_id, Action.PROJECT, TASKS)
+        if new.section_id is not None:
+            section = sections.get(conn, new.section_id)
+            if section is None or section["project_id"] != new.project_id:
+                raise Invalid("That section isn't in that project.")
+        if tasks.add_home(conn, task["id"], new.project_id, new.section_id):
+            home = {"project": new.project_id}
+            activity.task(conn, who, task["id"], "homes", None, home, project_id=new.project_id)
+
+
+def remove_home(db: Database, me: User, who: Actor, task: sqlite3.Row, project_id: int) -> None:
+    """Take a task out of one of its projects; its last one you can see stays."""
+    with db.write() as conn:
+        homes = {h["id"] for h in visibility.visible_homes(conn, me.id, task["id"])}
+        if project_id not in homes:
+            raise NotFoundException()
+        editing.require(conn, me, project_id, Action.PROJECT, TASKS)
+        if task["parent_id"]:
+            raise Invalid("A subtask lives where its parent does.")
+        if len(homes) <= 1 or not tasks.remove_home(conn, task["id"], project_id):
+            raise Invalid("A task needs at least one project. Add it somewhere else first.")
+        home = {"project": project_id}
+        activity.task(conn, who, task["id"], "homes", home, None, project_id=project_id)
 
 
 # The routes -----------------------------------------------------------------------------
+
+
+@patch("/projects/{project_id:int}")
+def update_project(
+    request: Request, db: DB, project_id: FromPath[int], data: JSONBody[schemas.ProjectChanges]
+) -> schemas.Project:
+    project = project_or_404(db.read, request.user, project_id)
+    change_project(db, request.user, actor(request), project, data)
+    return read.one_project_shape(db.read, project_id)
+
+
+@post("/projects/{project_id:int}/sections")
+def create_section(
+    request: Request, db: DB, project_id: FromPath[int], data: JSONBody[schemas.NewSection]
+) -> schemas.Section:
+    project = project_or_404(db.read, request.user, project_id)
+    section_id = add_section(db, request.user, actor(request), project, data.name)
+    return schemas.Section(id=section_id, name=sections.get(db.read, section_id)["name"])
+
+
+@post("/tasks/{task_id:int}/homes")
+def create_home(
+    request: Request, db: DB, task_id: FromPath[int], data: JSONBody[schemas.NewHome]
+) -> schemas.TaskDetail:
+    task = live_task_or_404(db.read, request.user, task_id)
+    add_home(db, request.user, actor(request), task, data)
+    return shape.task_detail(db.read, request.user, task_id)
+
+
+@delete("/tasks/{task_id:int}/homes/{project_id:int}")
+def delete_home(
+    request: Request, db: DB, task_id: FromPath[int], project_id: FromPath[int]
+) -> schemas.TaskDetail:
+    task = live_task_or_404(db.read, request.user, task_id)
+    remove_home(db, request.user, actor(request), task, project_id)
+    return shape.task_detail(db.read, request.user, task_id)
 
 
 @post("/projects/{project_id:int}/tasks")
@@ -107,7 +286,7 @@ def create_task(
     request: Request, db: DB, project_id: FromPath[int], data: JSONBody[schemas.NewTask]
 ) -> schemas.TaskDetail:
     project = project_or_404(db.read, request.user, project_id)
-    task_id = add_task(db, request.user, project, data)
+    task_id = add_task(db, request.user, actor(request), project, data)
     return shape.task_detail(db.read, request.user, task_id)
 
 
@@ -116,8 +295,38 @@ def update_task(
     request: Request, db: DB, task_id: FromPath[int], data: JSONBody[schemas.TaskChanges]
 ) -> schemas.TaskDetail:
     task = live_task_or_404(db.read, request.user, task_id)
-    change_task(db, request.user, task, data)
+    change_task(db, request.user, actor(request), task, data)
     return shape.task_detail(db.read, request.user, task_id)
 
 
-ROUTES = [create_task, update_task]
+@post("/tasks/{task_id:int}/comments")
+def add_comment(
+    request: Request, db: DB, task_id: FromPath[int], data: JSONBody[schemas.NewComment]
+) -> schemas.Comment:
+    """Comment on a task the caller can see (anyone who sees it may)."""
+    live_task_or_404(db.read, request.user, task_id)
+    with db.write() as conn:
+        editing.require(conn, request.user, task_id, Action.COMMENT)
+        try:
+            comment_id = comments.add(conn, task_id, request.user.id, data.body)
+        except comments.Invalid as error:
+            raise Invalid(str(error)) from None
+    made = comments.get(db.read, comment_id)
+    return schemas.Comment(
+        id=made["id"],
+        author=schemas.Ref(id=request.user.id, name=request.user.display_name),
+        body=made["body"],
+        created_at=made["created_at"],
+        edited_at=made["edited_at"],
+    )
+
+
+ROUTES = [
+    update_project,
+    create_section,
+    create_task,
+    update_task,
+    create_home,
+    delete_home,
+    add_comment,
+]

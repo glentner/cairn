@@ -96,9 +96,12 @@ def all_projects(request: Request, db: DB) -> list[schemas.Project]:
 
 @get("/projects/{project_id:int}")
 def one_project(request: Request, db: DB, project_id: FromPath[int]) -> schemas.Project:
-    conn = db.read
-    project = project_or_404(conn, request.user, project_id)
-    return _project(project, sections.of_project(conn, project_id))
+    project_or_404(db.read, request.user, project_id)
+    return one_project_shape(db.read, project_id)
+
+
+def one_project_shape(conn: sqlite3.Connection, project_id: int) -> schemas.Project:
+    return _project(projects.get(conn, project_id), sections.of_project(conn, project_id))
 
 
 @get("/projects/{project_id:int}/tasks")

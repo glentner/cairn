@@ -12,7 +12,7 @@ from cairn.db import projects, sections, tasks, teams, users, visibility
 from cairn.web.filters import today
 from tests.conftest import Browser, join
 from tests.test_auth import make_invite
-from tests.test_projects import HTMX, PASSWORD, make_project, make_task, oob, sign_in
+from tests.test_projects import HTMX, PASSWORD, make_editor, make_project, make_task, oob, sign_in
 
 ADMIN_PW = "correct horse battery"
 SECOND_PW = "staple paper clip tree"
@@ -204,8 +204,10 @@ def test_the_last_home_you_can_see_stays(db, people, browser):
     with db.write() as conn:
         assert not tasks.remove_home(conn, lonely, club)  # the rule holds below the route too
 
-    # Bo sees one home of a task that has two. Removing it is refused the same way, so the
-    # answer never hints at the private home, and the task never slips out of his sight.
+    # Bo, an editor of the club, sees one home of a task that has two. Removing it is refused
+    # the same way, so the answer never hints at the private home, and the task never slips
+    # out of his sight.
+    make_editor(db, club, people[1])
     sign_in(browser, "bo")
     refused = browser.post(f"/t/{shared}/homes/{club}/remove", {"p": str(club)}, htmx=True)
     assert refused.status_code == 200 and "needs at least one project" in refused.text
@@ -225,6 +227,9 @@ def test_new_homes_must_be_visible_projects_and_their_own_sections(db, people, b
     task = make_task(db, ada, club, "Plant bulbs")
 
     sign_in(browser, "bo")
+    pane = browser.get(f"/t/{task}", headers=HTMX).text
+    assert 'name="place"' not in pane  # not the club's editor: where it lives isn't his (B19)
+    make_editor(db, club, bo)
     pane = browser.get(f"/t/{task}", headers=HTMX).text
     assert "Bo&#39;s notebook" in pane and "Secret plans" not in pane  # the picker
     assert browser.post(f"/t/{task}/homes", {"place": f"{plans}:"}, htmx=True).status_code == 404

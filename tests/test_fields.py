@@ -318,7 +318,7 @@ def test_invalid_values_are_refused_gently(db, people, browser):
 
 
 def test_values_follow_visibility(db, people, browser):
-    ada, _, _ = people
+    ada, bo, _ = people
     secret = make_project(db, ada, "Ada's private", visibility="private")
     club = make_project(db, ada, "Garden club")
     hidden = make_task(db, ada, secret, "Surprise party")
@@ -343,7 +343,11 @@ def test_values_follow_visibility(db, people, browser):
     assert browser.post(f"/p/{secret}/fields/{mood}/remove", htmx=True).status_code == 404
     assert browser.get(f"/p/{secret}/fields/new").status_code == 404
 
-    # On a task Bo can see, only the fields of homes Bo can see are his to edit or see.
+    # On a task Bo can see, only the fields of homes Bo can see are his to edit or see; and
+    # only once it's his to work on (B19): assigned to him.
+    assert set_value(browser, shared, size, "3", p=club).status_code == 403
+    with db.write() as conn:
+        tasks.update(conn, shared, {"assignee_id": bo.id})
     assert set_value(browser, shared, mood, "nosy").status_code == 404
     assert set_value(browser, shared, size, "3", p=club).status_code == 200
     pane = browser.get(f"/t/{shared}", headers={"hx-request": "true"}).text

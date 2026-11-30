@@ -55,6 +55,18 @@ def make_project(db, owner, name, visibility="public", colour="mint") -> int:
         )
 
 
+def make_editor(db, project_id: int, user=None, *, team: int | None = None) -> None:
+    """List a person, or a team, as a project's editor (B19), as its settings would."""
+    with db.write() as conn:
+        projects.add_editor(
+            conn,
+            project_id,
+            added_by=projects.get(conn, project_id)["owner_id"],
+            user_id=user.id if user else None,
+            team_id=team,
+        )
+
+
 def make_task(db, owner, project_id, title, section_id=None) -> int:
     with db.write() as conn:
         return tasks.create(
@@ -141,15 +153,24 @@ def test_a_task_only_in_a_private_project_is_hidden(db, people):
 
 
 def test_only_the_owner_changes_visibility(db, people, browser):
-    ada, _ = people
+    ada, bo = people
     club = make_project(db, ada, "Garden club", visibility="public")
+    make_editor(db, club, bo)
     sign_in(browser, "bo")
+    # An editor renames and restyles, but making it private is the owner's alone (B19).
     form = {"name": "Garden club!", "colour": "teal", "visibility": "private"}
+    refused = browser.post(f"/p/{club}", form, htmx=True)
+    assert refused.status_code == 403
+    assert refused.text == "Only the project's owner can make it public or private."
+    assert projects.get(db.read, club)["name"] == "Garden club"
+    form["visibility"] = "public"
     response = browser.post(f"/p/{club}", form, htmx=True)
     assert response.headers["hx-redirect"] == f"/p/{club}"
     project = projects.get(db.read, club)
     assert project["name"] == "Garden club!" and project["colour"] == "teal"
     assert project["visibility"] == "public"
+    dialog = browser.get(f"/p/{club}/edit", headers=HTMX).text
+    assert 'name="visibility"' not in dialog  # the owner's choice isn't offered to him
 
 
 # Rendering: whole page on a direct load, fragments for htmx ---------------------------------

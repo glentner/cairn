@@ -2,17 +2,25 @@
    in place), the chips and the grip keep their clicks. Shaped by tasks.row() / LIST_QUERY.
    In My Tasks (`mine`) there is no dragging, a subtask names its parent, the project chips the
    viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1.
-   In a project's list, its field `columns` follow the due date, filled from `values`. #}
+   In a project's list, its field `columns` follow the due date, filled from `values`.
+   B19: the grip shows only to the `project`'s editors; the title, checkbox and cells are
+   controls only for someone who may change the task's content, and plain text otherwise. #}
+{% set may_task = can_edit("task", task.id) %}
+{% set may_move = not mine and project is defined and project and can_edit("project", project.id) %}
 {% set open_url = "/t/%d?mine=1" % task.id if mine else "/t/%d" % task.id %}
 <div class="task-row{% if task.completed_at %} is-done{% endif %}{% if open_id == task.id %} is-open{% endif %}{% if fresh %} is-fresh{% endif %}"
      id="task-{{ task.id }}" data-task-id="{{ task.id }}"{% if oob %} hx-swap-oob="true"{% endif %}
      hx-get="{{ open_url }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="{{ open_url }}"
      hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"{% if mine %}, "mine": "1"{% endif %}}'>
-  {% if mine %}<span></span>{% else %}<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true"></span>{% endif %}
+  {% if may_move %}<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true"></span>{% else %}<span></span>{% endif %}
   {% with id=task.id, done=task.completed_at, target="closest .task-row" %}{% include "components/check.html" %}{% endwith %}
   <span class="task-row__name">
+    {% if may_task %}
     <input class="task-row__title" name="title" value="{{ task.title }}" aria-label="Task title" autocomplete="off"
            hx-post="/t/{{ task.id }}" hx-trigger="change" hx-swap="none" data-enter-blurs>
+    {% else %}
+    <span class="task-row__title task-row__title--text">{{ task.title }}</span>
+    {% endif %}
     {% if task.subtask_count %}
     <span class="task-row__subs" title="Subtasks done">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>{{ task.subtask_done }}/{{ task.subtask_count }}

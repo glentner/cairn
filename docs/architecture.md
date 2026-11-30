@@ -9,6 +9,8 @@ src/cairn/
 ├── db/                 plain SQL, one module per aggregate; no ORM
 │   ├── __init__.py     Database: one writer (BEGIN IMMEDIATE) + a read-only connection per thread
 │   ├── migrate.py      numbered .sql files, PRAGMA user_version, a backup before migrating data
+│   ├── visibility.py   who sees what (B8); editing.py, who changes what (B19)
+│   ├── activity.py     the activity log: one row per field changed
 │   └── migrations/     001_initial.sql holds the whole schema and its conventions
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
 ├── backup.py           VACUUM INTO, quick_check, retention, and the scheduler thread
@@ -36,6 +38,18 @@ already has data writes a backup first, automatically.
 
 **Visibility** is one rule in one place (`cairn.db.visibility`): a user sees every public
 project and the private projects they own; a task is visible when one of its homes is.
+
+**Editing** is one rule in one place too (`cairn.db.editing.can_edit(conn, user, target,
+action)`), and it asks visibility first. Every write route, page, fragment or `/api/v1`, calls
+it (`editing.require`) before writing: a refusal is a 403 naming the rule, plain text for htmx
+(shown in the toast), `{"error": …}` for the API. Templates ask the same function
+(`can_edit("task", id)`), so a control appears only where the route will take it; anything else
+renders as plain text. `tests/test_editing.py` walks every unsafe route and fails on one that
+doesn't ask.
+
+**Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
+field, before and after as JSON, `via_api`) in the same transaction, one line per mutation:
+`activity.task(conn, actor(request), task_id, "title", before, after)`.
 
 **Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
 thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values

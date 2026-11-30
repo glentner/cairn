@@ -1,15 +1,17 @@
 {# One section of the list: a soft, collapsible header, its rows, and an add-task row. The
    loose tasks above the first section use it too, with no header; their add row shows only
-   while the project has no sections. #}
+   while the project has no sections. For someone who isn't a project editor (`may_change`,
+   set by projects/list.html) the name is plain text and there is no grip, menu or add row. #}
 {% set sid = section.id if section else "" %}
 {% set rows_id = "rows-%s" % (sid or "loose") %}
 <section class="section{% if not section %} section--loose{% endif %}"{% if section %} id="section-{{ sid }}" data-section-id="{{ sid }}"{% endif %}>
   {% if section %}
   <header class="section__head">
-    <span class="grip section__grip" title="Drag to reorder" aria-hidden="true"></span>
+    {% if may_change %}<span class="grip section__grip" title="Drag to reorder" aria-hidden="true"></span>{% endif %}
     <button class="section__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-{{ sid }}" aria-label="Collapse {{ section.name }}">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
+    {% if may_change %}
     <input class="section__name" name="name" value="{{ section.name }}" aria-label="Section name" autocomplete="off"
            hx-post="/s/{{ sid }}" hx-trigger="change" hx-swap="none" data-enter-blurs>
     <button class="icon-btn section__delete" type="button" aria-label="Delete section {{ section.name }}" title="Delete section"
@@ -17,13 +19,16 @@
             {% if rows %}hx-confirm="Delete “{{ section.name }}”? Its tasks move to the top of the project."{% endif %}>
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     </button>
+    {% else %}
+    <h2 class="section__title">{{ section.name }}</h2>
+    {% endif %}
   </header>
   {% endif %}
   <div class="section__body" id="body-{{ sid or 'loose' }}">
-    <div class="rows" id="{{ rows_id }}" data-sortable-tasks data-section="{{ sid }}">
+    <div class="rows" id="{{ rows_id }}"{% if may_change %} data-sortable-tasks{% endif %} data-section="{{ sid }}">
       {% for task in rows %}{% include "components/task_row.html" %}{% endfor %}
     </div>
-    {% if section or not groups %}
+    {% if may_change and (section or not groups) %}
     <form class="add-task" hx-post="/p/{{ project.id }}/tasks" hx-target="#{{ rows_id }}" hx-swap="beforeend"
           hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
       <input type="hidden" name="section" value="{{ sid }}">

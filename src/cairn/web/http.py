@@ -18,6 +18,7 @@ from typing import Annotated, Any
 
 import anyio
 import litestar
+from jinja2 import pass_context
 from litestar import Request
 from litestar.di import NamedDependency
 from litestar.enums import RequestEncodingType
@@ -25,7 +26,8 @@ from litestar.params import Body, FromPath, FromQuery
 from litestar.response import Template
 
 from cairn.config import Settings
-from cairn.db import Database, projects
+from cairn.db import Database, editing, projects
+from cairn.db.activity import Actor
 
 __all__ = ["FromPath", "FromQuery"]
 
@@ -120,3 +122,28 @@ def client_ip(request: Request) -> str:
 
 def checked(form: dict[str, str], name: str) -> bool:
     return form.get(name) in ("on", "true", "1", "yes")
+
+
+def actor(request: Request) -> Actor:
+    """Who is changing something, for the activity log: the signed-in person, and whether
+    the change came through `/api/v1`."""
+    return Actor(request.user.id, via_api=request.url.path.startswith("/api/"))
+
+
+@pass_context
+def can_edit(context: Any, action: str, target: int) -> bool:
+    """`cairn.db.editing.can_edit` for templates: `{% if can_edit("task", task.id) %}`.
+
+    The interface offers an edit only when the route behind it will take it, so a field the
+    viewer can't change renders as plain text. Answers are kept for the request, since a list
+    asks once per row and a row can be drawn twice (the list and an out-of-band copy).
+    """
+    request = context.get("request")
+    user = request.scope.get("user") if request is not None else None
+    if user is None:
+        return False
+    answers = request.scope.setdefault("cairn.can_edit", {})
+    key = (action, target)
+    if key not in answers:
+        answers[key] = editing.can_edit(request.app.state.db.read, user, target, action)
+    return answers[key]
