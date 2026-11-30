@@ -11,9 +11,11 @@ src/cairn/
 │   ├── migrate.py      numbered .sql files, PRAGMA user_version, a backup before migrating data
 │   ├── visibility.py   who sees what (B8); editing.py, who changes what (B19)
 │   ├── activity.py     the activity log: one row per field changed
+│   ├── attachments.py  files and links on a task or project (B22); blob upkeep
 │   └── migrations/     001_initial.sql holds the whole schema and its conventions
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
-├── backup.py           VACUUM INTO, quick_check, retention, and the scheduler thread
+├── backup.py           VACUUM INTO, quick_check, the blob check, retention, the scheduler
+├── files.py            attachments' bytes: the content-addressed store, type detection, links
 ├── cli/                `cairn …` subcommands, one small CmdKit Application each
 └── web/
     ├── __init__.py     create_app(): lifespan, auth, CSRF, templates, static files
@@ -66,6 +68,18 @@ one partial under `templates/components/` and is returned alone with `fragment()
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their
 bodies are msgspec Structs in `cairn.web.api.schemas`, and `docs/api.md` is the API's guide.
 
+**Attachments (B22).** A file's bytes live once in `CAIRN_DATA/files/<aa>/<sha256>`
+(`cairn.files.Store`), a `blob` row each; an `attachment` names a blob or carries a link, on a
+task or a project. Uploads are async handlers that ask the rule first, then stream the
+multipart body straight to disk under the size cap (`routes/attachments.py` →
+`receive_form`); they and their lists' GETs are mounted in a router whose body limit is the
+cap (`upload_router`). Files are served only after the visibility check, `nosniff`, with the
+type detected from their bytes, and inline only for a PDF or a raster image. The viewers
+(CSV, Markdown, text highlighted by Pygments, images, the browser's PDF viewer) render on
+the server and escape everything; links are never fetched. The service worker leaves `/a/`
+alone. A backup run checks every blob its copy names; the scheduler removes blobs nothing
+names only after 30 days.
+
 **Phone and installable (B18).** One set of templates for every width; cairn.css → "Layout
 by width" has the three layouts (wide 1100 px and up: three zones; medium: a top bar whose
 mark opens the sidebar as a drawer, and the pane as a sheet from the right; narrow, below
@@ -91,7 +105,7 @@ uv sync
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
 uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
-uv run python -m tests.browser.smoke [--shots DIR]    # §5 steps 1-11, PASS or FAIL per step
+uv run python -m tests.browser.smoke [--shots DIR]    # §5 steps 1-12, PASS or FAIL per step
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 ```
 

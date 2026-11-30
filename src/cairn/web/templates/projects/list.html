@@ -26,6 +26,7 @@
       {% if not may_change %}<span class="pill c-slate project__readonly" title="Only this project's editors can change it">{% include "components/lock.html" %}View only</span>{% endif %}
     </div>
     <div class="grow"></div>
+    {% with project_id=project.id, count=attachment_count, oob=False %}{% include "components/project_clip.html" %}{% endwith %}
     {% set toggle = "/p/%d" % project.id ~ ("" if completed else "?completed=1") %}
     <button class="btn btn--small btn--quiet" type="button" aria-pressed="{{ 'true' if completed else 'false' }}"
             hx-get="{{ toggle }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="{{ toggle }}">

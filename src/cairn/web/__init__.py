@@ -38,6 +38,7 @@ from cairn.db import Database
 from cairn.db.migrate import migrate
 from cairn.web import api, assets, filters, http
 from cairn.web.routes import ROUTES
+from cairn.web.routes.attachments import upload_router
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +54,11 @@ def create_app(config: Settings | None = None) -> Litestar:
         db.open()
         migrate(db, config.backups)
         scheduler = Scheduler(
-            db, config.backups, interval=config.backup_interval, keep=config.backup_keep
+            db,
+            config.backups,
+            interval=config.backup_interval,
+            keep=config.backup_keep,
+            files=config.files,
         )
         scheduler.start()
         log.info("cairn %s serving %s", __version__, config.database)
@@ -70,6 +75,7 @@ def create_app(config: Settings | None = None) -> Litestar:
             assets=assets,
             development=config.development,
             can_edit=http.can_edit,
+            max_upload=config.max_upload,
         )
         env.filters.update(filters.FILTERS)
         env.trim_blocks = True
@@ -94,7 +100,9 @@ def create_app(config: Settings | None = None) -> Litestar:
     return Litestar(
         route_handlers=[
             *ROUTES,
+            upload_router(config.max_upload),
             api.router,
+            api.uploads(config.max_upload),
             create_static_files_router(path="/static", directories=[HERE / "static"]),
         ],
         dependencies={

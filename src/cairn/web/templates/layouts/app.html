@@ -3,7 +3,8 @@
    refused, and the loading cairn, shown on requests slower than ~300 ms.
    Below ~1100 px (B18) a top bar names the view, and its mark opens the sidebar as a drawer
    over a scrim; the pane becomes a sheet (cairn.css → "Layout by width"). cairn.js keeps the
-   bar's name in step with the page title after each swap. #}
+   bar's name in step with the page title after each swap. On wide screens the pane's left
+   edge is a handle that drags its width (B21; cairn.js, cairn.css → "resize handle"). #}
 {% from "components/cairn_motion.html" import cairn %}
 {% extends "base.html" %}
 {% block body %}
@@ -20,6 +21,9 @@
     <section class="view" id="view">
       {% block main %}{% endblock %}
     </section>
+    <div class="pane-handle" role="separator" aria-orientation="vertical" aria-controls="pane"
+         aria-label="Resize the task pane" title="Drag to resize · double-click to reset" tabindex="0"
+         aria-valuemin="360" aria-valuemax="1200" aria-valuenow="480"></div>
     <aside class="pane" id="pane" aria-label="Task detail">{% block pane %}{% endblock %}</aside>
   </main>
 </div>

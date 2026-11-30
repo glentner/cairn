@@ -5,6 +5,13 @@ taken (`20261130T170000Z.db`). It is written under a `.partial` name, checked wi
 `PRAGMA quick_check`, then renamed into place, so a file without `.partial` is good.
 
 Moving servers is the point: copy one backup to the new host as `cairn.db` and start.
+
+Attachments' files (B22) live beside the database in `files/`, named by their hashes and never
+changed; a backup is the database copy plus that directory. So a run also checks, against its
+fresh copy, that every blob the copy names is in `files/` with the right hash: a missing or
+corrupted one fails the run (the copy itself is kept, since the database in it is good). The
+scheduler's upkeep removes blobs no attachment names only after 30 days
+(`cairn.db.attachments.sweep`), so a restore of a recent backup still finds its files.
 """
 
 from __future__ import annotations
@@ -18,7 +25,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from cairn import db as sql
-from cairn.db import Database, doors
+from cairn.db import Database, attachments, doors
+from cairn.files import Store
 
 log = logging.getLogger(__name__)
 
@@ -37,8 +45,22 @@ class BackupFile:
         return self.path.name
 
 
-def run(db: Database, directory: Path, *, keep: int | None = None, reason: str = "") -> Path:
-    """Take one backup now; prune to the newest `keep` if given. Returns the new file."""
+def run(
+    db: Database,
+    directory: Path,
+    *,
+    keep: int | None = None,
+    reason: str = "",
+    files: Path | None = None,
+    check_blobs: bool = True,
+) -> Path:
+    """Take one backup now; prune to the newest `keep` if given. Returns the new file.
+
+    `files` is the attachments' directory: every blob the copy names is checked there, and a
+    missing or corrupted one fails the run (recorded, raised) though the copy is kept.
+    The backup taken before a migration skips that check, so a lost file never stops the app
+    from starting.
+    """
     directory.mkdir(parents=True, exist_ok=True)
     dest = _new_name(directory, reason)
     partial = dest.with_name(dest.name + ".partial")
@@ -57,6 +79,15 @@ def run(db: Database, directory: Path, *, keep: int | None = None, reason: str =
         log.error("backup failed: %s", error)
         raise BackupError(str(error)) from error
     size = dest.stat().st_size
+    store = Store(files if files is not None else db.path.parent / "files")
+    problems = check_files(dest, store) if check_blobs else []
+    if problems:
+        error = f"{len(problems)} attachment file(s) not as the backup names them: " + ", ".join(
+            problems[:5]
+        )
+        _record_finish(db, run_id, ok=False, size=size, error=error)
+        log.error("backup %s: %s", dest.name, error)
+        raise BackupError(error)
     _record_finish(db, run_id, ok=True, size=size)
     log.info("backup written: %s (%d bytes)", dest.name, size)
     with db.write() as conn:
@@ -89,6 +120,19 @@ def check(path: Path) -> None:
         raise BackupError(f"{path.name} is not a readable database: {error}") from error
     if result != "ok":
         raise BackupError(f"{path.name} failed quick_check: {result}")
+
+
+def check_files(copy: Path, store: Store) -> list[str]:
+    """Every blob the database at `copy` names, checked in `store`; one line per problem."""
+    conn = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        has_blobs = conn.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'blob'"
+        ).fetchone()
+        return attachments.verify(conn, store) if has_blobs else []
+    finally:
+        conn.close()
 
 
 def listing(directory: Path) -> list[BackupFile]:
@@ -155,9 +199,18 @@ class Scheduler:
     It lives in the app's lifespan: `start()` on startup, `stop()` on shutdown.
     """
 
-    def __init__(self, db: Database, directory: Path, *, interval: int, keep: int) -> None:
+    def __init__(
+        self,
+        db: Database,
+        directory: Path,
+        *,
+        interval: int,
+        keep: int,
+        files: Path | None = None,
+    ) -> None:
         self.db = db
         self.directory = directory
+        self.files = files if files is not None else db.path.parent / "files"
         self.interval = interval
         self.keep = keep
         self._stop = threading.Event()
@@ -180,7 +233,7 @@ class Scheduler:
     def tick(self) -> None:
         """One round of upkeep; failures are logged and recorded, never raised."""
         try:
-            run(self.db, self.directory, keep=self.keep)
+            run(self.db, self.directory, keep=self.keep, files=self.files)
         except BackupError:
             pass  # recorded in backup_run and logged by run()
         except Exception:
@@ -190,3 +243,10 @@ class Scheduler:
                 doors.prune_expired(conn)
         except Exception:
             log.exception("scheduler: door pruning failed")
+        try:
+            with self.db.write() as conn:
+                removed = attachments.sweep(conn, Store(self.files))
+            for sha in removed:
+                log.info("scheduler: removed a blob unreferenced for 30 days: %s", sha[:12])
+        except Exception:
+            log.exception("scheduler: attachment upkeep failed")

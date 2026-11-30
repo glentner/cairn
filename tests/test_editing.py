@@ -11,7 +11,17 @@ from types import SimpleNamespace
 import pytest
 
 from cairn.auth import passwords
-from cairn.db import activity, comments, editing, fields, projects, sections, tasks, users
+from cairn.db import (
+    activity,
+    attachments,
+    comments,
+    editing,
+    fields,
+    projects,
+    sections,
+    tasks,
+    users,
+)
 from cairn.db.editing import Action
 from tests.test_api import bearer, mint
 from tests.test_projects import HTMX, PASSWORD, make_editor, make_project, make_task, sign_in
@@ -715,6 +725,21 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         tasks.set_person(conn, w.stray, cy.id, "interested")
         projects.add_editor(conn, w.conference, added_by=ada.id, team_id=w.volunteers)
         logged = activity.task(conn, activity.Actor(ada.id), w.stray, "title", "Old", "New")
+        # An attachment on the task, and one on the project (B22), for their routes.
+        attached = attachments.add_link(
+            conn,
+            activity.Actor(ada.id),
+            attachments.Target("task", w.stray),
+            "https://example.org/a",
+            None,
+        )
+        attachments.add_link(
+            conn,
+            activity.Actor(ada.id),
+            attachments.Target("project", w.conference),
+            "https://example.org/b",
+            None,
+        )
     (editor,) = projects.editors(db.read, w.conference)
     api = api_for(client, browser, "bo")
     sign_in(browser, "bo")
@@ -728,6 +753,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         "editor_id": editor["id"],
         "comment_id": comment,
         "activity_id": logged,
+        "attachment_id": attached,
     }
     form = {
         "name": "x",
@@ -747,6 +773,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         "field": str(w.stage),
         "option": str(w.draft),
         "type": "text",
+        "url": "https://example.org/c",
     }
     v1 = "/api/v1"
     bodies = {  # a body each API write would take, were it allowed
@@ -757,6 +784,13 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         ("POST", f"{v1}/tasks/{{task_id:int}}/homes"): {"project_id": w.inbox[bo.id]},
         ("DELETE", f"{v1}/tasks/{{task_id:int}}/homes/{{project_id:int}}"): None,
         ("POST", f"{v1}/tasks/{{task_id:int}}/comments"): {"body": "x"},
+        ("POST", f"{v1}/tasks/{{task_id:int}}/links"): {"url": "https://example.org/d"},
+        ("POST", f"{v1}/projects/{{project_id:int}}/links"): {"url": "https://example.org/e"},
+        ("PATCH", f"{v1}/attachments/{{attachment_id:int}}"): {"name": "x"},
+        ("DELETE", f"{v1}/attachments/{{attachment_id:int}}"): None,
+        # Uploads are multipart; refused before the body is read, so any body will do.
+        ("POST", f"{v1}/tasks/{{task_id:int}}/attachments"): None,
+        ("POST", f"{v1}/projects/{{project_id:int}}/attachments"): None,
     }
 
     checked = []
@@ -790,3 +824,6 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     assert len(checked) >= 40
     assert ("PATCH", "/api/v1/tasks/{task_id:int}") in checked
     assert ("DELETE", "/api/v1/tasks/{task_id:int}/homes/{project_id:int}") in checked
+    for path in ("/t/{task_id:int}/attachments", "/api/v1/tasks/{task_id:int}/attachments"):
+        assert ("POST", path) in checked
+    assert ("POST", "/a/{attachment_id:int}/trash") in checked

@@ -241,7 +241,7 @@ document.addEventListener("click", (event) => {
 });
 
 // A refused edit (400 for a value that can't be stored, 403 for one the viewer may not make,
-// each with a short plain-text reason) says why in a toast, and an input goes back to what it
+// 413 for a file past the upload cap, each with a short plain-text reason) says why in a toast, and an input goes back to what it
 // held, since nothing was saved.
 
 function toast(message) {
@@ -264,7 +264,7 @@ function toast(message) {
 
 document.addEventListener("htmx:responseError", (event) => {
   const xhr = event.detail.xhr;
-  if (xhr.status !== 400 && xhr.status !== 403) return;
+  if (xhr.status !== 400 && xhr.status !== 403 && xhr.status !== 413) return;
   const type = xhr.getResponseHeader("content-type") || "";
   if (type.startsWith("text/plain") && xhr.responseText && xhr.responseText.length < 240) {
     toast(xhr.responseText);
@@ -596,6 +596,189 @@ document.addEventListener("focusin", (event) => {
     if (box.bottom > bottom - 8 || box.top < top) field.scrollIntoView({ block: "center", behavior: "smooth" });
   }, 350);
 });
+
+// Attachments (B22) ------------------------------------------------------------------------
+
+// A file past the cap is refused here, before a byte is sent (the server refuses it too).
+function tooBig(input, file) {
+  const max = Number(input.dataset.maxUpload || 0);
+  if (!max || file.size <= max) return false;
+  toast(`Files stop at ${Math.floor(max / 1048576)} MB.`);
+  input.value = "";
+  return true;
+}
+
+document.addEventListener("htmx:beforeRequest", (event) => {
+  const form = event.detail.elt;
+  if (!form.matches?.(".att-upload")) return;
+  const input = form.querySelector("input[type=file]");
+  const file = input?.files?.[0];
+  if (!file || tooBig(input, file)) {
+    event.preventDefault();
+    return;
+  }
+  form.closest(".attachments")?.classList.add("is-uploading");
+});
+
+// On a wide screen a file dropped on the pane (or on a project's attachments sheet) uploads
+// it, one request per file, through the list's own Attach file form.
+const wideScreen = matchMedia("(min-width: 1100px)");
+
+function dropZone(target) {
+  if (!wideScreen.matches) return null;
+  const host = target?.closest?.("#pane, #dialog");
+  return host?.querySelector("[data-drop-upload]") || null;
+}
+
+function carriesFiles(event) {
+  return [...(event.dataTransfer?.types || [])].includes("Files");
+}
+
+let dropLeft = null;
+function markDrop(zone) {
+  clearTimeout(dropLeft);
+  document.querySelectorAll(".attachments.is-drop-target").forEach((other) => {
+    if (other !== zone) other.classList.remove("is-drop-target");
+  });
+  zone?.classList.add("is-drop-target");
+}
+
+document.addEventListener("dragover", (event) => {
+  if (!carriesFiles(event)) return;
+  const zone = dropZone(event.target);
+  if (!zone) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "copy";
+  markDrop(zone);
+});
+
+document.addEventListener("dragleave", () => {
+  clearTimeout(dropLeft);
+  dropLeft = setTimeout(() => markDrop(null), 80);
+});
+
+function uploadOne(selector, file) {
+  return new Promise((done) => {
+    const form = document.querySelector(selector);
+    const input = form?.querySelector("input[type=file]");
+    if (!input || tooBig(input, file)) return done();
+    const carrier = new DataTransfer();
+    carrier.items.add(file);
+    input.files = carrier.files;
+    const finished = (event) => {
+      if (event.detail.elt !== form) return;
+      document.removeEventListener("htmx:afterRequest", finished);
+      setTimeout(done, 0);  // after the swap
+    };
+    document.addEventListener("htmx:afterRequest", finished);
+    htmx.trigger(form, "change");
+  });
+}
+
+document.addEventListener("drop", async (event) => {
+  if (!carriesFiles(event)) return;
+  const zone = dropZone(event.target);
+  markDrop(null);
+  if (!zone) return;
+  event.preventDefault();
+  const selector = zone.dataset.dropUpload;
+  for (const file of event.dataTransfer.files) await uploadOne(selector, file);
+});
+
+// The pane's width (B21): its left edge drags it, from 360 px up to what leaves the list 420.
+// The width is kept per device (base.html applies it before first paint); a double-click
+// resets it; the handle is a focusable separator the arrow keys move (Shift: farther).
+const PANE_W = "cairn:pane-w";
+
+function paneBounds() {
+  const main = document.getElementById("main");
+  return { min: 360, max: Math.max(360, (main?.clientWidth || 0) - 420) };
+}
+
+function describeHandle() {
+  const handle = document.querySelector(".pane-handle");
+  const pane = document.getElementById("pane");
+  if (!handle || !pane) return;
+  const { min, max } = paneBounds();
+  const now = Math.round(pane.getBoundingClientRect().width);
+  handle.setAttribute("aria-valuemin", String(min));
+  handle.setAttribute("aria-valuemax", String(max));
+  handle.setAttribute("aria-valuenow", String(now));
+  handle.setAttribute("aria-valuetext", `${now} pixels wide`);
+}
+
+function setPaneWidth(px, { save = false } = {}) {
+  const { min, max } = paneBounds();
+  const width = Math.round(Math.min(max, Math.max(min, px)));
+  document.documentElement.style.setProperty("--pane-w", `${width}px`);
+  if (save) {
+    try {
+      localStorage.setItem(PANE_W, String(width));
+    } catch {
+      // Storage refused (a private window): the width holds until the page reloads.
+    }
+  }
+  describeHandle();
+  return width;
+}
+
+function paneWidth() {
+  return document.getElementById("pane")?.getBoundingClientRect().width || 480;
+}
+
+let resizing = null;
+document.addEventListener("pointerdown", (event) => {
+  const handle = event.target.closest?.(".pane-handle");
+  if (!handle || event.button !== 0 || !wideScreen.matches) return;
+  event.preventDefault();
+  handle.setPointerCapture(event.pointerId);
+  handle.focus({ preventScroll: true });
+  resizing = { handle, x: event.clientX, width: paneWidth() };
+  document.documentElement.classList.add("is-resizing");
+});
+
+document.addEventListener("pointermove", (event) => {
+  if (!resizing) return;
+  setPaneWidth(resizing.width + (resizing.x - event.clientX));
+});
+
+function endResize() {
+  if (!resizing) return;
+  resizing = null;
+  document.documentElement.classList.remove("is-resizing");
+  setPaneWidth(paneWidth(), { save: true });
+}
+document.addEventListener("pointerup", endResize);
+document.addEventListener("pointercancel", endResize);
+
+document.addEventListener("dblclick", (event) => {
+  if (!event.target.closest?.(".pane-handle")) return;
+  document.documentElement.style.removeProperty("--pane-w");
+  try {
+    localStorage.removeItem(PANE_W);
+  } catch {
+    // Nothing kept, nothing to forget.
+  }
+  describeHandle();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (!event.target.matches?.(".pane-handle") || !wideScreen.matches) return;
+  const by = event.shiftKey ? 64 : 16;
+  const { min, max } = paneBounds();
+  const moves = {
+    ArrowLeft: () => paneWidth() + by,  // the handle is the pane's left edge: left is wider
+    ArrowRight: () => paneWidth() - by,
+    Home: () => min,
+    End: () => max,
+  };
+  if (!moves[event.key]) return;
+  event.preventDefault();
+  setPaneWidth(moves[event.key](), { save: true });
+});
+
+document.addEventListener("htmx:afterSettle", describeHandle);
+window.addEventListener("resize", describeHandle);
 
 // The service worker (B18): the static shell and the offline page. Where there is none
 // (an old browser, a private window that refuses it), Cairn works the same without.

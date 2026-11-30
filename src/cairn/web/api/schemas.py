@@ -62,6 +62,16 @@ class NewHome(Struct, forbid_unknown_fields=True):
     section_id: int | None = None
 
 
+class NewLink(Struct, forbid_unknown_fields=True):
+    url: str
+    name: str | None = None
+
+
+class AttachmentChanges(Struct, forbid_unknown_fields=True):
+    name: str | UnsetType = UNSET
+    trashed: bool | UnsetType = UNSET
+
+
 # Answered -------------------------------------------------------------------------------
 
 
@@ -181,6 +191,32 @@ class TaskDetail(Task):
     subtasks: list[Subtask] = []
     people: list[TaskPerson] = []
     comments: list[Comment] = []
+
+
+class Provider(Struct):
+    slug: str
+    label: str
+
+
+class Attachment(Struct):
+    """A file Cairn stores (`kind` "file": `bytes`, `mime`, `download`) or a link to
+    something kept elsewhere (`kind` "link": `url`, `provider` when known)."""
+
+    id: int
+    kind: str
+    name: str
+    type: str  # pdf, table, markdown, text, image, slides, archive, generic, web
+    task_id: int | None
+    project_id: int | None
+    added_by: Ref
+    added_at: str
+    trashed: bool
+    url: str | None = None
+    provider: Provider | None = None
+    bytes: int | None = None
+    mime: str | None = None
+    sha256: str | None = None
+    download: str | None = None
 
 
 class Error(Struct):

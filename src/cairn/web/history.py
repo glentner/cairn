@@ -151,6 +151,8 @@ def _describe(
             return f"made {person} {after['role']}", None, None
         case "subtask":
             return f"added the subtask “{after['title']}”", None, None
+        case "attachment":
+            return _attachment(before, after)
     if field.startswith("field:"):
         fld = shown.get(int(field.removeprefix("field:")))
         if fld is None:
@@ -158,6 +160,19 @@ def _describe(
         verb = "restored" if restored else "changed"
         return f"{verb} {fld.name}", _value(fld, before, names), _value(fld, after, names)
     return None
+
+
+def _attachment(before: Any, after: Any) -> tuple[str, str | None, str | None]:
+    """An attachment's add, rename, trash or restore (B22), as `cairn.db.attachments` logs
+    them: `{id, kind, name}` before and after, `restored` on a restore."""
+    if before is None and after and after.get("restored"):
+        return f"restored the attachment “{after['name']}”", None, None
+    if before is None:
+        noun = "a link" if after["kind"] == "link" else "a file"
+        return f"attached {noun}, “{after['name']}”", None, None
+    if after is None:
+        return f"moved the attachment “{before['name']}” to the trash", None, None
+    return "renamed the attachment", before["name"], after["name"]
 
 
 def _changed(field: str, restored: bool) -> str:

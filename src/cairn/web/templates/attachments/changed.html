@@ -1,0 +1,6 @@
+{# The answer to an attachment's change: the list it came from, the task's row out of band
+   (its paperclip count) and the pane's history, or the project header's paperclip. routes/attachments.py → _answer. #}
+{% include "components/attachments.html" %}
+{% if detail is defined and history is defined %}{% set may_restore = can_edit("restore", detail.id) %}{% with oob_history=True %}{% include "components/task_history.html" %}{% endwith %}{% endif %}
+{% if oob_row %}{% with task=oob_row, oob=True %}{% include "components/task_row.html" %}{% endwith %}{% endif %}
+{% if oob_clip is defined %}{% with count=oob_clip, project_id=target.id, oob=True %}{% include "components/project_clip.html" %}{% endwith %}{% endif %}

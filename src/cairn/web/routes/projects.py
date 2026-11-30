@@ -17,7 +17,18 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import activity, editing, fields, projects, sections, tasks, teams, users, visibility
+from cairn.db import (
+    activity,
+    attachments,
+    editing,
+    fields,
+    projects,
+    sections,
+    tasks,
+    teams,
+    users,
+    visibility,
+)
 from cairn.db.editing import Action
 from cairn.db.users import User
 from cairn.web.filters import COLOURS
@@ -64,6 +75,7 @@ def list_context(
         "completed": completed,
         "is_empty": not rows and not groups,
         "here": f"/p/{project['id']}",
+        "attachment_count": attachments.count(conn, attachments.Target("project", project["id"])),
         **columns_context(conn, project["id"], [r["id"] for r in rows]),
     }
 

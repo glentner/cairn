@@ -28,6 +28,7 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 | `CAIRN_BACKUP_KEEP` | `30` | How many backups to keep |
 | `CAIRN_TRUSTED_PROXIES` | `127.0.0.1` | Peers whose forwarded headers are trusted |
 | `CAIRN_CLIENT_IP_HEADER` | — | A header with the visitor's address (`CF-Connecting-IP` behind Cloudflare) |
+| `CAIRN_MAX_UPLOAD` | `25MB` | The largest attachment Cairn stores |
 
 ## Commands
 

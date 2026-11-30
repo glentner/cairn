@@ -8,7 +8,9 @@
    Everyone else reads plain text. The history at the foot is everyone's to read; project
    editors can restore a previous value from it.
    On a phone (B18) the pane is a full-screen sheet: the back control at the top left closes
-   it (as the close button does wider), and cairn.js names it after the list behind. #}
+   it (as the close button does wider), and cairn.js names it after the list behind.
+   Attachments (B22) sit under the notes; on a wide screen a file dropped on the pane uploads
+   it, and the pane's left edge is a handle that drags its width (B21, cairn.js). #}
 {% set may_task = can_edit("task", detail.id) %}
 {% set may_assign = can_edit("assign", detail.id) %}
 {% set may_trash = can_edit("trash", detail.id) %}
@@ -109,6 +111,8 @@
 
   <h3 class="detail__label">Notes</h3>
   {% include "components/notes.html" %}
+
+  {% with target=attachment_target, items=attachment_items, trashed=attachment_trashed, oob=False %}{% include "components/attachments.html" %}{% endwith %}
 
   <h3 class="detail__label">Subtasks</h3>
   <ul class="subtasks" id="subtasks-{{ detail.id }}">

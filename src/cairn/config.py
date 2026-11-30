@@ -24,6 +24,7 @@ DEFAULTS = {
     "trusted": {"proxies": "127.0.0.1"},
     "client": {"ip": {"header": ""}},  # e.g. CF-Connecting-IP behind Cloudflare
     "door": {"days": 7, "tries": 5},
+    "max": {"upload": "25MB"},  # CAIRN_MAX_UPLOAD: the largest attachment Cairn stores
 }
 
 DEV_SECRET = "development-only-secret-do-not-deploy"
@@ -47,6 +48,7 @@ class Settings:
     client_ip_header: str
     door_days: int
     door_tries: int
+    max_upload: int = 25 * 2**20  # bytes
 
     @property
     def development(self) -> bool:
@@ -59,6 +61,11 @@ class Settings:
     @property
     def backups(self) -> Path:
         return self.data / "backups"
+
+    @property
+    def files(self) -> Path:
+        """Attachments' contents (B22), beside the database: `files/<aa>/<sha256>`."""
+        return self.data / "files"
 
     @property
     def secure_cookies(self) -> bool:
@@ -99,6 +106,7 @@ class Settings:
             client_ip_header=str(config.client.ip.header or "").strip().lower(),
             door_days=int(config.door.days),
             door_tries=int(config.door.tries),
+            max_upload=parse_size(str(config.max.upload)),
         )
 
 
@@ -112,6 +120,19 @@ def parse_interval(text: str) -> int:
     if not match:
         raise ConfigError(f"not an interval: {text!r} (try 30m, 6h, 1d)")
     return int(match[1]) * _UNIT[match[2]]
+
+
+_SIZE = re.compile(r"^\s*(\d+)\s*([kmg]?)i?b?\s*$")
+_BYTES = {"": 1, "k": 2**10, "m": 2**20, "g": 2**30}
+
+
+def parse_size(text: str) -> int:
+    """`"25MB"` → 26214400 (binary units: K, M, G, with or without `B`); a bare number is
+    bytes."""
+    match = _SIZE.match(text.lower())
+    if not match or int(match[1]) <= 0:
+        raise ConfigError(f"not a size: {text!r} (try 25MB, 500KB, 1GB)")
+    return int(match[1]) * _BYTES[match[2]]
 
 
 @cache

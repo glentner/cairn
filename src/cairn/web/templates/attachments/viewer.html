@@ -1,0 +1,88 @@
+{# An attachment's viewer (B22), read-only, with Download and Open in new tab beside it: a
+   sheet in #dialog over the page, or (`standalone`) a page of its own. Which body shows is
+   `viewer` (routes/attachments.py → viewer_context):
+   pdf: the browser's own viewer in a frame (on a phone, Open in new tab, where iOS shows
+   every page). The frame is not sandboxed: Chromium refuses to show a PDF in any sandboxed
+   frame. What it loads is only ever a detected PDF, same-origin, with nosniff; csv: the first 1,000 rows under a sticky header, with the row count; markdown:
+   rendered (raw HTML off) and source, as two tabs; text: highlighted by Pygments on the server;
+   image: inline. Anything else: its icon, name, size and Download. Only a detected PDF or
+   raster image is ever served inline; everything here is escaped. Those who may change the
+   attachment (B19) can rename it from its name. #}
+{% from "components/attachment_icons.html" import origin, what %}
+{% set may_change = can_edit(item.target.kind, item.target.id) %}
+{% set raw = "/a/%d/file" % item.id %}
+{% set newtab = raw if viewer in ("pdf", "image") else ("/a/%d" % item.id) %}
+<div class="dialog__card viewer{% if standalone %} viewer--page{% endif %}" data-viewer="{{ viewer or 'none' }}" id="viewer-{{ item.id }}">
+  <header class="viewer__head">
+    <span class="att__icons">{{ origin(item) }}{{ what(item) }}</span>
+    <div class="viewer__title">
+      {% if may_change %}
+      <input class="viewer__name" name="name" value="{{ item.name }}" aria-label="Name" autocomplete="off" maxlength="255"
+             hx-post="/a/{{ item.id }}" hx-trigger="change" hx-swap="none" data-enter-blurs>
+      {% else %}
+      <h2 class="viewer__name">{{ item.name }}</h2>
+      {% endif %}
+      <p class="viewer__meta">
+        {% if item.kind == "file" %}{{ item.type_label }} · {{ item.bytes | filesize }}{% else %}{{ item.provider.label if item.provider else item.host }}{% endif %}
+        · added by {{ item.added_by_name }} {{ item.added_at | relative_time }}
+      </p>
+    </div>
+    <div class="viewer__actions">
+      {% if item.kind == "file" %}
+      <a class="btn btn--small" href="{{ raw }}?download=1" download>Download</a>
+      <a class="btn btn--small btn--quiet" href="{{ newtab }}" target="_blank" rel="noopener">Open in new tab</a>
+      {% else %}
+      <a class="btn btn--small" href="{{ item.url }}" target="_blank" rel="noopener noreferrer nofollow">Open link</a>
+      {% endif %}
+      {% if not standalone %}
+      <button class="icon-btn" type="button" data-close-dialog aria-label="Close" autofocus>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="viewer__body">
+  {% if missing %}
+    <div class="notice notice--error" role="alert">This file is missing from the server's files directory.</div>
+  {% elif item.kind == "link" %}
+    <p class="viewer__none">A link to <code>{{ item.host }}</code>. Cairn doesn't open it; <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer nofollow">Open link</a> does, in a new tab.</p>
+  {% elif viewer == "pdf" %}
+    <iframe class="viewer__pdf" src="{{ raw }}" title="{{ item.name }}" referrerpolicy="no-referrer"></iframe>
+    <p class="viewer__phone-note"><a class="btn" href="{{ raw }}" target="_blank" rel="noopener">Open the PDF</a> to read every page.</p>
+  {% elif viewer == "image" %}
+    <img class="viewer__image" src="{{ raw }}" alt="{{ item.name }}">
+  {% elif viewer == "csv" %}
+    <p class="viewer__note">
+      {% if table.total > table.rows | length %}The first {{ "{:,}".format(table.rows | length) }} of {{ "{:,}".format(table.total) }} rows{% else %}{{ "{:,}".format(table.total) }} row{{ "" if table.total == 1 else "s" }}{% endif %}{% if table.width %}, {{ table.width }} column{{ "" if table.width == 1 else "s" }}{% endif %}.
+    </p>
+    <div class="viewer__table" tabindex="0" role="region" aria-label="{{ item.name }}">
+      <table class="csv">
+        <thead><tr><th class="csv__n" scope="col"></th>{% for cell in table.header %}<th scope="col">{{ cell }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for row in table.rows %}<tr><td class="csv__n">{{ loop.index }}</td>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif viewer == "markdown" %}
+    <div class="viewer__tabs" role="radiogroup" aria-label="Show">
+      <label><input class="viewer__tab viewer__tab--rendered" type="radio" name="md-{{ item.id }}" value="rendered" checked><span>Rendered</span></label>
+      <label><input class="viewer__tab viewer__tab--source" type="radio" name="md-{{ item.id }}" value="source"><span>Source</span></label>
+    </div>
+    <div class="prose viewer__rendered">{{ rendered }}</div>
+    <div class="viewer__code viewer__source">{{ source }}</div>
+    {% if truncated %}<p class="viewer__note">Showing the first 2 MB; Download has the rest.</p>{% endif %}
+  {% elif viewer == "text" %}
+    <div class="viewer__code">{{ source }}</div>
+    {% if truncated %}<p class="viewer__note">Showing the first 2 MB; Download has the rest.</p>{% endif %}
+  {% else %}
+    <div class="viewer__none">
+      <span class="viewer__big">{{ what(item) }}</span>
+      <p><strong>{{ item.name }}</strong><br><span class="faint">{{ item.type_label }} · {{ item.bytes | filesize }}</span></p>
+      <p class="faint small">Cairn doesn't show this kind of file. Download it to open it.</p>
+      <a class="btn btn--primary" href="{{ raw }}?download=1" download>Download</a>
+    </div>
+  {% endif %}
+  </div>
+</div>

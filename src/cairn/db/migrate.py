@@ -53,7 +53,7 @@ def migrate(db: Database, backups: Path) -> list[Migration]:
     if not todo:
         return []
     if db.version > 0:
-        dest = backup.run(db, backups, reason=f"pre-v{todo[-1].version}")
+        dest = backup.run(db, backups, reason=f"pre-v{todo[-1].version}", check_blobs=False)
         log.info("backed up to %s before migrating", dest)
     for migration in todo:
         with db.write() as conn:

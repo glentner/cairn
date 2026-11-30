@@ -1,0 +1,7 @@
+{# A project header's paperclip (B22): opens its attachments as a sheet, with their count. #}
+<button class="btn btn--small btn--quiet project__clip" id="project-clip-{{ project_id }}" type="button"{% if oob %} hx-swap-oob="true"{% endif %}
+        hx-get="/p/{{ project_id }}/attachments" hx-target="#dialog" hx-swap="innerHTML"
+        aria-label="Attachments{% if count %} ({{ count }}){% endif %}" title="Attachments">
+  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14.5 9.5l-4.8 4.8a3 3 0 0 1-4.2-4.2l5.3-5.3a2 2 0 0 1 2.8 2.8l-5.2 5.2a1 1 0 0 1-1.4-1.4l4.6-4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  {% if count %}<span class="project__clip-count">{{ count }}</span>{% endif %}
+</button>

@@ -1,0 +1,14 @@
+{# An attachment's viewer as a page of its own (a direct load, Open in new tab), with a way
+   back to the task or project it hangs on. #}
+{% extends layout %}
+{% block title %}{{ item.name }} · Cairn{% endblock %}
+{% block main %}
+{% set back = "/t/%d" % item.target.id if item.target.kind == "task" else "/p/%d" % item.target.id %}
+<div class="attachment-page">
+  <header class="view__header">
+    <a class="btn btn--small btn--quiet" href="{{ back }}">← Back to the {{ item.target.kind }}</a>
+    <h1 class="sr-only">{{ item.name }}</h1>
+  </header>
+  {% with standalone=True %}{% include "attachments/viewer.html" %}{% endwith %}
+</div>
+{% endblock %}

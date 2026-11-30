@@ -41,6 +41,7 @@ Dockerfile with a persistent volume works the same way.
 | `CAIRN_CLIENT_IP_HEADER` | `CF-Connecting-IP` | The header holding the visitor's real address behind Cloudflare, used for rate limits. |
 | `CAIRN_BACKUP_INTERVAL` | `6h` (default) | How often the scheduler backs up (`30m`, `6h`, `1d`; `0` turns it off). |
 | `CAIRN_BACKUP_KEEP` | `30` (default) | How many backups to keep; older ones are deleted after each good backup. |
+| `CAIRN_MAX_UPLOAD` | `25MB` (default) | The largest attachment Cairn stores; bigger uploads are refused while they stream in. |
 
 Already set by the image, leave alone: `CAIRN_DATA=/var/lib/cairn`, `CAIRN_SERVER_HOST=0.0.0.0`,
 `CAIRN_SERVER_PORT=8000`. `CAIRN_MODE` defaults to `production`, which keeps cookies `Secure`.
@@ -94,7 +95,10 @@ The counts should match **Admin → System**. Delete `/tmp/drill` afterwards.
 ## 6. Moving to another server
 
 1. Stop the app on the old server (so nothing writes after the last backup), then run
-   `cairn backup` once more, or take the newest file from `backups/`.
+   `cairn backup` once more, or take the newest file from `backups/`. **Attachments' files
+   live in `files/` next to the database (`/var/lib/cairn/files/`), not inside the backup,
+   and must move with it**: copy `files/` (or the whole volume) to the new server too;
+   `cairn restore` then says whether every file the backup names is there.
 2. Make the app on the new server as above, with the **same `CAIRN_SECRET`** (or everyone signs
    in again), and don't start it yet.
 3. Put the backup in the new volume and restore it: `cairn restore <file>` checks it, sets any

@@ -16,7 +16,8 @@ from litestar import Request, Response, Router
 from litestar.exceptions import ClientException
 
 from cairn.db.tasks import Invalid
-from cairn.web.api import read, token, write
+from cairn.web.api import attachments, read, token, write
+from cairn.web.routes.attachments import upload_router
 
 PREFIX = "/api/v1"
 
@@ -43,8 +44,18 @@ def invalid(request: Request, exc: Invalid) -> Response:
     return Response({"error": str(exc)}, status_code=400)
 
 
+EXCEPTIONS = {ClientException: refused, Invalid: invalid}
+
 router = Router(
     path=PREFIX,
-    route_handlers=[*token.ROUTES, *read.ROUTES, *write.ROUTES],
-    exception_handlers={ClientException: refused, Invalid: invalid},
+    route_handlers=[*token.ROUTES, *read.ROUTES, *write.ROUTES, *attachments.ROUTES],
+    exception_handlers=EXCEPTIONS,
 )
+
+
+def uploads(max_upload: int) -> Router:
+    """The API's upload routes, with a body limit of the upload cap (B22) and the room
+    around it; Litestar's default (10 MB) holds for every other route."""
+    return upload_router(
+        max_upload, path=PREFIX, handlers=attachments.UPLOADS, exception_handlers=EXCEPTIONS
+    )

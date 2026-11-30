@@ -28,6 +28,7 @@ from litestar.response import Template
 
 from cairn.db import (
     activity,
+    attachments,
     comments,
     editing,
     fields,
@@ -41,6 +42,7 @@ from cairn.db import (
 from cairn.db.editing import Action
 from cairn.db.users import User
 from cairn.web import history
+from cairn.web.attached import item
 from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, is_htmx, post
 from cairn.web.routes.mine import mine_page
 from cairn.web.routes.projects import columns_context, project_or_404, project_page
@@ -88,6 +90,7 @@ def pane_context(
         "places": [] if parent else _places(conn, me, task, homes),
         "history": history.lines(conn, me.id, task["id"], task_fields),
         "comments": comments.of_task(conn, task["id"]),
+        **_attachments(conn, task["id"]),
         "view_only": view_only(conn, me, task["id"]),
         "note": sight_note(conn, me, task),
         "mine": mine,
@@ -96,6 +99,16 @@ def pane_context(
             task["id"], {}
         ),
         **people_context(conn, task, everyone),
+    }
+
+
+def _attachments(conn: sqlite3.Connection, task_id: int) -> dict[str, Any]:
+    """The pane's attachments (B22); routes/attachments.py answers their changes."""
+    target = attachments.Target("task", task_id)
+    return {
+        "attachment_target": target,
+        "attachment_items": [item(r) for r in attachments.of(conn, target)],
+        "attachment_trashed": [item(r) for r in attachments.of(conn, target, trashed=True)],
     }
 
 

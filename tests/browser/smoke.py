@@ -1,4 +1,4 @@
-"""The acceptance smoke: §5 steps 1 to 11, in order, in a real headless browser.
+"""The acceptance smoke: §5 steps 1 to 12, in order, in a real headless browser.
 
     uv run python -m tests.browser.smoke                  # PASS or FAIL per step
     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
@@ -7,12 +7,14 @@ It starts from nothing: a fresh data directory, `cairn init`, and the first admi
 door made by the real `cairn invite --admin`. From there everything a person does happens in
 Chromium (clicks and typing), the API parts through HTTP with a key minted in the browser,
 and `cairn restore` through the real command into a second fresh data directory, which it then
-serves. Step 10 is `tests/browser/step10.py`'s phone flow, on its own seeded data. Cairn runs
-on 127.0.0.1: port 8788 for the main server, 8789 for the restored one, 8790 for the phone.
+serves. Step 10 is `tests/browser/step10.py`'s phone flow, on its own seeded data. Step 12
+uploads sample files made here from invented content (`tests/samples.py`). Cairn runs on
+127.0.0.1: port 8791 for the main server, 8792 for the restored one, 8793 for the phone. Links
+are only ever read, never followed: nothing leaves 127.0.0.1.
 
 The database is only ever read here: for ids, and to confirm what the screens can't show (a
 door's tries left, that removing someone from a team changed no task, a backup's
-`quick_check`).
+`quick_check`, the blobs a backup names).
 
 Each step prints one PASS or FAIL line with its reason; the first failure skips the rest
 (they build on each other) and the exit status is non-zero.
@@ -21,6 +23,7 @@ Each step prints one PASS or FAIL line with its reason; the first failure skips 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import os
 import re
@@ -38,9 +41,10 @@ from urllib.parse import urlsplit
 import httpx
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
+from tests import samples
 from tests.browser import step10
 
-MAIN, RESTORED, PHONE_PORT = 8788, 8789, 8790
+MAIN, RESTORED, PHONE_PORT = 8791, 8792, 8793
 DESK = {"width": 1440, "height": 960}
 
 ADMIN = {"email": "mara@example.org", "username": "mara", "name": "Mara Quill"}
@@ -51,6 +55,9 @@ NEW_PW = "a fresh passphrase after the reset"
 
 PUBLIC, PRIVATE, TEAM = "Spring Colloquium", "Chairs only", "Program committee"
 TASK, LOOSE = "Invite the keynote speaker", "Book the lecture hall"
+TRAVEL, TRAINS = "Speaker travel", "Book the trains"
+SHEET = "https://docs.google.com/spreadsheets/d/1XmplEsAmpleOnlyNotReal/edit#gid=0"
+ELSEWHERE = "https://intranet.example.org/rooms/plan"
 NO_MATCH = "That didn't match"
 
 # One field of each type: (name, type, options or settings, how the list edits it).
@@ -947,6 +954,241 @@ class Smoke:
             "team edits, and the refused edits succeed"
         )
 
+    # Step 12 -------------------------------------------------------------------------------
+
+    def step12(self) -> str:
+        admin, bo = self.page("admin"), self.page("bo")
+        folder = self.scratch / "samples"
+        folder.mkdir(exist_ok=True)
+        made = {
+            "programme.pdf": samples.pdf(),
+            "sessions.csv": samples.CSV,
+            "notes.md": samples.MARKDOWN,
+            "seating.png": samples.png(96, 56),
+            "agenda.html": samples.HTML,
+        }
+        for name, content in made.items():
+            (folder / name).write_bytes(content)
+
+        # A public project Bo sees but doesn't edit, and a task in it.
+        self.ids["travel"] = self.new_project(TRAVEL, "public", "sky", ["Trains"])
+        add = admin.locator(
+            f"#section-{self.section('Trains', 'travel')} .add-task input[name=title]"
+        )
+        add.fill(TRAINS)
+        with answered(admin, f"/p/{self.ids['travel']}/tasks"):
+            add.press("Enter")
+        task = self.id_of("SELECT id FROM task WHERE title = ?", TRAINS)
+        open_task(admin, TRAINS)
+        pane = admin.locator("#pane")
+        listed = pane.locator(f"#attachments-task-{task}")
+
+        # On the task: a PDF, a CSV, a Markdown file and a PNG...
+        for name in ("programme.pdf", "sessions.csv", "notes.md", "seating.png"):
+            with answered(admin, f"/t/{task}/attachments") as answer:
+                pane.locator(".att-upload__input").set_input_files(str(folder / name))
+            check(answer.value.ok, f"uploading {name}: {answer.value.status}")
+            expect(listed.locator(".att__name", has_text=name)).to_be_visible()
+        # ...and a Google Sheets link and one to somewhere unknown.
+        for url, name in ((SHEET, "Travel budget"), (ELSEWHERE, "")):
+            pane.locator(".att-link > summary").click()
+            form = pane.locator(".att-link__form")
+            form.locator("input[name=url]").fill(url)
+            form.locator("input[name=name]").fill(name)
+            with answered(admin, f"/t/{task}/links"):
+                form.get_by_role("button", name="Add").click()
+        expect(listed.locator(".att")).to_have_count(6)
+
+        # Each shows its origin and what it is (a provider's mark for a known link).
+        def icons(name: str) -> tuple[str, str]:
+            item = listed.locator(".att", has=admin.locator(".att__name", has_text=name))
+            origin = item.locator(".att-icon--origin").get_attribute("aria-label")
+            what = item.locator(".att__icons > svg").nth(1).get_attribute("aria-label")
+            return origin, what
+
+        stored, remote = "Stored in Cairn", "A link, kept elsewhere"
+        expected = {
+            "programme.pdf": (stored, "PDF"),
+            "sessions.csv": (stored, "Table"),
+            "notes.md": (stored, "Markdown"),
+            "seating.png": (stored, "Image"),
+            "Travel budget": (remote, "Google Sheets"),
+            "intranet.example.org": (remote, "Web page"),
+        }
+        seen = {name: icons(name) for name in expected}
+        check(seen == expected, f"the icons: {seen}")
+        sheet = listed.locator(".att", has_text="Travel budget")
+        check(sheet.locator("[data-mark=googlesheets]").count() == 1, "no Google Sheets mark")
+        link = sheet.locator("a.att__name")
+        check(
+            (link.get_attribute("href"), link.get_attribute("target")) == (SHEET, "_blank"),
+            "the link doesn't open where it lives",
+        )
+        listed.scroll_into_view_if_needed()
+        self.shoot(admin, "12-attachments-pane")
+        if self.shots:
+            sheet.screenshot(path=str(self.shots / "12-link-provider-mark.png"))
+
+        # Each viewer opens.
+        dialog = admin.locator("#dialog")
+
+        def viewer_opens(page: Page):
+            return page.expect_response(lambda r: re.search(r"/a/\d+$", urlsplit(r.url).path))
+
+        def view(name: str, kind: str):
+            with viewer_opens(admin):
+                listed.locator(".att__name", has_text=name).click()
+            settle(admin)
+            shown = dialog.locator(f".viewer[data-viewer={kind}]")
+            expect(shown).to_be_visible()
+            return shown
+
+        with admin.expect_response(lambda r: re.search(r"/a/\d+/file$", r.url)) as pdf:
+            shown = view("programme.pdf", "pdf")
+        check(pdf.value.headers["content-type"] == "application/pdf", "the PDF's type")
+        check(pdf.value.headers["content-disposition"].startswith("inline"), "PDF not inline")
+        check(pdf.value.headers.get("x-content-type-options") == "nosniff", "no nosniff")
+        expect(shown.locator("iframe.viewer__pdf")).to_be_visible()
+        self.shoot(admin, "12-viewer-pdf")
+        admin.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+
+        shown = view("sessions.csv", "csv")
+        expect(shown.locator("table.csv tbody tr")).to_have_count(5)
+        expect(shown.locator("table.csv thead th").nth(2)).to_have_text("Speaker")
+        expect(shown.locator(".viewer__note")).to_contain_text("5 rows")
+        self.shoot(admin, "12-viewer-csv")
+        admin.keyboard.press("Escape")
+
+        shown = view("notes.md", "markdown")
+        expect(shown.locator(".viewer__rendered h1")).to_have_text("Programme notes")
+        expect(shown.locator(".viewer__rendered")).to_contain_text("<b>raw html stays text</b>")
+        self.shoot(admin, "12-viewer-markdown")
+        shown.locator(".viewer__tabs label", has_text="Source").click()
+        expect(shown.locator(".viewer__source .hl")).to_be_visible()
+        expect(shown.locator(".viewer__rendered")).to_be_hidden()
+        self.shoot(admin, "12-viewer-markdown-source")
+        admin.keyboard.press("Escape")
+
+        shown = view("seating.png", "image")
+        image = shown.locator("img.viewer__image")
+        expect(image).to_be_visible()
+        check(image.evaluate("img => img.complete && img.naturalWidth") == 96, "the image")
+        admin.keyboard.press("Escape")
+
+        # An HTML upload downloads rather than renders.
+        with answered(admin, f"/t/{task}/attachments"):
+            pane.locator(".att-upload__input").set_input_files(str(folder / "agenda.html"))
+        html_id = self.id_of("SELECT id FROM attachment WHERE name = 'agenda.html'")
+        raw = admin.request.get(f"/a/{html_id}/file")
+        check(raw.headers["content-disposition"].startswith("attachment"), "HTML served inline")
+        check(raw.headers["content-type"] == "application/octet-stream", "HTML's served type")
+        item = listed.locator(".att", has_text="agenda.html")
+        with admin.expect_download() as saved:
+            item.locator("a[download]").click()
+        check(saved.value.suggested_filename == "agenda.html", "the HTML's download name")
+        shown = view("agenda.html", "text")
+        expect(shown.locator(".viewer__code")).to_contain_text("<script>alert('never runs')")
+        check(shown.locator("iframe").count() == 0, "the HTML was framed")
+        admin.keyboard.press("Escape")
+
+        # A non-editor views and downloads, and can't add or trash.
+        bo.goto(f"/t/{task}")
+        bo_list = bo.locator(f"#attachments-task-{task}")
+        expect(bo_list.locator(".att")).to_have_count(7)
+        expect(bo_list.locator(".att-upload, .att-link, .att__trash")).to_have_count(0)
+        with bo.expect_download() as saved:
+            bo_list.locator(".att", has_text="sessions.csv").locator("a[download]").click()
+        check(Path(saved.value.path()).read_bytes() == samples.CSV, "Bo's download")
+        with viewer_opens(bo):
+            bo_list.locator(".att__name", has_text="sessions.csv").click()
+        expect(bo.locator("#dialog .viewer[data-viewer=csv]")).to_be_visible()
+        expect(bo.locator("#dialog input.viewer__name")).to_have_count(0)
+        bo.keyboard.press("Escape")
+        csv_id = self.id_of("SELECT id FROM attachment WHERE name = 'sessions.csv'")
+        trashed = toast_after(bo, "POST", f"/a/{csv_id}/trash")
+        with self.api(self.token()) as client:
+            api = [
+                client.post(
+                    f"/tasks/{task}/attachments", files={"file": ("x.txt", b"x", "text/plain")}
+                ).status_code,
+                client.post(f"/tasks/{task}/links", json={"url": ELSEWHERE}).status_code,
+                client.delete(f"/attachments/{csv_id}").status_code,
+                client.get(f"/attachments/{csv_id}/file").status_code,
+            ]
+        check(trashed[0] == 403 and "attachments" in trashed[1], f"Bo's trash: {trashed}")
+        check(api == [403, 403, 403, 200], f"Bo through the API: {api}")
+        self.shoot(bo, "12-view-only")
+
+        # A backup's copy names every blob, and the blobs are present and whole.
+        admin.goto("/admin/system")
+        with answered(admin, "/admin/system/backup"):
+            admin.get_by_role("button", name="Back up now").click()
+        newest = admin.locator("#backups .backups__last code").inner_text().strip()
+        conn = sqlite3.connect(f"file:{self.data / 'backups' / newest}?mode=ro", uri=True)
+        try:
+            named = [sha for (sha,) in conn.execute("SELECT sha256 FROM blob")]
+        finally:
+            conn.close()
+        check(len(named) == 5, f"the backup names {len(named)} blobs")
+        for sha in named:
+            blob = self.data / "files" / sha[:2] / sha
+            check(blob.is_file(), f"blob {sha[:12]} is missing")
+            check(hashlib.sha256(blob.read_bytes()).hexdigest() == sha, f"blob {sha[:12]}")
+        last = peek(self.data, "SELECT ok, error FROM backup_run ORDER BY id DESC LIMIT 1")[0]
+        check(last == (1, ""), f"the backup run: {last}")
+
+        # Drag the pane wider, reload, and it keeps its width.
+        admin.goto(f"/t/{task}")
+        expect(admin.locator("#pane .detail")).to_be_visible()
+        admin.evaluate(SETTLED)
+        before = admin.locator("#pane").bounding_box()["width"]
+        handle = admin.locator(".pane-handle")
+        box = handle.bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        admin.mouse.move(x, y)
+        admin.mouse.down()
+        for step in range(1, 11):
+            admin.mouse.move(x - 22 * step, y)
+        self.shoot(admin, "12-resize-mid-drag")
+        admin.mouse.up()
+        wider = admin.locator("#pane").bounding_box()["width"]
+        check(abs(wider - (before + 220)) <= 2, f"dragged from {before} to {wider}")
+        admin.reload()
+        expect(admin.locator("#pane .detail")).to_be_visible()
+        admin.evaluate(SETTLED)
+        kept = admin.locator("#pane").bounding_box()["width"]
+        check(abs(kept - wider) <= 1, f"after a reload the pane is {kept}, not {wider}")
+        handle.focus()
+        admin.keyboard.press("ArrowRight")
+        check(
+            abs(admin.locator("#pane").bounding_box()["width"] - (kept - 16)) <= 1,
+            "the arrow key didn't move the handle",
+        )
+        check(handle.get_attribute("role") == "separator", "the handle isn't a separator")
+        admin.keyboard.press("ArrowLeft")
+
+        # And on a phone the pane is a sheet, its list of attachments the same.
+        context = step10.phone(self.browser, self.base)
+        phone = context.new_page()
+        sign_in(phone, ADMIN["username"], ADMIN_PW)
+        phone.goto(f"/t/{task}")
+        phone_list = phone.locator(f"#attachments-task-{task}")
+        phone_list.scroll_into_view_if_needed()
+        expect(phone_list.locator(".att")).to_have_count(7)
+        check(phone.locator(".pane-handle").is_hidden(), "the handle shows on a phone")
+        phone.evaluate(SETTLED)
+        if self.shots:
+            phone.screenshot(path=str(self.shots / "12-attachments-phone.png"))
+        context.close()
+        return (
+            "a PDF, CSV, Markdown file and PNG uploaded, a Google Sheets and an unknown link "
+            "added, each with its two icons; the PDF, CSV, Markdown and image viewers open; "
+            "HTML downloads (attachment, octet-stream); Bo views and downloads but is refused "
+            "add and trash in page and API; the backup names 5 blobs, all present and whole; "
+            f"the pane dragged {before:.0f} → {wider:.0f} px and kept it after a reload"
+        )
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -991,6 +1233,7 @@ def main() -> int:
                 (9, smoke.step9),
                 (10, smoke.step10),
                 (11, smoke.step11),
+                (12, smoke.step12),
             ]
             try:
                 init_and_invite()
@@ -1020,7 +1263,7 @@ def main() -> int:
                 print(f"FAIL  1  {error}")
             finally:
                 browser.close()
-    print("smoke: FAILED" if failed else "smoke: all 11 steps passed")
+    print("smoke: FAILED" if failed else "smoke: all 12 steps passed")
     return 1 if failed else 0
 
 

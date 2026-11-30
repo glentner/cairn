@@ -97,7 +97,7 @@ def back_up_now(db: DB, config: Config) -> Template:
     """The same function the scheduler runs."""
     error = None
     try:
-        backup.run(db, config.backups, keep=config.backup_keep)
+        backup.run(db, config.backups, keep=config.backup_keep, files=config.files)
     except backup.BackupError as failure:
         error = str(failure)
     # `made`: the answer's notice drops a small cairn in (B17's motion for Back up now).

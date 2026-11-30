@@ -1,0 +1,85 @@
+{# A task's or a project's attachments (B22): files Cairn stores and links kept elsewhere, in
+   one list, each with two icons, its origin and what it is (components/attachment_icons.html).
+   A file's name opens its viewer as a sheet (#dialog); a link's opens where it lives, in a new
+   tab, and is never fetched. Who may add or trash (B19): `can_edit(target.kind, target.id)`,
+   a task's content or a project's structure; everyone else reads the list and downloads.
+   Every answer to a change is this block again (routes/attachments.py → _answer). On a wide
+   screen a file dropped on the pane uploads it (cairn.js → [data-drop-upload]). #}
+{% from "components/attachment_icons.html" import origin, what %}
+{% set may_attach = can_edit(target.kind, target.id) %}
+{% set base = "/t/%d" % target.id if target.kind == "task" else "/p/%d" % target.id %}
+{% set block_id = "attachments-%s-%d" % (target.kind, target.id) %}
+<section class="attachments" id="{{ block_id }}"{% if oob %} hx-swap-oob="true"{% endif %}{% if may_attach %} data-drop-upload="#{{ block_id }} .att-upload"{% endif %}>
+  <h3 class="detail__label">Attachments{% if items %} <span class="attachments__count">{{ items | length }}</span>{% endif %}</h3>
+  {% if items %}
+  <ul class="att-list">
+    {% for it in items %}
+    <li class="att" id="att-{{ it.id }}" data-kind="{{ it.kind }}" data-type="{{ it.provider.slug if it.provider else it.type }}">
+      <span class="att__icons">{{ origin(it) }}{{ what(it) }}</span>
+      <span class="att__text">
+        {% if it.kind == "link" %}
+        <a class="att__name" href="{{ it.url }}" target="_blank" rel="noopener noreferrer nofollow" title="{{ it.url }}">{{ it.name }}</a>
+        <span class="att__meta">{{ it.provider.label if it.provider else it.host }}</span>
+        {% else %}
+        <a class="att__name" href="/a/{{ it.id }}" hx-get="/a/{{ it.id }}" hx-target="#dialog" hx-swap="innerHTML" title="View {{ it.name }}">{{ it.name }}</a>
+        <span class="att__meta">{{ it.type_label }} · {{ it.bytes | filesize }}</span>
+        {% endif %}
+      </span>
+      {% if it.kind == "file" %}
+      <a class="icon-btn att__btn" href="/a/{{ it.id }}/file?download=1" download aria-label="Download {{ it.name }}" title="Download">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v9m-3.5-3.5L10 12.5 13.5 9M4.5 15.5h11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      {% else %}
+      <a class="icon-btn att__btn" href="{{ it.url }}" target="_blank" rel="noopener noreferrer nofollow" aria-label="Open {{ it.name }} in a new tab" title="Open in a new tab">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 4.5h4.5V9M15.5 4.5L9 11M8 5.5H5.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      {% endif %}
+      {% if may_attach %}
+      <button class="icon-btn att__btn att__trash" type="button" aria-label="Move {{ it.name }} to the trash" title="Move to trash"
+              hx-post="/a/{{ it.id }}/trash" hx-target="#{{ block_id }}" hx-swap="outerHTML">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6m-6 0l.7 9.2a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8L14 6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif not may_attach %}<p class="faint small">None.</p>{% endif %}
+  {% if may_attach %}
+  <div class="att-add">
+    <form class="att-upload" hx-post="{{ base }}/attachments" hx-encoding="multipart/form-data" hx-trigger="change"
+          hx-target="#{{ block_id }}" hx-swap="outerHTML">
+      <label class="btn btn--small btn--quiet att-upload__btn">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14.5 9.5l-4.8 4.8a3 3 0 0 1-4.2-4.2l5.3-5.3a2 2 0 0 1 2.8 2.8l-5.2 5.2a1 1 0 0 1-1.4-1.4l4.6-4.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Attach file
+        <input class="att-upload__input" type="file" name="file" data-max-upload="{{ max_upload }}">
+      </label>
+    </form>
+    <details class="att-link">
+      <summary class="btn btn--small btn--quiet">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.8-2.8a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0l-2.8 2.8a3 3 0 0 0 4.2 4.2l1-1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        Add link
+      </summary>
+      <form class="att-link__form" hx-post="{{ base }}/links" hx-target="#{{ block_id }}" hx-swap="outerHTML">
+        <input name="url" type="url" inputmode="url" placeholder="https://…" aria-label="Link" autocomplete="off" required>
+        <input name="name" type="text" placeholder="Name (optional)" aria-label="Name (optional)" autocomplete="off" maxlength="255">
+        <button class="btn btn--small btn--primary" type="submit">Add</button>
+      </form>
+    </details>
+    <span class="att-add__hint">or drop a file here</span>
+  </div>
+  {% if trashed %}
+  <details class="att-trash">
+    <summary>In the trash ({{ trashed | length }})</summary>
+    <ul class="att-list">
+      {% for it in trashed %}
+      <li class="att is-trashed" id="att-{{ it.id }}">
+        <span class="att__icons">{{ origin(it) }}{{ what(it) }}</span>
+        <span class="att__text"><span class="att__name">{{ it.name }}</span></span>
+        <button class="btn btn--small btn--quiet" type="button" hx-post="/a/{{ it.id }}/restore" hx-target="#{{ block_id }}" hx-swap="outerHTML">Restore</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% endif %}
+</section>

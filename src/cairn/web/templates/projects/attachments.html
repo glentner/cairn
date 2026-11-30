@@ -1,0 +1,11 @@
+{# A project's attachments as a sheet over its list (B22), from the header's paperclip. The
+   list is the same component as a task's; its editors add and trash, everyone else views. #}
+<div class="dialog__card stack project-attachments {{ project.colour | colour }}">
+  <div class="spread">
+    <h2>{{ project.name }}</h2>
+    <button class="icon-btn" type="button" data-close-dialog aria-label="Close">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  {% include "components/attachments.html" %}
+</div>

@@ -1451,6 +1451,210 @@ input.option-row__label:hover { background: var(--hover); }
 .dot--team { border-radius: 3px; }
 .backups__last { display: flex; align-items: center; gap: var(--s2); }
 
+/* Attachments (B22): one list of files and links, two icons each. ---------------------- */
+
+.attachments__count {
+  margin-left: 2px; font-weight: 600; color: var(--ink-3); letter-spacing: 0;
+}
+.att-list { list-style: none; margin: 0; padding: 0; }
+.att {
+  display: flex; align-items: center; gap: var(--s2);
+  min-height: 44px; padding: 2px 0 2px var(--s1);
+  border-bottom: 1px solid var(--hairline);
+}
+.att__icons { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); }
+.att-icon { flex: none; width: 17px; height: 17px; }
+.att-icon--origin { width: 14px; height: 14px; color: var(--ink-3); }
+.att-icon--mark { width: 15px; height: 15px; margin: 1px; color: var(--tint-ink, var(--ink-2)); }
+.att__text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.att__name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 14px; font-weight: 520; color: var(--ink);
+}
+a.att__name:hover { color: var(--accent); }
+.att__meta { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att__btn { flex: none; opacity: 0.55; }
+.att:hover .att__btn, .att__btn:focus-visible { opacity: 1; }
+.att.is-trashed .att__name { color: var(--ink-3); }
+.att.is-trashed { border-bottom-style: dashed; }
+
+.att-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin-top: var(--s2) !important; }
+.att-add .btn svg, .project__clip svg { width: 15px; height: 15px; flex: none; }
+.att-add .btn { gap: 6px; }
+.att-upload { margin: 0; }
+.att-upload__btn { position: relative; overflow: hidden; cursor: pointer; }
+.att-upload__input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; cursor: pointer; font-size: 0;
+}
+.att-upload__btn:focus-within { box-shadow: 0 0 0 3px var(--focus); }
+.att-link > summary { list-style: none; }
+.att-link > summary::-webkit-details-marker { display: none; }
+.att-link[open] { flex-basis: 100%; order: 3; }
+.att-link[open] > summary { color: var(--ink); background: var(--hover); }
+.att-link__form { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.att-link__form input { flex: 1 1 12em; min-width: 0; }
+.att-add__hint { font-size: 12px; color: var(--ink-3); }
+.att-trash { margin-top: var(--s2) !important; }
+.att-trash > summary { font-size: 12px; color: var(--ink-3); cursor: pointer; padding: var(--s1) 0; }
+.attachments.is-drop-target {
+  border-radius: var(--r2);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--tint-dot, var(--accent));
+  background: color-mix(in srgb, var(--tint, var(--selected)) 45%, transparent);
+}
+.attachments.is-uploading .att-add { opacity: 0.6; pointer-events: none; }
+
+.task-row__clip { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--ink-3); }
+.task-row__clip svg { width: 12px; height: 12px; }
+.project__clip { gap: 4px; padding: 0 var(--s2); }
+.project__clip-count { font-variant-numeric: tabular-nums; }
+.project-attachments .attachments > .detail__label { margin-top: 0 !important; }
+.project-attachments h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The viewers: a wide sheet in the dialog. */
+@media (min-width: 720px) {  /* narrower, every dialog is a bottom sheet */
+  .dialog:has(.project-attachments) { width: min(560px, calc(100vw - 2 * var(--s4))); }
+  .dialog:has(.viewer) { width: min(1040px, calc(100vw - 2 * var(--s5))); }
+}
+.viewer {
+  display: flex; flex-direction: column; gap: var(--s3);
+  max-height: calc(100dvh - 2 * var(--s6));
+}
+.viewer__head { display: flex; align-items: flex-start; gap: var(--s3); }
+.viewer__head > .att__icons { padding-top: 8px; }
+.viewer__head .att-icon { width: 19px; height: 19px; }
+.viewer__head .att-icon--origin { width: 15px; height: 15px; }
+.viewer__title { flex: 1; min-width: 0; }
+.viewer__name {
+  display: block; width: 100%; margin: 0;
+  padding: 4px var(--s2); margin-left: calc(-1 * var(--s2));
+  font-size: 17px; font-weight: 650; letter-spacing: -0.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+input.viewer__name { background: transparent; border-color: transparent; }
+input.viewer__name:hover { background: var(--hover); }
+input.viewer__name:focus { background: var(--surface-2); }
+.viewer__meta { margin: 0; font-size: 12px; color: var(--ink-3); }
+.viewer__actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
+.viewer__body { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--s2); }
+.viewer__pdf {
+  display: block; width: 100%; height: min(78vh, 960px);
+  border: 0; border-radius: var(--r1);
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.viewer__phone-note { display: none; margin: 0; }
+.viewer__image {
+  display: block; max-width: 100%; max-height: 72vh; margin: 0 auto;
+  border-radius: var(--r1); box-shadow: var(--shadow-1);
+  background: repeating-conic-gradient(var(--hover) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+.viewer__note { margin: 0; font-size: 12px; color: var(--ink-3); }
+.viewer__table, .viewer__code, .viewer__rendered {
+  overflow: auto; max-height: 68vh;
+  border-radius: var(--r1);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.viewer__table:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
+table.csv { min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.csv th, table.csv td {
+  max-width: 32ch; padding: 6px var(--s3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: left; border-bottom: 1px solid var(--hairline);
+}
+table.csv th {
+  position: sticky; top: 0; z-index: 1;
+  font-weight: 600; color: var(--ink-2);
+  background: var(--surface-2);
+}
+table.csv tbody tr:hover td { background: var(--hover); }
+table.csv .csv__n {
+  position: sticky; left: 0;
+  min-width: 3ch; padding-right: var(--s2);
+  color: var(--ink-3); text-align: right; font-size: 11px;
+  background: var(--surface);
+}
+table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
+.viewer__code { background: var(--surface-2); }
+.viewer__rendered { padding: var(--s3) var(--s4); }
+.hl pre { margin: 0; padding: var(--s3) var(--s4); font: 12.5px/1.6 var(--font-mono); tab-size: 4; color: var(--ink); }
+.viewer__tabs {
+  align-self: flex-start;
+  display: inline-flex; gap: 2px; padding: 2px;
+  border-radius: var(--r-pill); background: var(--hover);
+}
+.viewer__tabs label { position: relative; cursor: pointer; }
+.viewer__tabs input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.viewer__tabs span { display: inline-block; padding: 4px var(--s3); border-radius: var(--r-pill); font-size: 13px; font-weight: 520; color: var(--ink-2); }
+.viewer__tabs input:checked + span { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
+.viewer__tabs input:focus-visible + span { box-shadow: 0 0 0 3px var(--focus); }
+.viewer:has(.viewer__tab--source:checked) .viewer__rendered,
+.viewer:has(.viewer__tab--rendered:checked) .viewer__source { display: none; }
+.viewer__none { padding: var(--s6) var(--s4); text-align: center; }
+.viewer__big .att-icon { width: 48px; height: 48px; color: var(--ink-3); }
+.viewer--page { max-height: none; padding: 0; }
+.viewer--page .viewer__pdf { height: calc(100dvh - 220px); }
+.viewer--page .viewer__table, .viewer--page .viewer__code, .viewer--page .viewer__rendered { max-height: none; }
+
+/* Code and text, highlighted by Pygments on the server (`.hl`), in the palette's inks, so the
+   dark scheme follows by itself. */
+.hl .c, .hl .ch, .hl .cm, .hl .c1, .hl .cs, .hl .cp, .hl .cpf { color: var(--ink-3); font-style: italic; }
+.hl .k, .hl .kc, .hl .kd, .hl .kn, .hl .kp, .hl .kr, .hl .kt, .hl .ow { color: var(--lilac-ink); }
+.hl .s, .hl .sa, .hl .sb, .hl .sc, .hl .dl, .hl .sd, .hl .s2, .hl .se, .hl .sh, .hl .si,
+.hl .sx, .hl .sr, .hl .s1, .hl .ss { color: var(--mint-ink); }
+.hl .m, .hl .mb, .hl .mf, .hl .mh, .hl .mi, .hl .mo, .hl .il { color: var(--peach-ink); }
+.hl .nf, .hl .fm, .hl .nx { color: var(--sky-ink); }
+.hl .nc, .hl .nn, .hl .nb, .hl .bp, .hl .ne { color: var(--teal-ink); }
+.hl .nt { color: var(--rose-ink); }
+.hl .na, .hl .nd { color: var(--butter-ink); }
+.hl .nv, .hl .vc, .hl .vg, .hl .vi, .hl .no { color: var(--coral-ink); }
+.hl .gh, .hl .gu { color: var(--lilac-ink); font-weight: 700; }
+.hl .ge { font-style: italic; }
+.hl .gs { font-weight: 700; }
+.hl .gd, .hl .err { color: var(--danger); }
+.hl .gi { color: var(--mint-ink); }
+.hl .o, .hl .p { color: var(--ink-2); }
+
+/* The pane's resize handle (B21): its left edge, on wide screens only. --pane-w is the width
+   the person chose (cairn.js keeps it per device and base.html applies it before first paint);
+   the pane stays at least 360 px and leaves the list at least 420. */
+.pane-handle { display: none; }
+@media (min-width: 1100px) {
+  .pane { width: clamp(360px, var(--pane-w, min(480px, 46vw)), max(360px, calc(100% - 420px))); }
+  .pane-handle {
+    display: block; flex: none; position: relative; z-index: 3;
+    width: 0; cursor: col-resize; touch-action: none;
+  }
+  .pane-handle:has(+ .pane:empty) { display: none; }
+  .pane-handle::before { content: ""; position: absolute; top: 0; bottom: 0; left: -6px; width: 12px; }
+  .pane-handle::after {
+    content: ""; position: absolute; top: 50%; left: -2px;
+    width: 4px; height: 40px; margin-top: -20px; border-radius: 2px;
+    background: var(--ink-3); opacity: 0;
+    transition: opacity var(--fast) var(--ease), height var(--fast) var(--spring);
+  }
+  .pane-handle:hover::after, .is-resizing .pane-handle::after { opacity: 0.55; }
+  .pane-handle:focus-visible { outline: none; }
+  .pane-handle:focus-visible::after { opacity: 1; background: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
+  .is-resizing .pane-handle::after { height: 64px; margin-top: -32px; background: var(--accent); }
+  .is-resizing, .is-resizing * { cursor: col-resize !important; user-select: none; -webkit-user-select: none; }
+  .is-resizing .pane { animation: none; }
+}
+/* A project's list beside a pane dragged wide (B21): narrower assignee and due columns and
+   less padding, so the title keeps its room. Only on wide screens, where nothing in the view
+   is position: fixed (a container would hold the phone's quick-add button). */
+@media (min-width: 1100px) {
+  .view:has(.list:not(.list--mine)) { container: view / inline-size; }
+}
+@container view (max-width: 640px) {
+  .list:not(.list--mine) { --cols: 16px 28px minmax(0, 1fr) 104px 84px var(--field-cols,) 28px; }
+  .list:not(.list--mine) .task-row__team { display: inline-block; max-width: 72px; }
+  .project__header { flex-wrap: wrap; row-gap: var(--s2); }
+}
+/* Dropping a file to upload is a wide-screen, mouse gesture; the hint says so only there. */
+@media (max-width: 1099.98px), (pointer: coarse) {
+  .att-add__hint { display: none; }
+}
+
 /* Layout by width (B18) ---------------------------------------------------------------------
    One set of templates, no mobile site. Wide (1100 px and up): the three zones. Medium (720
    to 1100): a top bar names the view, its mark opens the sidebar as a drawer, and the pane is
@@ -1756,4 +1960,20 @@ input.option-row__label:hover { background: var(--hover); }
 @media (max-width: 719.98px) {
   /* A row's cells don't take focus by touch (a tap opens the sheet), so they stay small. */
   .task-row .task-row__meta input.fval__input { font-size: 12px; }
+}
+
+/* Attachments on a phone (B22, B18): the PDF opens in a new tab, where iOS shows every page;
+   rows keep 44 px targets; the viewer is the dialog's bottom sheet. */
+@media (max-width: 719.98px) {
+  .viewer__pdf { display: none; }
+  .viewer__phone-note { display: block; }
+  .viewer { max-height: none; }
+  .viewer__head { flex-wrap: wrap; }
+  .viewer__actions { width: 100%; justify-content: flex-start; }
+  .viewer__table, .viewer__code, .viewer__rendered { max-height: 60vh; }
+  .att__btn { opacity: 0.7; }
+  .project__clip { min-width: 44px; justify-content: center; }
+}
+@media (pointer: coarse) {
+  .att__btn { opacity: 0.7; }
 }

@@ -35,7 +35,9 @@ SELECT t.id, t.title, t.assignee_id, t.due_date, t.due_time, t.completed_at, t.p
        (SELECT count(*) FROM task s WHERE s.parent_id = t.id AND s.deleted_at IS NULL)
            AS subtask_count,
        (SELECT count(*) FROM task s WHERE s.parent_id = t.id AND s.deleted_at IS NULL
-           AND s.completed_at IS NOT NULL) AS subtask_done
+           AND s.completed_at IS NOT NULL) AS subtask_done,
+       (SELECT count(*) FROM attachment a WHERE a.task_id = t.id AND a.trashed_at IS NULL)
+           AS attachment_count
 """
 
 # The list view's one query. It walks `task_home_project` (project_id, section_id, position)

@@ -79,6 +79,16 @@ as made through the API.
 | `DELETE /tasks/{id}/homes/{project_id}` | Take it out of a project; its last one stays (project editors). |
 | `POST /tasks/{id}/comments` | Comment: `{body}` (201; anyone who can see it). |
 | `GET /my-tasks` | Assigned to you or your teams; `?completed=true` adds done ones. |
+| `GET /tasks/{id}/attachments` | A task's attachments, oldest first (trashed ones left out). |
+| `GET /projects/{id}/attachments` | A project's attachments. |
+| `POST /tasks/{id}/attachments` | Upload a file: multipart, `file` and an optional `name` (201; who may change the task). |
+| `POST /projects/{id}/attachments` | Upload a file to a project (201; project editors). |
+| `POST /tasks/{id}/links` | Attach a link: `{url, name?}` (201; who may change the task). |
+| `POST /projects/{id}/links` | Attach a link to a project (201; project editors). |
+| `GET /attachments/{id}` | One attachment. |
+| `GET /attachments/{id}/file` | A stored file's bytes, to save. |
+| `PATCH /attachments/{id}` | Rename it (`name`), or trash it or bring it back (`trashed`). |
+| `DELETE /attachments/{id}` | Move it to the trash (soft; `PATCH {"trashed": false}` restores it). |
 
 A task carries `id`, `title`, `notes` (Markdown), `parent_id`, `assignee` and `team` (each
 `{id, name}` or null), `start_date`, `due_date`, `due_time`, `completed`, `completed_at`,
@@ -112,3 +122,43 @@ clear: `{"fields": {"12": "Hall B", "13": 7}}`. `PATCH /projects/{id}` takes `na
 the task's projects); `"section_id": null` with `"project_id"` takes it out of its section
 there. Unknown keys, wrong types, dates not `YYYY-MM-DD`, and people, teams or sections that
 aren't there get a 400 with the reason, and nothing is changed.
+
+## Attachments
+
+A task or a project carries **files** Cairn stores and **links** to things kept elsewhere (a
+Google Drive folder, a Sheet), in one list. Anyone who can see the task or project sees its
+attachments and downloads its files; adding, renaming and trashing follow the rules above: a
+task's by whoever may change its content, a project's by its editors. Every add, rename,
+trash and restore is in the history, marked as made through the API.
+
+```sh
+curl -s https://cairn.example.org/api/v1/tasks/41/attachments \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'file=@programme.pdf' -F 'name=Draft programme'
+
+curl -s https://cairn.example.org/api/v1/tasks/41/links \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"url": "https://drive.google.com/drive/folders/1Xmpl", "name": "Shared folder"}'
+
+curl -s -OJ https://cairn.example.org/api/v1/attachments/7/file -H "Authorization: Bearer $TOKEN"
+```
+
+An attachment carries `id`, `kind` (`file` or `link`), `name`, `type` (`pdf`, `table`,
+`markdown`, `text`, `image`, `slides`, `archive`, `generic`, or `web` for a link to a page),
+`task_id` or `project_id`, `added_by` (`{id, name}`), `added_at` and `trashed`. A file adds
+`bytes`, `mime` (the type Cairn detected from its contents, never the one sent with it),
+`sha256` and `download` (its bytes' path). A link adds `url` and `provider`
+(`{slug, label}`, such as `{"slug": "googlesheets", "label": "Google Sheets"}`, or null),
+read from the URL alone: **Cairn never fetches a link**.
+
+- **Uploads** are `multipart/form-data` with the file in `file` (one per request) and an
+  optional `name` (the file's own name otherwise). Past the size cap (25 MB unless the
+  server sets `CAIRN_MAX_UPLOAD`) the upload is refused with **413** as soon as it passes the
+  cap; nothing of it is kept. The same content uploaded twice is stored once.
+- **Links** take `http://` or `https://` URLs only, up to 2,000 characters.
+- **Downloads** answer the bytes as an attachment (`Content-Disposition: attachment`), with
+  the detected type and `X-Content-Type-Options: nosniff`. HTML, SVG and anything Cairn
+  doesn't recognise go out as `application/octet-stream`.
+- A trashed attachment drops out of the lists but keeps its id: `GET` and `PATCH` still reach
+  it, and `PATCH {"trashed": false}` brings it back. A task in the trash hides its
+  attachments (404), as it hides itself.
