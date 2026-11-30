@@ -1,11 +1,8 @@
-"""The home page and the health check."""
+"""The health check. Home (`/`) lives with the projects, in `routes/projects.py`."""
 
 from __future__ import annotations
 
-from litestar import Request
-from litestar.response import Template
-
-from cairn.web.http import DB, get, page
+from cairn.web.http import DB, get
 
 
 @get("/healthz", exclude_from_auth=True, exclude_from_csrf=True)
@@ -15,9 +12,4 @@ def healthz(db: DB) -> dict[str, str | int]:
     return {"status": "ok", "schema": db.version}
 
 
-@get("/")
-def home(request: Request) -> Template:
-    return page(request, "home.html")
-
-
-ROUTES = [healthz, home]
+ROUTES = [healthz]

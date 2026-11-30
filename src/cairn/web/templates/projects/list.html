@@ -1,0 +1,55 @@
+{# A project's list view: header, the sticky column names, the loose tasks above the first
+   section, the sections in order, and an add-section row. The pane opens beside it. #}
+{% extends layout %}
+{% from "components/empty.html" import empty %}
+{% block title %}{{ project.name }} · Cairn{% endblock %}
+{% block main %}
+<div class="project {{ project.colour | colour }}" data-nav-here="{{ here }}" data-project-id="{{ project.id }}">
+  <header class="view__header project__header">
+    <div class="view__title">
+      {% if project.icon %}<span class="project__icon">{{ project.icon }}</span>{% else %}<span class="dot project__dot"></span>{% endif %}
+      <h1>{{ project.name }}</h1>
+      {% if project.visibility == "private" %}
+      <span class="pill pill--outline" title="Only you can see this project">{% include "components/lock.html" %}Private</span>
+      {% else %}
+      <span class="pill" title="Everyone on this server can see and edit it">Public</span>
+      {% endif %}
+    </div>
+    <div class="grow"></div>
+    {% set toggle = "/p/%d" % project.id ~ ("" if completed else "?completed=1") %}
+    <button class="btn btn--small btn--quiet" type="button" aria-pressed="{{ 'true' if completed else 'false' }}"
+            hx-get="{{ toggle }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="{{ toggle }}">
+      {{ "Hide completed" if completed else "Show completed" }}
+    </button>
+    <button class="btn btn--small btn--quiet icon-btn" type="button" aria-label="Project settings" title="Project settings"
+            hx-get="/p/{{ project.id }}/edit" hx-target="#dialog" hx-swap="innerHTML">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="15" cy="10" r="1.6"/></svg>
+    </button>
+  </header>
+
+  {% if project.archived_at %}
+  <div class="notice c-butter spread project__archived">
+    <span>This project is archived, so it's out of the sidebar. Its tasks are all still here.</span>
+    <button class="btn btn--small" hx-post="/p/{{ project.id }}/unarchive">Unarchive</button>
+  </div>
+  {% endif %}
+
+  <div class="list" hx-vals='{"p": "{{ project.id }}"}'>
+    <div class="list__head" aria-hidden="true">
+      <span></span><span></span><span>Task name</span><span>Assignee</span><span>Due date</span><span></span>
+    </div>
+    {% if is_empty %}
+    {{ empty("A fresh project", "Add a first task below, or a section to group them.") }}
+    {% endif %}
+    {% with section=None, rows=loose %}{% include "components/section.html" %}{% endwith %}
+    <div class="sections" id="sections" data-sortable-sections>
+      {% for section, rows in groups %}{% include "components/section.html" %}{% endfor %}
+    </div>
+    <form class="add-section" hx-post="/p/{{ project.id }}/sections" hx-target="#view" hx-swap="innerHTML">
+      <span class="add-section__plus" aria-hidden="true">+</span>
+      <input name="name" placeholder="Add section" aria-label="New section name" autocomplete="off" required>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block pane %}{% if detail %}{% include "components/task_detail.html" %}{% endif %}{% endblock %}

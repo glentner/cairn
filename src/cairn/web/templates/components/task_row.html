@@ -1,0 +1,27 @@
+{# One task in the list. A click on the row opens the pane; the checkbox, the title (edited
+   in place) and the grip keep their clicks. Shaped by tasks.row() / tasks.LIST_QUERY. #}
+<div class="task-row{% if task.completed_at %} is-done{% endif %}{% if open_id == task.id %} is-open{% endif %}{% if fresh %} is-fresh{% endif %}"
+     id="task-{{ task.id }}" data-task-id="{{ task.id }}"{% if oob %} hx-swap-oob="true"{% endif %}
+     hx-get="/t/{{ task.id }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/{{ task.id }}"
+     hx-trigger="click[!target.closest('input, button, a, .grip')]" hx-vals='{"from": "row"}'>
+  <span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true"></span>
+  {% with id=task.id, done=task.completed_at, target="closest .task-row" %}{% include "components/check.html" %}{% endwith %}
+  <span class="task-row__name">
+    <input class="task-row__title" name="title" value="{{ task.title }}" aria-label="Task title" autocomplete="off"
+           hx-post="/t/{{ task.id }}" hx-trigger="change" hx-swap="none" data-enter-blurs>
+    {% if task.subtask_count %}
+    <span class="task-row__subs" title="Subtasks done">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>{{ task.subtask_done }}/{{ task.subtask_count }}
+    </span>
+    {% endif %}
+  </span>
+  <span class="task-row__assignee">
+    {% if task.assignee_id %}<span class="avatar {{ task.assignee_colour | colour }}" title="{{ task.assignee_name }}">{{ task.assignee_name | initials }}</span>{% endif %}
+  </span>
+  <span class="task-row__due{% if task.due_date | overdue and not task.completed_at %} is-overdue{% endif %}">
+    {{ task.due_date | relative_date }}{% if task.due_time %} <span class="faint">{{ task.due_time }}</span>{% endif %}
+  </span>
+  <a class="task-row__open" href="/t/{{ task.id }}" hx-get="/t/{{ task.id }}" aria-label="Open {{ task.title }}" title="Details">
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+</div>

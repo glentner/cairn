@@ -16,7 +16,11 @@ from litestar import Litestar, Request, Response
 from litestar.config.csrf import CSRFConfig
 from litestar.datastructures import State
 from litestar.di import Provide
-from litestar.exceptions import NotAuthorizedException, PermissionDeniedException
+from litestar.exceptions import (
+    NotAuthorizedException,
+    NotFoundException,
+    PermissionDeniedException,
+)
 from litestar.plugins.jinja import JinjaTemplateEngine
 from litestar.response import Redirect, Template
 from litestar.static_files import create_static_files_router
@@ -95,6 +99,7 @@ def create_app(config: Settings | None = None) -> Litestar:
         exception_handlers={
             NotAuthorizedException: not_signed_in,
             PermissionDeniedException: not_allowed,
+            NotFoundException: not_found,
         },
         lifespan=[lifespan],
         state=State({"db": db, "config": config}),
@@ -116,3 +121,12 @@ def not_allowed(request: Request, exc: PermissionDeniedException) -> Response:
     if request.url.path.startswith("/api/"):
         return Response({"error": exc.detail}, status_code=403)
     return Template("errors/forbidden.html", context={"message": exc.detail}, status_code=403)
+
+
+def not_found(request: Request, exc: NotFoundException) -> Response:
+    """Missing and invisible look the same: a private project's URL never confirms it exists."""
+    if request.url.path.startswith("/api/"):
+        return Response({"error": "not found"}, status_code=404)
+    if request.headers.get("hx-request"):
+        return Response(None, status_code=404)
+    return Template("errors/not_found.html", status_code=404)

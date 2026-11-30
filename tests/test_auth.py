@@ -36,7 +36,7 @@ def make_invite(browser: Browser, email: str) -> doors.NewDoor:
 def test_first_admin_joins_through_a_door(admin, browser):
     assert admin.is_admin and admin.username == "ada" and admin.email == "ada@example.org"
     home = browser.get("/")
-    assert home.status_code == 200 and "Hello, Ada Example" in home.text
+    assert home.status_code == 200 and "Ada Example" in home.text and "Inbox" in home.text
 
 
 def test_signed_out_pages_redirect_to_sign_in(browser):
@@ -76,7 +76,7 @@ def test_invite_walkthrough_and_its_failures(admin, browser, client):
         password=SECOND_PW,
     )
     assert response.status_code in (302, 303)
-    assert "Hello, Grace Example" in browser.get("/").text
+    assert "Grace Example" in browser.get("/").text
 
     # The spent link refuses a second use.
     again = browser.get(f"/door/{token}")

@@ -1,0 +1,3 @@
+{# The pane's title, edited in place; Enter saves (cairn.js blurs it, and the change posts). #}
+<textarea class="detail__title" id="detail-title-{{ detail.id }}" name="title" rows="1" aria-label="Task title"{% if oob %} hx-swap-oob="true"{% endif %}
+          hx-post="/t/{{ detail.id }}" hx-trigger="change" hx-swap="none" data-enter-blurs>{{ detail.title }}</textarea>

@@ -1,0 +1,7 @@
+{# One project in the sidebar: its emoji or colour dot, its name, a lock when private. #}
+<a class="nav-item {{ p.colour | colour }}" id="nav-project-{{ p.id }}" href="/p/{{ p.id }}" hx-get="/p/{{ p.id }}"
+   data-nav="/p/{{ p.id }}" {% if here == "/p/%d" % p.id %}aria-current="page"{% endif %}>
+  {% if p.icon %}<span class="emoji">{{ p.icon }}</span>{% else %}<span class="emoji"><span class="dot"></span></span>{% endif %}
+  <span class="nav-item__label">{{ p.name }}</span>
+  {% if p.visibility == "private" %}{% include "components/lock.html" %}{% endif %}
+</a>

@@ -6,6 +6,8 @@ the route decorators here are Litestar's, wrapped by `threaded()`.
 `page()` renders a view whole on a direct load and only its fragment on an htmx request:
 view templates start with `{% extends layout %}`, and `layout` is the full app shell or a
 bare fragment depending on who asked. Every view therefore has a URL that loads by itself.
+A full page also gets `nav`, the sidebar's projects, built here once instead of in every
+handler; an htmx fragment doesn't need it, since the sidebar stays put.
 """
 
 from __future__ import annotations
@@ -19,13 +21,13 @@ import litestar
 from litestar import Request
 from litestar.di import NamedDependency
 from litestar.enums import RequestEncodingType
-from litestar.params import Body, FromPath
+from litestar.params import Body, FromPath, FromQuery
 from litestar.response import Template
 
 from cairn.config import Settings
-from cairn.db import Database
+from cairn.db import Database, projects
 
-__all__ = ["FromPath"]
+__all__ = ["FromPath", "FromQuery"]
 
 # What a handler can ask for by name.
 DB = NamedDependency[Database]
@@ -81,9 +83,20 @@ def page(
 ) -> Template:
     """A view: whole page on a direct load, fragment on an htmx request."""
     context.setdefault("layout", FRAGMENT_LAYOUT if is_htmx(request) else layout)
-    context.setdefault("me", request.scope.get("user"))
+    me = context.setdefault("me", request.scope.get("user"))
     context.setdefault("path", request.url.path)
+    if context["layout"] == APP_LAYOUT and me is not None:
+        context.setdefault("nav", navigation(request.app.state.db, me.id))
     return Template(template_name=template, context=context, status_code=status)
+
+
+def navigation(db: Database, user_id: int) -> dict[str, list[Any]]:
+    """The sidebar's projects, split the way it shows them: public, then private."""
+    rows = projects.sidebar(db.read, user_id)
+    return {
+        "public": [p for p in rows if p["visibility"] == "public"],
+        "private": [p for p in rows if p["visibility"] == "private"],
+    }
 
 
 def fragment(template: str, *, status: int = 200, **context: Any) -> Template:

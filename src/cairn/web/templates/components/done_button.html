@@ -1,0 +1,8 @@
+{# The pane's complete button: a pill that fills in the project's colour once done. #}
+<button class="done-btn{% if detail.completed_at %} is-checked{% endif %}{% if detail.completed_at and just_done %} just-done{% endif %}"
+        id="detail-done-{{ detail.id }}" type="button"{% if oob %} hx-swap-oob="true"{% endif %}
+        aria-pressed="{{ 'true' if detail.completed_at else 'false' }}"
+        hx-post="/t/{{ detail.id }}/complete" hx-vals='{"done": "{{ 0 if detail.completed_at else 1 }}"}' hx-target="this" hx-swap="outerHTML">
+  <span class="tick" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg></span>
+  {{ "Completed" if detail.completed_at else "Mark complete" }}
+</button>

@@ -1,0 +1,4 @@
+{# B8's gentle note: the assignee can't see this task, because it lives in private projects. #}
+<div class="field-note" id="assignee-note-{{ detail.id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if hidden_from_assignee %}{{ detail.assignee_name.split()[0] }} can't see this one yet: it lives only in private projects.{% endif %}
+</div>

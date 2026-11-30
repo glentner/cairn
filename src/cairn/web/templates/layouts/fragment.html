@@ -1,3 +1,5 @@
-{# An htmx request gets only the view's main block (and any out-of-band swaps it adds). #}
+{# An htmx request gets only the view's main block. The title comes along (htmx sets it),
+   and the pane is replaced out of band: open with a task, or emptied, so it matches the URL. #}
+<title>{% block title %}Cairn{% endblock %}</title>
 {% block main %}{% endblock %}
-{% block pane %}{% endblock %}
+<div id="pane" hx-swap-oob="innerHTML">{% block pane %}{% endblock %}</div>

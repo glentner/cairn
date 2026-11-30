@@ -1,0 +1,12 @@
+{# The answer to an edit: the piece that asked for it (`main`), then out-of-band copies of
+   the same task elsewhere on the page. See routes/tasks.py → _changed. #}
+{% if main == "row" %}{% include "components/task_row.html" %}
+{% elif main == "subtask" %}{% include "components/subtask.html" %}
+{% elif main == "done" %}{% include "components/done_button.html" %}
+{% endif %}
+{% if oob_row %}{% with task=oob_row, oob=True %}{% include "components/task_row.html" %}{% endwith %}{% endif %}
+{% if oob_parent_row %}{% with task=oob_parent_row, oob=True, just_done=False %}{% include "components/task_row.html" %}{% endwith %}{% endif %}
+{% if oob_pane %}
+{% with oob=True %}{% include "components/done_button.html" %}{% include "components/detail_title.html" %}{% endwith %}
+{% endif %}
+{% if main is none and came_from == "pane" %}{% with oob=True %}{% include "components/assignee_note.html" %}{% endwith %}{% endif %}

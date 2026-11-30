@@ -1,0 +1,50 @@
+{# New project, or a project's settings, in the app's one dialog. Saving reloads the page
+   at the project (HX-Redirect) so the sidebar shows it too. #}
+{% set editing = project is defined and project %}
+{% set can_change_visibility = not editing or (project.owner_id == me.id and not project.is_inbox) %}
+<form class="dialog__card stack" hx-post="{{ '/p/%d' % project.id if editing else '/projects' }}" hx-target="#dialog" hx-swap="innerHTML">
+  <div class="spread">
+    <h2>{{ "Project settings" if editing else "New project" }}</h2>
+    <button class="icon-btn" type="button" data-close-dialog aria-label="Close">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  {% if error %}<div class="notice notice--error" role="alert">{{ error }}</div>{% endif %}
+  <div class="project-form__name">
+    <div class="field project-form__icon">
+      <label for="project-icon">Emoji</label>
+      <input id="project-icon" name="icon" type="text" value="{{ values.icon or '' }}" maxlength="8" placeholder="🌱" autocomplete="off">
+    </div>
+    <div class="field grow">
+      <label for="project-name">Name</label>
+      <input id="project-name" name="name" type="text" value="{{ values.name or '' }}" maxlength="120" required autofocus autocomplete="off">
+    </div>
+  </div>
+  <fieldset class="field swatches">
+    <legend class="label">Colour</legend>
+    {% for name in colours %}
+    <label class="swatch {{ name | colour }}" title="{{ name | capitalize }}">
+      <input type="radio" name="colour" value="{{ name }}" {% if values.colour == name %}checked{% endif %}>
+      <span class="sr-only">{{ name | capitalize }}</span>
+    </label>
+    {% endfor %}
+  </fieldset>
+  {% if can_change_visibility %}
+  <fieldset class="field segmented">
+    <legend class="label">Who can see it</legend>
+    <label><input type="radio" name="visibility" value="private" {% if values.visibility != "public" %}checked{% endif %}>
+      <span>{% include "components/lock.html" %} Only me</span></label>
+    <label><input type="radio" name="visibility" value="public" {% if values.visibility == "public" %}checked{% endif %}>
+      <span>Everyone here</span></label>
+  </fieldset>
+  {% endif %}
+  <div class="actions">
+    {% if editing and not project.is_inbox and not project.archived_at %}
+    <button class="btn btn--quiet btn--danger" type="button" hx-post="/p/{{ project.id }}/archive"
+            hx-confirm="Archive “{{ project.name }}”? It leaves the sidebar; its tasks stay.">Archive</button>
+    <div class="grow"></div>
+    {% endif %}
+    <button class="btn btn--quiet" type="button" data-close-dialog>Cancel</button>
+    <button class="btn btn--primary" type="submit">{{ "Save" if editing else "Create project" }}</button>
+  </div>
+</form>

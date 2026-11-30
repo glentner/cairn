@@ -1,0 +1,9 @@
+{% extends "layouts/bare.html" %}
+{% from "components/empty.html" import empty %}
+{% block title %}Not here · Cairn{% endblock %}
+{% block main %}
+<div class="card">
+  {{ empty("Nothing here", "It may have moved, or it isn't yours to see.") }}
+  <div class="actions" style="justify-content: center"><a class="btn" href="/">Back to Cairn</a></div>
+</div>
+{% endblock %}

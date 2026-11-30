@@ -1,0 +1,16 @@
+{# Notes: Markdown, rendered; a click (or Enter) swaps in the editor, Save swaps it back. #}
+{% if editing %}
+<form class="notes notes--editing" id="notes-{{ detail.id }}" hx-post="/t/{{ detail.id }}/notes" hx-target="this" hx-swap="outerHTML">
+  <textarea name="notes" aria-label="Notes" placeholder="Write in Markdown…" autofocus>{{ detail.notes }}</textarea>
+  <div class="actions">
+    <button class="btn btn--small btn--quiet" type="button" hx-get="/t/{{ detail.id }}/notes" hx-target="#notes-{{ detail.id }}">Cancel</button>
+    <button class="btn btn--small btn--primary" type="submit">Save</button>
+  </div>
+</form>
+{% else %}
+<div class="notes prose" id="notes-{{ detail.id }}" role="button" tabindex="0" title="Edit notes"
+     hx-get="/t/{{ detail.id }}/notes?edit=1" hx-target="this" hx-swap="outerHTML"
+     hx-trigger="click[!target.closest('a')], keydown[key=='Enter']">
+  {% if detail.notes %}{{ detail.notes | markdown }}{% else %}<span class="faint">Add notes…</span>{% endif %}
+</div>
+{% endif %}
