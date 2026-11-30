@@ -11,10 +11,10 @@
    it (as the close button does wider), and cairn.js names it after the list behind.
    Attachments (B22) sit under the notes; on a wide screen a file dropped on the pane uploads
    it, and the pane's left edge is a handle that drags its width (B21, cairn.js). #}
-{% set may_task = can_edit("task", detail.id) %}
-{% set may_assign = can_edit("assign", detail.id) %}
-{% set may_trash = can_edit("trash", detail.id) %}
-{% set may_restore = can_edit("restore", detail.id) %}
+{% set may_task = can_edit(detail.id, "task") %}
+{% set may_assign = can_edit(detail.id, "assign") %}
+{% set may_trash = can_edit(detail.id, "trash") %}
+{% set may_restore = can_edit(detail.id, "restore") %}
 <div class="detail {{ back.colour | colour }}" data-task-id="{{ detail.id }}"
      hx-vals='{"from": "pane", "p": "{{ back.id }}"{% if mine %}, "mine": "1"{% endif %}}'>
   {% set close_to = "/" if mine else "/p/%d" % back.id %}

@@ -11,7 +11,9 @@ covers them too; the list view shows top-level tasks only and the detail pane li
 People (B10) are listed on a task as `involved` or `interested` in `task_person`. My Tasks is
 the tasks assigned to someone or owned by a team they're in (B9), as far as they can see.
 
-Deleting is soft: `deleted_at` sends a task to the trash, and `restore()` brings it back.
+Deleting is soft: `deleted_at` sends a task to the trash, with its live subtasks (each
+recording the task it went with, `trashed_with`), and `restore()` brings back the task and
+exactly those.
 """
 
 from __future__ import annotations
@@ -389,14 +391,36 @@ def set_done(conn: sqlite3.Connection, task_id: int, done: bool) -> None:
     )
 
 
-def trash(conn: sqlite3.Connection, task_id: int) -> None:
+def trash(conn: sqlite3.Connection, task_id: int) -> list[int]:
+    """Send a task to the trash, and every live subtask under it, at any depth, each marked as
+    trashed with it (`trashed_with`). Returns those subtasks' ids."""
+    stamp = now()
     conn.execute(
-        "UPDATE task SET deleted_at = ?, updated_at = ? WHERE id = ?", (now(), now(), task_id)
+        "UPDATE task SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+        (stamp, stamp, task_id),
     )
+    rows = conn.execute(
+        "UPDATE task SET deleted_at = ?, updated_at = ?, trashed_with = ?"
+        " WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL RETURNING id",
+        (stamp, stamp, task_id, json.dumps(descendants(conn, task_id))),
+    )
+    return sorted(r[0] for r in rows)
 
 
-def restore(conn: sqlite3.Connection, task_id: int) -> None:
-    conn.execute("UPDATE task SET deleted_at = NULL, updated_at = ? WHERE id = ?", (now(), task_id))
+def restore(conn: sqlite3.Connection, task_id: int) -> list[int]:
+    """Bring a task back from the trash, and the subtasks that went with it (not one trashed
+    on its own before). Returns those subtasks' ids."""
+    stamp = now()
+    conn.execute(
+        "UPDATE task SET deleted_at = NULL, trashed_with = NULL, updated_at = ? WHERE id = ?",
+        (stamp, task_id),
+    )
+    rows = conn.execute(
+        "UPDATE task SET deleted_at = NULL, trashed_with = NULL, updated_at = ?"
+        " WHERE trashed_with = ? RETURNING id",
+        (stamp, task_id),
+    )
+    return sorted(r[0] for r in rows)
 
 
 def move(

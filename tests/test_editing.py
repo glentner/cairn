@@ -231,7 +231,8 @@ def test_spike_step_11(client, db, people, world, browser):
     assert "<strong>Bo</strong> changed Venue" in history and "Hall B" in history
     assert "<strong>Bo</strong> completed it" in history
     assert "<strong>Bo</strong> reopened it" in history
-    assert history.count("via API") == 3  # the API's title, Venue and reopening
+    assert "<strong>Bo</strong> commented" in history
+    assert history.count("via API") == 4  # the API's title, Venue, reopening and comment
     rows = activity.of_task(db.read, ada.id, w.owned)
     assert {(r["field"], r["via_api"]) for r in rows} >= {
         ("title", 0),
@@ -395,21 +396,31 @@ def test_project_editors_change_the_structure(db, people, world, browser, how):
     )
 
 
-def test_a_field_shared_with_a_project_you_dont_edit_is_not_yours_to_change(
+def test_a_field_is_changed_by_an_editor_of_any_project_you_can_see_showing_it(
     db, people, world, browser
 ):
-    _, bo, _, _ = people
+    """Design §3 → Editing: a field's name and options are project structure. An editor of any
+    project the person can see that shows the field may change it; a private project they can't
+    see showing it too doesn't lock them out. Someone who edits none of them can't."""
+    ada, bo, _, _ = people
     w = world
     mine = make_project(db, bo, "Bo's fair")
     sign_in(browser, "bo")
     made = browser.post(f"/p/{mine}/fields", {"name": "Tent", "type": "text"}, htmx=True)
     assert made.status_code == 200
-    (tent,) = [f.id for f in fields.library(db.read) if f.name == "Tent"]
+    (tent,) = [f.id for f in fields.library(db.read, bo.id) if f.name == "Tent"]
     assert browser.post(f"/f/{tent}", {"name": "Big tent"}, htmx=True).status_code == 204
+    hidden = make_project(db, ada, "Ada's notes", visibility="private")
     with db.write() as conn:
         fields.add_column(conn, w.conference, tent)  # Ada shows it in her project too
-    assert browser.post(f"/f/{tent}", {"name": "My tent"}, htmx=True).status_code == 403
-    assert fields.get(db.read, tent).name == "Big tent"
+        fields.add_column(conn, hidden, tent)  # and in one Bo can't see
+    assert browser.post(f"/f/{tent}", {"name": "My tent"}, htmx=True).status_code == 204
+    assert fields.get(db.read, tent).name == "My tent"
+    sign_in(browser, "cy")  # Cy edits neither project
+    refused = browser.post(f"/f/{tent}", {"name": "Cy's tent"}, htmx=True)
+    assert refused.status_code == 403
+    assert refused.text == "Only the editors of a project showing this field can change it."
+    assert fields.get(db.read, tent).name == "My tent"
 
 
 # The interface shows only what the viewer may use -------------------------------------------
@@ -678,17 +689,19 @@ def test_editing_queries_use_indexes(db, people, world):
 # Every write route asks the rule ------------------------------------------------------------
 
 # Unsafe routes that don't ask `can_edit`, each for a reason: signing in and out, the doors,
-# your own settings and keys, and making a project of your own. Routes guarded by
-# `admins_only` (all of /admin) are allowed by that guard, found below.
+# your own settings, theme and keys, making a project of your own, and adding to your own
+# Inbox. Routes guarded by `admins_only` (all of /admin) are allowed by that guard, found below.
 ALLOWED = {
     ("POST", "/login"),
     ("POST", "/logout"),
     ("POST", "/door/{token:str}"),
     ("POST", "/door/password"),
     ("POST", "/settings/password"),
+    ("POST", "/settings/theme"),
     ("POST", "/settings/keys"),
     ("POST", "/settings/keys/{key_id:int}/revoke"),
     ("POST", "/projects"),
+    ("POST", "/inbox/tasks"),
     ("POST", "/api/v1/auth/token"),
 }
 # Routes whose rule lets anyone who can see the task through: commenting.
@@ -784,6 +797,8 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         ("POST", f"{v1}/tasks/{{task_id:int}}/homes"): {"project_id": w.inbox[bo.id]},
         ("DELETE", f"{v1}/tasks/{{task_id:int}}/homes/{{project_id:int}}"): None,
         ("POST", f"{v1}/tasks/{{task_id:int}}/comments"): {"body": "x"},
+        ("PATCH", f"{v1}/comments/{{comment_id:int}}"): {"body": "x"},
+        ("DELETE", f"{v1}/comments/{{comment_id:int}}"): None,
         ("POST", f"{v1}/tasks/{{task_id:int}}/links"): {"url": "https://example.org/d"},
         ("POST", f"{v1}/projects/{{project_id:int}}/links"): {"url": "https://example.org/e"},
         ("PATCH", f"{v1}/attachments/{{attachment_id:int}}"): {"name": "x"},
@@ -827,3 +842,10 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     for path in ("/t/{task_id:int}/attachments", "/api/v1/tasks/{task_id:int}/attachments"):
         assert ("POST", path) in checked
     assert ("POST", "/a/{attachment_id:int}/trash") in checked
+    for comment_route in (  # editing and deleting a comment, on the pages and through the API
+        ("POST", "/c/{comment_id:int}"),
+        ("POST", "/c/{comment_id:int}/delete"),
+        ("PATCH", "/api/v1/comments/{comment_id:int}"),
+        ("DELETE", "/api/v1/comments/{comment_id:int}"),
+    ):
+        assert comment_route in checked

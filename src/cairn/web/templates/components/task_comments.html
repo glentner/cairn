@@ -1,28 +1,16 @@
 {# A task's conversation, oldest first, and a box to add to it. Anyone who can see the task
-   comments (B19); a comment's author, or an admin, can delete it. Each answer is this block
-   (routes/tasks.py → add_comment, delete_comment). #}
+   comments (B19); a comment's author, or an admin, can edit or delete it. Each answer is this
+   block (routes/tasks.py → add_comment, edit_comment, delete_comment). #}
 <section class="comments" id="comments-{{ detail.id }}">
   <h3 class="detail__label">Comments</h3>
   {% if comments %}
   <ol class="comments__list">
     {% for comment in comments %}
-    <li class="comment">
-      <div class="comment__head">
-        <strong>{{ comment.author_name }}</strong>
-        <span class="faint small">{{ comment.created_at | relative_time }}</span>
-        {% if can_edit("comment_edit", comment.id) %}
-        <button class="icon-btn comment__delete" type="button" aria-label="Delete this comment" title="Delete"
-                hx-post="/c/{{ comment.id }}/delete" hx-target="#comments-{{ detail.id }}" hx-confirm="Delete this comment?" data-confirm-label="Delete">
-          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-        </button>
-        {% endif %}
-      </div>
-      <div class="prose comment__body">{{ comment.body | markdown }}</div>
-    </li>
+    {% include "components/comment.html" %}
     {% endfor %}
   </ol>
   {% endif %}
-  {% if can_edit("comment", detail.id) %}
+  {% if can_edit(detail.id, "comment") %}
   <form class="comment-form" hx-post="/t/{{ detail.id }}/comments" hx-target="#comments-{{ detail.id }}">
     {% if error %}<div class="field-note" role="alert">{{ error }}</div>{% endif %}
     <textarea name="body" rows="2" aria-label="Add a comment" placeholder="Add a comment…" required>{{ draft or "" }}</textarea>

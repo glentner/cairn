@@ -1,5 +1,6 @@
 {# My Tasks: what's assigned to me or to a team I'm on, grouped by when it's due. Each group
-   folds like a section (the browser remembers which). The pane opens beside it. #}
+   folds like a section (the browser remembers which). The pane opens beside it. The
+   quick-add row at the top puts a task in my Inbox, assigned to me (routes/mine.py). #}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
 {% block title %}My Tasks · Cairn{% endblock %}
@@ -19,6 +20,14 @@
   </header>
   <p class="mine__lede muted">Assigned to you, or to a team you're on.</p>
 
+  {# Quick-add (B8): no project, so it lands in your Inbox, assigned to you. #}
+  <form class="add-task add-task--inbox" hx-post="/inbox/tasks" hx-target="#view" hx-swap="innerHTML">
+    <input type="hidden" name="completed" value="{{ '1' if completed else '' }}">
+    <span class="add-task__plus" aria-hidden="true">+</span>
+    <input name="title" placeholder="Add a task to your Inbox…" aria-label="New task in your Inbox"
+           autocomplete="off" enterkeyhint="done" required{% if focus_quick_add %} autofocus{% endif %}>
+  </form>
+
   <div class="list list--mine">
     <div class="list__head" aria-hidden="true">
       <span></span><span></span><span>Task name</span><span>Assignee</span><span>Due date</span><span></span>
@@ -37,12 +46,15 @@
       </header>
       <div class="section__body" id="body-mine-{{ key }}">
         <div class="rows">
-          {% for task in rows %}{% with row_homes=homes_of[task.id] %}{% include "components/task_row.html" %}{% endwith %}{% endfor %}
+          {% for task in rows %}{% with row_homes=homes_of[task.id], fresh=(added and task.id == added) %}{% include "components/task_row.html" %}{% endwith %}{% endfor %}
         </div>
       </div>
     </section>
     {% endfor %}
   </div>
+  <button class="fab" type="button" data-quick-add aria-label="Add a task to your Inbox" title="Add a task">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
 </div>
 {% endblock %}
 {% block pane %}{% if detail %}{% include "components/task_detail.html" %}{% endif %}{% endblock %}

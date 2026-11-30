@@ -20,6 +20,7 @@ class User:
     disabled: bool
     session_epoch: int
     colour: str
+    theme: str = "system"  # 'system', 'light' or 'dark': the person's choice in Settings
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> User:
@@ -32,10 +33,12 @@ class User:
             disabled=bool(row["disabled"]),
             session_epoch=row["session_epoch"],
             colour=row["colour"],
+            theme=row["theme"],
         )
 
 
-_COLUMNS = "id, username, display_name, email, is_admin, disabled, session_epoch, colour"
+_COLUMNS = "id, username, display_name, email, is_admin, disabled, session_epoch, colour, theme"
+THEMES = {"system": "System", "light": "Light", "dark": "Dark"}
 
 
 def get(conn: sqlite3.Connection, user_id: int) -> User | None:
@@ -111,6 +114,12 @@ def set_password(conn: sqlite3.Connection, user_id: int, password_hash: str) -> 
         "UPDATE user SET password_hash = ?, session_epoch = session_epoch + 1 WHERE id = ?",
         (password_hash, user_id),
     )
+
+
+def set_theme(conn: sqlite3.Connection, user_id: int, theme: str) -> None:
+    """Light, dark, or the device's own choice; anything else is ignored."""
+    if theme in THEMES:
+        conn.execute("UPDATE user SET theme = ? WHERE id = ?", (theme, user_id))
 
 
 def set_admin(conn: sqlite3.Connection, user_id: int, is_admin: bool) -> None:

@@ -1,12 +1,12 @@
 {# A task's or a project's attachments (B22): files Cairn stores and links kept elsewhere, in
    one list, each with two icons, its origin and what it is (components/attachment_icons.html).
    A file's name opens its viewer as a sheet (#dialog); a link's opens where it lives, in a new
-   tab, and is never fetched. Who may add or trash (B19): `can_edit(target.kind, target.id)`,
+   tab, and is never fetched. Who may add or trash (B19): `can_edit(target.id, target.kind)`,
    a task's content or a project's structure; everyone else reads the list and downloads.
    Every answer to a change is this block again (routes/attachments.py → _answer). On a wide
    screen a file dropped on the pane uploads it (cairn.js → [data-drop-upload]). #}
 {% from "components/attachment_icons.html" import origin, what %}
-{% set may_attach = can_edit(target.kind, target.id) %}
+{% set may_attach = can_edit(target.id, target.kind) %}
 {% set base = "/t/%d" % target.id if target.kind == "task" else "/p/%d" % target.id %}
 {% set block_id = "attachments-%s-%d" % (target.kind, target.id) %}
 <section class="attachments" id="{{ block_id }}"{% if oob %} hx-swap-oob="true"{% endif %}{% if may_attach %} data-drop-upload="#{{ block_id }} .att-upload"{% endif %}>

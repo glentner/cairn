@@ -3,7 +3,7 @@
    whose choices load each time it opens (fields/picker.html). Nothing inside pushes a URL or
    opens the pane: the row leaves clicks on `.fcell` alone. Someone who can't change the
    task's content (B19) gets the value as plain text, with no popover. #}
-{% set may_value = can_edit("task", task_id) %}
+{% set may_value = can_edit(task_id, "task") %}
 <span class="fcell fcell--{{ field.type }}" hx-push-url="false">
   {% include "components/field_value.html" %}
   {% if field.picked and may_value %}

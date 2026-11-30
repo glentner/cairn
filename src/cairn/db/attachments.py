@@ -8,8 +8,11 @@ sees its task or project (`cairn.db.visibility`); who adds, renames or trashes o
 Trash is soft (`trashed_at`) and restorable; every add, rename, trash and restore is an
 activity row on the task or project, written by `log` in the same transaction.
 
-`sweep` is the scheduler's upkeep: it marks blobs no attachment names, and removes those
-unnamed for 30 days (file and row), so a restore of a recent backup still finds its files.
+`upkeep` is the scheduler's: it marks blobs no attachment names, and removes those unnamed
+for 30 days (file and row), so a restore of a recent backup still finds its files. Its slow
+disk work (walking `files/`, reading strays, clearing old partials) runs outside the write
+lock; only the row changes, and the unlink of each blob whose row goes with it, run inside
+(`sweep`), so an upload naming the same bytes can't slip between the two.
 `verify` checks that every blob a database names is on disk with the right hash (a backup
 run asks it of its fresh copy).
 """
@@ -17,12 +20,13 @@ run asks it of its fresh copy).
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from cairn import files
-from cairn.db import activity, now
+from cairn.db import Database, activity, now
 from cairn.db.activity import Actor
 
 NAME_MAX = 255
@@ -188,29 +192,40 @@ def log(
 # Upkeep -------------------------------------------------------------------------------------
 
 
+def strays(conn: sqlite3.Connection, store: files.Store) -> list[tuple[str, int, str]]:
+    """Files on disk no blob row names (left by a restore of an older backup, or an upload
+    whose row never came): hash, size and type each. Reads only; for outside the write lock."""
+    known = {r[0] for r in conn.execute("SELECT sha256 FROM blob")}
+    found = []
+    for sha in store.stored():
+        if sha in known:
+            continue
+        try:
+            size = store.path(sha).stat().st_size
+            found.append((sha, size, files.detect(store.read_head(sha, files.SNIFF))))
+        except FileNotFoundError:
+            continue  # removed since the walk
+    return found
+
+
 def sweep(
     conn: sqlite3.Connection,
     store: files.Store,
     *,
+    found: Iterable[tuple[str, int, str]] = (),
     at: datetime | None = None,
     grace_days: int = GRACE_DAYS,
 ) -> list[str]:
-    """Blobs no attachment names (trashed ones still do): mark them, unmark any named again,
-    and remove those unnamed for `grace_days` (file, then row). Files on disk that no row
-    names at all (left by a restore of an older backup) get a row and wait the same.
-    Uploads left half-written by a crash (`files/.partial/`, a day old) go too. Returns the
-    hashes removed."""
+    """The row changes of upkeep, inside a write: give `found` strays (`strays`) a row, mark
+    blobs no attachment names (trashed ones still do), unmark any named again, and remove
+    those unnamed for `grace_days` (file, then row). Returns the hashes removed."""
     at = at or datetime.now(UTC)
     stamp = at.strftime("%Y-%m-%dT%H:%M:%SZ")
-    known = {r[0] for r in conn.execute("SELECT sha256 FROM blob")}
-    for sha in store.stored():
-        if sha not in known:
-            size = store.path(sha).stat().st_size
-            mime = files.detect(store.read_head(sha, files.SNIFF))
-            conn.execute(
-                "INSERT INTO blob (sha256, bytes, mime, unreferenced_since) VALUES (?, ?, ?, ?)",
-                (sha, size, mime, stamp),
-            )
+    conn.executemany(
+        "INSERT INTO blob (sha256, bytes, mime, unreferenced_since) VALUES (?, ?, ?, ?)"
+        " ON CONFLICT (sha256) DO NOTHING",
+        [(sha, size, mime, stamp) for sha, size, mime in found],
+    )
     unnamed = "NOT EXISTS (SELECT 1 FROM attachment a WHERE a.blob_id = blob.id)"
     conn.execute(
         f"UPDATE blob SET unreferenced_since = ? WHERE unreferenced_since IS NULL AND {unnamed}",
@@ -224,8 +239,20 @@ def sweep(
     for row in doomed:
         store.remove(row["sha256"])
         conn.execute("DELETE FROM blob WHERE id = ?", (row["id"],))
-    store.clear_partials(older_than=(at - timedelta(days=1)).timestamp())
     return [row["sha256"] for row in doomed]
+
+
+def upkeep(
+    db: Database, store: files.Store, *, at: datetime | None = None, grace_days: int = GRACE_DAYS
+) -> list[str]:
+    """The scheduler's blob upkeep: `strays` and the partials a crash left (a day old) outside
+    the write lock, `sweep` inside it. Returns the hashes removed."""
+    at = at or datetime.now(UTC)
+    found = strays(db.read, store)
+    with db.write() as conn:
+        removed = sweep(conn, store, found=found, at=at, grace_days=grace_days)
+    store.clear_partials(older_than=(at - timedelta(days=1)).timestamp())
+    return removed
 
 
 def verify(conn: sqlite3.Connection, store: files.Store) -> list[str]:

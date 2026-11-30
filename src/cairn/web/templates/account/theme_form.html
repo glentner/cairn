@@ -1,0 +1,15 @@
+{# Settings → Theme: a segmented control, Light, Dark or System, saved as it is picked
+   (routes/account.py → change_theme). Radios underneath, so the keyboard and screen readers
+   treat it as one choice. #}
+<form id="theme-form" class="theme-form" hx-post="/settings/theme" hx-trigger="change" hx-swap="outerHTML">
+  <fieldset class="segmented theme-switch" aria-describedby="theme-note">
+    <legend class="sr-only">Theme</legend>
+    {% for value, label in themes.items() %}
+    <label>
+      <input type="radio" name="theme" value="{{ value }}"{% if me.theme == value %} checked{% endif %}>
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+  </fieldset>
+  <p class="muted small" id="theme-note" role="status">{% if saved %}Saved. {% endif %}System follows this device's light or dark setting.</p>
+</form>

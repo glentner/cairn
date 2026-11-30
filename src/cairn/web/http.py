@@ -12,8 +12,9 @@ every handler; an htmx fragment doesn't need it, since the sidebar stays put.
 
 from __future__ import annotations
 
+import ipaddress
 from collections.abc import Callable
-from functools import partial, wraps
+from functools import cache, partial, wraps
 from typing import Annotated, Any
 
 import anyio
@@ -111,15 +112,55 @@ def fragment(template: str, *, status: int = 200, **context: Any) -> Template:
 def client_ip(request: Request) -> str:
     """The client's address, for rate limits.
 
-    uvicorn already rewrites the peer from the forwarded headers of trusted proxies. Behind
-    Cloudflare, `CAIRN_CLIENT_IP_HEADER=CF-Connecting-IP` names the header that holds the
-    visitor's own address. Sign-in is also limited per account, so a forged header can't
-    buy unlimited password guesses.
+    The immediate peer is the client unless it is a trusted proxy (`CAIRN_TRUSTED_PROXIES`:
+    addresses or CIDRs, comma-separated, or `*` for any). Only then are forwarded headers
+    believed: the header `CAIRN_CLIENT_IP_HEADER` names (`CF-Connecting-IP` behind Cloudflare)
+    if it is set and sent, else the nearest `X-Forwarded-For` entry that isn't itself a trusted
+    proxy. uvicorn's own rewrite is off (`cairn serve`), so the peer here is the real one.
+    Sign-in is also limited per account, so a forged header can't buy unlimited guesses.
     """
-    header = request.app.state.config.client_ip_header
+    config = request.app.state.config
+    peer = request.client.host if request.client else ""
+    if not (peer and trusted_proxy(peer, config.trusted_proxies)):
+        return peer or "unknown"
+    header = config.client_ip_header
     if header and (value := request.headers.get(header, "").strip()):
         return value
-    return request.client.host if request.client else "unknown"
+    chain = [a.strip() for a in request.headers.get("x-forwarded-for", "").split(",")]
+    chain = [a for a in chain if a]
+    for address in reversed(chain):
+        if not trusted_proxy(address, config.trusted_proxies):
+            return address
+    return chain[0] if chain else peer
+
+
+@cache
+def _networks(trusted: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] | None:
+    """`CAIRN_TRUSTED_PROXIES` parsed: None for `*` (anyone), else the networks it lists."""
+    items = [item.strip() for item in trusted.split(",") if item.strip()]
+    if "*" in items:
+        return None
+    networks = []
+    for item in items:
+        try:
+            networks.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            continue  # a host name or a typo trusts nothing
+    return tuple(networks)
+
+
+def trusted_proxy(address: str, trusted: str) -> bool:
+    """Whether `address` is one of the trusted proxies `trusted` lists."""
+    networks = _networks(trusted)
+    if networks is None:
+        return True
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return any(ip in network for network in networks)
 
 
 def checked(form: dict[str, str], name: str) -> bool:
@@ -133,8 +174,9 @@ def actor(request: Request) -> Actor:
 
 
 @pass_context
-def can_edit(context: Any, action: str, target: int) -> bool:
-    """`cairn.db.editing.can_edit` for templates: `{% if can_edit("task", task.id) %}`.
+def can_edit(context: Any, target: int, action: str) -> bool:
+    """`cairn.db.editing.can_edit` for templates, its arguments in the same order (the
+    connection and the user come from the request): `{% if can_edit(task.id, "task") %}`.
 
     The interface offers an edit only when the route behind it will take it, so a field the
     viewer can't change renders as plain text. Answers are kept for the request, since a list

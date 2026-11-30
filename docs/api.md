@@ -44,7 +44,8 @@ public project is not editing it.
   admins. A subtask counts its parent's assignee and team too.
 - **A task's assignments** (assignee, team, the projects it lives in): project editors and
   admins only. An assignee can't hand a task off.
-- **Comments:** anyone who can see the task.
+- **Comments:** anyone who can see the task comments; a comment's author (and admins) edits or
+  deletes it.
 
 A change you may not make answers **403** with the rule in words, the same sentence the web
 page shows, and changes nothing:
@@ -78,6 +79,8 @@ as made through the API.
 | `POST /tasks/{id}/homes` | Add it to another project: `{project_id, section_id?}` (201; project editors). |
 | `DELETE /tasks/{id}/homes/{project_id}` | Take it out of a project; its last one stays (project editors). |
 | `POST /tasks/{id}/comments` | Comment: `{body}` (201; anyone who can see it). |
+| `PATCH /comments/{id}` | Change a comment's words: `{body}` (its author, or an admin). |
+| `DELETE /comments/{id}` | Delete a comment; answers with its task (its author, or an admin). |
 | `GET /my-tasks` | Assigned to you or your teams; `?completed=true` adds done ones. |
 | `GET /tasks/{id}/attachments` | A task's attachments, oldest first (trashed ones left out). |
 | `GET /projects/{id}/attachments` | A project's attachments. |

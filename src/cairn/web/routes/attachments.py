@@ -245,16 +245,23 @@ async def upload(request: Request, target: Target, *, live: bool = False) -> tup
     name = attachments.clean_name(sent.fields.get("name"), sent.filename or "Untitled")
 
     def keep() -> int:
+        # The file goes into place (written, fsync'd, renamed) before the write lock; only the
+        # rows are made inside it. A crash between leaves an unreferenced blob for upkeep.
+        store.keep(sent.received)
         with db.write() as conn:
             require_attach(conn, me, target)
-            store.keep(sent.received)
-            return attachments.add_file(conn, actor(request), target, sent.received, name)
+            made = attachments.add_file(conn, actor(request), target, sent.received, name)
+            if not store.has(sent.received.sha256):
+                # Upkeep removed the stored copy of these bytes since `keep`: put ours back.
+                if not sent.received.partial.exists():
+                    raise Refused(503, "That upload crossed a clean-up. Try it again.")
+                store.keep(sent.received)
+            return made
 
     try:
         attachment_id = await anyio.to_thread.run_sync(keep)
-    except BaseException:
-        store.drop(sent.received)
-        raise
+    finally:
+        store.drop(sent.received)  # the copy of bytes already stored, if one is left
     return attachment_id, sent
 
 

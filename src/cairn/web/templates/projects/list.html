@@ -2,7 +2,7 @@
    section, the sections in order, and an add-section row. The pane opens beside it.
    The project's custom fields (`columns`) follow the due date, each name a small menu, and
    the "+" at the end adds one; their widths set the grid (`--field-cols`).
-   Only the project's editors (B19, `can_edit("project", …)`) get the structure's controls:
+   Only the project's editors (B19, `can_edit(…, "project")`) get the structure's controls:
    settings, the column menus and "+", section names and menus, add-section, add-task and
    dragging. Everyone else reads the same list as plain text.
    On a phone (B18) the round quick-add button at the bottom right focuses the first add-task
@@ -11,7 +11,7 @@
 {% from "components/empty.html" import empty %}
 {% block title %}{{ project.name }} · Cairn{% endblock %}
 {% block main %}
-{% set may_change = can_edit("project", project.id) %}
+{% set may_change = can_edit(project.id, "project") %}
 <div class="project {{ project.colour | colour }}" data-nav-here="{{ here }}" data-project-id="{{ project.id }}"
      data-list-url="{{ here }}{{ '?completed=1' if completed else '' }}">
   <header class="view__header project__header">
@@ -63,7 +63,7 @@
         </button>
         <div class="pop pop--menu" popover id="col-{{ field.id }}" aria-label="{{ field.name }} column">
           <div class="picker">
-            {% if can_edit("field", field.id) %}
+            {% if can_edit(field.id, "field") %}
             <button class="picker__item" type="button" hx-get="/f/{{ field.id }}/edit" hx-target="#dialog" hx-swap="innerHTML"
                     hx-on::after-request="closePopover(this)">Edit field…</button>
             {% endif %}

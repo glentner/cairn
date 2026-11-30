@@ -47,7 +47,7 @@
   <button class="picker__item picker__item--quiet" type="button" name="value" value="" hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">No one</button>
   {% endif %}
 {% endif %}
-{% if field.type != "person" and can_edit("field", field.id) %}
+{% if field.type != "person" and can_edit(field.id, "field") %}
   <div class="picker__foot">
     <button class="picker__item picker__item--quiet" type="button" hx-get="/f/{{ field.id }}/edit" hx-target="#dialog" hx-swap="innerHTML"
             hx-on::after-request="closePopover(this)">Edit options…</button>

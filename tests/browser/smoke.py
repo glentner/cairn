@@ -622,6 +622,7 @@ class Smoke:
         walk_door(fresh, path, SECOND["email"], code)
         fresh.wait_for_url("**/door/password")
         expect(fresh.locator("h1")).to_have_text("Choose a new password")
+        expect(fresh.locator("form")).to_contain_text("revokes your API keys")
         fresh.fill("#password", NEW_PW)
         fresh.fill("#again", NEW_PW)
         fresh.click("button[type=submit]")
@@ -642,12 +643,24 @@ class Smoke:
         stranger.context.close()
         with self.api(old_token) as client:
             ended = client.get("/me").status_code
+            key_id, secret = self.key
+            traded = client.post("/auth/token", json={"key_id": key_id, "secret": secret})
         check(ended == 401, f"a token from before the reset answered {ended}")
+        check(traded.status_code == 401, f"the key from before the reset traded: {traded}")
         old.context.close()
         self.pages["bo"] = self.pages.pop("bo-after")
+        # The reset revoked Bo's keys: he makes a new one for the steps after.
+        fresh.goto("/settings")
+        fresh.fill("#key-label", "Smoke assistant, again")
+        fresh.get_by_role("button", name="Make a key").click()
+        expect(fresh.locator("#new-key-secret")).to_be_visible()
+        self.key = (
+            fresh.locator("#new-key-id").inner_text(),
+            fresh.locator("#new-key-secret").inner_text(),
+        )
         return (
             "reset door walked, new password set; the old session is signed out, the old "
-            "password and an old token refused"
+            "password, an old token and the old API key refused"
         )
 
     # Step 9 --------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 {# The round checkbox. Completing fills it in the project's colour with a small bloom (CSS).
    Needs `id`, `done`, and `target` (the element the answer replaces). Someone who can't
    change the task (B19) sees the same circle as a plain mark, with nothing to press. #}
-{% if not can_edit("task", id) %}
+{% if not can_edit(id, "task") %}
 <span class="tick tick--still{% if done %} is-checked{% endif %}" role="img" aria-label="{{ 'Completed' if done else 'Not completed' }}">
   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
 </span>

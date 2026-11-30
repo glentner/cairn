@@ -12,7 +12,7 @@ HELP = f"""\
 {USAGE}
 
 Run the web app. Defaults come from CAIRN_SERVER_HOST and CAIRN_SERVER_PORT
-(127.0.0.1:8000). Forwarded headers are trusted only from CAIRN_TRUSTED_PROXIES.
+(127.0.0.1:8000). Forwarded headers are believed only from CAIRN_TRUSTED_PROXIES.
 
 options:
   --host ADDR    Address to bind.
@@ -41,8 +41,7 @@ class Serve(Application):
             host=self.host or config.host,
             port=self.port or config.port,
             workers=1,
-            proxy_headers=True,
-            forwarded_allow_ips=config.trusted_proxies,
+            proxy_headers=False,  # the app reads forwarded headers itself (http.client_ip)
             server_header=False,
             log_level="info",
         )

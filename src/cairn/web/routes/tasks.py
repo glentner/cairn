@@ -384,8 +384,10 @@ def trash_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> 
     task = task_or_404(db.read, request.user, task_id)
     editing.require(db.read, request.user, task_id, Action.TRASH)
     with db.write() as conn:
-        tasks.trash(conn, task_id)
-        activity.task(conn, actor(request), task_id, "trashed", bool(task["deleted_at"]), True)
+        who = actor(request)
+        for sub in tasks.trash(conn, task_id):
+            activity.task(conn, who, sub, "trashed", False, True)
+        activity.task(conn, who, task_id, "trashed", bool(task["deleted_at"]), True)
     context = _pane_after(db.read, request.user, task_id, data)
     return fragment("components/task_detail.html", **context, remove_row=task["parent_id"] is None)
 
@@ -395,8 +397,10 @@ def restore_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -
     task = task_or_404(db.read, request.user, task_id)
     editing.require(db.read, request.user, task_id, Action.TRASH, "bring it back")
     with db.write() as conn:
-        tasks.restore(conn, task_id)
-        activity.task(conn, actor(request), task_id, "trashed", bool(task["deleted_at"]), False)
+        who = actor(request)
+        for sub in tasks.restore(conn, task_id):
+            activity.task(conn, who, sub, "trashed", True, False)
+        activity.task(conn, who, task_id, "trashed", bool(task["deleted_at"]), False)
     return fragment(
         "components/task_detail.html", **_pane_after(db.read, request.user, task_id, data)
     )
@@ -659,22 +663,68 @@ def add_comment(request: Request, db: DB, task_id: FromPath[int], data: Form) ->
     editing.require(db.read, request.user, task_id, Action.COMMENT)
     try:
         with db.write() as conn:
-            comments.add(conn, task_id, request.user.id, data.get("body", ""))
+            made = comments.add(conn, task_id, request.user.id, data.get("body", ""))
+            comments.log(
+                conn, actor(request), task_id, None, comments.ref(comments.get(conn, made))
+            )
     except comments.Invalid as error:
         return _comments(db.read, task, error=str(error), draft=data.get("body", ""))
+    return _comments(db.read, task)
+
+
+def comment_or_404(
+    conn: sqlite3.Connection, me: User, comment_id: int
+) -> tuple[sqlite3.Row, sqlite3.Row]:
+    """A live comment on a task the viewer can see, and that task."""
+    found = comments.get(conn, comment_id)
+    if found is None or found["deleted_at"] is not None:
+        raise NotFoundException()
+    return found, task_or_404(conn, me, found["task_id"])
+
+
+def _comment(conn: sqlite3.Connection, comment_id: int, task: sqlite3.Row, **extra: Any):
+    shown = next(c for c in comments.of_task(conn, task["id"]) if c["id"] == comment_id)
+    return fragment("components/comment.html", comment=shown, detail=task, **extra)
+
+
+@get("/c/{comment_id:int}")
+def show_comment(request: Request, db: DB, comment_id: FromPath[int]) -> Template:
+    """One comment as the conversation shows it (what *Cancel* on its editor asks for)."""
+    _, task = comment_or_404(db.read, request.user, comment_id)
+    return _comment(db.read, comment_id, task)
+
+
+@get("/c/{comment_id:int}/edit")
+def edit_comment_form(request: Request, db: DB, comment_id: FromPath[int]) -> Template:
+    """The comment, as a box to change its words in; its author's, or an admin's."""
+    _, task = comment_or_404(db.read, request.user, comment_id)
+    editing.require(db.read, request.user, comment_id, Action.COMMENT_EDIT, "a comment")
+    return _comment(db.read, comment_id, task, editing_comment=True)
+
+
+@post("/c/{comment_id:int}")
+def edit_comment(request: Request, db: DB, comment_id: FromPath[int], data: Form) -> Template:
+    """Its author, or an admin, edits a comment; answered as the conversation."""
+    found, task = comment_or_404(db.read, request.user, comment_id)
+    editing.require(db.read, request.user, comment_id, Action.COMMENT_EDIT, "a comment")
+    try:
+        with db.write() as conn:
+            comments.edit(conn, comment_id, data.get("body", ""))
+            after = comments.ref(comments.get(conn, comment_id))
+            comments.log(conn, actor(request), task["id"], comments.ref(found), after)
+    except comments.Invalid as error:
+        return _comment(db.read, comment_id, task, editing_comment=True, error=str(error))
     return _comments(db.read, task)
 
 
 @post("/c/{comment_id:int}/delete")
 def delete_comment(request: Request, db: DB, comment_id: FromPath[int]) -> Template:
     """Its author, or an admin, deletes a comment (softly); answered as the conversation."""
-    found = comments.get(db.read, comment_id)
-    if found is None or found["deleted_at"] is not None:
-        raise NotFoundException()
-    task = task_or_404(db.read, request.user, found["task_id"])
+    found, task = comment_or_404(db.read, request.user, comment_id)
     editing.require(db.read, request.user, comment_id, Action.COMMENT_EDIT, "a comment")
     with db.write() as conn:
         comments.delete(conn, comment_id)
+        comments.log(conn, actor(request), task["id"], comments.ref(found), None)
     return _comments(db.read, task)
 
 
@@ -735,6 +785,9 @@ ROUTES = [
     set_person,
     remove_person,
     add_comment,
+    show_comment,
+    edit_comment_form,
+    edit_comment,
     delete_comment,
     restore_value,
 ]

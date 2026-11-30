@@ -2,7 +2,11 @@
 {% block title %}Settings · Cairn{% endblock %}
 {% block main %}
 <header class="view__header"><h1>Settings</h1></header>
-<section class="card stack" style="max-width: 520px">
+<section class="card stack settings-theme" style="max-width: 520px">
+  <h2>Theme</h2>
+  {% include "account/theme_form.html" %}
+</section>
+<section class="card stack" style="max-width: 520px; margin-top: var(--s5)">
   <h2>Password</h2>
   {% include "account/password_form.html" %}
 </section>

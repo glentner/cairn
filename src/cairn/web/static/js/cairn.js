@@ -685,14 +685,15 @@ document.addEventListener("drop", async (event) => {
   for (const file of event.dataTransfer.files) await uploadOne(selector, file);
 });
 
-// The pane's width (B21): its left edge drags it, from 360 px up to what leaves the list 420.
+// The pane's width (B21): its left edge drags it, from 360 px up to 70% of the view, over
+// which it lies (the list keeps its width).
 // The width is kept per device (base.html applies it before first paint); a double-click
 // resets it; the handle is a focusable separator the arrow keys move (Shift: farther).
 const PANE_W = "cairn:pane-w";
 
 function paneBounds() {
   const main = document.getElementById("main");
-  return { min: 360, max: Math.max(360, (main?.clientWidth || 0) - 420) };
+  return { min: 360, max: Math.max(360, Math.floor((main?.clientWidth || 0) * 0.7)) };
 }
 
 function describeHandle() {
@@ -787,3 +788,25 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
   });
 }
+
+// The theme (Settings): saving it answers `HX-Trigger: cairn:theme`, and the page switches at
+// once, as the next page load would draw it from the server: data-theme on <html> (none for
+// System), and the color-scheme and theme-color metas to match.
+document.addEventListener("cairn:theme", (event) => {
+  const theme = event.detail?.value;
+  const root = document.documentElement;
+  const chosen = theme === "light" || theme === "dark" ? theme : "";
+  if (chosen) root.dataset.theme = chosen;
+  else delete root.dataset.theme;
+  const scheme = document.querySelector('meta[name="color-scheme"]');
+  if (!scheme) return;
+  scheme.content = chosen || "light dark";
+  document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.remove());
+  for (const each of chosen ? [chosen] : ["light", "dark"]) {
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.content = scheme.dataset[each];
+    if (!chosen) meta.media = `(prefers-color-scheme: ${each})`;
+    scheme.after(meta);
+  }
+});

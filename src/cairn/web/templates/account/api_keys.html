@@ -44,3 +44,4 @@
   {{ empty("No keys yet", "A key lets a program, like an assistant, work as you.", compact=True) }}
   {% endif %}
 </div>
+{% if revoked %}<li id="nudge-key-{{ revoked }}" hx-swap-oob="delete"></li>{% endif %}

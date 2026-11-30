@@ -1,7 +1,7 @@
 {# The task's owning team (B9), a select dressed as the team's pill. Redrawn out of band after
    an edit from the pane, so the pill takes the new team's colour. Plain text for someone who
    can't change the task's assignments (B19). #}
-{% if not can_edit("assign", detail.id) %}
+{% if not can_edit(detail.id, "assign") %}
 <span id="team-{{ detail.id }}" class="{% if detail.team_id %}pill {{ detail.team_colour | colour }}{% else %}faint{% endif %}"{% if oob %} hx-swap-oob="true"{% endif %}>{{ detail.team_name or "No team" }}</span>
 {% else %}
 <select id="team-{{ detail.id }}" name="team_id" class="pill-select{% if detail.team_id %} has-value {{ detail.team_colour | colour }}{% endif %}"

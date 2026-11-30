@@ -712,8 +712,7 @@ def test_unreferenced_blobs_wait_thirty_days(client, db, people, world, browser,
     now = datetime.now(UTC)
 
     def sweep(at):
-        with db.write() as conn:
-            return attachments.sweep(conn, store, at=at)
+        return attachments.upkeep(db, store, at=at)
 
     assert sweep(now) == []
     marked = db.read.execute("SELECT * FROM blob WHERE sha256 = ?", (orphan.sha256,)).fetchone()
@@ -778,8 +777,10 @@ def test_restore_says_whether_the_files_are_there(tmp_path, capsys, monkeypatch)
 # The schema ----------------------------------------------------------------------------------
 
 
-def test_the_migration_is_additive(tmp_path):
+def test_the_migration_is_additive(tmp_path, monkeypatch):
     path = tmp_path / "cairn.db"
+    up_to_4 = migrate.available()[:4]
+    monkeypatch.setattr(migrate, "available", lambda: up_to_4)
     with Database(path) as database:
         for m in migrate.available()[:3]:
             with database.write() as conn:
@@ -876,7 +877,11 @@ def test_the_pane_has_a_resize_handle(client, db, people, world, browser):
     head = page.split("</head>")[0]
     assert 'localStorage.getItem("cairn:pane-w")' in head and "try{" in head
     css = (Path(files.__file__).parent / "web/static/css/cairn.css").read_text()
-    assert "clamp(360px, var(--pane-w" in css and "calc(100% - 420px)" in css
+    # On a wide screen it lies over the list (which keeps its width), up to 70% of the view.
+    assert "--pane-now: clamp(360px, var(--pane-w, min(480px, 46vw)), max(360px, (100vw" in css
+    wide = css.split("@media (min-width: 1100px) {\n  :root {\n    --pane-now")[1]
+    wide = wide.split("\n}\n")[0]
+    assert "position: absolute" in wide and "right: var(--pane-now)" in wide
 
 
 def test_project_header_paperclip(client, db, people, world, browser):

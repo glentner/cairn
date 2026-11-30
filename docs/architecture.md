@@ -46,9 +46,9 @@ project and the private projects they own; a task is visible when one of its hom
 **Editing** is one rule in one place too (`cairn.db.editing.can_edit(conn, user, target,
 action)`), and it asks visibility first. Every write route, page, fragment or `/api/v1`, calls
 it (`editing.require`) before writing: a refusal is a 403 naming the rule, plain text for htmx
-(shown in the toast), `{"error": …}` for the API. Templates ask the same function
-(`can_edit("task", id)`), so a control appears only where the route will take it; anything else
-renders as plain text. `tests/test_editing.py` walks every unsafe route and fails on one that
+(shown in the toast), `{"error": …}` for the API. Templates ask the same function, its
+arguments in the same order (`can_edit(id, "task")`), so a control appears only where the route
+will take it; anything else renders as plain text. `tests/test_editing.py` walks every unsafe route and fails on one that
 doesn't ask.
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
@@ -81,7 +81,8 @@ alone. A backup run checks every blob its copy names; the scheduler removes blob
 names only after 30 days.
 
 **Phone and installable (B18).** One set of templates for every width; cairn.css → "Layout
-by width" has the three layouts (wide 1100 px and up: three zones; medium: a top bar whose
+by width" has the three layouts (wide 1100 px and up: three zones, the pane lying over the
+list's right side so the list never narrows; medium: a top bar whose
 mark opens the sidebar as a drawer, and the pane as a sheet from the right; narrow, below
 720: one column, the task as a full-screen sheet with a back control, rows folding their meta
 under the title, quick-add floating) and the touch rules (44 px targets, 16 px fields, nothing
@@ -97,6 +98,9 @@ radii `--r1`…`--r3`, motion `--fast`/`--mid`/`--slow` with `--spring`. The mar
 component, `components/cairn_motion.html` (`cairn(size, motion)`): three stones coloured by
 `--stone-1`, `--stone-2` and `--capstone` (the capstone takes `--tint-dot` beside a project), and
 its motions `settle`, `cascade` and `loading`. The wordmark alone uses `--font-brand`.
+Each colour token holds its light and dark values (`light-dark()`); `color-scheme` on `:root`
+picks one, from the device or from the person's choice in Settings, which `base.html` writes
+as `data-theme` on `<html>` (`user.theme`).
 
 ## Working on it
 

@@ -1,6 +1,6 @@
 """The API's writes: change a project, add a section, add a task to a project, change a task
-(its fields, custom-field values, section, completion), give it a home or take one away, and
-comment on it.
+(its fields, custom-field values, section, completion), give it a home or take one away,
+comment on it, and edit or delete a comment.
 
 Each write is one small action function (`change_project`, `add_section`, `add_task`,
 `change_task`, `add_home`, `remove_home`) that its route goes through. The route has already
@@ -311,14 +311,62 @@ def add_comment(
             comment_id = comments.add(conn, task_id, request.user.id, data.body)
         except comments.Invalid as error:
             raise Invalid(str(error)) from None
-    made = comments.get(db.read, comment_id)
+        comments.log(
+            conn, actor(request), task_id, None, comments.ref(comments.get(conn, comment_id))
+        )
+    return _comment(db.read, comment_id)
+
+
+def _comment(conn: sqlite3.Connection, comment_id: int) -> schemas.Comment:
+    made = conn.execute(
+        "SELECT c.id, c.author_id, u.display_name AS author_name, c.body, c.created_at,"
+        " c.edited_at FROM comment c JOIN user u ON u.id = c.author_id WHERE c.id = ?",
+        (comment_id,),
+    ).fetchone()
     return schemas.Comment(
         id=made["id"],
-        author=schemas.Ref(id=request.user.id, name=request.user.display_name),
+        author=schemas.Ref(id=made["author_id"], name=made["author_name"]),
         body=made["body"],
         created_at=made["created_at"],
         edited_at=made["edited_at"],
     )
+
+
+def _live_comment_or_404(conn: sqlite3.Connection, me: User, comment_id: int) -> sqlite3.Row:
+    """A live comment on a live task the caller can see."""
+    found = comments.get(conn, comment_id)
+    if found is None or found["deleted_at"] is not None:
+        raise NotFoundException()
+    live_task_or_404(conn, me, found["task_id"])
+    return found
+
+
+@patch("/comments/{comment_id:int}")
+def update_comment(
+    request: Request, db: DB, comment_id: FromPath[int], data: JSONBody[schemas.NewComment]
+) -> schemas.Comment:
+    """Change a comment's words: its author's, or an admin's."""
+    found = _live_comment_or_404(db.read, request.user, comment_id)
+    with db.write() as conn:
+        editing.require(conn, request.user, comment_id, Action.COMMENT_EDIT, "a comment")
+        try:
+            comments.edit(conn, comment_id, data.body)
+        except comments.Invalid as error:
+            raise Invalid(str(error)) from None
+        after = comments.ref(comments.get(conn, comment_id))
+        comments.log(conn, actor(request), found["task_id"], comments.ref(found), after)
+    return _comment(db.read, comment_id)
+
+
+@delete("/comments/{comment_id:int}")
+def delete_comment(request: Request, db: DB, comment_id: FromPath[int]) -> schemas.TaskDetail:
+    """Delete a comment (softly): its author's, or an admin's. Answers with the task."""
+    found = _live_comment_or_404(db.read, request.user, comment_id)
+    with db.write() as conn:
+        editing.require(conn, request.user, comment_id, Action.COMMENT_EDIT, "a comment")
+        comments.delete(conn, comment_id)
+        comments.log(conn, actor(request), found["task_id"], comments.ref(found), None)
+    return shape.task_detail(db.read, request.user, found["task_id"])
 
 
 ROUTES = [
@@ -329,4 +377,6 @@ ROUTES = [
     create_home,
     delete_home,
     add_comment,
+    update_comment,
+    delete_comment,
 ]

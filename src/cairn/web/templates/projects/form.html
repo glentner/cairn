@@ -3,7 +3,7 @@
    editors (B19); public or private is the owner's alone, and the Editors control below the
    form answers for itself (projects/editors.html). #}
 {% set editing = project is defined and project %}
-{% set can_change_visibility = not editing or can_edit("visibility", project.id) %}
+{% set can_change_visibility = not editing or can_edit(project.id, "visibility") %}
 <div class="dialog__card stack project-settings">
 <form class="stack" hx-post="{{ '/p/%d' % project.id if editing else '/projects' }}" hx-target="#dialog" hx-swap="innerHTML">
   <div class="spread">

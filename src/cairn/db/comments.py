@@ -1,12 +1,19 @@
-"""Comments on a task: its conversation, oldest first. Deleting one is soft (`deleted_at`).
+"""Comments on a task: its conversation, oldest first. Editing one stamps `edited_at`;
+deleting one is soft (`deleted_at`).
 
-Who may comment, and who may delete a comment, is `cairn.db.editing`'s question (B19):
-anyone who can see the task comments; the author, or an admin, deletes.
+Who may comment, and who may edit or delete a comment, is `cairn.db.editing`'s question
+(B19): anyone who can see the task comments; the author, or an admin, edits and deletes.
+Each add, edit and delete is an activity row on the task (`log`), field `comment`, its value
+`{id, body}`, written by the caller in the same transaction.
 """
 
 from __future__ import annotations
 
 import sqlite3
+from typing import Any
+
+from cairn.db import activity, now
+from cairn.db.activity import Actor
 
 
 def of_task(conn: sqlite3.Connection, task_id: int) -> list[sqlite3.Row]:
@@ -35,17 +42,29 @@ def get(conn: sqlite3.Connection, comment_id: int) -> sqlite3.Row | None:
     ).fetchone()
 
 
-def add(conn: sqlite3.Connection, task_id: int, author_id: int, body: str) -> int:
-    """A new comment at the end of the conversation; Markdown, rendered when shown."""
+def clean(body: str | None) -> str:
     body = (body or "").replace("\r\n", "\n").strip()
     if not body:
         raise Invalid("Say something first.")
     if len(body) > BODY_MAX:
         raise Invalid(f"Comments stop at {BODY_MAX} characters.")
+    return body
+
+
+def add(conn: sqlite3.Connection, task_id: int, author_id: int, body: str) -> int:
+    """A new comment at the end of the conversation; Markdown, rendered when shown."""
     return conn.execute(
         "INSERT INTO comment (task_id, author_id, body) VALUES (?, ?, ?) RETURNING id",
-        (task_id, author_id, body),
+        (task_id, author_id, clean(body)),
     ).fetchone()[0]
+
+
+def edit(conn: sqlite3.Connection, comment_id: int, body: str) -> None:
+    """Replace a comment's words, stamping `edited_at` (unless nothing changed)."""
+    conn.execute(
+        "UPDATE comment SET body = ?1, edited_at = ?2 WHERE id = ?3 AND body IS NOT ?1",
+        (clean(body), now(), comment_id),
+    )
 
 
 def delete(conn: sqlite3.Connection, comment_id: int) -> None:
@@ -53,3 +72,14 @@ def delete(conn: sqlite3.Connection, comment_id: int) -> None:
         "UPDATE comment SET deleted_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?",
         (comment_id,),
     )
+
+
+def ref(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    """A comment as the activity log keeps it."""
+    return {"id": row["id"], "body": row["body"]} if row else None
+
+
+def log(conn: sqlite3.Connection, who: Actor, task_id: int, before: Any, after: Any) -> int | None:
+    """One activity row on the task, field `comment`: before and after as `ref` gives them
+    (None before an add, None after a delete)."""
+    return activity.task(conn, who, task_id, "comment", before, after)

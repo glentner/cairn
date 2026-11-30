@@ -10,7 +10,7 @@
       {% if home.icon %}<span class="chip__icon">{{ home.icon }}</span>{% else %}<span class="dot"></span>{% endif %}
       <span>{{ home.name }}</span><span class="chip__section">{{ home.section_name or "No section" }}</span>
     </a>
-    {% if not parent and can_edit("project", home.id) %}
+    {% if not parent and can_edit(home.id, "project") %}
     <button class="chip__x" type="button" aria-label="Remove from {{ home.name }}" title="Remove from {{ home.name }}"
             hx-post="/t/{{ detail.id }}/homes/{{ home.id }}/remove" hx-target="#pane" hx-swap="innerHTML">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>

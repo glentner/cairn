@@ -2,7 +2,8 @@
  *
  * Soft and rounded: the system font, an 8-point grid, radii of 10/14/20, layered shadows,
  * hairlines instead of grids, twelve pastels each with a dark twin. Light and dark follow
- * the system. Motion is short and springy, and stops for prefers-reduced-motion.
+ * the system, or the person's choice in Settings (data-theme on <html>). Motion is short
+ * and springy, and stops for prefers-reduced-motion.
  */
 
 /* The wordmark's face: Nunito ExtraBold (800), latin subset, SIL Open Font License 1.1
@@ -19,9 +20,18 @@
 
 /* Tokens ----------------------------------------------------------------------------- */
 
-:root {
-  color-scheme: light dark;
+/* Light and dark. Each colour token holds both of its values (`light-dark()`), and the
+   computed `color-scheme` picks one: the device's own choice, unless the person chose one in
+   Settings, which the server writes on <html> as data-theme (so nothing flashes). These three
+   rules are the only place the scheme is decided. Shadows keep each scheme's own layers, the
+   other scheme's drawn transparent. */
+:root { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; }
+}
+:root[data-theme="dark"] { color-scheme: dark; }
 
+:root {
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Helvetica Neue",
     Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -34,85 +44,59 @@
   --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
   --fast: 150ms; --mid: 200ms; --slow: 250ms;
 
-  --bg: #f6f5f3;
-  --surface: #ffffff;
-  --surface-2: #fbfaf9;
-  --sidebar: rgba(246, 244, 241, 0.72);
-  --ink: #1d1d1f;
-  --ink-2: #55555c;
-  --ink-3: #8a8a92;
-  --hairline: rgba(0, 0, 0, 0.07);
-  --hover: rgba(0, 0, 0, 0.035);
-  --selected: rgba(10, 132, 255, 0.09);
-  --accent: #0a84ff;
+  --bg: light-dark(#f6f5f3, #161618);
+  --surface: light-dark(#ffffff, #1e1e21);
+  --surface-2: light-dark(#fbfaf9, #232327);
+  --sidebar: light-dark(rgba(246, 244, 241, 0.72), rgba(30, 30, 33, 0.66));
+  --ink: light-dark(#1d1d1f, #f2f2f4);
+  --ink-2: light-dark(#55555c, #b4b4bc);
+  --ink-3: light-dark(#8a8a92, #82828c);
+  --hairline: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.08));
+  --hover: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.045));
+  --selected: light-dark(rgba(10, 132, 255, 0.09), rgba(64, 156, 255, 0.16));
+  --accent: light-dark(#0a84ff, #409cff);
   --accent-ink: #ffffff;
-  --danger: #e5484d;
-  --danger-soft: #fde8e8;
-  --focus: rgba(10, 132, 255, 0.45);
+  --danger: light-dark(#e5484d, #ff6369);
+  --danger-soft: light-dark(#fde8e8, rgba(255, 99, 105, 0.14));
+  --focus: light-dark(rgba(10, 132, 255, 0.45), rgba(64, 156, 255, 0.55));
 
   /* The mark (B17, study 2 p. 8): grey stones and a coral capstone. */
-  --stone-1: #6e6459;
-  --stone-2: #a69c8f;
-  --capstone: #e8634d;
+  --stone-1: light-dark(#6e6459, #c9bfb2);
+  --stone-2: light-dark(#a69c8f, #8a8075);
+  --capstone: light-dark(#e8634d, #ff8a73);
 
-  --shadow-1: 0 1px 1px rgba(0, 0, 0, 0.03), 0 1px 3px rgba(0, 0, 0, 0.05);
-  --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.06);
-  --shadow-3: 0 2px 6px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(0, 0, 0, 0.10),
-    0 24px 64px rgba(0, 0, 0, 0.06);
+  /* The pane's left-side shadow, where it lies over the list on a wide screen. */
+  --pane-edge: light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.55));
+
+  --shadow-1:
+    0 1px 1px light-dark(rgba(0, 0, 0, 0.03), transparent),
+    0 1px 3px light-dark(rgba(0, 0, 0, 0.05), transparent),
+    0 1px 2px light-dark(transparent, rgba(0, 0, 0, 0.4));
+  --shadow-2:
+    0 1px 2px light-dark(rgba(0, 0, 0, 0.04), transparent),
+    0 4px 12px light-dark(rgba(0, 0, 0, 0.06), transparent),
+    0 2px 4px light-dark(transparent, rgba(0, 0, 0, 0.35)),
+    0 6px 16px light-dark(transparent, rgba(0, 0, 0, 0.3));
+  --shadow-3:
+    0 2px 6px light-dark(rgba(0, 0, 0, 0.05), transparent),
+    0 12px 32px light-dark(rgba(0, 0, 0, 0.10), transparent),
+    0 24px 64px light-dark(rgba(0, 0, 0, 0.06), transparent),
+    0 4px 12px light-dark(transparent, rgba(0, 0, 0, 0.4)),
+    0 20px 48px light-dark(transparent, rgba(0, 0, 0, 0.45));
 
   /* Twelve pastels: a soft fill and the ink that reads on it. */
-  --sky: #dcecff;      --sky-ink: #1f5fa8;      --sky-dot: #5aa2f5;
-  --lilac: #ece4ff;    --lilac-ink: #5b3fb0;    --lilac-dot: #9a7cf0;
-  --rose: #ffe1ea;     --rose-ink: #a8325a;     --rose-dot: #f07aa0;
-  --peach: #ffe7d6;    --peach-ink: #a5501b;    --peach-dot: #f4a06b;
-  --butter: #fff3c4;   --butter-ink: #85650a;   --butter-dot: #e9c43c;
-  --mint: #d9f6e8;     --mint-ink: #1f7a52;     --mint-dot: #4cc690;
-  --sage: #e6efdc;     --sage-ink: #4b6a2a;     --sage-dot: #8fb565;
-  --teal: #d5f1f2;     --teal-ink: #17707a;     --teal-dot: #3fb5c0;
-  --lavender: #e7e8ff; --lavender-ink: #3f45a8; --lavender-dot: #7c83ee;
-  --coral: #ffe0dc;    --coral-ink: #b0392b;    --coral-dot: #f2776a;
-  --sand: #f1e9df;     --sand-ink: #6e5537;     --sand-dot: #c3a27c;
-  --slate: #e8eaee;    --slate-ink: #48505e;    --slate-dot: #8d96a6;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161618;
-    --surface: #1e1e21;
-    --surface-2: #232327;
-    --sidebar: rgba(30, 30, 33, 0.66);
-    --ink: #f2f2f4;
-    --ink-2: #b4b4bc;
-    --ink-3: #82828c;
-    --hairline: rgba(255, 255, 255, 0.08);
-    --hover: rgba(255, 255, 255, 0.045);
-    --selected: rgba(64, 156, 255, 0.16);
-    --accent: #409cff;
-    --danger: #ff6369;
-    --danger-soft: rgba(255, 99, 105, 0.14);
-    --focus: rgba(64, 156, 255, 0.55);
-
-    --stone-1: #c9bfb2;
-    --stone-2: #8a8075;
-    --capstone: #ff8a73;
-
-    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-2: 0 2px 4px rgba(0, 0, 0, 0.35), 0 6px 16px rgba(0, 0, 0, 0.3);
-    --shadow-3: 0 4px 12px rgba(0, 0, 0, 0.4), 0 20px 48px rgba(0, 0, 0, 0.45);
-
-    --sky: #1d3350;      --sky-ink: #a9cfff;
-    --lilac: #2e2650;    --lilac-ink: #cbb8ff;
-    --rose: #4a2232;     --rose-ink: #ffb3ca;
-    --peach: #4a2f1e;    --peach-ink: #ffc59e;
-    --butter: #423819;   --butter-ink: #f5dc85;
-    --mint: #17392b;     --mint-ink: #94e6bf;
-    --sage: #2b3522;     --sage-ink: #c3dca3;
-    --teal: #163a3d;     --teal-ink: #8fdde4;
-    --lavender: #262a52; --lavender-ink: #b8bcff;
-    --coral: #4a2420;    --coral-ink: #ffb0a6;
-    --sand: #3a3026;     --sand-ink: #e3cdb2;
-    --slate: #2c2f36;    --slate-ink: #c3c9d4;
-  }
+  --sky: light-dark(#dcecff, #1d3350);      --sky-ink: light-dark(#1f5fa8, #a9cfff);      --sky-dot: #5aa2f5;
+  --lilac: light-dark(#ece4ff, #2e2650);    --lilac-ink: light-dark(#5b3fb0, #cbb8ff);    --lilac-dot: #9a7cf0;
+  --rose: light-dark(#ffe1ea, #4a2232);     --rose-ink: light-dark(#a8325a, #ffb3ca);     --rose-dot: #f07aa0;
+  --peach: light-dark(#ffe7d6, #4a2f1e);    --peach-ink: light-dark(#a5501b, #ffc59e);    --peach-dot: #f4a06b;
+  --butter: light-dark(#fff3c4, #423819);   --butter-ink: light-dark(#85650a, #f5dc85);   --butter-dot: #e9c43c;
+  --mint: light-dark(#d9f6e8, #17392b);     --mint-ink: light-dark(#1f7a52, #94e6bf);     --mint-dot: #4cc690;
+  --sage: light-dark(#e6efdc, #2b3522);     --sage-ink: light-dark(#4b6a2a, #c3dca3);     --sage-dot: #8fb565;
+  --teal: light-dark(#d5f1f2, #163a3d);     --teal-ink: light-dark(#17707a, #8fdde4);     --teal-dot: #3fb5c0;
+  --lavender: light-dark(#e7e8ff, #262a52); --lavender-ink: light-dark(#3f45a8, #b8bcff); --lavender-dot: #7c83ee;
+  --coral: light-dark(#ffe0dc, #4a2420);    --coral-ink: light-dark(#b0392b, #ffb0a6);    --coral-dot: #f2776a;
+  --sand: light-dark(#f1e9df, #3a3026);     --sand-ink: light-dark(#6e5537, #e3cdb2);     --sand-dot: #c3a27c;
+  --slate: light-dark(#e8eaee, #2c2f36);    --slate-ink: light-dark(#48505e, #c3c9d4);    --slate-dot: #8d96a6;
 }
 
 /* Each colour name becomes a class that sets --tint, --tint-ink and --tint-dot. */
@@ -576,9 +560,25 @@ input.code {
 .key-list__name { overflow-wrap: anywhere; }
 .key-list__name code { font-size: 12px; color: var(--ink-2); }
 
+/* Settings: the theme, the segmented control (below) stretched across its card, the three
+   choices sharing the width; 44px tall on a phone, as every segmented control is. */
+.theme-switch { display: flex; margin: 0; border: 0; min-width: 0; }
+.theme-switch label { flex: 1 1 0; min-width: 0; }
+.theme-switch span { justify-content: center; width: 100%; font-size: 14px; }
+.theme-form p { margin: var(--s2) 0 0; }
+
+/* After a password change in Settings: the keys that still work, each with a Revoke. */
+.key-nudge p { margin: 0 0 var(--s2); }
+.key-nudge__list { list-style: none; margin: 0; padding: 0; }
+.key-nudge__list li {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
+  padding: var(--s1) 0; overflow-wrap: anywhere;
+}
+.key-nudge__list code { font-size: 12px; }
+
 @media (max-width: 719.98px), (pointer: coarse) {
   .keys input { font-size: 16px; }
-  .keys .btn { min-height: 44px; min-width: 44px; }
+  .keys .btn, .key-nudge .btn { min-height: 44px; min-width: 44px; }
 }
 @media (max-width: 719.98px) {
   .settings-keys { padding: var(--s4); }
@@ -774,6 +774,12 @@ input.task-row__title:focus { background: var(--surface); }
 .add-section input { font-size: 15px; font-weight: 600; }
 .add-task input:hover, .add-section input:hover { background: var(--hover); }
 .add-task input:focus, .add-section input:focus { background: var(--surface); }
+/* My Tasks' quick-add, under the lede: a touch more present than a section's add row. */
+.add-task--inbox {
+  margin: 0 0 var(--s3); padding-left: var(--s1);
+  border: 1px solid var(--hairline); border-radius: var(--r2);
+  background: var(--surface);
+}
 
 /* The round checkbox: fills in the project's colour with a small bloom. ----------------- */
 
@@ -1372,8 +1378,11 @@ input.option-row__label:hover { background: var(--hover); }
 .comments__list { list-style: none; margin: 0; padding: 0; }
 .comment { padding: var(--s2) 0; border-bottom: 1px solid var(--hairline); }
 .comment__head { display: flex; align-items: center; gap: var(--s2); font-size: 13px; }
-.comment__delete { margin-left: auto; opacity: 0.5; }
+.comment__edit { margin-left: auto; }
+.comment__edit, .comment__delete { opacity: 0.5; }
+.comment__edit:hover, .comment__edit:focus-visible,
 .comment__delete:hover, .comment__delete:focus-visible { opacity: 1; }
+.comment-form--edit .actions { display: flex; justify-content: flex-end; gap: var(--s2); }
 .comment__body { margin-top: 2px; font-size: 14px; }
 .comment-form { margin-top: var(--s2); }
 .comment-form textarea { min-height: 0; field-sizing: content; font-size: 16px; }
@@ -1614,14 +1623,39 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 .hl .gi { color: var(--mint-ink); }
 .hl .o, .hl .p { color: var(--ink-2); }
 
-/* The pane's resize handle (B21): its left edge, on wide screens only. --pane-w is the width
-   the person chose (cairn.js keeps it per device and base.html applies it before first paint);
-   the pane stays at least 360 px and leaves the list at least 420. */
+/* Wide screens: the pane lies over the list at the right (B21), so the list keeps its whole
+   width and never shifts as the pane opens, closes or resizes. No scrim: the list stays live,
+   a click on another row swaps the pane's task, and only Esc or the close button closes it.
+   A hairline left edge and a deeper shadow on that side lift it above the board. Columns it
+   covers come back when it is narrowed or closed; the row's checkbox, title and highlight
+   stay at the left, in view.
+   Nothing under it is out of reach: while it is open the list's scroll area runs on past the
+   list by the pane's width (an empty line at its end, which takes no room in the list), so a
+   sideways scroll brings any column, and each row's Details chevron, out from under it; and
+   scroll-padding keeps whatever is scrolled to, or focused, clear of it.
+   The resize handle is its left edge. --pane-w is the width the person chose (cairn.js keeps
+   it per device and base.html applies it before first paint); the pane stays at least 360 px
+   and at most 70% of the view (the view is the window less the 248 px sidebar here). --pane-now
+   is that width, in lengths that mean the same wherever it is used. */
 .pane-handle { display: none; }
 @media (min-width: 1100px) {
-  .pane { width: clamp(360px, var(--pane-w, min(480px, 46vw)), max(360px, calc(100% - 420px))); }
+  :root {
+    --pane-now: clamp(360px, var(--pane-w, min(480px, 46vw)), max(360px, (100vw - 248px) * 0.7));
+  }
+  .main:has(> .pane:not(:empty)) .view { scroll-padding-right: var(--pane-now); }
+  .main:has(> .pane:not(:empty)) .list::after {
+    content: ""; display: block;
+    width: calc(100% + var(--pane-now)); height: 1px; margin-top: -1px;
+  }
+  .pane {
+    position: absolute; z-index: 10;
+    top: 0; right: 0; bottom: 0;
+    width: var(--pane-now);
+    box-shadow: -10px 0 28px -10px var(--pane-edge), var(--shadow-3);  /* + its hairline border */
+  }
   .pane-handle {
-    display: block; flex: none; position: relative; z-index: 3;
+    display: block; position: absolute; z-index: 11;
+    top: 0; bottom: 0; right: var(--pane-now);
     width: 0; cursor: col-resize; touch-action: none;
   }
   .pane-handle:has(+ .pane:empty) { display: none; }
@@ -1639,9 +1673,9 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .is-resizing, .is-resizing * { cursor: col-resize !important; user-select: none; -webkit-user-select: none; }
   .is-resizing .pane { animation: none; }
 }
-/* A project's list beside a pane dragged wide (B21): narrower assignee and due columns and
-   less padding, so the title keeps its room. Only on wide screens, where nothing in the view
-   is position: fixed (a container would hold the phone's quick-add button). */
+/* A project's list in a narrow view: narrower assignee and due columns and less padding, so
+   the title keeps its room. Only on wide screens, where nothing in the view is position: fixed
+   (a container would hold the phone's quick-add button). */
 @media (min-width: 1100px) {
   .view:has(.list:not(.list--mine)) { container: view / inline-size; }
 }

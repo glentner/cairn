@@ -15,7 +15,7 @@ from cairn.auth.sessions import (
     read_door_pass,
     session_cookie,
 )
-from cairn.db import doors, users
+from cairn.db import api_keys, doors, users
 from cairn.web.http import BARE_LAYOUT, DB, Config, Form, FromPath, client_ip, get, page, post
 
 NO_MATCH = "That didn't match. Check the email address and the code, and try again."
@@ -34,9 +34,11 @@ def login_form(request: Request) -> Template:
 def login(request: Request, db: DB, config: Config, data: Form) -> Template | Redirect:
     name, password = data.get("login", ""), data.get("password", "")
     target = _safe_next(request, data.get("next"))
-    if not (limits.SIGN_IN.allow(client_ip(request)) and limits.ACCOUNT.allow(name.lower())):
-        return _login_error(request, name, target, SLOW_DOWN, status=429)
     person = users.by_login(db.read, name)
+    # Per account: the person the login names, however it was typed; else the name, tidied.
+    account = f"user:{person.id}" if person else f"name:{name.strip().lower()}"
+    if not (limits.SIGN_IN.allow(client_ip(request)) and limits.ACCOUNT.allow(account)):
+        return _login_error(request, name, target, SLOW_DOWN, status=429)
     stored = users.password_hash(db.read, person.id) if person else None
     if not passwords.verify(stored, password) or person is None or person.disabled:
         return _login_error(request, name, target, "That username and password didn't work.")
@@ -123,8 +125,10 @@ def choose_password(request: Request, db: DB, config: Config, data: Form) -> Tem
                 is_admin=bool(door["is_admin"]),
             )
         else:
+            # Account recovery: whoever had the old password may also have made API keys.
             user_id = door["user_id"]
             users.set_password(conn, user_id, hashed)
+            api_keys.revoke_all(conn, user_id)
         person = users.get(conn, user_id)
 
     response = Redirect("/")

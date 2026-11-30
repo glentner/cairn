@@ -83,6 +83,15 @@ def revoke(conn: sqlite3.Connection, user_id: int, row_id: int) -> bool:
     )
 
 
+def revoke_all(conn: sqlite3.Connection, user_id: int) -> int:
+    """Revoke every live key a person has (walking a reset door does: whoever had the old
+    password may have made one). Returns how many."""
+    return conn.execute(
+        "UPDATE api_key SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+        (now(), user_id),
+    ).rowcount
+
+
 def verify(conn: sqlite3.Connection, key_id: str, secret: str) -> sqlite3.Row | None:
     """The live key of an active person matching this id and secret, or None.
 

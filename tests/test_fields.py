@@ -42,9 +42,11 @@ def add_field(browser, project_id: int, name: str, kind: str, **extra) -> int:
     )
     assert answer.status_code == 200, answer.text
     assert answer.headers["hx-retarget"] == "#view"
-    found = [f for f in fields.library(browser.client.app.state.db.read) if f.name == name]
+    found = browser.client.app.state.db.read.execute(
+        "SELECT id FROM field WHERE name = ?", (name,)
+    ).fetchall()
     assert len(found) == 1
-    return found[0].id
+    return found[0]["id"]
 
 
 def option_ids(db, field_id: int) -> dict[str, int]:

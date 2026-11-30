@@ -365,11 +365,13 @@ class Store:
         return incoming.finish()
 
     def keep(self, received: Received) -> Path:
-        """Move a received file into place under its hash; if that content is already
-        stored, drop the copy (the stored one is the same bytes)."""
+        """Move a received file into place under its hash, durably. If that content is already
+        stored, the received copy stays where it is: the caller `drop`s it once the row naming
+        the blob has committed, so a sweep removing the stored file in between loses nothing
+        (keep it again). Run it outside the write lock; a file kept before its row commits is
+        only an unreferenced blob, which upkeep removes after 30 days."""
         dest = self.path(received.sha256)
         if dest.is_file():
-            received.partial.unlink(missing_ok=True)
             return dest
         dest.parent.mkdir(parents=True, exist_ok=True)
         os.chmod(received.partial, 0o440)

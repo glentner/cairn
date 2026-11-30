@@ -19,8 +19,9 @@ seen, so it asks visibility first; then:
 - `TRASH`: deleting a task or bringing it back: the project editors of every one of its
   homes, since the trash takes it out of all of them.
 - `RESTORE`: putting back a value from a task's history: as `ASSIGN`.
-- `FIELD`: a library field's name, settings and options: shared by every project that shows
-  it, so the project editors of all of them (a field shown nowhere: its creator); admins.
+- `FIELD`: a library field's name, settings and options, which are project structure: the
+  project editors of any project the user can see that shows it (projects they can't see
+  don't hold them back); a field shown nowhere, its creator; admins.
 - `COMMENT`: anyone who can see the task. `COMMENT_EDIT`: the author, and admins.
 
 Only homes the user can see count towards being a project editor of a task. Everyone's own
@@ -28,7 +29,7 @@ settings, keys and password, and `/admin` for admins, are guarded where they liv
 
 `require()` is `can_edit` that raises `PermissionDeniedException` with the rule's sentence;
 pages show it in a toast and `/api/v1` answers `403 {"error": …}` with the same words.
-`can_edit` is also what templates ask (`can_edit(action, id)`, `cairn.web.filters`), so the
+`can_edit` is also what templates ask (`can_edit(id, action)`, `cairn.web.http`), so the
 interface offers exactly the edits the routes will take.
 """
 
@@ -65,7 +66,7 @@ RULES: dict[Action, str] = {
     Action.ASSIGN: "Only the project's editors can change {what}.",
     Action.TRASH: "Only the editors of every project this task is in can {what}.",
     Action.RESTORE: "Only the project's editors can restore {what}.",
-    Action.FIELD: "Only the editors of every project showing this field can change {what}.",
+    Action.FIELD: "Only the editors of a project showing this field can change {what}.",
     Action.COMMENT: "Only people who can see this task can comment on it.",
     Action.COMMENT_EDIT: "Only its author can change {what}.",
 }
@@ -120,6 +121,12 @@ SELECT 1 FROM up
 # The projects that show a field as a column.
 _SHOWN_IN = "SELECT pf.project_id AS id FROM project_field pf WHERE pf.field_id = :target"
 
+# `:me` edits a project they can see that shows the field `:target`.
+_EDITS_A_SHOWING = (
+    "SELECT 1 FROM project_field pf JOIN project p ON p.id = pf.project_id"
+    f" WHERE pf.field_id = :target AND {_EDITS} LIMIT 1"
+)
+
 
 def can_edit(conn: sqlite3.Connection, user: User, target: int, action: Action | str) -> bool:
     """Whether `user` may make the change `action` names on `target` (a project, task, field
@@ -150,12 +157,9 @@ def can_edit(conn: sqlite3.Connection, user: User, target: int, action: Action |
             field = conn.execute("SELECT created_by FROM field WHERE id = ?", (target,)).fetchone()
             if field is None:
                 return False
-            if user.is_admin:
+            if user.is_admin or found(_EDITS_A_SHOWING):
                 return True
-            shown = conn.execute(_SHOWN_IN, params).fetchall()
-            if not shown:
-                return field["created_by"] == user.id
-            return all(can_edit(conn, user, p["id"], Action.PROJECT) for p in shown)
+            return field["created_by"] == user.id and not found(_SHOWN_IN)
         case Action.COMMENT:
             return can_see_task(conn, user.id, target)
         case Action.COMMENT_EDIT:

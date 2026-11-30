@@ -1,10 +1,10 @@
 {# People on a task (B10): involved and interested, as avatars. Adding, switching role and
    removing answer with this block (routes/tasks.py → set_person, remove_person). Only someone
    who may change the task's assignments (B19) gets the chips' buttons and the add picker. #}
-{% set may_assign = can_edit("assign", detail.id) %}
+{% set may_assign = can_edit(detail.id, "assign") %}
 <dl class="fields fields--people" id="people-{{ detail.id }}">
   {% for role, label, listed, other in [("involved", "Involved", involved, "interested"), ("interested", "Interested", interested, "involved")] %}
-  <dt>{% if not may_assign and can_edit("task", detail.id) %}<span class="locked" title="Only project editors change this">{{ label }} {% include "components/lock.html" %}</span>{% else %}{{ label }}{% endif %}</dt>
+  <dt>{% if not may_assign and can_edit(detail.id, "task") %}<span class="locked" title="Only project editors change this">{{ label }} {% include "components/lock.html" %}</span>{% else %}{{ label }}{% endif %}</dt>
   <dd class="chips">
     {% for person in listed %}
     {% with short=True, target="#people-%d" % detail.id, actions=[] if not may_assign else [

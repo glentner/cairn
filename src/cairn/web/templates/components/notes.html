@@ -1,6 +1,6 @@
 {# Notes: Markdown, rendered; a click (or Enter) swaps in the editor, Save swaps it back.
    Someone who can't change the task (B19) reads them, with no editor behind a click. #}
-{% if not can_edit("task", detail.id) %}
+{% if not can_edit(detail.id, "task") %}
 <div class="notes notes--still prose" id="notes-{{ detail.id }}">
   {% if detail.notes %}{{ detail.notes | markdown }}{% else %}<span class="faint">No notes.</span>{% endif %}
 </div>

@@ -153,6 +153,10 @@ def _describe(
             return f"added the subtask “{after['title']}”", None, None
         case "attachment":
             return _attachment(before, after)
+        case "comment":
+            if before is None:
+                return "commented", None, None
+            return ("deleted a comment" if after is None else "edited a comment"), None, None
     if field.startswith("field:"):
         fld = shown.get(int(field.removeprefix("field:")))
         if fld is None:

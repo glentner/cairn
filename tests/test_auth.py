@@ -164,16 +164,67 @@ def test_admin_system_and_back_up_now(admin, browser, settings):
     assert len(list(settings.backups.glob("*.db"))) == 1
 
 
-def test_client_ip_header_is_used_when_configured(client, settings):
+def _request(settings, peer, headers):
+    """A stand-in for a request from `peer` carrying `headers`, under `settings`."""
+    app = type("App", (), {"state": type("S", (), {"config": settings})()})()
+    client = type("Client", (), {"host": peer})() if peer else None
+    return type("Req", (), {"headers": headers, "client": client, "app": app})()
+
+
+def test_client_ip_headers_count_only_from_a_trusted_proxy(settings):
+    """Forwarded headers are believed only when the immediate peer is a trusted proxy
+    (CAIRN_TRUSTED_PROXIES: addresses or CIDRs); anyone else gets their own address."""
     from cairn.config import Settings
     from cairn.web.http import client_ip
 
-    class Fake:
-        headers = {"cf-connecting-ip": "203.0.113.9"}
-        client = None
-        app = type("App", (), {"state": type("S", (), {"config": settings})()})()
+    behind = Settings(
+        **{
+            **settings.__dict__,
+            "client_ip_header": "cf-connecting-ip",
+            "trusted_proxies": "10.0.1.0/24, 127.0.0.1",
+        }
+    )
+    forged = {"cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.4"}
+    assert client_ip(_request(settings, None, forged)) == "unknown"
+    # Straight from the internet, the headers are ignored: rate limits key on the peer.
+    assert client_ip(_request(behind, "192.0.2.50", forged)) == "192.0.2.50"
+    # Through the proxy on its Docker network, the configured header names the visitor.
+    assert client_ip(_request(behind, "10.0.1.7", forged)) == "203.0.113.9"
+    # Without the configured header, X-Forwarded-For's nearest untrusted entry.
+    chain = {"x-forwarded-for": "198.51.100.4, 10.0.1.3"}
+    assert client_ip(_request(behind, "10.0.1.7", chain)) == "198.51.100.4"
+    # `*` believes every peer: it still works, only weaker.
+    anyone = Settings(**{**behind.__dict__, "trusted_proxies": "*"})
+    assert client_ip(_request(anyone, "192.0.2.50", forged)) == "203.0.113.9"
 
-    assert client_ip(Fake()) == "unknown"
-    behind = Settings(**{**settings.__dict__, "client_ip_header": "cf-connecting-ip"})
-    Fake.app.state.config = behind
-    assert client_ip(Fake()) == "203.0.113.9"
+
+def test_the_serve_command_leaves_forwarded_headers_to_the_app(monkeypatch, settings):
+    """uvicorn's own rewrite would hide the real peer from `client_ip`."""
+    import uvicorn
+
+    from cairn.cli import serve
+    from cairn.cli.serve import Serve
+
+    monkeypatch.setattr(serve, "settings", lambda: settings)
+
+    seen = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: seen.update(options))
+    monkeypatch.setattr("cairn.web.create_app", lambda config: None)
+    Serve().run()
+    assert seen["proxy_headers"] is False and "forwarded_allow_ips" not in seen
+
+
+def test_account_limit_keys_on_the_person_however_the_name_is_typed(admin, browser):
+    """Ten wrong passwords for one account, typed with stray spaces and capitals, use up its
+    limit: the next try is refused even with the right password, from a fresh address."""
+    from cairn.auth import limits
+
+    for typed in ("ada", " ada", "ada ", "ADA", " Ada ", "  ada", "ada  ", "aDa", "AdA ", " ADA"):
+        assert browser.sign_in(typed, "not the password").status_code == 400
+    limits.SIGN_IN.reset()  # as if from another address
+    assert browser.sign_in("ada", ADMIN_PW).status_code == 429
+    # A name that matches no one is limited by itself, tidied.
+    limits.SIGN_IN.reset()
+    for typed in ("nobody", " nobody", "NOBODY ") * 4:
+        browser.sign_in(typed, "x")
+    assert len([k for k in limits.ACCOUNT._seen if k.startswith("name:")]) == 1

@@ -1,6 +1,6 @@
 {# The pane's title, edited in place; Enter saves (cairn.js blurs it, and the change posts).
    Plain text for someone who can't change the task (B19). #}
-{% if not can_edit("task", detail.id) %}
+{% if not can_edit(detail.id, "task") %}
 <h2 class="detail__title detail__title--text" id="detail-title-{{ detail.id }}"{% if oob %} hx-swap-oob="true"{% endif %}>{{ detail.title }}</h2>
 {% else %}
 <textarea class="detail__title" id="detail-title-{{ detail.id }}" name="title" rows="1" aria-label="Task title"{% if oob %} hx-swap-oob="true"{% endif %}

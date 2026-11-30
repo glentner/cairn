@@ -9,7 +9,8 @@ Moving servers is the point: copy one backup to the new host as `cairn.db` and s
 Attachments' files (B22) live beside the database in `files/`, named by their hashes and never
 changed; a backup is the database copy plus that directory. So a run also checks, against its
 fresh copy, that every blob the copy names is in `files/` with the right hash: a missing or
-corrupted one fails the run (the copy itself is kept, since the database in it is good). The
+corrupted one fails the run (the copy itself is kept, since the database in it is good, and
+retention prunes as usual). The
 scheduler's upkeep removes blobs no attachment names only after 30 days
 (`cairn.db.attachments.sweep`), so a restore of a recent backup still finds its files.
 """
@@ -81,19 +82,24 @@ def run(
     size = dest.stat().st_size
     store = Store(files if files is not None else db.path.parent / "files")
     problems = check_files(dest, store) if check_blobs else []
+    error = ""
     if problems:
         error = f"{len(problems)} attachment file(s) not as the backup names them: " + ", ".join(
             problems[:5]
         )
         _record_finish(db, run_id, ok=False, size=size, error=error)
         log.error("backup %s: %s", dest.name, error)
-        raise BackupError(error)
-    _record_finish(db, run_id, ok=True, size=size)
-    log.info("backup written: %s (%d bytes)", dest.name, size)
+    else:
+        _record_finish(db, run_id, ok=True, size=size)
+        log.info("backup written: %s (%d bytes)", dest.name, size)
     with db.write() as conn:
         conn.execute("PRAGMA optimize")
+    # Retention goes on either way: a missing blob fails every run until it is fixed, and must
+    # not fill the disk with copies meanwhile.
     if keep is not None:
         prune(directory, keep)
+    if error:
+        raise BackupError(error)
     return dest
 
 
@@ -157,7 +163,8 @@ def prune(directory: Path, keep: int) -> list[Path]:
 def restore(source: Path, target: Path) -> Path | None:
     """Copy a checked backup into place as the live database (the app must be stopped).
 
-    Any database already at `target` is set aside, not deleted; its path is returned.
+    Any database already at `target` is set aside, not deleted, with its `-wal` and `-shm`
+    renamed beside it; its path is returned.
     """
     check(source)
     set_aside = None
@@ -165,8 +172,14 @@ def restore(source: Path, target: Path) -> Path | None:
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         set_aside = target.with_name(f"{target.name}.before-restore-{stamp}")
         target.rename(set_aside)
+    # The -wal and -shm files go with the copy they belong to (the -wal may hold its last
+    # commits), so the set-aside database opens whole; with nothing set aside they are stale.
     for suffix in ("-wal", "-shm"):
-        target.with_name(target.name + suffix).unlink(missing_ok=True)
+        side = target.with_name(target.name + suffix)
+        if set_aside is not None and side.exists():
+            side.rename(set_aside.with_name(set_aside.name + suffix))
+        else:
+            side.unlink(missing_ok=True)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, target)
     return set_aside
@@ -196,7 +209,9 @@ def last_runs(conn: sqlite3.Connection, limit: int = 10) -> list[sqlite3.Row]:
 class Scheduler:
     """A daemon thread that takes a backup every `interval` seconds and does upkeep.
 
-    It lives in the app's lifespan: `start()` on startup, `stop()` on shutdown.
+    It lives in the app's lifespan: `start()` on startup, `stop()` on shutdown. The schedule
+    counts from the last successful backup (`due_in`), not from the start, so an app restarted
+    more often than the interval still backs up: on start it runs at once if one is due.
     """
 
     def __init__(
@@ -227,8 +242,24 @@ class Scheduler:
             self._thread.join(timeout=30)
 
     def _loop(self) -> None:
-        while not self._stop.wait(self.interval):
+        tried: datetime | None = None
+        while not self._stop.wait(self.due_in(tried)):
+            tried = datetime.now(UTC)
             self.tick()
+
+    def due_in(self, tried: datetime | None = None) -> float:
+        """Seconds until the next backup: an interval after the last successful one (at once
+        when there is none, or it is older), and never sooner than an interval after this
+        process last `tried`, so a run that keeps failing doesn't spin. A restart therefore
+        never pushes a backup back by a whole interval."""
+        row = self.db.read.execute(
+            "SELECT max(finished_at) FROM backup_run WHERE ok = 1"
+        ).fetchone()
+        last = datetime.fromisoformat(row[0]) if row and row[0] else None
+        since = max((t for t in (last, tried) if t is not None), default=None)
+        if since is None:
+            return 0.0
+        return max(0.0, self.interval - (datetime.now(UTC) - since).total_seconds())
 
     def tick(self) -> None:
         """One round of upkeep; failures are logged and recorded, never raised."""
@@ -244,8 +275,7 @@ class Scheduler:
         except Exception:
             log.exception("scheduler: door pruning failed")
         try:
-            with self.db.write() as conn:
-                removed = attachments.sweep(conn, Store(self.files))
+            removed = attachments.upkeep(self.db, Store(self.files))
             for sha in removed:
                 log.info("scheduler: removed a blob unreferenced for 30 days: %s", sha[:12])
         except Exception:

@@ -9,7 +9,7 @@
    raster image is ever served inline; everything here is escaped. Those who may change the
    attachment (B19) can rename it from its name. #}
 {% from "components/attachment_icons.html" import origin, what %}
-{% set may_change = can_edit(item.target.kind, item.target.id) %}
+{% set may_change = can_edit(item.target.id, item.target.kind) %}
 {% set raw = "/a/%d/file" % item.id %}
 {% set newtab = raw if viewer in ("pdf", "image") else ("/a/%d" % item.id) %}
 <div class="dialog__card viewer{% if standalone %} viewer--page{% endif %}" data-viewer="{{ viewer or 'none' }}" id="viewer-{{ item.id }}">

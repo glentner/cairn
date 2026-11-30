@@ -1,0 +1,30 @@
+{# One comment in a task's conversation (components/task_comments.html). Its author, or an
+   admin, may edit it (the pencil swaps in a box, `editing_comment`) or delete it (B19). #}
+<li class="comment" id="comment-{{ comment.id }}">
+  <div class="comment__head">
+    <strong>{{ comment.author_name }}</strong>
+    <span class="faint small">{{ comment.created_at | relative_time }}{% if comment.edited_at %} · edited{% endif %}</span>
+    {% if not editing_comment and can_edit(comment.id, "comment_edit") %}
+    <button class="icon-btn comment__edit" type="button" aria-label="Edit this comment" title="Edit"
+            hx-get="/c/{{ comment.id }}/edit" hx-target="#comment-{{ comment.id }}">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 9.5l.5-2 5-5 1.5 1.5-5 5-2 .5z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="icon-btn comment__delete" type="button" aria-label="Delete this comment" title="Delete"
+            hx-post="/c/{{ comment.id }}/delete" hx-target="#comments-{{ detail.id }}" hx-confirm="Delete this comment?" data-confirm-label="Delete">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
+    {% endif %}
+  </div>
+  {% if editing_comment %}
+  <form class="comment-form comment-form--edit" hx-post="/c/{{ comment.id }}" hx-target="#comments-{{ detail.id }}">
+    {% if error %}<div class="field-note" role="alert">{{ error }}</div>{% endif %}
+    <textarea name="body" rows="3" aria-label="Edit your comment" required autofocus>{{ comment.body }}</textarea>
+    <div class="actions">
+      <button class="btn btn--small" type="button" hx-get="/c/{{ comment.id }}" hx-target="#comment-{{ comment.id }}">Cancel</button>
+      <button class="btn btn--small btn--primary" type="submit">Save</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="prose comment__body">{{ comment.body | markdown }}</div>
+  {% endif %}
+</li>

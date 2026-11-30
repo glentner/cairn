@@ -1,9 +1,12 @@
 <!doctype html>
-<html lang="en">
+{# A signed-in person's chosen theme (Settings), on <html> before anything paints; System
+   writes nothing and the stylesheet follows the device. #}
+{% set chosen_theme = me.theme if me and me.theme in ("light", "dark") else "" %}
+<html lang="en"{% if chosen_theme %} data-theme="{{ chosen_theme }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   {% include "components/head_meta.html" %}
-  <meta name="htmx-config" content='{"defaultSwapStyle": "outerHTML", "globalViewTransitions": true, "scrollIntoViewOnBoost": false}'>
+  <meta name="htmx-config" content='{"defaultSwapStyle": "outerHTML", "globalViewTransitions": true, "scrollIntoViewOnBoost": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
   <title>{% block title %}Cairn{% endblock %}</title>
   <link rel="preload" href="/static/fonts/nunito-800.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ assets.CSS }}">

@@ -10,8 +10,10 @@ field two of a task's projects both show has one value, seen in both. Values are
 column per type, as the schema says; multi select keeps one row per chosen option in
 `task_value_option`. Clearing a value deletes its row(s), so "no value" is always "no row".
 
-Who may change a task's value is the visibility rule's question (`cairn.db.visibility`); the
-fields a task's pane shows are those of its homes the viewer can see.
+Who may change a task's value is the editing rule's question (`cairn.db.editing`, `Action.TASK`:
+a value is the task's content); the fields a task's pane shows are those of its homes the viewer
+can see. Who may use a library field is `usable`: its creator, or anyone who can see a project
+that shows it.
 """
 
 from __future__ import annotations
@@ -168,10 +170,33 @@ def get(conn: sqlite3.Connection, field_id: int) -> Field | None:
     return Field.from_row(row) if row else None
 
 
-def library(conn: sqlite3.Connection) -> list[Field]:
-    """Every field in the shared library, by name."""
-    rows = conn.execute(_FIELD + " WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE, id")
+# The library fields `:me` may use: ones they made, or ones a project they can see shows. A
+# field made in a private project stays out of everyone else's library, so adding it to a
+# public project can't publish it.
+_USABLE = (
+    "(f.created_by = :me OR EXISTS (SELECT 1 FROM project_field pf JOIN project p"
+    f" ON p.id = pf.project_id WHERE pf.field_id = f.id AND {project_visible('p')}))"
+)
+
+
+def library(conn: sqlite3.Connection, user_id: int) -> list[Field]:
+    """The fields in the shared library this person may use (`usable`), by name."""
+    rows = conn.execute(
+        "SELECT f.id, f.name, f.type, f.settings FROM field f"
+        f" WHERE f.archived_at IS NULL AND {_USABLE} ORDER BY f.name COLLATE NOCASE, f.id",
+        {"me": user_id},
+    )
     return [Field.from_row(r) for r in rows]
+
+
+def usable(conn: sqlite3.Connection, user_id: int, field_id: int) -> bool:
+    """Whether this person may list or add the field: they made it, or a project they can see
+    already shows it."""
+    row = conn.execute(
+        f"SELECT 1 FROM field f WHERE f.id = :field AND f.archived_at IS NULL AND {_USABLE}",
+        {"me": user_id, "field": field_id},
+    ).fetchone()
+    return row is not None
 
 
 def update(conn: sqlite3.Connection, field_id: int, *, name: str, settings: dict[str, Any]) -> None:

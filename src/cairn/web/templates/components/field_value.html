@@ -3,9 +3,9 @@
    browser's picker, the pane's are the plain inputs; selects and people open the popover
    beside this element (components/field_cell.html). Needs `task_id`, `field`, `value`
    (a fields.Value or none) and `where`; `value_oob` sends it out of band (fields/changed.html).
-   For someone who can't change the task (B19, `can_edit("task", …)`), the same value as plain
+   For someone who can't change the task (B19, `can_edit(…, "task")`), the same value as plain
    text: no input, no picker button, no clear. #}
-{% set may_value = can_edit("task", task_id) %}
+{% set may_value = can_edit(task_id, "task") %}
 {% set row = where == "row" %}
 {% set slot = "%s-%d-%d" % (where, task_id, field.id) %}
 {% set url = "/t/%d/fields/%d" % (task_id, field.id) %}

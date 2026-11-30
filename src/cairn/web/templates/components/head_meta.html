@@ -1,10 +1,15 @@
 {# What every page's <head> says about the device (B18): the viewport (edge to edge under the
    notch, and the on-screen keyboard resizes the page where the browser supports that), both
-   colour schemes, the icons, and the manifest and Apple tags that make Cairn installable. #}
+   colour schemes (or the one a signed-in person chose in Settings), the icons, and the manifest and Apple tags that make Cairn installable. #}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="color-scheme" content="light dark">
+{% set chosen_theme = me.theme if me and me.theme in ("light", "dark") else "" %}
+<meta name="color-scheme" content="{{ chosen_theme or 'light dark' }}" data-light="{{ assets.THEME_LIGHT }}" data-dark="{{ assets.THEME_DARK }}">
+{% if chosen_theme %}
+<meta name="theme-color" content="{{ assets.THEME_DARK if chosen_theme == 'dark' else assets.THEME_LIGHT }}">
+{% else %}
 <meta name="theme-color" content="{{ assets.THEME_LIGHT }}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="{{ assets.THEME_DARK }}" media="(prefers-color-scheme: dark)">
+{% endif %}
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">

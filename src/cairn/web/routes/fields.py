@@ -6,10 +6,12 @@ field, or a new one, as the project's last column. Each column's header has a sm
 edit the field, move it left or right, or remove it (its values stay with the tasks). These
 answer with the list, redrawn; a pane that is open stays open.
 
-Fields and options. A field is shared by every project that shows it, so renaming it or
-editing its options (add, rename, recolour, reorder, archive) takes the project editors of all
-of them (`cairn.db.editing`, `Action.FIELD`). Closing the dialog redraws the list it was opened
-from.
+Fields and options. A field is shared by every project that shows it, and its name and options
+are project structure, so renaming it or editing its options (add, rename, recolour, reorder,
+archive) takes a project editor of any project the viewer can see that shows it
+(`cairn.db.editing`, `Action.FIELD`). The library a person may add from holds the fields they
+made and those a project they can see shows (`fields.usable`). Closing the dialog redraws the
+list it was opened from.
 
 Who may change what is B19's rule: a project's columns are its editors'; a task's values are
 its content (`Action.TASK`). Each change to a column or a value records itself in
@@ -97,7 +99,7 @@ def _add_dialog(request: Request, conn: sqlite3.Connection, project: sqlite3.Row
     return fragment(
         "fields/add.html",
         project=project,
-        library=[f for f in fields.library(conn) if f.id not in shown],
+        library=[f for f in fields.library(conn, request.user.id) if f.id not in shown],
         types=fields.TYPES,
         precisions=range(fields.PRECISION_MAX + 1),
         values=extra.pop("values", {"type": "text", "precision": "0"}),
@@ -128,7 +130,7 @@ def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) 
     try:
         if "field" in data:
             existing = _int(data.get("field"))
-            if existing is None or fields.get(db.read, existing) is None:
+            if existing is None or not fields.usable(db.read, request.user.id, existing):
                 raise tasks.Invalid("Pick a field to add.")
             with db.write() as conn:
                 if fields.add_column(conn, project_id, existing):
