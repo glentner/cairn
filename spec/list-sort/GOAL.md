@@ -111,54 +111,34 @@ name, the assignee, the due date, and the project's custom fields.
 
 ## Clarifications
 
-- **Q1** — [NEEDS CLARIFICATION: Does "due date by default" change every existing project's
-  current manual order on upgrade?]
-  - **A.** Yes. Every project, old and new, starts with due date ascending as its default view. No
-    stored order is lost (R6), and an editor gets the old order back by making manual the
-    project's view.
-  - **B.** No. Projects that exist at upgrade keep manual as their default view, so nobody's list
-    moves under them; projects made after it start at due date.
-  - **Recommended: A.** It is what was asked for ("default is due date"), the dragged order
-    survives untouched, and one editor action restores it per project. B leaves the current team
-    on an order the request moved away from.
-- **Q2** — [NEEDS CLARIFICATION: How does sort apply within sections, and what breaks ties?]
-  Sections stay first in every option.
-  - **A.** Each section, and the no-section tasks above them, is sorted on its own; tasks with
-    equal values keep their dragged (manual) order among themselves.
-  - **B.** As A, but ties fall back to the order tasks were created.
-  - **Recommended: A.** The order a team dragged into stays meaningful inside a due date, and the
-    result is stable from load to load.
-- **Q3** — [NEEDS CLARIFICATION: Is a person's own view one whole override, or one per setting?]
-  This decides how `section-groups` behaves when an editor later changes the project's group.
-  - **A.** Per setting. A person's sort is theirs once they change it; any setting they haven't
-    changed (the group, once it exists) follows the project's default. "Reset to the project's
-    view" drops all of their own settings for that project.
-  - **B.** Whole view. The first change a person makes copies the project's whole view, and from
-    then on none of the project's later changes reach them until they reset.
-  - **Recommended: A.** An editor who adds a group to the project's view reaches people who only
-    ever changed their sort.
-- **Q4** — [NEEDS CLARIFICATION: In what order do `/api/v1` and `list_tasks` return tasks when no
-  sort is given?]
-  - **A.** The order the key's owner sees in the list: their own sort if they have one, else the
-    project's default. This keeps today's documented promise, "in list order".
-  - **B.** Always the project's default view, whoever asks.
-  - **C.** Always manual, as today, whatever the views say.
-  - **Recommended: A.** An API key carries exactly its owner's rights and view, and the docs keep
-    meaning what they say.
-- **Q5** — [NEEDS CLARIFICATION: Under a sort, when a task's sorted value is edited in place, or a
-  task is added, does its row move at once?]
-  - **A.** No. The row stays where it is until the list next loads (a reload, a sort change, the
-    completed toggle); a task added from a section's add row appears at that section's end until
-    then.
-  - **B.** Yes. The row moves to its sorted place as soon as the change is saved.
-  - **Recommended: A.** A row doesn't jump out from under the pointer mid-edit, and it matches how
-    rows redraw in place today.
-- **Q6** — [NEEDS CLARIFICATION: How does a multi select sort, when a task can hold several
-  options?]
-  - **A.** By its earliest chosen option in the field's option order, then by the next, and so on.
-  - **B.** Multi selects aren't offered as sort keys.
-  - **Recommended: A.** The request says "any custom field (selects in option order)"; A is the
-    nearest reading that is still stable.
+- **Q1:** Does "due date by default" change every existing project's current manual order on
+  upgrade? **A:** Yes. Every project, old and new, starts with due date ascending as its default
+  view. No stored order is lost (R6), and an editor gets the old order back by making manual the
+  project's view. (Not chosen: existing projects keep manual and only new ones start at due
+  date.) (resolved 2026-12-01)
+- **Q2:** How does sort apply within sections, and what breaks ties? **A:** Sections stay first.
+  Each section, and the no-section tasks above them, is sorted on its own; tasks with equal values
+  keep their dragged (manual) order among themselves. (Not chosen: ties by creation order.)
+  (resolved 2026-12-01)
+- **Q3:** Is a person's own view one whole override, or one per setting? **A:** Per setting. A
+  person's sort is theirs once they change it; any setting they haven't changed (the group, once
+  `section-groups` adds it) follows the project's default. "Reset to the project's view" drops all
+  of their own settings for that project. (Not chosen: one whole override copied on first change.)
+  (resolved 2026-12-01)
+- **Q4:** In what order do `/api/v1` and `list_tasks` return tasks when no sort is given? **A:**
+  The order the key's owner sees in the list: their own sort if they have one, else the project's
+  default, so "in list order" keeps meaning what it says. (Not chosen: always the project's
+  default; always manual.) (resolved 2026-12-01)
+- **Q5:** Under a sort, when a task's sorted value is edited in place, or a task is added, does its
+  row move at once? **A:** No. The row stays where it is until the list next loads (a reload, a
+  sort change, the completed toggle); a task added from a section's add row appears at that
+  section's end until then. (Not chosen: move on save.) (resolved 2026-12-01)
+- **Q6:** How does a multi select sort, when a task can hold several options? **A:** By its
+  earliest chosen option in the field's option order, then by the next, and so on. (Not chosen:
+  multi selects not offered as keys.) (resolved 2026-12-01)
+- **Size:** 14 acceptance criteria against the shaping rule's ~8–10. **A:** Accepted as one cycle,
+  no split: sort, the store that keeps it, and the `list_tasks` parameter are one deliverable.
+  (resolved 2026-12-01)
 
 ## Related materials
 

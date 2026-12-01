@@ -147,7 +147,7 @@ ids still answer 500 where they should refuse it.
 The list shows only its dragged order. Sort it by due date or any field, per view, with a
 project default its editors set and a per-person choice kept on the server.
 
-**Seed:** [`issues/list-sort.md`](issues/list-sort.md) · *status: adopted:list-sort*
+**Seed:** [`issues/list-sort.md`](issues/list-sort.md)
 
 ## Part II: next
 
