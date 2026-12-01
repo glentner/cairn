@@ -60,7 +60,10 @@ def test_upgrading_keeps_every_row_and_the_task_history(tmp_path, monkeypatch):
         assert len(before_lines) >= 5  # created, a title, a value, a restore, a column's value
         assert any("restored" in line[2] for line in before_lines)
 
+        # The upgrade to version 6 alone; a later migration has its own upgrade test.
+        monkeypatch.setattr(migrate, "available", lambda: up_to_6)
         applied = migrate.migrate(database, settings.backups)
+        monkeypatch.undo()
 
         assert [m.name for m in applied] == ["006_field_activity.sql"]
         assert [b.name for b in backup.listing(settings.backups) if "pre-v6" in b.name]

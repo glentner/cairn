@@ -22,6 +22,7 @@ from cairn.db import (
     attachments,
     editing,
     fields,
+    ordering,
     projects,
     sections,
     tasks,
@@ -55,19 +56,27 @@ def section_or_404(conn: sqlite3.Connection, me: User, section_id: int) -> sqlit
 
 
 def list_context(
-    conn: sqlite3.Connection, project: sqlite3.Row, *, completed: bool = False
+    conn: sqlite3.Connection, project: sqlite3.Row, me: User, *, completed: bool = False
 ) -> dict[str, Any]:
-    """What the list template needs: tasks grouped under their sections, in order.
+    """What the list template needs: tasks grouped under their sections, in the order the
+    viewer sees the list (`cairn.db.ordering`), and what the sort control shows.
 
-    The list query already returns rows grouped by section id and in position order, so
-    grouping is one pass; sections come in their own order from their own query. The
-    project's field columns and every row's values come in a few set queries of their own.
+    The list query already returns rows grouped by section id and in position order. A sort
+    reorders those rows as one flat list, and grouping them keeps each row's place, so
+    sections keep their own order and no task leaves its own. Sections come in their own order
+    from their own query. The project's field columns and every row's values come in a few set
+    queries of their own, read before sorting, which may sort by them.
     """
+    columns = fields.columns(conn, project["id"])
+    sort, own = ordering.current(conn, project["id"], me.id, columns)
     rows = tasks.for_project(conn, project["id"], completed=completed)
+    values = fields.values_of(conn, [r["id"] for r in rows], [f.id for f in columns])
+    rows = ordering.ordered(conn, rows, sort, columns, values)
     grouped: dict[int | None, list[sqlite3.Row]] = defaultdict(list)
     for row in rows:
         grouped[row["section_id"]].append(row)
     groups = [(s, grouped[s["id"]]) for s in sections.of_project(conn, project["id"])]
+    choices = ordering.choices(columns)
     return {
         "project": project,
         "loose": grouped[None],
@@ -76,25 +85,35 @@ def list_context(
         "is_empty": not rows and not groups,
         "here": f"/p/{project['id']}",
         "attachment_count": attachments.count(conn, attachments.Target("project", project["id"])),
-        **columns_context(conn, project["id"], [r["id"] for r in rows]),
+        "columns": columns,
+        "values": values,
+        "sort": sort,
+        "sort_own": own,
+        "sort_name": None if sort.manual else dict(choices)[sort.key],
+        "sort_choices": choices,
+        "list_sorted": not sort.manual,
     }
 
 
 def columns_context(
-    conn: sqlite3.Connection, project_id: int, task_ids: list[int]
+    conn: sqlite3.Connection, project_id: int, task_ids: list[int], me: User
 ) -> dict[str, Any]:
-    """A project's field columns and these tasks' values in them, for rows (B11)."""
+    """What a row of a project's list needs besides the task, when it is drawn alone: the
+    project's field columns and these tasks' values in them (B11), and whether the viewer's
+    list is sorted, which takes the grip away (nothing drags a sorted list)."""
     columns = fields.columns(conn, project_id)
+    sort, _ = ordering.current(conn, project_id, me.id, columns)
     return {
         "columns": columns,
         "values": fields.values_of(conn, task_ids, [f.id for f in columns]),
+        "list_sorted": not sort.manual,
     }
 
 
 def project_page(
     request: Request, conn: sqlite3.Connection, project: sqlite3.Row, **extra: Any
 ) -> Template:
-    context = list_context(conn, project, completed=extra.pop("completed", False))
+    context = list_context(conn, project, request.user, completed=extra.pop("completed", False))
     rows = [*context["loose"], *(row for _, section in context["groups"] for row in section)]
     settle(
         request,

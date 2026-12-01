@@ -23,7 +23,8 @@ src/cairn/
     ├── http.py         route decorators, page()/fragment(), Form, DB/Config dependencies
     ├── assets.py       the static shell and its version, for pages and the service worker
     ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
-    ├── routes/         one module per area, each ending in ROUTES = [...]
+    ├── routes/         one module per area, each ending in ROUTES = [...]; views.py, how
+    │                   each person sees a list, and the list redrawn as the page shows it
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token,
     │                   attachments, fields (the field library and a project's columns)
     ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
@@ -54,7 +55,9 @@ appears only where the route will take it; anything else renders as plain text. 
 a fragment that draws task rows settles their answers in its handler (`http.settle`, from
 `editing.can_edit_many`) before it renders; other templates ask the `can_edit(id, "task")`
 global, its arguments in `can_edit`'s order. AGENTS.md § Invariants 2 says which is which.
-`tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask.
+`tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
+own view of a project's list (its sort, `routes/views.py`) needs only visibility; a project's
+default view is a project change (AGENTS.md § Invariants 2).
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
 field, before and after as JSON, `via_api`) in the same transaction, one line per mutation:

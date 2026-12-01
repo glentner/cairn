@@ -11,7 +11,9 @@ It does what such a team would otherwise rent a hosted tracker for, and runs as 
 server you control, with nothing sent anywhere else.
 
 It has projects (public or private), sections, tasks that live in more than one project, teams
-that own work together, custom fields of eight types, scoped editing with an activity log,
+that own work together, custom fields of eight types, lists each person can sort their own way
+(remembered across devices, with a default view the project's editors set), scoped editing with
+an activity log,
 attachments and links, invite links bound to an email, scheduled backups, a JSON API and an MCP
 server for assistants. It works on a phone and installs to the home screen.
 

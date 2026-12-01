@@ -28,6 +28,16 @@ from cairn.db.fields import Field, Value
 from cairn.db.tasks import Invalid
 
 KEYS = ("due", "title", "assignee", "team", "start", "created", "completed")
+# What the list calls each built-in key: its column's name, where it has a column.
+LABELS = {
+    "due": "Due date",
+    "title": "Task name",
+    "assignee": "Assignee",
+    "team": "Owning team",
+    "start": "Start date",
+    "created": "Created",
+    "completed": "Completed",
+}
 DIRECTIONS = ("asc", "desc")
 MANUAL = "manual"
 
@@ -52,6 +62,11 @@ class Sort:
 
 
 Sort.MANUAL = Sort(MANUAL)
+
+
+def choices(columns: Sequence[Field]) -> list[tuple[str, str]]:
+    """Every key this list sorts by, with its name: the built-in ones, then its field columns."""
+    return [*LABELS.items(), *((f"field:{f.id}", f.name) for f in columns)]
 
 
 def _sorts(columns: Sequence[Field]) -> set[str]:
@@ -164,24 +179,35 @@ def _key(
     return lambda r: of_field(values.get(r["id"], {}).get(fld.id))
 
 
+def _iso(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Any]:
+    return lambda v: v.text if v else None  # ISO text sorts chronologically
+
+
+def _select(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Any]:
+    """An option's place in the field's order, archived options included; a multi select by
+    its earliest chosen option, then the next (so {A} comes before {A, B})."""
+    place = {o["id"]: i for i, o in enumerate(fields.options(conn, fld.id, archived=True))}
+    if fld.type == "single_select":
+        return lambda v: place[v.option["id"]] if v and v.option else None
+    return lambda v: (tuple(sorted(place[o["id"]] for o in v.options)) or None) if v else None
+
+
+# A field value's sort key, by the field's type: each entry makes the key for one field. A new
+# field type needs an entry here; until it has one, sorting by it raises.
+FIELD_KEYS: dict[str, Callable[[sqlite3.Connection, Field], Callable[[Value | None], Any]]] = {
+    "text": lambda conn, fld: lambda v: _folded(v.text) if v else None,
+    "number": lambda conn, fld: lambda v: v.number if v else None,
+    "date": _iso,
+    "datetime": _iso,
+    "single_select": _select,
+    "multi_select": _select,
+    "person": lambda conn, fld: (
+        lambda v: _folded(v.person["display_name"]) if v and v.person else None
+    ),
+}
+
+
 def _field_key(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Any]:
-    """A field value's sort key by the field's type. Every type needs a case here."""
-    match fld.type:
-        case "text":
-            return lambda v: _folded(v.text) if v else None
-        case "number":
-            return lambda v: v.number if v else None
-        case "date" | "datetime":
-            return lambda v: v.text if v else None  # ISO text sorts chronologically
-        case "person":
-            return lambda v: _folded(v.person["display_name"]) if v and v.person else None
-        case "single_select" | "multi_select":
-            # An option's place in the field's order, archived options included; a multi select
-            # by its earliest chosen option, then the next (so {A} comes before {A, B}).
-            place = {o["id"]: i for i, o in enumerate(fields.options(conn, fld.id, archived=True))}
-            if fld.type == "single_select":
-                return lambda v: place[v.option["id"]] if v and v.option else None
-            return lambda v: (
-                (tuple(sorted(place[o["id"]] for o in v.options)) or None) if v else None
-            )
-    raise ValueError(f"no sort order for a {fld.type} field")
+    if fld.type not in FIELD_KEYS:
+        raise ValueError(f"no sort order for a {fld.type} field")
+    return FIELD_KEYS[fld.type](conn, fld)

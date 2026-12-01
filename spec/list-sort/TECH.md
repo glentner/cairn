@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/list-sort
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -27,7 +27,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py && uv run pytest
 - id: P2
   name: The list page, its control and its routes
-  status: pending
+  status: done
   satisfies:
   - R2
   - R5
@@ -176,7 +176,7 @@ the caller's view. Observable through the API and the MCP before any page change
 drag off while sorted, and the three view routes, with the rights and the activity row R9–R11
 ask for.
 
-- [ ] *Added 2026-12-01 (P1 build), first, on the rebased tree:* rename
+- [x] *Added 2026-12-01 (P1 build), first, on the rebased tree:* rename
       `src/cairn/db/migrations/006_view_settings.sql` to the number after the migrations that
       landed (`008` if `006_field_activity` and `007` from `team-field` did) and its header's
       "version" with it; the upgrade test finds it by name. `ordering._field_key` gains the team
@@ -184,19 +184,29 @@ ask for.
       landed), `VALUES_BY_TYPE` in `tests/test_list_sort.py` gains its values, and the R2 names
       test (`test_names_ignore_letter_case`) a team-field case. Until then the suite fails on
       the new type (`KeyError` in the R1 fixture), by design.
-- [ ] `routes/projects.py`: `list_context` takes `ordering.current`, orders (values read first),
+      *Amended 2026-12-01 (P2 build):* the branch was rebased onto `refactor/rights-before-render`,
+      on `main` with `field-library-activity` (`006_field_activity.sql`); `team-field` hasn't
+      landed. So the migration is `007_view_settings.sql` (header "version 7"), and
+      `tests/test_field_activity.py`'s upgrade test now runs the upgrade to version 6 alone
+      (it applied every later migration and asserted only `006` ran, so any `007` broke it).
+      `team-field` also has a `007`: whichever of the two lands second renumbers at its rebase.
+      The team field's sort case and its test move to whichever of `team-field` and this cycle
+      lands second, since this tree has no `team` type: the per-type keys are one table now,
+      `ordering.FIELD_KEYS`, so that case is one entry there, its values one row of
+      `VALUES_BY_TYPE` and one case of `test_names_ignore_letter_case`.
+- [x] `routes/projects.py`: `list_context` takes `ordering.current`, orders (values read first),
       groups; adds `sort`, `sort_own`, `list_sorted` and the chooser's entries.
-- [ ] `routes/views.py` (new, added to the routes package's `ROUTES`): `current_list`, moved from
+- [x] `routes/views.py` (new, added to the routes package's `ROUTES`): `current_list`, moved from
       `fields._list` (`fields.py` imports it), and `POST /p/{id}/view`, `/p/{id}/view/reset`,
       `/p/{id}/view/default` per PLAN § 2 → The list page: `project_or_404` first;
       `/view/default` asks `editing.require(…, Action.PROJECT, "its default view")` before
       reading its body, then one write with `views.set_default`, `activity.project(…, "sort",
       before, after)` and the acting editor's `views.drop_own(…, ["sort"])`, scoped to that
       editor's user id.
-- [ ] `routes/tasks.py`: `row_context` and `add_task` pass `list_sorted` from `ordering.current`
+- [x] `routes/tasks.py`: `row_context` and `add_task` pass `list_sorted` from `ordering.current`
       for the row's project, so every path that draws a project row alone (PLAN § 2 → Redrawn
       rows) draws no grip while sorted.
-- [ ] Templates: `components/view_control.html` (new); `projects/list.html` (the control after
+- [x] Templates: `components/view_control.html` (new); `projects/list.html` (the control after
       the pills, `data-sorted` on `.list`, the head's `.list__sort` buttons with the arrow, the
       field chevron as its own `popovertarget="col-<id>"` button, `<span class="list__col-name">`
       kept as it is); `components/section.html` (no `data-sortable-tasks` while sorted);
@@ -205,20 +215,28 @@ ask for.
       person has an own sort; "Make this the project's view" for every editor, always, and for
       no one else. Rights only from the page's settled answers (PLAN § 2: no new target, no read
       during render).
-- [ ] `static/css/cairn.css`: the control, the wrapping header below 720 px, the head's sort
+- [x] `static/css/cairn.css`: the control, the wrapping header below 720 px, the head's sort
       buttons and arrow, 44 px targets for the head's sort buttons and chevrons under
       `(pointer: coarse)`, the grip fallback (`visibility: hidden`, never `display: none`).
-- [ ] `tests/test_editing.py`: `ALLOWED` gains the two personal routes, its comment gains "your
+- [x] `tests/test_editing.py`: `ALLOWED` gains the two personal routes, its comment gains "your
       own view of a project"; the walk's form gains `"sort": "due:asc"`; an assertion that
       `("POST", "/p/{project_id:int}/view/default")` is in `checked`; `edit_controls`' `hx-post`
       exemption widens to exactly `hx-post="/p/\d+/view(/reset)?"`, anchored at the closing
       quote so `/view/default` still counts (PLAN deviation row 5);
       `test_a_non_editor_reads_plain_text` gives its view-only person an own sort first.
-- [ ] `tests/test_list_view.py`: the P2 tests of PLAN § 6 (R5 pin, R6–R11, R14).
-- [ ] `rights-before-render`'s HTML pins: rewrite them with the pin's own switch, read the diff,
+- [x] `tests/test_list_view.py`: the P2 tests of PLAN § 6 (R5 pin, R6–R11, R14).
+      *Amended 2026-12-01 (P2 build):* "add and remove a home" and "a field value" redraw no
+      row of a project's list (a pane, a My Tasks row, a cell), so they can't be paired with a
+      grip under the manual order; a test of their own shows they draw no row at all under a
+      sort. "update from the row" is the same (`hx-swap="none"`).
+- [x] `rights-before-render`'s HTML pins: rewrite them with the pin's own switch, read the diff,
       and say in the commit body which changes are expected (the header's control, the column
       buttons). A change anywhere else is a finding: stop and fix it, never rewrite past it.
-- [ ] `AGENTS.md` § Invariants 2 gains one bullet: a person's own view of a project needs only
+      *Amended 2026-12-01 (P2 build):* five goldens change (the three project lists, the full
+      list page and the task opened beside it), only in the header and the column head; they
+      are rewritten in a commit of their own, after this phase's, as `AGENTS.md` § Invariants 9
+      asks.
+- [x] `AGENTS.md` § Invariants 2 gains one bullet: a person's own view of a project needs only
       visibility, writes no activity, and its routes are in the walk's allow-list for that
       reason; a project's default view is a project change. `docs/architecture.md`'s Editing or
       Activity paragraph points to it, and `README.md`'s feature paragraph names sorting a list,
