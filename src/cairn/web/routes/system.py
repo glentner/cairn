@@ -16,7 +16,7 @@ MANIFEST = {
     "id": "/",
     "name": "Cairn",
     "short_name": "Cairn",
-    "description": "A soft, self-hosted task tracker for small committees.",
+    "description": "A soft, self-hosted project tracker for small teams.",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",

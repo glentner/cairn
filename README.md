@@ -1,15 +1,22 @@
 # Cairn
 
-A soft, self-hosted task tracker for a small committee: projects on the left, a list in the
-middle, a task's detail on the right. One Python process, one SQLite file.
+A soft, self-hosted project tracker for small teams: projects on the left, a list in the middle,
+a task's detail on the right. One Python process, one SQLite file.
 
 A cairn is a stack of stones that marks the trail for whoever comes next.
 
-Cairn was built for one conference committee and runs as one container. It has projects (public
-or private), sections, tasks that live in more than one project, teams, custom fields of seven
-types, scoped editing with an activity log, attachments and links, invite links bound to an
-email, scheduled backups, a JSON API and an MCP server for assistants. It works on a phone and
-installs to the home screen.
+Cairn is for a team of a handful to a few dozen people who share work across several projects: a
+research group, a club, a volunteer organisation, a small company, the committee behind an event.
+It does what such a team would otherwise rent a hosted tracker for, and runs as one container on a
+server you control, with nothing sent anywhere else.
+
+It has projects (public or private), sections, tasks that live in more than one project, teams
+that own work together, custom fields of seven types, scoped editing with an activity log,
+attachments and links, invite links bound to an email, scheduled backups, a JSON API and an MCP
+server for assistants. It works on a phone and installs to the home screen.
+
+Cairn began as the tracker for one conference's organising committee, which is still a fine use
+for it; nothing in it is specific to conferences.
 
 ## Run it locally
 
@@ -42,7 +49,7 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 `backups`, `restore <file>`, `fixtures`; `cairn -h` for the rest.
 
 `cairn fixtures` fills a development database (`CAIRN_MODE=development`) with a made-up
-committee to click around in, and prints who can sign in and their password. It refuses a
+team (a conference's organisers) to click around in, and prints who can sign in and their password. It refuses a
 database that already has people unless `--force`.
 
 ## Deploying, backups, moving servers

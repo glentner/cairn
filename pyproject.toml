@@ -1,7 +1,7 @@
 [project]
 name = "cairn"
 version = "0.1.0"
-description = "A soft, self-hosted task tracker for small committees."
+description = "A soft, self-hosted project tracker for small teams."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"

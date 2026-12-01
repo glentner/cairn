@@ -2,7 +2,7 @@
 
 Cairn 0.1.0 is the spike: built in one day on 2026-11-30 from the design frozen at
 [`spec/spike-0.1.0/DESIGN.md`](spec/spike-0.1.0/DESIGN.md), its §5 smoke green in Chromium, and in
-use by one conference committee on one server. What follows is what the spike left open.
+use by its first team, a conference's organisers, on one server. What follows is what the spike left open.
 
 This is a **forward-looking index, not an implementation plan.** Each entry states a problem and
 the intention behind solving it; the *how* belongs to the plan step. The load-bearing rules live in
@@ -53,7 +53,7 @@ Templates ask the editing rule per row, each a SQLite read during render. Ask on
 
 ## Part II: next
 
-Small features the committee will want soon.
+Small features a team will want soon.
 
 ### A project's history on screen
 
