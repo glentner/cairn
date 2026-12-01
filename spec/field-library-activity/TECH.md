@@ -3,7 +3,7 @@ slug: field-library-activity
 title: Changes to the shared field library are logged
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/field-library-activity
 base: main
 current_phase: done
