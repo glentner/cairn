@@ -1,4 +1,4 @@
-"""The activity log (B19): every change to a project or a task, as it happens.
+"""The activity log (B19): every change to a project, a task or the field library, as it happens.
 
 One row per field changed: who (`Actor`, which also says whether it came through the API),
 when, the target, the field, and the value before and after as JSON. A row is written in the
@@ -6,11 +6,16 @@ same transaction as its change, by the code that makes the change, in one line:
 
     activity.task(conn, who, task_id, "title", before, after)
     activity.project(conn, who, project_id, "name", before, after)
+    activity.field(conn, who, field_id, "name", before, after)
 
 Nothing is written when before and after are equal. Values are stored raw (ids, ISO dates,
 booleans), so a restore can put one back; labels are looked up when a history is shown.
 `project_id` on a task's row marks the project it is about (a new home, a move inside a
 project), so a history can leave out projects its viewer can't see.
+
+The library's changes go in a table of their own, `field_activity`. A field is shown by every
+project that adds it as a column, so its rows belong to the field (and to the option, for an
+option's change), never to a project, and a task's history never reads one.
 """
 
 from __future__ import annotations
@@ -104,6 +109,35 @@ def task_edits(
         task(conn, who, before["id"], name, before[name], value, **extra)
 
 
+def field(
+    conn: sqlite3.Connection,
+    who: Actor,
+    field_id: int,
+    what: str,
+    before: Any = None,
+    after: Any = None,
+    *,
+    option_id: int | None = None,
+) -> int | None:
+    """Write one row about a library field, or one of its options; returns its id, or None
+    when nothing changed."""
+    if before == after:
+        return None
+    return conn.execute(
+        "INSERT INTO field_activity (actor_id, field_id, option_id, what, before, after, via_api)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (
+            who.user_id,
+            field_id,
+            option_id,
+            what,
+            json.dumps(before),
+            json.dumps(after),
+            int(who.via_api),
+        ),
+    ).fetchone()[0]
+
+
 def raw(fld: Field, value: Value | None) -> Any:
     """A custom-field value as the log keeps it, in the form `fields.set_value` takes back."""
     if value is None:
@@ -143,4 +177,12 @@ def of_project(conn: sqlite3.Connection, project_id: int, limit: int = 100) -> l
     return conn.execute(
         "SELECT * FROM activity WHERE project_id = ? ORDER BY id DESC LIMIT ?",
         (project_id, limit),
+    ).fetchall()
+
+
+def of_field(conn: sqlite3.Connection, field_id: int) -> list[sqlite3.Row]:
+    """A library field's history, its options' included, newest first, whichever projects
+    show it now or did before."""
+    return conn.execute(
+        "SELECT * FROM field_activity WHERE field_id = ? ORDER BY id DESC", (field_id,)
     ).fetchall()

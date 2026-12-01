@@ -67,18 +67,20 @@ Recipe for the R8 migration test (in a new `tests/test_field_activity.py`, or be
 up_to_5 = migrate.available()[:5]
 monkeypatch.setattr(migrate, "available", lambda: up_to_5)
 with Database(tmp_path / "cairn.db") as database:
-    migrate.migrate(database, tmp_path / "backups")   # fresh: 001-005, no backup (version 0)
-    monkeypatch.undo()                                 # or setattr back to the real list
+    migrate.migrate(database, tmp_path / "backups")  # fresh: 001-005, no backup (version 0)
+    monkeypatch.undo()  # or setattr back to the real list
     # Populate through cairn.db at v5: users.create (example.org), a project, two tasks,
     # fields.create + add_option + add_column, then task edits logged with activity.task /
     # activity.task_edits / activity.project, a field value set and logged, and one restore
     # (history.put_back, which writes a row with `restores`).
     before_rows = list(database.read.iterdump())
-    before_lines = [(l.id, l.who, l.text, l.before, l.after, l.restorable)
-                    for l in history.lines(database.read, ada, task, fields.columns(database.read, proj))]
+    before_lines = [
+        (l.id, l.who, l.text, l.before, l.after, l.restorable)
+        for l in history.lines(database.read, ada, task, fields.columns(database.read, proj))
+    ]
     applied = migrate.migrate(database, tmp_path / "backups")
     assert [m.name for m in applied] == ["006_<name>.sql"]
-    assert backup.listing(tmp_path / "backups")        # the pre-v6 backup was taken
+    assert backup.listing(tmp_path / "backups")  # the pre-v6 backup was taken
     # rows unchanged except the new table, sqlite_stat/ANALYZE, backup_run; lines identical.
 ```
 

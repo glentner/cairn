@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: fix/field-library-activity
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: The field_activity table, its writer and its upgrade
-  status: pending
+  status: done
   satisfies:
   - R8
   depends_on: []
@@ -107,11 +107,11 @@ No route logs anything yet, so § 2's known-limitation line stays true and stays
 P2.
 
 Tests first, red on the base:
-- [ ] Add `tests/test_field_activity.py` (module docstring: what it covers and why). Import
+- [x] Add `tests/test_field_activity.py` (module docstring: what it covers and why). Import
   `people`, `world` and `db` from `tests.test_editing` (with `# noqa: F401`, as
   `test_attachments.py` does), and helpers from `tests.test_projects` and `tests.test_fields`.
   Made-up people at `example.org` only.
-- [ ] `test_upgrading_keeps_every_row_and_the_task_history`: the recipe in PLAN § 2 → "How the
+- [x] `test_upgrading_keeps_every_row_and_the_task_history`: the recipe in PLAN § 2 → "How the
   migration is made safe" and [research/03](research/03-tests.md) § 2. Monkeypatch
   `migrate.available` to `available()[:5]` and migrate a fresh `Database` in `tmp_path`. Fill it
   through `cairn.db`: users, a project, two tasks, a text and a select field as columns, values
@@ -127,21 +127,21 @@ Tests first, red on the base:
   - `history.lines` is equal;
   - an app on the upgraded file (`make_settings` on that data directory) serves the task's pane
     with each line's text in its history.
-- [ ] `test_an_entry_belongs_to_its_field_not_a_project` and
+- [x] `test_an_entry_belongs_to_its_field_not_a_project` and
   `test_field_entries_are_read_by_index`: as PLAN § 2's test table says.
-- [ ] Run the three against the base tree; each is red for PLAN's reason (no 006, no
+- [x] Run the three against the base tree; each is red for PLAN's reason (no 006, no
   `activity.field`, no table).
 
 The change:
-- [ ] `src/cairn/db/migrations/006_field_activity.sql`: exactly PLAN § 2's table, indexes and
+- [x] `src/cairn/db/migrations/006_field_activity.sql`: exactly PLAN § 2's table, indexes and
   comments, header included (the gate requires the phrase `Additive only`). No other migration
   changes.
-- [ ] `src/cairn/db/activity.py`: `field(conn, who, field_id, what, before=None, after=None, *,
+- [x] `src/cairn/db/activity.py`: `field(conn, who, field_id, what, before=None, after=None, *,
   option_id=None)`, which skips equal values as `record` does and returns the id or None; and
   `of_field(conn, field_id)`, newest first. Widen the module docstring: the log also covers the
   shared field library, in `field_activity`, each row belonging to its field (and option), never
   to a project, so a task's history never reads one.
-- [ ] Confirm `test_foundation.py`'s STRICT and foreign-key-index checks pass on the new table,
+- [x] Confirm `test_foundation.py`'s STRICT and foreign-key-index checks pass on the new table,
   and `test_attachments.py::test_the_migration_is_additive` still passes (its `[:4]` slice).
 - **Verify:** the frontmatter's `verify:`, which runs ruff check and format, the full pytest run,
   the three new tests by node id, and the migration's `Additive only` header. Stage per
