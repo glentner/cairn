@@ -50,18 +50,24 @@ widths, light and dark.
   rows in the order drawn.
 - **R3** — Each subtask row's title, checkbox and field cells SHALL be controls exactly where the
   editing rule lets the viewer change that subtask's content, and plain text with the view-only
-  marks otherwise (B19, § Invariants 2). A change made there SHALL be refused, logged and answered
-  as the same change made in the pane is. A subtask row never shows a drag grip. *Whose rule
-  applies:* [NEEDS CLARIFICATION: Q4].
+  marks otherwise (B19, § Invariants 2). The rule is today's, asked for the subtask itself:
+  everyone who may change its parent may change it, and so may its own assignee and owning team
+  (Q4). A change made there SHALL be refused, logged and answered as the same change made in the
+  pane is. A subtask row never shows a drag grip.
 - **R4** — WHEN a subtask is completed, reopened, renamed, added or trashed, from its row or from
   the pane, its parent's count and, where the parent is expanded, the subtask's row SHALL show it
   without a reload, as a top-level row does today.
 - **R5** — Subtasks SHALL appear only beneath their parent: never as top-level rows, and never in a
   section or group of their own, whatever their own section or grouped value (`section-groups`).
-  [NEEDS CLARIFICATION: Q1 (how deep rows expand) and Q2 (the completed toggle).]
+  Every level expands: a subtask with subtasks of its own SHALL carry its own chevron and count,
+  and the indent SHALL grow one step per level up to four steps at desktop width and two at phone
+  width, then hold (Q1). Subtask rows SHALL follow the list's "Show completed" toggle as top-level
+  rows do: with it off, completed subtasks are hidden while the count still reads done/total, and
+  a subtask under a hidden, completed parent is hidden with it (Q2).
 - **R6** — WHILE the view's sort is other than manual, a parent's subtasks SHALL be ordered among
   themselves by the view's sort key and direction, with empty values last (`list-sort`). WHILE it
-  is manual: [NEEDS CLARIFICATION: Q5].
+  is manual, they SHALL keep the order the pane lists them in, oldest first, and can't be dragged
+  (Q5).
 - **R7** — Which rows are expanded SHALL be kept per person and per project on the server
   (`list-sort`'s view store), so a reload, a direct load of the project's URL, and the same person
   on another device show the same rows expanded, and another person's list is unchanged. IF a
@@ -73,7 +79,11 @@ widths, light and dark.
 - **R9** — The reads a list page, or an expansion, makes to decide editing rights SHALL not grow
   with the number of subtask rows it draws (the measure `rights-before-render` sets for top-level
   rows).
-- **R10** — [NEEDS CLARIFICATION: Q3] The add-task affordance inside an expanded parent.
+- **R10** — WHERE a parent is expanded and the viewer may change that parent's content (B19), an
+  "Add subtask…" row SHALL close its subtask rows; WHEN a title is entered there, the new subtask
+  SHALL appear as a row beneath the parent, and the parent's count SHALL update. WHERE the viewer
+  may not, the row SHALL be absent. The section's add-task row SHALL still add a top-level task
+  (Q3).
 
 ## Non-goals (no-gos)
 
@@ -90,44 +100,31 @@ widths, light and dark.
 
 ## Clarifications
 
-- **Q1 — How deep rows expand.** Nesting is unbounded today. [NEEDS CLARIFICATION: does every
-  level expand?]
-  - **A (Recommended):** every level expands, each subtask with subtasks carrying its own chevron
-    and count; the indent grows one step per level up to a cap (four steps at desktop width, two at
-    phone width) and holds there, so a deep title keeps room.
-  - B: one level only: a subtask row shows its own count but no chevron; deeper subtasks open in
-    the pane.
-  - C: every level, the indent uncapped.
-- **Q2 — Subtasks and the completed toggle.** [NEEDS CLARIFICATION: which subtasks show under an
-  expanded parent?]
-  - **A (Recommended):** subtasks follow the list's "Show completed" toggle as top-level rows do:
-    with it off, completed subtasks are hidden (the count still reads done/total), and an open
-    subtask under a hidden, completed parent is hidden with it, reachable through the pane or My
-    Tasks.
-  - B: an expanded parent shows all its subtasks, completed ones struck through, whatever the
-    toggle.
-- **Q3 — The add-task affordance inside an expanded parent.** [NEEDS CLARIFICATION: is there one?]
-  - **A (Recommended):** an "Add subtask…" row closes each expanded parent's subtask rows, present
-    only where the viewer may change the parent's content (B19) and absent otherwise; it adds a
-    subtask through the route the pane already uses, and the new subtask appears as a row there.
-    The section's add-task row still adds a top-level task. R10 becomes this.
-  - B: none; subtasks are added in the pane, as today. R10 is dropped.
-- **Q4 — Whose editing rule a subtask row follows.** The request says "under the same permissions
-  as the parent task"; today's rule (DESIGN B19, `editing.py`) lets a subtask be changed by
-  everyone who may change its parent *plus* its own assignee and owning team. [NEEDS
-  CLARIFICATION: keep or narrow?]
-  - **A (Recommended):** each subtask row asks the existing rule for that subtask, so everyone who
-    may edit the parent may edit it, and its own assignee and team may too. No change to
-    `editing.py`.
-  - B: narrow a subtask's rule to exactly its parent's. A change to B19 in `editing.py`, a
-    high-blast-radius path, and to the pane's behaviour as well.
-- **Q5 — Order and dragging under the manual sort.** Subtasks have no list order of their own; the
-  pane lists them in the order they were created. [NEEDS CLARIFICATION: what does manual mean for
-  subtask rows?]
-  - **A (Recommended):** under manual sort, subtasks keep the pane's order (oldest first) and can't
-    be dragged.
-  - B: subtasks drag among their siblings, the order is stored, and the pane follows it. Touches
-    the stored positions.
+- **Q:** How deep do rows expand? Nesting is unbounded today. — **A:** every level expands, each
+  subtask with subtasks carrying its own chevron and count; the indent grows one step per level up
+  to four steps at desktop width and two at phone width, then holds, so a deep title keeps room.
+  Not one level only, and not an uncapped indent. (resolved 2026-12-01, at the gate, as
+  recommended)
+- **Q:** Which subtasks show under an expanded parent? — **A:** they follow the list's "Show
+  completed" toggle as top-level rows do: with it off, completed subtasks are hidden (the count
+  still reads done/total), and an open subtask under a hidden, completed parent is hidden with it,
+  reachable through the pane or My Tasks. Not every subtask whatever the toggle. (resolved
+  2026-12-01, at the gate, as recommended)
+- **Q:** What is the add-task affordance inside an expanded parent? — **A:** an "Add subtask…" row
+  closes each expanded parent's subtask rows, present only where the viewer may change the
+  parent's content and absent otherwise, adding through the route the pane already uses; the
+  section's add-task row still adds a top-level task. Written out as R10. (resolved 2026-12-01, at
+  the gate, as recommended)
+- **Q:** Whose editing rule does a subtask row follow? The request says "under the same
+  permissions as the parent task"; today's rule (DESIGN B19, `editing.py`) lets a subtask be
+  changed by everyone who may change its parent *plus* its own assignee and owning team. — **A:**
+  keep today's rule, asked for each subtask; no change to `editing.py`. Not a narrowing to exactly
+  the parent's rule. (resolved 2026-12-01, at the gate, as recommended)
+- **Q:** What does the manual sort mean for subtask rows, which have no list order of their own?
+  — **A:** they keep the pane's order, oldest first, and can't be dragged; no stored order and no
+  change to positions. (resolved 2026-12-01, at the gate, as recommended)
+- **Q:** Ten R-IDs sit at the size breaker; one cycle or a pilot and follow-ups? — **A:** accepted
+  as one cycle. (resolved 2026-12-01, at the gate)
 
 ## Related materials
 
