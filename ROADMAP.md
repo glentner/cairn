@@ -103,6 +103,24 @@ A field type `team` beside `person`: one team, shown as its pill, apart from the
 
 **Seed:** [`issues/team-field.md`](issues/team-field.md) · *status: adopted:team-field*
 
+### Keep the backup taken before a migration
+
+*Appetite: small*
+
+The backup `migrate.py` takes before migrating sits beside the scheduled ones, and retention
+deletes it after `backup_keep` newer runs, though § Invariants § 3 says to keep it.
+
+**Seed:** [`issues/migration-backup-kept.md`](issues/migration-backup-kept.md)
+
+### Refuse, don't fail on, ids that only look like digits
+
+*Appetite: small*
+
+A field value like `"²"` passes `isdigit()` and then breaks `int()`, so the web and the API
+answer 500 where they should refuse the value.
+
+**Seed:** [`issues/field-value-id-parse.md`](issues/field-value-id-parse.md)
+
 ## Part II: next
 
 Small features a team will want soon.
