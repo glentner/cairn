@@ -16,6 +16,7 @@ rights split from the owning team, and the history's lines and restores.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
 import pytest
@@ -42,10 +43,10 @@ from cairn.db.activity import Actor
 from cairn.db.editing import Action
 from cairn.web import history
 from tests.conftest import Browser, make_settings
-from tests.test_editing import db, people, snapshot, world  # noqa: F401
-from tests.test_fields import set_value
+from tests.test_editing import db, edit_controls, people, snapshot, world  # noqa: F401
+from tests.test_fields import add_field, set_value
 from tests.test_projects import HTMX, PASSWORD, sign_in
-from tests.test_teams import mine_titles
+from tests.test_teams import make_team, mine_titles
 
 RULE = "Only the assignee, the owning team and the project's editors can change this task's fields."
 
@@ -589,3 +590,156 @@ def test_a_team_value_is_logged_and_restored(db, people, world, browser):
     assert (json.loads(restore["before"]), json.loads(restore["after"])) == (None, w.volunteers)
     assert (restore["restores"], restore["actor_id"]) == (cleared["id"], ada.id)
     assert lines()[0] == ("restored Reviewed by", "empty", "Helpers")
+
+
+# The web: the dialog, the pill and the picker ----------------------------------------------
+
+
+def value_span(html: str, slot: str) -> str:
+    """One field value's element (`fv-<slot>`, e.g. `row-3-7`), its nested spans included."""
+    start = html.rindex("<span", 0, html.index(f'id="fv-{slot}"'))
+    depth, at = 0, start
+    for tag in re.finditer(r"<span\b|</span>", html[start:]):
+        depth += 1 if tag.group() == "<span" else -1
+        if depth == 0:
+            at = start + tag.end()
+            break
+    return html[start:at]
+
+
+def owning_pill(browser, task_id: int) -> str:
+    """The class of the owning team's view-only pill in a task's pane, for someone who can't
+    change its assignments."""
+    pane = browser.get(f"/t/{task_id}", headers=HTMX).text
+    return re.search(rf'<span id="team-{task_id}" class="([^"]+)"', pane)[1]
+
+
+def test_the_dialog_offers_team_beside_person(db, people, world, browser):
+    w = world
+    sign_in(browser, "ada")
+    dialog = browser.get(f"/p/{w.conference}/fields/new", headers=HTMX)
+    assert dialog.status_code == 200
+    kinds = re.findall(
+        r'<input type="radio" name="type" value="(\w+)"[^>]*>\s*'
+        r'<span class="kind__glyph" aria-hidden="true">([^<]*)</span>'
+        r'<span class="kind__label">([^<]+)</span>',
+        dialog.text,
+    )
+    order = [key for key, _, _ in kinds]
+    assert order == list(fields.TYPES)
+    assert order.index("team") == order.index("person") + 1
+    glyphs = {key: glyph for key, glyph, _ in kinds}
+    assert glyphs["team"].strip(), "the Team kind has no glyph"
+    assert list(glyphs.values()).count(glyphs["team"]) == 1
+    assert ("team", glyphs["team"], "Team") in kinds
+
+    reviewed = add_field(browser, w.conference, "Reviewed by", "team")
+    shown = fields.columns(db.read, w.conference)
+    assert shown[-1].id == reviewed and shown[-1].type == "team"
+    assert not fields.options(db.read, reviewed, archived=True)
+    page = browser.get(f"/p/{w.conference}").text
+    assert '<span class="list__col-name">Reviewed by</span>' in page
+    assert f'id="fv-row-{w.owned}-{reviewed}"' in page
+
+
+def test_a_team_value_draws_the_teams_pill(db, people, world, browser):
+    w = world
+    reviewed = team_field(db, w.conference)
+    sign_in(browser, "ada")
+    assert set_value(browser, w.owned, reviewed, str(w.committee)).status_code == 200
+    sign_in(browser, "bo")  # on the owning team, so he sees its pill but can't change it
+    pill = owning_pill(browser, w.owned)
+    assert pill == "pill c-lilac"
+
+    def shown(where: str, task_id: int) -> str:
+        if where == "row":
+            html = browser.get(f"/p/{w.conference}").text
+        else:
+            html = browser.get(f"/t/{task_id}", headers=HTMX).text
+        return value_span(html, f"{where}-{task_id}-{reviewed}")
+
+    for where in ("row", "pane"):
+        cell = shown(where, w.owned)
+        assert re.search(rf'<span class="{pill}"[^>]*>Program committee</span>', cell), cell
+        empty = shown(where, w.stray)
+        assert "is-empty" in empty
+        mark = "—" if where == "row" else "Empty"
+        assert f'<span class="fval__empty">{mark}</span>' in empty, empty
+
+    query = "SELECT * FROM task_value WHERE task_id = ? AND field_id = ?"
+    stored = tuple(db.read.execute(query, (w.owned, reviewed)).fetchone())
+    with db.write() as conn:
+        teams.update(conn, w.committee, name="Paper committee", colour="coral", description="")
+    assert owning_pill(browser, w.owned) == "pill c-coral"
+    for where in ("row", "pane"):
+        cell = shown(where, w.owned)
+        assert re.search(r'<span class="pill c-coral"[^>]*>Paper committee</span>', cell), cell
+        assert "Program committee" not in cell
+    assert tuple(db.read.execute(query, (w.owned, reviewed)).fetchone()) == stored
+
+
+def picker_items(html: str) -> list[tuple[str, str, str, bool]]:
+    """A team picker's choices: (value posted, pill class, name, ticked) each."""
+    items = []
+    for button in re.findall(r'<button class="picker__item[^"]*".*?</button>', html, re.S):
+        value = re.search(r'value="([^"]*)"', button)[1]
+        pill = re.search(r'<span class="(pill [^"]+)">([^<]+)</span>', button)
+        on = 'aria-checked="true"' in button and "is-on" in button
+        name = pill[2] if pill else re.sub(r"<[^>]+>", "", button).strip()
+        items.append((value, pill[1] if pill else "", name, on))
+    return items
+
+
+def test_the_team_picker_lists_every_team(db, people, world, browser):
+    w = world
+    reviewed = team_field(db, w.conference)
+    arrangers = make_team(db, "Arrangers", colour="sand")  # Bo isn't on it, nor on Volunteers
+    url = f"/t/{w.owned}/fields/{reviewed}"
+    sign_in(browser, "bo")
+
+    picker = browser.get(f"{url}/pick?where=row", headers=HTMX)
+    assert picker.status_code == 200
+    every = [
+        (str(arrangers), "pill c-sand", "Arrangers", False),
+        (str(w.committee), "pill c-lilac", "Program committee", False),
+        (str(w.volunteers), "pill c-mint", "Volunteers", False),
+    ]
+    assert picker_items(picker.text) == every
+    assert picker.text.count(f'hx-post="{url}"') == 3
+    assert 'role="menuitemradio"' in picker.text
+    assert "No team" not in picker.text and "Edit options" not in picker.text
+
+    assert set_value(browser, w.owned, reviewed, str(w.volunteers)).status_code == 200
+    assert team_of(db, w.owned, reviewed) == w.volunteers
+    picker = browser.get(f"{url}/pick?where=pane", headers=HTMX).text
+    ticked = [(v, c, n, n == "Volunteers") for v, c, n, _ in every]
+    assert picker_items(picker) == [*ticked, ("", "", "No team", False)]
+
+    assert set_value(browser, w.owned, reviewed, "").status_code == 200  # "No team"
+    assert team_of(db, w.owned, reviewed) is None
+
+    sign_in(browser, "ada")  # who may edit the field itself: still no "Edit options…"
+    picker = browser.get(f"{url}/pick?where=row", headers=HTMX).text
+    assert picker_items(picker) == every
+    assert "Edit options" not in picker
+
+
+def test_a_viewer_who_cant_edit_sees_a_plain_team_pill(db, people, world, browser):
+    w = world
+    reviewed = team_field(db, w.conference)
+    sign_in(browser, "ada")
+    assert set_value(browser, w.owned, reviewed, str(w.committee)).status_code == 200
+
+    sign_in(browser, "cy")  # neither an editor, the assignee nor on the owning team
+    assert not editing.can_edit(db.read, people[2], w.owned, Action.TASK)
+    page = browser.get(f"/p/{w.conference}").text
+    pane = browser.get(f"/t/{w.owned}", headers=HTMX).text
+    for html, where in ((page, "row"), (pane, "pane")):
+        cell = value_span(html, f"{where}-{w.owned}-{reviewed}")
+        assert "fval--still" in cell
+        assert re.search(r'<span class="pill c-lilac"[^>]*>Program committee</span>', cell), cell
+        assert "popovertarget" not in cell and "fval__clear" not in cell
+        assert edit_controls(cell) == []
+        assert f'id="pop-{where}-{w.owned}-{reviewed}"' not in html
+    picker = browser.get(f"/t/{w.owned}/fields/{reviewed}/pick?where=row", headers=HTMX)
+    assert picker.status_code == 403

@@ -1,7 +1,7 @@
 {# Add a column to a project (B11), in the app's one dialog: a field from the shared library,
    or a new one. Either way it lands as the project's last column and the list is redrawn
    (routes/fields.py → add_column); a refusal comes back here with its note. #}
-{% set glyphs = {"text": "Aa", "number": "#", "date": "31", "datetime": "31:", "single_select": "◉", "multi_select": "◉◉", "person": "☺"} %}
+{% set glyphs = {"text": "Aa", "number": "#", "date": "31", "datetime": "31:", "single_select": "◉", "multi_select": "◉◉", "person": "☺", "team": "☺☺"} %}
 <div class="dialog__card stack add-field">
   <div class="spread">
     <h2>Add a field to {{ project.name }}</h2>

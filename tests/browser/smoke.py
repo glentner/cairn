@@ -75,6 +75,7 @@ FIELDS = (
     ("Stage", "single_select", {"options": "Draft\nReview\nFinal"}, ["Review"]),
     ("Tags", "multi_select", {"options": "Urgent\nMoney\nTravel"}, ["Urgent", "Travel"]),
     ("Reviewer", "person", {}, [ADMIN["name"]]),
+    ("Reviewed by", "team", {}, [TEAM]),
 )
 
 
@@ -518,9 +519,12 @@ class Smoke:
             task,
         )[0][0]
         check(stored == len(FIELDS), f"{stored} of {len(FIELDS)} values stored")
-        for expected in ("Hall B", "1200", "Review", "Urgent", "Travel", "Mara"):
+        for expected in ("Hall B", "1200", "Review", "Urgent", "Travel", "Mara", TEAM):
             check(expected in row_text, f"the row doesn't show {expected!r}: {row_text[:200]}")
-        return "one field of each of the 7 types added to the public project and set in its list"
+        # The task's owning team is the same team, so look in the team field's own cell.
+        team_cell = page.locator(f"#fv-row-{task}-{ids['Reviewed by']} .pill", has_text=TEAM)
+        expect(team_cell).to_be_visible()
+        return "one field of each of the 8 types added to the public project and set in its list"
 
     # Step 5 --------------------------------------------------------------------------------
 

@@ -1,5 +1,5 @@
 {# A picker's choices, loaded into its popover as it opens (routes/fields.py → pick).
-   Single select and person: a choice saves and closes. Multi select: a choice toggles and the
+   Single select, person and team: a choice saves and closes. Multi select: a choice toggles and the
    picker comes back redrawn, still open. Selects end with a way to edit their options. #}
 {% set url = "/t/%d/fields/%d" % (task_id, field.id) %}
 <div class="picker">
@@ -32,6 +32,19 @@
   {% if current %}
   <button class="picker__item picker__item--quiet" type="button" name="value" value="" hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">Clear</button>
   {% endif %}
+{% elif field.type == "team" %}
+  {% set current = value.team.id if value and value.team else none %}
+  {% for team in teams %}
+  <button class="picker__item{% if team.id == current %} is-on{% endif %}" type="button" name="value" value="{{ team.id }}"
+          role="menuitemradio" aria-checked="{{ 'true' if team.id == current else 'false' }}"
+          hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">
+    <span class="pill {{ team.colour | colour }}">{{ team.name }}</span>
+    <svg class="picker__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
+  </button>
+  {% endfor %}
+  {% if current %}
+  <button class="picker__item picker__item--quiet" type="button" name="value" value="" hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">No team</button>
+  {% endif %}
 {% else %}
   {% set current = value.person.id if value and value.person else none %}
   {% for person in people %}
@@ -47,7 +60,7 @@
   <button class="picker__item picker__item--quiet" type="button" name="value" value="" hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">No one</button>
   {% endif %}
 {% endif %}
-{% if field.type != "person" and can_edit(field.id, "field") %}
+{% if field.type in ("single_select", "multi_select") and can_edit(field.id, "field") %}
   <div class="picker__foot">
     <button class="picker__item picker__item--quiet" type="button" hx-get="/f/{{ field.id }}/edit" hx-target="#dialog" hx-swap="innerHTML"
             hx-on::after-request="closePopover(this)">Edit options…</button>

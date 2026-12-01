@@ -35,7 +35,7 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import activity, editing, fields, tasks, users, visibility
+from cairn.db import activity, editing, fields, tasks, teams, users, visibility
 from cairn.db.activity import Actor
 from cairn.db.editing import Action
 from cairn.db.fields import Field
@@ -431,7 +431,8 @@ def pick(
     where: FromQuery[str] = "row",
     p: FromQuery[int | None] = None,
 ) -> Template:
-    """A picker's choices, loaded as it opens: options with pills, or people with avatars."""
+    """A picker's choices, loaded as it opens: options or teams with pills, or people with
+    avatars."""
     conn = db.read
     task, fld = _task_field(conn, request.user, task_id, field_id)
     editing.require(conn, request.user, task_id, Action.TASK, VALUES)
@@ -450,6 +451,7 @@ def _picker(
         "where": "pane" if where == "pane" else "row",
         "choices": fields.options(conn, fld.id) if fld.type in fields.SELECTS else [],
         "people": users.everyone(conn, include_disabled=False) if fld.type == "person" else [],
+        "teams": teams.everything(conn) if fld.type == "team" else [],
         "project_id": p,
     }
 

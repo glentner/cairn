@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/team-field
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -25,7 +25,7 @@ phases:
   verify: test -f src/cairn/db/migrations/006_field_activity.sql && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_upgrading_to_7_keeps_every_row tests/test_team_field.py::test_the_migration_fails_whole_when_the_check_doesnt_match tests/test_fields.py::test_a_list_loads_its_values_in_set_queries tests/test_team_field.py::test_team_values_cost_the_same_reads_for_2_and_40_tasks tests/test_team_field.py::test_the_web_refuses_a_team_that_isnt_there tests/test_team_field.py::test_a_team_value_is_not_the_owning_team tests/test_team_field.py::test_a_team_value_is_logged_and_restored tests/test_fixtures.py && grep -q 'Additive only' src/cairn/db/migrations/007_team_field.sql && grep -q 'writable_schema' AGENTS.md
 - id: P2
   name: The team field on the web
-  status: pending
+  status: done
   satisfies:
   - R1
   - R3
@@ -35,6 +35,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_the_dialog_offers_team_beside_person tests/test_team_field.py::test_a_team_value_draws_the_teams_pill tests/test_team_field.py::test_the_team_picker_lists_every_team tests/test_team_field.py::test_a_viewer_who_cant_edit_sees_a_plain_team_pill && uv run python -m tests.browser.smoke && grep -q 'custom fields of eight types' README.md
 - id: P3
   name: Team values through /api/v1 and the MCP's reads
@@ -222,36 +223,44 @@ list and the pane, and change it from a picker of every team, at desktop and pho
 viewer who may not change the task sees the plain pill with the view-only marks.
 
 Tests first, red on the base:
-- [ ] `test_the_dialog_offers_team_beside_person`, `test_a_team_value_draws_the_teams_pill`,
+- [x] `test_the_dialog_offers_team_beside_person`, `test_a_team_value_draws_the_teams_pill`,
   `test_the_team_picker_lists_every_team`, `test_a_viewer_who_cant_edit_sees_a_plain_team_pill`,
   as PLAN § 6 says. R3's test compares the team value's pill class with the owning team's
   view-only pill for the same team (`components/team_field.html`'s `pill <colour>`).
-- [ ] Smoke step 4 (`tests/browser/smoke.py`): append `("Reviewed by", "team", {}, [TEAM])` to
+- [x] Smoke step 4 (`tests/browser/smoke.py`): append `("Reviewed by", "team", {}, [TEAM])` to
   `FIELDS`; the step's return line says "8 types"; check the row shows "Program committee".
-- [ ] `tests/browser/step10.py` (phone, 393 × 852): seed a team field with a value; in the sheet
+- [x] `tests/browser/step10.py` (phone, 393 × 852): seed a team field with a value; in the sheet
   open its picker and assert every `.picker__item` is at least 44 px tall and `no_sideways`;
   open the "+" dialog and assert the Team `.kind` is visible, at least 44 px tall, and the
   dialog has no sideways scroll. Each new check prints its `ok …` line.
 
 Then the code:
-- [ ] `src/cairn/web/templates/fields/add.html`: the `glyphs` map's `team` entry.
-- [ ] `src/cairn/web/templates/components/field_value.html`: the team pill in the view-only
+- [x] `src/cairn/web/templates/fields/add.html`: the `glyphs` map's `team` entry.
+- [x] `src/cairn/web/templates/components/field_value.html`: the team pill in the view-only
   branch and inside the `.fval__pick` button (PLAN § 2 → The web). No `can_edit` question other
   than the existing `can_edit(task_id, "task")`.
-- [ ] `src/cairn/web/templates/fields/picker.html`: the team branch, "No team", and the foot's
+- [x] `src/cairn/web/templates/fields/picker.html`: the team branch, "No team", and the foot's
   condition `field.type in ("single_select", "multi_select")`.
-- [ ] `src/cairn/web/routes/fields.py::_picker`: `teams=teams.everything(conn)` for a team field.
-- [ ] `README.md`: "custom fields of eight types".
+- [x] `src/cairn/web/routes/fields.py::_picker`: `teams=teams.everything(conn)` for a team field.
+- [x] `README.md`: "custom fields of eight types".
 - [ ] **For a human (no gate sees it):** look at the smoke's step-4 shot and a phone shot of the
   team picker (`uv run python -m tests.browser.smoke --shots .local/shots`), light and dark: the
   team pills read as the owning team's do, and Team sits beside Person in the dialog. Note the
   result in the phase's commit body.
+  *Open, for the human:* the builder took the shots (`.local/shots/`) and looked at the light
+  ones; the result is in P2's commit body. The dark look, and the desktop team cell (the
+  step-4 shot's 1440 px viewport ends at the Stage column), are still the human's.
 - **Verify:** the frontmatter's P2 line: lint, the whole suite, the tests above, the smoke
   (steps 4 and 10 included), and the README.
 - **Touches:** `src/cairn/web/templates/fields/add.html`,
   `src/cairn/web/templates/components/field_value.html`,
   `src/cairn/web/templates/fields/picker.html`, `src/cairn/web/routes/fields.py`, `README.md`,
   `tests/test_team_field.py`, `tests/browser/smoke.py`, `tests/browser/step10.py`.
+- **Amendment (build, 2026-12-01).** At phone width the list's column head, which holds "+",
+  is folded away, so `step10.py` asks for the field dialog as that button does
+  (`htmx.ajax` into `#dialog`). Both new size checks wait for the popover's and the dialog's
+  opening animations first: the gate's first run measured a picker row at 43.8 px mid-scale
+  (attempt 1), a checker bug fixed here, and the gate re-run from the start.
 
 ## Phase P3 — Team values through /api/v1 and the MCP's reads
 **Satisfies:** R5, R6, R7, R8 (their `/api/v1` halves, and the MCP's reads) · **Depends on:** P2
