@@ -151,6 +151,11 @@ reads.
   tasks has no lanes and shows the plain add row (Q2). `team_field.html` (the pane's owning-team
   select) is not reused, and the lane header carries no `hx-*` attribute for anyone: the value is
   drawn, never a picker.
+  **One rows loop.** Grouped or not, `section.html` draws its rows through a single
+  `{% for task in rows %}…{% endfor %}` whose body is one include, written once: the body loops
+  over `lanes`, or over one stand-in with no header when ungrouped, and the lane's header, body
+  wrapper and add row are drawn only for a real lane. `subtask-rows` turns that one body into
+  `components/task_branch.html` (amendment below).
 - **Folded on the server.** `section.html` draws `is-folded` and `aria-expanded="false"` from
   `section_folds`; a lane from its own flag. A direct load and an htmx swap both show the stored
   state (§ Invariants 8), with no flash.
@@ -204,11 +209,14 @@ reads.
     one `db.write()`, `views.mark` sets or unsets that one entry, reading the person's row on the
     write connection, so two tabs can't lose each other's folds. 204. Visibility only, no
     activity: it joins the route walk's allow-list as "your own view of a project".
-- **`views.mark(conn, project_id, user_id, key, entry, on, live)`** is the shared list-state
-  helper (`subtask-rows`' `expanded` uses it too). Inside the write it reads the row, adds or
-  removes the entry, then reads the project's live section ids **on the writer** and drops every
-  entry whose section is gone (so a fold racing a delete can't keep the deleted id), keeps at most
-  500 entries per key (oldest dropped), and upserts, or deletes the row when it is empty. Section
+- **`views.mark(conn, project_id, user_id, key, entry, on, *, prune, cap=None)`** is the shared
+  list-state helper (`subtask-rows`' `expanded` uses it too). Inside the write it reads the row,
+  adds or removes the entry, runs the key's own `prune(conn, entries) -> entries` **on the
+  writer**, keeps at most `cap` entries when a cap is given (oldest dropped), and upserts, or
+  deletes the row when it is empty. The fold keys pass `prune=views.live_sections(project_id)`,
+  which drops every entry whose section is gone (so a fold racing a delete can't keep the deleted
+  id), and `cap=views.FOLD_CAP` (500); `expanded` passes its own prune and no cap (amendment
+  below). Section
   ids are stored as integers in `section_folds` and as the decimal text before the first `/` in
   `group_folds`. `views.forget_section(conn, project_id, section_id)` is the delete's one
   statement, matching an integer exactly and a lane entry by its whole prefix up to `/` (so 9
@@ -237,6 +245,12 @@ reads.
     row gets its lane and nothing else can follow it in;
   - on every `htmx:afterSwap` inside `#view`, and after a drop, `recount` sets each lane's count
     from its rows and hides a lane that has none (R1: a lane shows only while it holds a task).
+    It counts a lane's direct row-like children with one selector, `ROW_ITEMS = ":scope >
+    .task-row, :scope > .task-branch"`, named once in `cairn.js`: `.task-row` is a row today and
+    `.task-branch` is `subtask-rows`' wrapper around a top-level row and its open subtasks, so a
+    subtask row is never counted and an expanded row still counts once (amendment below);
+  - the add-row selectors (`n`, quick-add) take `.add-task:not([data-add-subtask])`, so a
+    subtask's add row is never the one they focus.
 - **CSS** (`static/css/cairn.css`), the approved subheads design below, written with the
   stylesheet's own tokens so dark mode follows with no rule of its own:
   - `.lane { margin-top: var(--s2) }`; `.lane__head { margin: 0; font: inherit }` (the `h3`
@@ -282,8 +296,9 @@ lane rules, and the build matches them.
 - **Dark.** The same rules, through the tokens.
 - **Not taken:** option B, tinted bands (the header filled with the value's colour), and option C,
   indented lanes (the lane and its rows set in from the section).
-- The mockup also draws a count beside each section's name. This plan adds no section count
-  (§ 2, "Counts"); that difference is raised with this record rather than decided here.
+- The mockup also draws a count beside each section's name. **Ruled out (2026-12-01):** the
+  maintainer chose to leave it out, so the section header stays as it is today and only lanes
+  carry a count.
 
 ### `/api/v1` and the MCP (R10, R11; § Invariants 7)
 
@@ -319,6 +334,25 @@ lane rules, and the build matches them.
   `fields.set_value` taking a team id under `Action.TASK` (its R4, R7); a team value drawn as the
   team's pill. If its value attribute differs from `Value.team`, `grouping` and `lane_value.html`
   follow what landed.
+
+### Amendment (2026-12-01): contracts shared with `subtask-rows`
+
+`subtask-rows`' PLAN, signed off and committed at `bc4ea71`, builds on three pieces of this
+cycle's code. They are settled here so it can build on this code unchanged:
+
+- **`recount`** counts `ROW_ITEMS` (`:scope > .task-row, :scope > .task-branch`), not only
+  `.task-row`. A selector list over the two classes, not a new shared class, so the row's
+  markup, and every row golden, stays as it is. Without it, the first expand would hide every
+  lane.
+- **`views.mark(…, *, prune, cap=None)`** takes its prune rule and its cap per key. The fold
+  keys keep the live-section prune and the 500 cap; `expanded` passes its own prune (ids that are
+  live tasks homed in the project) and no cap, so a live open row is never dropped to a cap.
+- **One rows loop** in `components/section.html`, shared by the grouped and ungrouped paths, is
+  the one place `subtask-rows` changes to include `components/task_branch.html`. Its other
+  assumptions hold as designed: Sortable's items are a lane's direct children and a drop reads
+  `event.item.dataset.taskId` and the lane from `event.to`; a lane's add row answers through one
+  partial (`task_row.html`, which it points at the branch); `n` and quick-add skip
+  `.add-task[data-add-subtask]`.
 
 ### Requirement → design map
 

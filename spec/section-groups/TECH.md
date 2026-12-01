@@ -194,7 +194,8 @@ to edit, and rendering asks the rule no more than ungrouped.
       `editing.require(…, TASK, …)` on the writer, then the value and its activity row.
 - [ ] Templates: `components/section.html` (today's body verbatim when ungrouped; lanes
       otherwise, with `data-lane`, the lane's `.rows` id `rows-<sid|loose>-<value id|none>`, its
-      add row); `components/lane_value.html` (new); `components/view_control.html` (label, Group
+      add row; one rows loop with a one-include body shared by both paths, the place
+      `subtask-rows` changes, PLAN § 2 → Amendment); `components/lane_value.html` (new); `components/view_control.html` (label, Group
       by, "Reset" while `sort` or `group` is own); `projects/list.html` (the renamed `sections`).
 - [ ] `static/css/cairn.css`: the lane rules exactly as PLAN § 2 → CSS lists them (the approved
       subheads design: 20 px inset, hairline under the header, no hover fill, 12 px chevron,
@@ -225,11 +226,13 @@ to edit, and rendering asks the rule no more than ungrouped.
 **Goal:** each person's section and lane folds are kept on the server and drawn on every load,
 for view-only people too; drag stays within lanes of one value.
 
-- [ ] `src/cairn/db/views.py`: `views.mark(conn, project_id, user_id, key, entry, on, live)`
-      (read on the write connection, set or unset one entry, read live section ids on the writer
-      and drop entries of sections gone, keep at most 500 entries, delete the row when empty;
-      section ids as integers) and `views.forget_section(conn, project_id, section_id)` (exact
-      integer, whole prefix up to `/`); the docstring names `section_folds` and `group_folds` as
+- [ ] `src/cairn/db/views.py`: `views.mark(conn, project_id, user_id, key, entry, on, *, prune,
+      cap=None)` (read on the write connection, set or unset one entry, run the key's `prune` on
+      the writer, keep at most `cap` entries when given, delete the row when empty), with
+      `views.live_sections(project_id)` as the fold keys' prune and `views.FOLD_CAP = 500` as
+      their cap; `subtask-rows`' `expanded` passes its own prune and no cap (PLAN § 2 →
+      Amendment); section ids as integers. Also `views.forget_section(conn, project_id,
+      section_id)` (exact integer, whole prefix up to `/`). The docstring names `section_folds` and `group_folds` as
       list state.
 - [ ] `routes/views.py`: `POST /p/{id}/view/fold` per PLAN § 2 → Routes (404 for a section not
       in the project, 400 for the loose block with no lane, the lane key parsed and its value
@@ -245,7 +248,9 @@ for view-only people too; drag stays within lanes of one value.
       post every folded ancestor; `sortables()` (only on `[data-sortable-tasks]`) groups by
       `tasks:<data-lane>`, and only `data-lane-any` lists get a `put` function; a drop into a
       lane-less section redraws the list; `recount` on every `htmx:afterSwap` in `#view` and
-      after a drop, hiding a lane at 0.
+      after a drop, hiding a lane at 0, counting `ROW_ITEMS = ":scope > .task-row, :scope >
+      .task-branch"` (named once; PLAN § 2 → Amendment); `n` and quick-add take
+      `.add-task:not([data-add-subtask])`.
 - [ ] `tests/test_editing.py`: the fold route joins `ALLOWED` as "your own view of a project".
 - [ ] `tests/test_group_folds.py`: PLAN § 6 P3 (R5 posting the rendered tokens, with the
       ungrouped fold, the 9-and-19 delete, the cap and the value check; R7 with
