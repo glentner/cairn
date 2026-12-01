@@ -28,6 +28,9 @@ line below is one decision; where two briefs differ, the resolution is stated.
   when "the view's grouping" names a field no longer groupable, and the GOAL defines the view's
   grouping as the person's own choice, else the default. A stale own grouping is therefore
   ungrouped. The plan follows the GOAL's words; it is stated in PLAN § 2 for the sign-off.
+- **Ruled at plan sign-off (2026-12-01), superseding the line above:** a stale own grouping falls
+  back to the project's default, and a stale default to none, as 01 recommended and as
+  `list-sort` does for a sort. GOAL R9 is reworded with a Clarification.
 
 ## The API
 

@@ -58,7 +58,9 @@ landed (§ 5, queue drift).
 - **At phone width** the lane header is at least 44 px tall, one line, its name truncated, and
   the list never scrolls sideways (R13).
 - **A stale grouping** (a field removed from the project, or no longer a single select, person or
-  team field) shows the list ungrouped, with no error, and the control names no grouping (R9).
+  team field) never errors. A person's own stale grouping falls back to the project's default
+  grouping; if that is stale too, or there is none, the list shows ungrouped and the control
+  names no grouping (R9).
 
 ### The database: no migration
 
@@ -100,14 +102,15 @@ reads.
   `tasks.Invalid('group: "<as sent>" isn\'t one of this list\'s groupings.')`. The set is built
   only from the live columns, so an unknown id, another project's field, a private project's
   field, an archived field, a multi select or an empty string read the same (R11, § Invariants 1).
-- `resolve(stored, columns) -> Group`: a stored value that no longer parses is `Group.NONE`, with
-  no error and no write; the row stays, so re-adding the column brings the grouping back (R9).
+- `resolve(stored, columns) -> Group | None`: a stored value that no longer parses is `None`
+  (stale), with no error and no write; the row stays, so re-adding the column brings the grouping
+  back (R9).
 - `current(conn, project_id, user_id, columns) -> (Group, own)`: the one helper the page and the
-  API use. **The view's grouping is the person's own row if they have one, else the project's
-  default** (the GOAL's definition), then resolved. A stale own grouping is ungrouped (R9 as
-  worded); it does not fall through to the default, unlike `list-sort`'s stale sort, because R9
-  names "the view's grouping" and the GOAL defines it as the person's own choice first. `own`
-  says whether the person has a `group` row, for "Reset".
+  API use. **The person's own grouping if it resolves, else the project's default if it
+  resolves, else none** (R9 as ruled at plan sign-off, the same fallback as `ordering.current`'s
+  for a stale sort). A person's own `"none"` resolves, so it still overrides a grouped default.
+  `own` says whether the person has a `group` row, stale or not, so "Reset" shows while one is
+  there.
 - `Lane(key, value_id, label, look, rows)`: `value_id` and `label` are `None` for "No value";
   `look` is what the header draws (option colour, team colour, a person's display name and
   colour).
@@ -184,7 +187,8 @@ reads.
   targets a lane, and each task is in one lane, so `#task-N` stays unique.
 - **The view control** (`components/view_control.html`): the label, the Group by block (each item
   `hx-post`s `{"group": …}` to `/p/{id}/view`, inside `list-sort`'s anchored `edit_controls`
-  exemption), "Reset" while `View.own` holds `sort` or `group`. A stale grouping marks "None".
+  exemption), "Reset" while `View.own` holds `sort` or `group`. The marked choice and the label follow
+  `grouping.current`: a stale own grouping shows the default's, and "None" when nothing resolves.
 - **Routes** (`routes/views.py`, all `project_or_404` first):
   - `POST /p/{id}/view` takes `group` beside `sort` (either or both); parsed, then
     `views.set_own(…, "group", str(group))`. No right, no activity (R8).
@@ -286,7 +290,7 @@ reads.
 | R6 | the lane add row (`group`, `value`); `add_task` parses before and asks `ASSIGN`/`TASK` on the new task inside the write, logs the value; the B19 equivalence pin; plain add row in an empty section |
 | R7 | Sortable group `tasks:<key>:<value>` per lane; lane neighbours to `/t/<id>/move`, unchanged; no lane Sortable while sorted (`list-sort`) |
 | R8 | the control's label and Group by block; `/view` and `/view/default` take `group`; reset drops `group` with `sort`, never folds |
-| R9 | `grouping.resolve` → none for a stale value, no error, row kept; the control names no grouping |
+| R9 | `grouping.resolve` → `None` for a stale value, no error, row kept; `current` falls a stale own grouping back to the default, and a stale default to none; the control names no grouping when none results |
 | R10 | `group` on `project_tasks` and `list_tasks`; default `grouping.current`; `"none"`; the per-task `group` member; docs |
 | R11 | `grouping.parse`'s one `tasks.Invalid` sentence from the request and the live columns; 400 and tool error |
 | R12 | lanes, counts and fold toggles for every viewer; add rows and grips only under `may_change`; cells as rights-before-render settles them |
@@ -346,8 +350,8 @@ Row 3 drops into no group, so R7's "a drop into a group of another value" stays 
 - **Where each task's value comes from, at no cost per row** → the rows and `values_of` already
   carry names and colours; one options read for a single select ([01 § 2](research/01-grouping-and-api.md)).
 - **Ordering inside lanes** → stable passes: sort, section, lane ([01 § 3](research/01-grouping-and-api.md)).
-- **A stale own grouping** → ungrouped, as R9 and the GOAL's definition say; `list-sort` falls a
-  stale sort through to the default, and this differs on purpose ([00](research/00-digest.md)).
+- **A stale own grouping** → falls back to the project's default, then to none, as `list-sort`
+  does for a stale sort (R9 as ruled at plan sign-off; [00](research/00-digest.md)).
 - **"May set" without a per-lane ask** → the project answer plus a pinned B19 equivalence
   (deviation row 1; [02 § 8](research/02-list-and-add-rows.md)).
 - **Folds and concurrency** → set or unset one entry, read on the writer inside the write
@@ -401,10 +405,6 @@ Row 3 drops into no group, so R7's "a drop into a group of another value" stays 
   it: the names in `views` and `ordering`, the control partial, `settle`'s final form and the
   `statements` spy's name, the team field's type name and value attribute. If any of them lands
   without what § 2 "What this cycle needs" lists, the build stops and asks.
-- **R9 and `list-sort`'s fall-through differ.** A person whose own sort is stale sees the project's
-  default sort; a person whose own grouping is stale sees no grouping. This follows each GOAL's
-  words. If the maintainer wants them alike, `current` changes one line; the R9 test changes with
-  it.
 - **A fold racing a redraw.** Redraws of `#view` wait for pending fold posts; a fold racing a
   redraw from another tab can still draw open until the next load. Self-correcting, not locked.
 - **Goldens.** The control's menu gains Group by on every project-list golden: P2 rewrites them
@@ -419,16 +419,16 @@ Row 3 drops into no group, so R7's "a drop into a group of another value" stays 
 - **Stale counts.** Counts are right on every render and recounted in the browser after a drop
   or an add; an edit that changes a row's value leaves the row and the counts until the list
   redraws, as `list-sort` leaves a sorted row.
-- **For the sign-off: R6 if B19 splits.** The GOAL assumed `rights-before-render` would settle,
+- **R6 if B19 splits (accepted at plan sign-off, 2026-12-01).** The GOAL assumed `rights-before-render` would settle,
   per page, whether the viewer may assign and set field values in the project; as built it
   settles `task`, `project` and `field` (the library field) only. Today the project answer is
   exactly R6's "may set", so the design meets R6 as worded. If the rule ever splits, the pin in
   `tests/test_editing.py` fails beside the rule and the route refuses the write; the page would
-  need a settled "may assign" then. Recommendation: accept the pin as what "R6 still holds"
-  means for this cycle. The alternative is a settled per-project answer in `editing.py` and
-  `http.py`, both human-gated, for no change in behaviour today.
-- **For the sign-off: a stale own grouping is ungrouped** (R9 as worded), where `list-sort` falls
-  a stale own sort through to the default. Recommendation: keep R9's words.
+  need a settled "may assign" then. Ruled: the pin plus the refusal inside the write is what
+  "R6 still holds" means for this cycle; no edit to `editing.py` or `http.py`.
+- **A stale own grouping (ruled at plan sign-off, 2026-12-01):** it falls back to the project's
+  default, then to none, as `list-sort`'s stale sort does; GOAL R9 is reworded and carries the
+  Clarification.
 - No open question blocks the build.
 
 ## 6. Verification strategy
@@ -451,9 +451,15 @@ teams and people sharing names, and a manual order that differs from id and name
 - **R4** (red): lanes in option order (moving an option re-orders; an archived option keeps its
   place), by name ignoring case for the rest, two of one name as two lanes, "No value" last;
   within a lane, the sort's order, and under the manual order the section's order.
-- **R9** (red): a stored grouping (own and default) on a field later removed from the project
-  gives an ungrouped answer with no `group` member, and the store row is kept; re-adding the
-  column brings it back; a stale own grouping does not fall through to a usable default.
+- **R9** (red), on the API and the MCP, each case beside a control that isn't stale:
+  - **a stale own grouping**: a person's own grouping on a field later removed from the project,
+    under a usable project default, gives the default's grouping (each task's `group` names the
+    default's key), with no error; with no default, an ungrouped answer with no `group` member;
+  - **a stale default**: the project's default on a removed field, for a person with no own
+    grouping, gives an ungrouped answer with no `group` member; a person whose own grouping is
+    stale too gets the same;
+  - the store rows are kept, and re-adding the column brings each grouping back; a person's own
+    `none` still overrides a usable default.
 - **R10** (red): a given group orders loose tasks first, then each section, then lane, then sort;
   each task has a `group` key (`"group" in task`), `{key, id, name}` or `null` for "No value",
   on `/api/v1` and on the MCP alike; no `group` is the caller's view (none; the default; their
@@ -487,8 +493,10 @@ teams and people sharing names, and a manual order that differs from id and name
   item posting its key; "Make this the project's view" posts sort and group, logs one `group`
   activity row, and people without their own grouping see it; "Reset" shows with an own grouping
   and drops it, and the person's folds survive it.
-- **R9** (red): grouped, then the column is removed: the page renders ungrouped, 200, the control
-  names no grouping and marks None.
+- **R9** (red), on the page: a person's own grouping on a removed column, under a usable
+  default, renders the default's lanes, 200, the control naming the default's grouping and
+  "Reset" offered (the own row is still there); a stale default with no own row renders
+  ungrouped, 200, the control naming no grouping and marking None; both stale, the same.
 - **R12** (red): a view-only person's grouped page has headers, counts and fold toggles, every
   cell with the view-only marks, and no add row, grip, `data-sortable` or `hx-post` edit control
   (`edit_controls` empty).

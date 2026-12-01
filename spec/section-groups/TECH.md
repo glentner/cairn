@@ -150,8 +150,8 @@ and the MCP before any page changes.
       (the team type's name as `team-field` landed it).
 - [ ] `src/cairn/db/grouping.py` (new): `Group`, `choices`, `parse` (the regex for `field:<id>`;
       `tasks.Invalid('group: "<as sent>" isn\'t one of this list\'s groupings.')`), `resolve`,
-      `current` (own row if any, else the default, then resolved: a stale own grouping is
-      ungrouped, PLAN § 2), `Lane`, `split` (place: option index with archived options; casefold
+      `current` (the own grouping if it resolves, else the default if it resolves, else none;
+      `own` true while an own row exists, stale or not; PLAN § 2), `Lane`, `split` (place: option index with archived options; casefold
       name, then id; "No value" last; only lanes with rows), per PLAN § 2 → The model. Module
       docstring: what a grouping is, and that the page and the API share it.
 - [ ] `src/cairn/db/views.py`: `VIEW_KEYS = ("sort", "group")`; the module docstring's key list
@@ -168,7 +168,8 @@ and the MCP before any page changes.
 - [ ] Docs, same commit: `docs/api.md` (the `GET /projects/{id}/tasks` row; a paragraph after the
       sort's: forms, default, order, the `group` member, the 400); `docs/mcp.md` (the `list_tasks`
       row); `docs/architecture.md`'s map gains `grouping.py`.
-- [ ] `tests/test_list_groups.py`: PLAN § 6 P1 (R1, R2, R4, R9, R10, R11).
+- [ ] `tests/test_list_groups.py`: PLAN § 6 P1 (R1, R2, R4, R9 with a stale own grouping
+      falling back to a usable default and a stale default falling to none, R10, R11).
 - **Verify:** `git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest`.
 - **Touches:** `src/cairn/db/fields.py`, `src/cairn/db/grouping.py`, `src/cairn/db/views.py`,
   `src/cairn/web/api/{read,schemas,shape}.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
@@ -202,7 +203,8 @@ to edit, and rendering asks the rule no more than ungrouped.
       `can_edit(P, PROJECT)` equals `can_edit(t, ASSIGN)` and `can_edit(t, TASK)` for a task just
       made in P.
 - [ ] `tests/test_group_view.py`: PLAN § 6 P2 (R1 and R3 with the page-equals-API order check,
-      R2's rendered menu, R6 posting each lane's rendered form and the split test, R8, R9, R12
+      R2's rendered menu, R6 posting each lane's rendered form and the split test, R8, R9 (a
+      stale own grouping draws the default's lanes; a stale default draws none), R12
       with the view-only marks, R14 as grouped ≤ ungrouped and flat in N, importing
       `rights-before-render`'s `statements` spy). Lane headers carry no `hx-*`.
 - [ ] `rights-before-render`'s HTML pins: rewrite with the pin's own switch, read the diff, and

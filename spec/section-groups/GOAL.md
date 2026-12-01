@@ -43,7 +43,8 @@ grouped order with each task's group, so an agent's answer matches what a person
 
 "The list" is a project's page at `/p/{id}`. "Groupable" means: the owning team, the assignee,
 or a single-select, team or person field the project shows as a column. "The view's grouping"
-is the person's own choice for the project, or else the project's default.
+is the person's own choice for the project while it is still groupable, or else the project's
+default (R9).
 
 - **R1** — WHERE the view's grouping is set, the list SHALL split the top-level tasks of every
   section, and the tasks in no section, into groups by that key, each task under exactly one
@@ -76,9 +77,10 @@ is the person's own choice for the project, or else the project's default.
   sort ("Due date · Grouped by Workstream"; the sort alone when ungrouped) and SHALL let any
   person who can see the project set their own grouping, and a project editor set the project's
   default; "Reset to the project's view" SHALL return the person's grouping to the default.
-- **R9** — IF the view's grouping names a field that is no longer a groupable column of the
-  project, THEN the list SHALL render ungrouped, without an error, and the view control SHALL
-  name no grouping.
+- **R9** — IF a person's own grouping names a field that is no longer a groupable column of the
+  project, THEN the list SHALL use the project's default grouping, without an error. IF the
+  project's default also names such a field, or there is none, THEN the list SHALL render
+  ungrouped, without an error, and the view control SHALL name no grouping.
 - **R10** — `GET /api/v1/projects/{id}/tasks` and the MCP's `list_tasks` SHALL take an optional
   group with the same choices as R2, SHALL return the tasks in the order the list shows them
   under that grouping (section, then group, then the sort), and each task SHALL carry its group:
@@ -141,6 +143,11 @@ is the person's own choice for the project, or else the project's default.
   (A). That group in that section only; the same value's group in other sections stays as it
   was, since a lane belongs to its section. R5 states it. Option (B), that value in every
   section, was not taken.
+- **R9 (2026-12-01, ruled at plan sign-off):** A person's own grouping on a column that is no
+  longer groupable falls back to the project's default grouping; if the default is stale too, or
+  there is none, the list shows ungrouped. This matches `list-sort`'s fallback for a stale sort.
+  R9 and the definition of "the view's grouping" are reworded to say so. The plan's first
+  reading, a stale own grouping shows ungrouped even under a usable default, was not taken.
 
 ## Related materials
 
