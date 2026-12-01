@@ -3,7 +3,7 @@ slug: field-library-activity
 title: Changes to the shared field library are logged
 kind: fix
 appetite: small
-status: in_review
+status: blocked
 branch: fix/field-library-activity
 base: main
 current_phase: done
@@ -39,10 +39,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_activity.py::test_upgrading_keeps_every_row_and_the_task_history tests/test_field_activity.py::test_an_entry_belongs_to_its_field_not_a_project tests/test_field_activity.py::test_field_entries_are_read_by_index tests/test_field_activity.py::test_an_entry_records_who_when_what_and_how tests/test_field_activity.py::test_creating_a_field_logs_it_and_its_options tests/test_field_activity.py::test_renaming_and_number_settings_log_each_change tests/test_field_activity.py::test_option_changes_are_logged tests/test_field_activity.py::test_moving_an_option_logs_the_order tests/test_field_activity.py::test_a_refused_or_empty_change_logs_nothing tests/test_field_activity.py::test_library_changes_leave_task_history_as_it_was tests/test_field_activity.py::test_library_changes_write_no_project_or_task_rows tests/test_field_activity.py::test_entries_are_found_from_the_field_whichever_project_showed_it tests/test_editing.py::test_every_write_route_asks_can_edit && grep -q 'shared field library writes activity rows' AGENTS.md && ! grep -q 'library aren' AGENTS.md && grep -q 'field_activity' docs/architecture.md
 review:
-  last_reviewed_commit: ''
-  verdict: none
-  blocked_reason: ''
-  cycle: 0
+  last_reviewed_commit: '3128611'
+  verdict: changes-requested
+  blocked_reason: 'F-1: API mark pinned on rename only; pin actor and via_api on every library route, plus a same-transaction pin'
+  cycle: 1
 ---
 
 # TECH.md — Changes to the shared field library are logged
