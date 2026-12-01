@@ -23,12 +23,13 @@ first setting.
 
 ## Outcome / vision
 
-A person opens a project and sees its tasks soonest-due first within each section, undated ones
-at the bottom. A control in the header says how the list is sorted and lets them change it; on a
-wide screen they can also click a column's name. Their choice is theirs: it follows them from the
+A person opens a project and sees it as today: the manual order its editors dragged it into.
+A control in the header says whether the list is sorted and lets them pick a sort, such as
+soonest-due first within each section with undated tasks at the bottom, or clear it; on a wide
+screen they can also click a column's name. Their choice is theirs: it follows them from the
 desktop to the phone, it doesn't change anyone else's list, and one click puts them back on the
-project's view. A project's editors decide what that view is. Manual sort is the list as it is
-today, dragged into order, and the dragged order is never lost by sorting.
+project's view. A project's editors decide what that view is: the manual order unless they pick a
+sort for it. The upgrade moves no project's tasks, and sorting never loses the dragged order.
 
 The per-person store is shaped so that `section-groups` (group, collapsed sections and groups)
 and `subtask-rows` (expanded subtasks) add their settings to it without a second store or a
@@ -43,26 +44,25 @@ cycles.
 "The list" is a project's list view (`/p/{id}`). "Columns" are the ones it shows today: the task
 name, the assignee, the due date, and the project's custom fields.
 
-- **R1** — The list SHALL offer as its sort exactly one of: manual; due date; title; assignee;
-  owning team; start date; created; completed; or any one of the project's custom fields. Every
-  key but manual SHALL take a direction, ascending or descending.
-- **R2** — WHILE a key other than manual is on, the list SHALL order tasks by it ascending as
+- **R1** — The list SHALL show either no sort, which is the manual order, or exactly one sort, by
+  one of: due date; title; assignee; owning team; start date; created; completed; or any one of
+  the project's custom fields. Every sort SHALL take a direction, ascending or descending.
+- **R2** — WHILE a sort is on, the list SHALL order tasks by it ascending as
   follows, and in the reverse order descending: due date by date, then time, as My Tasks orders
   them; title, assignee, owning team, and person or team field values by the name shown, ignoring
   letter case; number fields numerically; date and date-and-time fields, start, created and
   completed chronologically; single selects in the field's option order; multi selects as
   Clarification Q6 settles.
-- **R3** — WHILE a key other than manual is on, a task with no value for it SHALL come after every
+- **R3** — WHILE a sort is on, a task with no value for it SHALL come after every
   task that has one, ascending and descending alike.
-- **R4** — WHILE a key other than manual is on, sections SHALL keep their own order, with the tasks
+- **R4** — WHILE a sort is on, sections SHALL keep their own order, with the tasks
   in no section first, and the sort SHALL order the tasks within each, as Clarification Q2
   settles; no task SHALL be shown outside its section.
-- **R5** — WHILE the sort is manual, the list SHALL show the dragged order it shows today, and the
-  project's editors SHALL drag tasks as they do today.
-- **R6** — WHILE a key other than manual is on, no task row SHALL show a grip or start a drag, at
-  any width and for any viewer. Choosing manual again SHALL show the same order as before the
-  sort was chosen: sorting never changes the stored dragged order. Dragging sections is
-  unchanged.
+- **R5** — WHILE no sort is on, the list SHALL show the manual order, the dragged order it shows
+  today, and the project's editors SHALL drag tasks as they do today.
+- **R6** — WHILE a sort is on, no task row SHALL show a grip or start a drag, at any width and for
+  any viewer. Clearing the sort SHALL show the same manual order as before the sort was picked:
+  sorting never changes the stored dragged order. Dragging sections is unchanged.
 - **R7** — WHILE the list is sorted by a key that is one of its columns, that column's header SHALL
   show an arrow pointing in the sort's direction, and no other header SHALL show one. WHEN a
   person clicks or taps a column's name in the header, the list SHALL sort by that column,
@@ -70,27 +70,36 @@ name, the assignee, the due date, and the project's custom fields.
   holds for every viewer, view-only included, and a project editor SHALL still reach each custom
   field's column menu.
 - **R8** — The project header SHALL show every viewer, view-only included, a control beside the
-  view-only pill (or where it would be) that names the current sort and its direction, and opens a
-  chooser of every key in R1 and both directions. At phone width, where column headers are hidden,
+  view-only pill (or where it would be) that names the current sort and its direction, or says the
+  list is in manual order when no sort is on, and opens a chooser of every sort in R1 and both
+  directions. WHILE a sort is on, the chooser SHALL also offer clearing it, back to the manual
+  order. At phone width, where column headers are hidden,
   the control SHALL stay in the header as a target at least 44 px each way, and the header SHALL
   not scroll sideways.
-- **R9** — WHEN a person changes the sort, by the control or a column header, the change SHALL
+- **R9** — WHEN a person picks, changes or clears the sort, by the control or a column header,
+  the change SHALL
   apply only to that person's view of that project; it SHALL be kept on the server, so the same
   person sees it on their next load in any browser or device; every other person's list SHALL be
   unchanged; and it SHALL need no editing rights and write no activity row.
-- **R10** — WHILE a person has their own sort for a project, the control SHALL offer "Reset to the
-  project's view"; WHEN they choose it, their list SHALL show the project's default view and
-  follow later changes to it. WHILE they have none, the reset SHALL not be shown.
+- **R10** — WHILE a person has their own sort setting for a project (a sort they picked, or a
+  sort they cleared), the control SHALL offer "Reset to the project's view"; WHEN they choose it,
+  their list SHALL show the project's default view, sorted or manual, and follow later changes to
+  it. WHILE they have none, the reset SHALL not be shown.
 - **R11** — WHERE the viewer is one of the project's editors (B19), the control SHALL let them make
-  the current sort the project's default view; every person without their own sort SHALL see it on
+  the current sort, or no sort, the project's default view; every person without their own sort
+  setting SHALL see it on
   their next load; and the change SHALL write one activity row on the project (who, when, before
   and after). For anyone else that action SHALL not be rendered at all (no disabled control), and
   a request to make it SHALL be refused with 403 naming the rule.
-- **R12** — A project made after this ships SHALL have due date, ascending, as its default view.
-  Projects that exist before it ships SHALL start with the default Clarification Q1 settles.
+- **R12** — Every project's default view, for projects that exist when this ships and projects
+  made after, SHALL be the manual order with no sort, until an editor picks one (R11). The upgrade
+  SHALL change no project's order: each list shows the same tasks in the same order before and
+  after it.
 - **R13** — WHEN `GET /api/v1/projects/{id}/tasks` or the MCP's `list_tasks` is given an optional
-  sort (a key from R1 and a direction), it SHALL return the tasks in the order R2–R4 give. Without
-  one, it SHALL return them in the order Clarification Q4 settles. IF the sort names an unknown
+  sort (a sort from R1 and a direction, or `manual` for the manual order), it SHALL return the
+  tasks in the order R2–R5 give. Without one, it SHALL return them in the caller's own view, as
+  Clarification Q4 settles: the manual order unless the caller or the project has picked a sort.
+  IF the sort names an unknown
   key, or a field that isn't one of the project's columns, THEN it SHALL refuse with an error that
   names the sort and reads the same whether or not such a field exists elsewhere. `docs/api.md`
   and `docs/mcp.md` SHALL describe the parameter.
@@ -116,6 +125,11 @@ name, the assignee, the due date, and the project's custom fields.
   view. No stored order is lost (R6), and an editor gets the old order back by making manual the
   project's view. (Not chosen: existing projects keep manual and only new ones start at due
   date.) (resolved 2026-12-01)
+  - **Amended 2026-12-01, re-ruled at the gate; this replaces the ruling above.** **A:** No.
+    Every project, existing and new, starts on the manual order: today's dragged order, stored and
+    edited by the project's editors as now. A sort applies only when someone picks one; with no
+    sort, or after a sort is cleared, the list shows the manual order. Due date is one of the sort
+    choices, not the default. R1–R6 and R8–R13 follow this.
 - **Q2:** How does sort apply within sections, and what breaks ties? **A:** Sections stay first.
   Each section, and the no-section tasks above them, is sorted on its own; tasks with equal values
   keep their dragged (manual) order among themselves. (Not chosen: ties by creation order.)
