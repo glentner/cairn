@@ -155,14 +155,19 @@ curl -s -X PATCH https://cairn.example.org/api/v1/tasks/41 \
 and `due_date`. `PATCH` takes the same, all optional, plus `completed` and `fields`; a key left
 out is left alone and `null` clears it. `fields` sets custom-field values, each keyed by a
 field's id or its name exactly as the task's own `field_ids` shows it (`GET /tasks/{id}`, and
-this PATCH's answer): a second field of one name is `Name #<id>`, and digits that are one of the
-task's fields' ids name that field. Values are typed as a task reads them: text, a number,
-`YYYY-MM-DD`, a person's id, an option's id or its label (case and extra spaces aside; or the
-`{id, …}` object), a list of them for a multi select (which replaces the set), `null` to clear:
+this PATCH's answer, not a project's list, which shows only that project's fields): a second
+field of one name is `Name #<id>`, and digits that are one of the task's fields' ids name that
+field. A name two of the task's fields share is a 400 naming both keys that do work, so give
+the id or `Name #<id>`. Values are typed as a task reads them: text, a number, `YYYY-MM-DD`, a
+person's id, an option's id or its label (case and extra spaces aside; or the `{id, label}`
+object a task reads back), a list of them for a multi select (which replaces the set), `null`
+to clear:
 `{"fields": {"Venue": "Hall B", "13": 7, "Stage": "Review", "Tags": ["Catering", 31]}}`. A key
 that names none of the task's fields, a label that names none of the field's live options or
-more than one, an archived option, or a value of the wrong type is a 400 naming the key
-(`fields: Stage: no option is labelled "Bloom".`), and nothing in the request is changed.
+more than one, an archived option, or a value of the wrong type (an object without its `id` or
+with other keys, a list for a field that holds one value, a number or `true` for text or a
+date) is a 400 naming the key (`fields: Stage: no option is labelled "Bloom".`), and nothing in
+the request is changed. Only `null` clears a value.
 `PATCH /projects/{id}` takes `name`, `icon`, `colour`, `visibility` and `archived`.
 `section_id` moves the task to the end of that section (in one of
 the task's projects); `"section_id": null` with `"project_id"` takes it out of its section

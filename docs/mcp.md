@@ -82,10 +82,13 @@ library on another project with `add_field_to_project`. Both are for the project
 with that field's id, so you add that one instead; a blank or repeated label is refused too.
 
 `update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
-exactly as the task's `field_ids` shows it, and each value is typed as a task reads it, with a
-select's option given by an option's id or its label (a list of them for a multi select, which
-replaces the set) and `null` to clear: `{"Venue": "Hall B", "Stage": "Review"}`. It takes what
-`PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).
+exactly as `get_task`'s `field_ids` shows it (`list_tasks` shows only that project's fields), and
+each value is typed as a task reads it, with a select's option given by an option's id or its
+label (a list of them for a multi select, which replaces the set) and `null` to clear:
+`{"Venue": "Hall B", "Stage": "Review"}`. A name two of the task's fields share is refused,
+naming the keys that work: the id, or `Name #<id>`. A value of a shape its field doesn't take
+is refused too, and changes nothing. It takes what `PATCH /api/v1/tasks/{id}` takes
+(`docs/api.md` → Writing).
 
 ## Rights
 

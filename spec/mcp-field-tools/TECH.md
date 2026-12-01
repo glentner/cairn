@@ -3,7 +3,7 @@ slug: mcp-field-tools
 title: Custom fields through the MCP and /api/v1
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/mcp-field-tools
 base: main
 current_phase: done
@@ -20,7 +20,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_values_by_id_name_and_label tests/test_field_tools.py::test_a_multi_select_takes_labels_and_replaces_the_set tests/test_field_tools.py::test_ids_keep_working_as_before tests/test_field_tools.py::test_a_key_of_digits_is_an_id_first tests/test_field_tools.py::test_a_refused_value_changes_and_logs_nothing tests/test_field_tools.py::test_values_need_the_right tests/test_field_tools.py::test_update_task_describes_fields tests/test_editing.py::test_every_write_route_asks_can_edit
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_values_by_id_name_and_label tests/test_field_tools.py::test_a_multi_select_takes_labels_and_replaces_the_set tests/test_field_tools.py::test_ids_keep_working_as_before tests/test_field_tools.py::test_a_key_of_digits_is_an_id_first tests/test_field_tools.py::test_a_key_of_digits_that_is_no_id_is_a_name tests/test_field_tools.py::test_a_name_two_fields_share_is_refused tests/test_field_tools.py::test_a_refused_value_changes_and_logs_nothing tests/test_field_tools.py::test_values_need_the_right tests/test_field_tools.py::test_a_value_of_the_wrong_shape_is_refused tests/test_field_tools.py::test_update_task_describes_fields tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'api.fields' docs/architecture.md && grep -q 'add_field_to_project' docs/mcp.md && grep -q '/projects/{id}/fields' docs/api.md
 - id: P2
   name: Listing fields and showing a library field on a project
   status: done
@@ -50,7 +50,7 @@ phases:
   hammerable: false
   hill: uphill
   attempts: 3
-  verify: test -f src/cairn/db/migrations/006_field_activity.sql && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_create_field tests/test_field_tools.py::test_creating_logs_as_the_web_does tests/test_field_tools.py::test_creating_refused tests/test_field_tools.py::test_a_name_in_the_library_is_refused tests/test_field_tools.py::test_the_web_still_shares_names_and_drops_blank_labels tests/test_field_tools.py::test_create_field_describes_itself tests/test_field_activity.py tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'create_field' docs/mcp.md && grep -q 'POST /fields' docs/api.md && grep -q '13-mcp-fields' tests/browser/smoke.py && uv run python -m tests.browser.smoke
+  verify: test -f src/cairn/db/migrations/006_field_activity.sql && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_create_field tests/test_field_tools.py::test_creating_logs_as_the_web_does tests/test_field_tools.py::test_creating_refused tests/test_field_tools.py::test_a_field_holds_up_to_its_options tests/test_field_tools.py::test_create_field_takes_arguments_as_sent tests/test_field_tools.py::test_a_name_in_the_library_is_refused tests/test_field_tools.py::test_the_web_still_shares_names_and_drops_blank_labels tests/test_field_tools.py::test_create_field_describes_itself tests/test_field_activity.py tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'create_field' docs/mcp.md && grep -q 'POST /fields' docs/api.md && grep -q '13-mcp-fields' tests/browser/smoke.py && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: 304f933
   verdict: changes-requested
@@ -152,6 +152,30 @@ The change:
 - **Touches:** `src/cairn/web/api/schemas.py`, `src/cairn/web/api/write.py`,
   `src/cairn/web/mcp.py`, `docs/api.md`, `docs/mcp.md`, `tests/test_field_tools.py`.
 
+**Remediation, review cycle 1 (2026-12-01): reopened for F1, F2, F4a, F4b, F4e, F4f and the
+rule-order observation** (R1, R2, R9; `REVIEW.md`; F2's routing ruled at the human gate).
+- [x] F1, the class: every value shape a field's type doesn't take is refused on both surfaces,
+  naming the key, with nothing changed. `write._raw` checks the shape per type: text and dates
+  take text only; a number takes a number or its text; a select's option or a person takes an
+  id (a number or its digits) or the object a task reads back (`{id, label}`, `{id, name}`),
+  with an integer `id` and no other keys; a multi select takes a list of those (or ids
+  comma-joined, as before); `null` is the only clear. Pinned per type in
+  `test_a_value_of_the_wrong_shape_is_refused` (22 shapes as subtests, both surfaces).
+- [x] The rule-order observation: `test_values_need_the_right` also sends a wrong shape and an
+  unknown key as Cy, and gets the rule's 403.
+- [x] F2, as ruled: a bare name more than one of the task's fields has is refused, naming
+  `Name #<id>` for each, and nothing changes; `Name #<id>` or the id reaches either field
+  (`test_a_name_two_fields_share_is_refused`, the two-project setup, both surfaces).
+  `update_task`'s `fields` description and docstring, `list_fields`' description,
+  `INSTRUCTIONS`, `docs/mcp.md` and `docs/api.md` name `get_task`'s `field_ids` (the task's
+  own, `GET /tasks/{id}`) as the keys to use (`test_update_task_describes_fields`).
+- [x] F4a (a digits name that is no id: `test_a_key_of_digits_that_is_no_id_is_a_name`), F4b
+  (a key in another case: `name-in-another-case`), F4e (a refusal under an id key names that
+  key: `refused-under-its-id`), F4f (an option id with spaces around it: in
+  `test_ids_keep_working_as_before`).
+- **Verify:** retuned (adds; replaces nothing): P1's own steps and nodes, the three new nodes,
+  and P2's additions (`tests/test_mcp.py`, its three doc checks).
+
 ## Phase P2 — Listing fields and showing a library field on a project
 **Satisfies:** R5, R6 (adding), R7, R9 (the two tools) · **Depends on:** P1
 **Goal:** `GET /api/v1/fields`, `GET /api/v1/projects/{id}/fields`,
@@ -236,7 +260,7 @@ The change:
   409 among the refusals), `docs/mcp.md` (`create_field`'s row; the custom-fields sentence).
 - [x] `tests/browser/smoke.py` step 13: PLAN § 2 → The smoke, items 1–7, the tool count 15,
   screenshot `13-mcp-fields`, and the step's summary line naming what it did.
-- [ ] For a person (no gate sees these): read `list_tools()`'s output and `INSTRUCTIONS` as a
+- [x] For a person (no gate sees these): read `list_tools()`'s output and `INSTRUCTIONS` as a
   model would; read the changed paragraphs of `docs/api.md` and `docs/mcp.md` in the docs'
   register; look at `13-mcp-fields` (the Booking and Room columns, the mint "Booked" pill).
   Build read the tool list and `INSTRUCTIONS` as a model would (one fix: `Option`'s
@@ -279,6 +303,35 @@ this tree 313 tests (and 26 subtests) in 51.00 s and 49.85 s (mean 50.4 s), **+1
 is 77 items in 12.5 s and cycle 1's `tests/test_field_activity.py` 12 tests in 2.6 s. Accepted
 by the human at the gate, 2026-12-01. Step 13's own time was not measured.
 
+
+**Remediation, review cycle 1 (2026-12-01): reopened for F3, F4c, F4d and the unit observation**
+(R3, R6; `REVIEW.md`).
+- [x] F3, the class: every `create_field` argument reaches the API's own conversion as sent.
+  Each argument keeps its described type for the tool list but skips pydantic's validation
+  (`SkipValidation`), and `msgspec.convert(…, strict=False)` converts them as Litestar converts
+  the route's body, so both surfaces take digits for a number and a null colour, and refuse the
+  rest in the API's words. Pinned by `test_create_field_takes_arguments_as_sent` (the reviewer's
+  three cases and each argument's wrong type, 12 subtests, both surfaces). The `Option`
+  TypedDict's `extra="allow"` is gone: nothing reaches pydantic's validation to drop a key.
+- [x] F4c (a repeated label in capitals: `repeated-label-in-capitals`), F4d (exactly 100
+  options: `test_a_field_holds_up_to_its_options`), and the observation (a unit on a text field:
+  `unit-on-text`), each from the GOAL's or the docs' words.
+- **Verify:** retuned (adds; replaces nothing): P3's own gate with the two new nodes.
+
+**Amendment (2026-12-01): the remediation is one commit.** P1's and P3's fixes share
+`src/cairn/web/mcp.py`, `tests/test_field_tools.py` and both docs, which the coupled core
+binds to the API in one commit, so the two reopened phases commit together
+(`[feature] Build mcp-field-tools R1: …`). The gates ran once on the final tree: P3's gate in
+full (lint, format, the suite, its nodes, the smoke) stands in for P1's lint, format and suite;
+P1's own nodes and P2's doc checks ran once beside it. Every new pin was shown red against the
+reviewed behaviour or its mutant, and green here, from the worktree's ignored scratch.
+
+**Suite time after the remediation (2026-12-01).** `uv run pytest`, `main` (ce24e7c, which
+now holds cycle 1) and this tree alternated over two rounds on one host (load 5.2–6.1):
+`main` 239 tests in 40.17 s and 37.45 s (mean 38.8 s); this tree 338 tests (121 subtests) in
+55.37 s and 55.75 s (mean 55.6 s), **+16.8 s, about +43 %**, against the +16.2 s (+47 % over
+the older `main`) accepted at the gate. The two shape and argument matrices run as subtests in
+one world per surface: the remediation's 22 new tests and 68 subtests take 4.77 s run alone.
 
 ---
 

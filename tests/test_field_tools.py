@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from fastmcp.exceptions import ToolError
 
-from cairn.db import fields
+from cairn.db import fields, tasks
 from cairn.web import mcp
 from cairn.web.filters import COLOURS
 from tests.test_editing import api_for, db, people, world  # noqa: F401
@@ -293,9 +293,15 @@ def test_ids_keep_working_as_before(client, browser, db, fields_world):
     assert shown["Stage"] == {"id": w.final, "label": "Final"}
     assert [t["label"] for t in shown["Tags"]] == ["Catering", "AV"]
 
-    for value in (w.draft, {"id": w.review, "label": "Review"}):
+    # an option's id as a number, as digits with spaces around them, as the object read back
+    for value, option in (
+        (w.draft, w.draft),
+        (f" {w.final} ", w.final),
+        ({"id": w.review, "label": "Review"}, w.review),
+    ):
         again = api("PATCH", f"/tasks/{w.owned}", {"fields": {str(w.stage): value}})
         assert again.status_code == 200, again.text
+        assert again.json()["fields"]["Stage"]["id"] == option, value
     assert again.json()["fields"]["Stage"] == {"id": w.review, "label": "Review"}
 
 
@@ -328,12 +334,80 @@ def test_a_key_of_digits_is_an_id_first(db, people, fields_world, surface):
     assert label.data["fields"]["Stage"] == {"id": year, "label": "2026"}
 
 
+def test_a_key_of_digits_that_is_no_id_is_a_name(db, people, fields_world, surface):
+    """A field named with digits that are none of the task's fields' ids is reached by that
+    name: only digits that are an id are taken as one."""
+    ada_user, *_ = people
+    w = fields_world
+    with db.write() as conn:
+        year = fields.create(conn, name="2026", type="text", created_by=ada_user.id)
+        fields.add_column(conn, w.conference, year)
+    assert 2026 not in {f.id for f in fields.of_task(db.read, ada_user.id, w.owned)}
+
+    named = surface("ada").update_task(w.owned, fields={"2026": "By its name"})
+    assert named.ok, named.error
+    assert named.data["fields"]["2026"] == "By its name"
+    assert field_rows(db, w.owned) == [(f"field:{year}", True, "By its name")]
+
+
+def test_a_name_two_fields_share_is_refused(client, browser, db, people, fields_world, surface):
+    """A task in two projects, each showing a text field named Note: the second project's list
+    keys its own Note by the bare name, so a bare name could write the other one. It is
+    refused, naming the keys that say which, and changes nothing; the id or `Note #<id>`
+    reaches either field."""
+    ada_user, *_ = people
+    w = fields_world
+    beta = make_project(db, ada_user, "Beta")
+    with db.write() as conn:
+        note_a = fields.create(conn, name="Note", type="text", created_by=ada_user.id)
+        note_b = fields.create(conn, name="Note", type="text", created_by=ada_user.id)
+        fields.add_column(conn, w.conference, note_a)
+        fields.add_column(conn, beta, note_b)
+        tasks.add_home(conn, w.owned, beta)
+    listed = api_for(client, browser, "ada")("GET", f"/projects/{beta}/tasks").json()
+    (in_beta,) = [t for t in listed if t["id"] == w.owned]
+    assert in_beta["field_ids"]["Note"] == note_b
+    ada = surface("ada")
+    before, logged = unchanged(db), activity_count(db)
+
+    bare = ada.update_task(w.owned, title="Renamed", fields={"Note": "For Beta"})
+    assert not bare.ok
+    assert bare.error == (
+        'fields: Note: more than one of this task\'s fields is named "Note"; give its id, or'
+        f' "Note #{note_a}" or "Note #{note_b}".'
+    )
+    if surface.name == "api":
+        assert bare.status == 400
+    assert unchanged(db) == before
+    assert activity_count(db) == logged
+
+    keyed = ada.update_task(
+        w.owned, fields={f"Note #{note_b}": "For Beta", f"Note #{note_a}": "For Conference"}
+    )
+    assert keyed.ok, keyed.error
+    by_id = ada.update_task(w.owned, fields={str(note_b): "Beta, by id"})
+    assert by_id.ok, by_id.error
+    assert field_rows(db, w.owned) == [
+        (f"field:{note_b}", True, "For Beta"),
+        (f"field:{note_a}", True, "For Conference"),
+        (f"field:{note_b}", True, "Beta, by id"),
+    ]
+
+
 # Each refused value, and the error that names its key. The good value and the title beside it
 # show that the whole request rolls back.
 REFUSED = {
     "unknown-name": (
         lambda w: {"Nowhere": "x"},
         "fields: Nowhere isn't one of this task's fields.",
+    ),
+    "name-in-another-case": (
+        lambda w: {"venue": "x"},
+        "fields: venue isn't one of this task's fields.",
+    ),
+    "refused-under-its-id": (
+        lambda w: {str(w.hours): "lots"},
+        lambda w: f"fields: {w.hours}: That isn't a number.",
     ),
     "unknown-label": (
         lambda w: {"Stage": "Bloom"},
@@ -361,6 +435,7 @@ def test_a_refused_value_changes_and_logs_nothing(db, fields_world, surface, cas
     the answer names the key it refused."""
     w = fields_world
     values, expected = REFUSED[case]
+    expected = expected(w) if callable(expected) else expected
     ada = surface("ada")
     before, logged = unchanged(db), activity_count(db)
 
@@ -375,13 +450,23 @@ def test_a_refused_value_changes_and_logs_nothing(db, fields_world, surface, cas
     assert activity_count(db) == logged
 
 
-def test_values_need_the_right(db, fields_world, surface):
-    """Cy sees the task but may not change it: the rule's sentence, and nothing changes."""
+# What Cy sends: a good value, and values that would be refused for anyone who may change them.
+NOT_HIS = {
+    "good": lambda w: {str(w.venue): "Hall Z"},
+    "wrong-shape": lambda w: {"Stage": {"label": "Review"}},
+    "unknown-key": lambda w: {"Nowhere": "x"},
+}
+
+
+@pytest.mark.parametrize("case", list(NOT_HIS))
+def test_values_need_the_right(db, fields_world, surface, case):
+    """Cy sees the task but may not change it: the rule's sentence, whatever he sends, since
+    the rule is asked before any value is looked at; and nothing changes."""
     w = fields_world
     cy = surface("cy")
     before, logged = unchanged(db), activity_count(db)
 
-    refused = cy.update_task(w.owned, fields={str(w.venue): "Hall Z"})
+    refused = cy.update_task(w.owned, fields=NOT_HIS[case](w))
     assert not refused.ok
     assert refused.error == VALUES_RULE
     if surface.name == "api":
@@ -390,20 +475,102 @@ def test_values_need_the_right(db, fields_world, surface):
     assert activity_count(db) == logged
 
 
+# Each field's type against the shapes it doesn't take: an object without its id or with other
+# keys, a list where one value is expected, true, and a number where text is expected.
+TAKES_TEXT = "this field takes text, or null to clear it."
+TAKES_OPTION = "this field takes an option's id or label, or null to clear it."
+TAKES_OPTIONS = "this field takes a list of its options' ids or labels, or null to clear it."
+TAKES_NUMBER = "this field takes a number, or null to clear it."
+TAKES_DATE = "this field takes a date, YYYY-MM-DD, or null to clear it."
+TAKES_PERSON = "this field takes a person's id, or null to clear it."
+WRONG_SHAPES = {
+    "select-object-without-id": ("Stage", lambda w: {"label": "Review"}, TAKES_OPTION),
+    "select-object-null-id": ("Stage", lambda w: {"id": None}, TAKES_OPTION),
+    "select-object-extra-key": (
+        "Stage",
+        lambda w: {"id": w.review, "label": "Review", "colour": "lilac"},
+        TAKES_OPTION,
+    ),
+    "select-list": ("Stage", lambda w: [w.review], TAKES_OPTION),
+    "select-true": ("Stage", lambda w: True, TAKES_OPTION),
+    "text-object": ("Venue", lambda w: {"text": "Hall C"}, TAKES_TEXT),
+    "text-object-with-id": ("Venue", lambda w: {"id": 1}, TAKES_TEXT),
+    "text-list": ("Venue", lambda w: ["Hall C"], TAKES_TEXT),
+    "text-number": ("Venue", lambda w: 12, TAKES_TEXT),
+    "text-true": ("Venue", lambda w: True, TAKES_TEXT),
+    "number-object": ("Hours", lambda w: {"id": 2}, TAKES_NUMBER),
+    "number-list": ("Hours", lambda w: [2], TAKES_NUMBER),
+    "number-true": ("Hours", lambda w: True, TAKES_NUMBER),
+    "date-number": ("Decide by", lambda w: 20261215, TAKES_DATE),
+    "date-object": ("Decide by", lambda w: {"date": "2026-12-15"}, TAKES_DATE),
+    "person-object-without-id": ("Lead", lambda w: {"name": "Bo Example"}, TAKES_PERSON),
+    "person-object-extra-key": (
+        "Lead",
+        lambda w: {"id": w.bo, "name": "Bo Example", "role": "lead"},
+        TAKES_PERSON,
+    ),
+    "person-list": ("Lead", lambda w: [w.bo], TAKES_PERSON),
+    "multi-object-without-id": ("Tags", lambda w: [{"label": "AV"}], TAKES_OPTIONS),
+    "multi-null-item": ("Tags", lambda w: [None], TAKES_OPTIONS),
+    "multi-nested-list": ("Tags", lambda w: [[w.tag["AV"]]], TAKES_OPTIONS),
+    "multi-true": ("Tags", lambda w: True, TAKES_OPTIONS),
+}
+
+
+def test_a_value_of_the_wrong_shape_is_refused(db, people, fields_world, surface, subtests):
+    """A value of a shape its field's type doesn't take is refused, naming the key; it never
+    clears or changes the value stored, and nothing is logged. Only null clears. (One world
+    for every shape, as subtests: each refusal leaves it as it was.)"""
+    _ada, bo, *_ = people
+    w = SimpleNamespace(**vars(fields_world), bo=bo.id)
+    ada = surface("ada")
+    stored = ada.update_task(
+        w.owned,
+        fields={
+            "Venue": "Hall B",
+            "Stage": w.draft,
+            "Hours": 2,
+            "Decide by": "2026-12-15",
+            "Lead": bo.id,
+            "Tags": [w.tag["AV"]],
+        },
+    )
+    assert stored.ok, stored.error
+    before, logged = unchanged(db), activity_count(db)
+
+    for case, (key, value, takes) in WRONG_SHAPES.items():
+        with subtests.test(case=case):
+            refused = ada.update_task(w.owned, fields={key: value(w)})
+            assert not refused.ok
+            assert refused.error == f"fields: {key}: {takes}"
+            if surface.name == "api":
+                assert refused.status == 400
+            assert unchanged(db) == before
+            assert activity_count(db) == logged
+
+
 def test_update_task_describes_fields(client, browser, people):
     """The tool list says what `fields` takes, and so do both docs."""
     session = session_for(client, browser, "ada")
     tools = {t.name: t for t in session.run(lambda s: s.list_tools())}
     update = tools["update_task"]
     described = update.input_schema["properties"]["fields"]["description"]
-    for phrase in ("id or its name", "field_ids", "id or label", "multi select", "null"):
+    for phrase in ("id or its name", "get_task's field_ids", "id or label", "multi select"):
+        assert phrase in described, phrase
+    for phrase in ("null", "Name #<id>", "refused"):
         assert phrase in described, phrase
     assert "custom-field values" in update.description
+    assert "get_task's field_ids" in update.description
+    # Every tool or text that says which names to use says whose: get_task's.
+    assert "get_task's field_ids" in tools["list_fields"].description
+    assert "get_task's field_ids" in " ".join(mcp.INSTRUCTIONS.split())
 
     for doc in ("api.md", "mcp.md"):
         text = " ".join((DOCS / doc).read_text().split())
-        for phrase in ("a field's id or its name", "an option's id or its label"):
+        for phrase in ("a field's id or its name", "an option's id or its label", "Name #<id>"):
             assert phrase in text, (doc, phrase)
+    assert "`get_task`'s `field_ids`" in " ".join((DOCS / "mcp.md").read_text().split())
+    assert "(`GET /tasks/{id}`" in " ".join((DOCS / "api.md").read_text().split())
 
 
 # Listing fields ------------------------------------------------------------------------------
@@ -762,6 +929,13 @@ CREATING_REFUSED = {
         'options[1]: "seed" is already an option.',
         400,
     ),
+    "repeated-label-in-capitals": (
+        "ada",
+        {"name": "X", "type": "multi_select", "options": ["seed", "SEED"]},
+        "conference",
+        'options[1]: "SEED" is already an option.',
+        400,
+    ),
     "too-many-options": (
         "ada",
         {"name": "X", "type": "single_select", "options": TOO_MANY},
@@ -797,6 +971,13 @@ CREATING_REFUSED = {
         "Only a number has decimal places.",
         400,
     ),
+    "unit-on-text": (
+        "ada",
+        {"name": "X", "type": "text", "unit": "h"},
+        "conference",
+        "Only a number has a unit.",
+        400,
+    ),
 }
 
 
@@ -817,6 +998,89 @@ def test_creating_refused(db, fields_world, surface, case):
         assert refused.status == status
     assert unchanged(db) == before
     assert library_counts(db) == counted
+
+
+def test_a_field_holds_up_to_its_options(db, fields_world, surface):
+    """Exactly as many options as a field holds is taken, in order."""
+    w = fields_world
+    labels = [f"Option {n}" for n in range(fields.OPTIONS_MAX)]
+
+    made = surface("ada").create_field(
+        project_id=w.conference, name="Full", type="multi_select", options=labels
+    )
+    assert made.ok, made.error
+    assert [o["label"] for o in made.data["options"]] == labels
+
+
+# Arguments as JSON can send them. Each reaches the API's own conversion as it was sent,
+# through either surface: what the API takes (digits for a number, a null colour) both take,
+# and what it refuses both refuse in its words, with nothing made.
+CREATING_AS_SENT = {
+    "places-true": (
+        {"type": "number", "precision": True},
+        "precision: Expected `int | null`, got `bool`",
+    ),
+    "places-digits": ({"type": "number", "precision": "2"}, {"precision": 2}),
+    "project-digits": ({"type": "text", "project_id": "{conference}"}, {"type": "text"}),
+    "colour-null": (
+        {"type": "single_select", "options": [{"label": "A", "colour": None}]},
+        {"options": [("A", COLOURS[0])]},
+    ),
+    "label-number": (
+        {"type": "single_select", "options": [5]},
+        "options[0]: Expected `str | object`, got `int`",
+    ),
+    "label-key-number": (
+        {"type": "single_select", "options": [{"label": 5}]},
+        "options[0].label: Expected `str`, got `int`",
+    ),
+    "colour-number": (
+        {"type": "single_select", "options": [{"label": "A", "colour": 5}]},
+        "options[0].colour: Expected `str | null`, got `int`",
+    ),
+    "options-text": (
+        {"type": "single_select", "options": "A"},
+        "options: Expected `array`, got `str`",
+    ),
+    "project-true": (
+        {"type": "text", "project_id": True},
+        "project_id: Expected `int`, got `bool`",
+    ),
+    "name-number": ({"type": "text", "name": 5}, "name: Expected `str`, got `int`"),
+    "type-number": ({"type": 5}, "type: Expected `str`, got `int`"),
+    "unit-number": ({"type": "number", "unit": 5}, "unit: Expected `str | null`, got `int`"),
+}
+
+
+def test_create_field_takes_arguments_as_sent(db, fields_world, surface, subtests):
+    """Every argument reaches the API's own conversion uncoerced by the MCP's layer, so both
+    surfaces take the same arguments and refuse the same ones in the same words; a refusal
+    makes nothing. (One world for every case, as subtests; each field made has its own name.)"""
+    w = fields_world
+    ada = surface("ada")
+    for case, (sent, expected) in CREATING_AS_SENT.items():
+        with subtests.test(case=case):
+            body = {"project_id": w.conference, "name": f"Made {case}", **sent}
+            if body["project_id"] == "{conference}":
+                body["project_id"] = str(w.conference)
+            counted = library_counts(db)
+
+            answer = ada.create_field(**body)
+            if isinstance(expected, str):
+                assert not answer.ok
+                assert answer.error == expected
+                if surface.name == "api":
+                    assert answer.status == 400
+                assert library_counts(db) == counted
+                continue
+            assert answer.ok, answer.error
+            made = answer.data
+            for key, value in expected.items():
+                got = made[key]
+                if key == "options":
+                    got = [(o["label"], o["colour"]) for o in got]
+                assert got == value, key
+            assert columns(db, w.conference)[-1] == made["id"]
 
 
 def test_a_name_in_the_library_is_refused(db, people, fields_world, surface):

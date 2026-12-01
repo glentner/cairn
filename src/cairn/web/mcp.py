@@ -39,7 +39,7 @@ from litestar import Request, asgi
 from litestar.exceptions import NotFoundException, PermissionDeniedException
 from litestar.handlers import ASGIRouteHandler
 from litestar.types import Receive, Scope, Send
-from pydantic import ConfigDict, Field
+from pydantic import Field, SkipValidation
 from starlette.applications import Starlette
 
 from cairn import __version__
@@ -93,8 +93,9 @@ Changing (a refused change says who may make it, and changes nothing):
 Custom fields: a project shows fields from a shared library as columns. list_fields finds
 them; create_field makes one on a project, add_field_to_project shows a library field on
 another. A task's values are set with update_task(fields=…), by a field's id or its name as
-the task's field_ids shows it; a select's option by id or label. Making or adding a column is
-for the project's editors, and admins; a task's values are its content.
+get_task's field_ids shows it (list_tasks shows only that project's fields); a select's option
+by id or label. Making or adding a column is for the project's editors, and admins; a task's
+values are its content.
 
 Every id is an integer from these tools. Dates are YYYY-MM-DD. Every change you make is
 recorded in the task's history as made through the API.
@@ -207,11 +208,14 @@ Colour = Annotated[
 class Option(TypedDict):
     """An option and its colour."""
 
-    # Unknown keys are kept, not dropped, so they reach the API's body and it refuses them.
-    __pydantic_config__ = ConfigDict(extra="allow")  # type: ignore[misc]
-
     label: str
     colour: NotRequired[Colour]
+
+
+# create_field's arguments are described by their types, but reach `schemas.NewField` exactly
+# as sent, with no coercion of pydantic's: msgspec converts them there as Litestar converts the
+# API's body, so each takes what `POST /api/v1/fields` takes and a wrong one gets its words.
+Raw = SkipValidation()
 
 
 # Reads -----------------------------------------------------------------------------------
@@ -299,8 +303,8 @@ def list_fields(
     project's fields in column order. Each field has id, name, type (text, number, date,
     datetime, single_select, multi_select or person), precision and unit (a number's decimal
     places and unit, else null), and options: a select's live options in order, each
-    {id, label, colour}, else []. Use these names and labels, or the ids, in update_task's
-    fields."""
+    {id, label, colour}, else []. In update_task's fields, give an option by these labels or
+    ids, and a field by its id or its name as get_task's field_ids shows it."""
     c = caller()
     if project_id is None:
         return plain(custom.library_for(c.db.read, c.user))
@@ -377,15 +381,17 @@ def update_task(
         Field(
             description=(
                 "Custom-field values to set, {key: value}. A key is a field's id or its name,"
-                " exactly as the task's field_ids shows it. A value is text, a number, a date"
-                " (YYYY-MM-DD), a select's option by id or label (for a multi select, a list"
-                " of them, which replaces the set), a person's id, or null to clear it."
+                " exactly as get_task's field_ids shows it (list_tasks shows only one"
+                " project's); a name two of the task's fields share is refused, so give the id"
+                ' or "Name #<id>". A value is text, a number, a date (YYYY-MM-DD), a select\'s'
+                " option by id or label (for a multi select, a list of them, which replaces the"
+                " set), a person's id, or null to clear it; any other shape is refused."
             )
         ),
     ] = None,
 ) -> dict[str, Any]:
     """Change a task: only the arguments you give change; to empty a field, name it in clear.
-    Its custom-field values are set through fields, by the names the task's field_ids shows
+    Its custom-field values are set through fields, by the names get_task's field_ids shows
     and the labels a select's options have, or by ids. Its content (title, notes, dates,
     custom-field values, completing) is for its assignee, its team's members and its projects'
     editors; its assignee and team for its projects' editors only. If any part is refused,
@@ -456,23 +462,24 @@ def add_link(
 
 @tool
 def create_field(
-    project_id: ProjectId,
+    project_id: Annotated[ProjectId, Raw],
     name: Annotated[
-        str, Field(description="Its name, as its column shows it (60 characters at most).")
+        str, Raw, Field(description="Its name, as its column shows it (60 characters at most).")
     ],
-    type: Kind,
+    type: Annotated[Kind, Raw],
     options: Annotated[
         list[str | Option] | None,
+        Raw,
         Field(
             description="A select's options in order, each a label or {label, colour}"
             " (up to 100; no blank or repeated labels). Only for a select."
         ),
     ] = None,
     precision: Annotated[
-        int | None, Field(description="A number's decimal places, 0 to 6 (default 0).")
+        int | None, Raw, Field(description="A number's decimal places, 0 to 6 (default 0).")
     ] = None,
     unit: Annotated[
-        str | None, Field(description='A number\'s unit, 8 characters at most ("h", "$").')
+        str | None, Raw, Field(description='A number\'s unit, 8 characters at most ("h", "$").')
     ] = None,
 ) -> dict[str, Any]:
     """Make a custom field on a project (its editors only): it joins the shared library and
@@ -491,6 +498,7 @@ def create_field(
             unit=unit,
         ),
         schemas.NewField,
+        strict=False,  # as Litestar converts the API's body: "2" is 2 places, true is refused
     )
     field_id = custom.create_field(c.db, c.user, c.who, new)
     return plain(custom.one(c.db.read, field_id))
