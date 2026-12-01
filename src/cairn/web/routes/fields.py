@@ -41,7 +41,7 @@ from cairn.db.editing import Action
 from cairn.db.fields import Field
 from cairn.db.users import User
 from cairn.web.filters import COLOURS
-from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post
+from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post, settle
 from cairn.web.routes.projects import project_or_404, project_page
 from cairn.web.routes.tasks import _pane_shows, _refuse, pane_context, task_or_404
 
@@ -485,6 +485,7 @@ def _value_changed(
     )
     in_pane = came_from == "pane" or _pane_shows(request, task["id"])
     context = {"task_id": task["id"], "field": fld, "value": fields.value(conn, task["id"], fld.id)}
+    settle(request, tasks=[task["id"]])
     return fragment(
         "fields/changed.html",
         **{**context, **(picker or {})},

@@ -1,0 +1,25 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: rights-before-render
+escaped_from: null
+planned: {date: '2026-12-01', phases: 2}
+landed: {date: '2026-12-01', phases: 2, failed_verifies: 0}
+open: null
+runs:
+- {step: feature, start: '2026-12-01T15:41:37-05:00', stop: '2026-12-01T15:45:36-05:00', seconds: 239, end: gate, agent: claude-opus-5-5}
+- {step: plan, start: '2026-12-01T15:45:59-05:00', stop: '2026-12-01T16:09:17-05:00', seconds: 1398, end: gate, agent: claude-opus-5-5}
+- {step: 'build:P1', start: '2026-12-01T16:09:17-05:00', stop: '2026-12-01T16:37:27-05:00', seconds: 1690, end: gate, agent: claude-opus-5-5}
+- {step: review, start: '2026-12-01T16:37:28-05:00', stop: '2026-12-01T17:02:15-05:00', seconds: 1487, end: gate, agent: claude-opus-5-5}
+- {step: 'build:remediation-1', start: '2026-12-01T17:02:21-05:00', stop: '2026-12-01T17:14:25-05:00', seconds: 724, end: gate, agent: claude-opus-5-5}
+- {step: review, start: '2026-12-01T17:14:25-05:00', stop: '2026-12-01T18:05:11-05:00', seconds: 3046, end: gate, agent: claude-opus-5-5}
+- {step: publish, start: '2026-12-01T18:05:11-05:00', stop: '2026-12-01T18:07:20-05:00', seconds: 129, end: done, agent: claude-opus-5-5}
+reviews:
+- cycle: 1
+  date: '2026-12-01'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 1, low: 1}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-01'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

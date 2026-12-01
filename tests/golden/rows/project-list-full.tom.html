@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark" data-light="#f6f5f3" data-dark="#161618">
+<meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cairn">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="/static/icons/favicon.ico" sizes="32x32">
+<link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<meta name="htmx-config" content='{"defaultSwapStyle": "outerHTML", "globalViewTransitions": true, "scrollIntoViewOnBoost": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
+<title>Conference · Cairn</title>
+<link rel="preload" href="/static/fonts/nunito-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/cairn.css?v=">
+<script>try{var w=parseInt(localStorage.getItem("cairn:pane-w"),10);if(w>0)document.documentElement.style.setProperty("--pane-w",w+"px")}catch(e){}</script>
+<script src="/static/js/htmx.min.js?v=" defer>
+</script>
+<script src="/static/js/Sortable.min.js?v=" defer>
+</script>
+<script src="/static/js/cairn.js?v=" defer>
+</script>
+</head>
+<body hx-headers='{"x-csrftoken": "CSRF"}'>
+<div class="app">
+<header class="topbar">
+<button class="topbar__menu" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" data-open-drawer>
+<svg class="cairn logo" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path class="base" d="M21.5 17.8 L21.5 17.48 L21.45 17.21 L21.34 16.95 L21.17 16.7 L20.96 16.46 L20.69 16.24 L20.38 16.03 L20.01 15.83 L19.6 15.64 L19.14 15.46 L18.64 15.31 L18.1 15.16 L17.51 15.03 L16.89 14.92 L16.23 14.82 L15.54 14.74 L14.81 14.68 L14.04 14.64 L13.22 14.61 L12.29 14.6 L11.34 14.61 L10.52 14.64 L9.75 14.68 L9.01 14.74 L8.3 14.82 L7.62 14.92 L6.98 15.03 L6.37 15.16 L5.81 15.31 L5.28 15.46 L4.79 15.64 L4.34 15.83 L3.94 16.03 L3.59 16.24 L3.28 16.46 L3.02 16.7 L2.81 16.95 L2.66 17.21 L2.55 17.48 L2.5 17.8 L2.52 18.52 L2.57 18.87 L2.66 19.16 L2.78 19.4 L2.93 19.62 L3.12 19.81 L3.35 19.98 L3.61 20.14 L3.91 20.28 L4.25 20.41 L4.63 20.52 L5.05 20.62 L5.52 20.71 L6.03 20.79 L6.6 20.85 L7.24 20.91 L7.96 20.95 L8.81 20.98 L9.87 20.99 L12 21 L14.13 20.99 L15.19 20.98 L16.04 20.95 L16.76 20.91 L17.4 20.85 L17.97 20.79 L18.48 20.71 L18.95 20.62 L19.37 20.52 L19.75 20.41 L20.09 20.28 L20.39 20.14 L20.65 19.98 L20.88 19.81 L21.07 19.62 L21.22 19.4 L21.34 19.16 L21.43 18.87 L21.48 18.52 Z"/>
+<path class="mid" d="M17.7 11.03 L17.64 10.72 L17.55 10.47 L17.43 10.24 L17.27 10.03 L17.08 9.83 L16.86 9.64 L16.61 9.46 L16.33 9.3 L16.02 9.15 L15.68 9.01 L15.32 8.88 L14.92 8.77 L14.5 8.67 L14.06 8.59 L13.59 8.52 L13.09 8.47 L12.57 8.43 L12.02 8.41 L11.42 8.4 L10.7 8.41 L9.98 8.44 L9.39 8.47 L8.84 8.53 L8.34 8.59 L7.86 8.67 L7.42 8.76 L7 8.87 L6.61 8.99 L6.25 9.12 L5.92 9.26 L5.62 9.42 L5.36 9.59 L5.13 9.76 L4.93 9.95 L4.77 10.15 L4.64 10.36 L4.55 10.58 L4.49 10.81 L4.48 11.07 L4.5 11.37 L4.53 11.89 L4.58 12.18 L4.65 12.43 L4.75 12.65 L4.88 12.84 L5.03 13.01 L5.22 13.17 L5.42 13.31 L5.66 13.44 L5.92 13.56 L6.21 13.66 L6.53 13.75 L6.89 13.83 L7.27 13.89 L7.69 13.95 L8.16 13.99 L8.67 14.01 L9.26 14.03 L9.96 14.02 L11.17 14 L12.38 13.96 L13.09 13.93 L13.67 13.88 L14.19 13.83 L14.65 13.76 L15.07 13.69 L15.45 13.6 L15.79 13.51 L16.11 13.4 L16.39 13.28 L16.65 13.16 L16.88 13.01 L17.08 12.86 L17.25 12.69 L17.4 12.51 L17.51 12.31 L17.6 12.09 L17.66 11.84 L17.7 11.54 Z"/>
+<path class="cap" d="M16.98 5.7 L17.01 5.46 L17.01 5.25 L16.98 5.04 L16.94 4.85 L16.86 4.66 L16.77 4.48 L16.65 4.31 L16.52 4.14 L16.36 3.98 L16.18 3.83 L15.98 3.69 L15.77 3.56 L15.53 3.44 L15.28 3.34 L15.01 3.24 L14.73 3.15 L14.43 3.08 L14.11 3.01 L13.77 2.96 L13.37 2.92 L12.98 2.9 L12.63 2.89 L12.3 2.89 L11.99 2.91 L11.68 2.95 L11.39 2.99 L11.11 3.06 L10.85 3.13 L10.6 3.22 L10.36 3.32 L10.15 3.44 L9.94 3.57 L9.76 3.7 L9.59 3.85 L9.45 4.01 L9.32 4.18 L9.21 4.36 L9.13 4.56 L9.06 4.76 L9.02 5 L8.99 5.4 L8.99 5.65 L9.02 5.87 L9.06 6.07 L9.13 6.25 L9.21 6.42 L9.31 6.57 L9.43 6.72 L9.57 6.86 L9.72 6.98 L9.9 7.1 L10.09 7.21 L10.3 7.31 L10.54 7.4 L10.79 7.48 L11.07 7.55 L11.38 7.62 L11.73 7.68 L12.14 7.73 L12.79 7.79 L13.43 7.84 L13.85 7.86 L14.2 7.87 L14.52 7.86 L14.8 7.83 L15.07 7.8 L15.32 7.75 L15.54 7.69 L15.75 7.61 L15.94 7.53 L16.12 7.43 L16.28 7.32 L16.42 7.2 L16.55 7.06 L16.66 6.91 L16.75 6.74 L16.83 6.56 L16.89 6.34 L16.94 6.09 Z"/>
+</svg>
+</button>
+<span class="topbar__title" id="topbar-title">Conference</span>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Navigation">
+<div class="sidebar__top">
+<a class="sidebar__brand" href="/" aria-label="Cairn, My Tasks">
+<svg class="cairn logo" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path class="base" d="M21.5 17.8 L21.5 17.48 L21.45 17.21 L21.34 16.95 L21.17 16.7 L20.96 16.46 L20.69 16.24 L20.38 16.03 L20.01 15.83 L19.6 15.64 L19.14 15.46 L18.64 15.31 L18.1 15.16 L17.51 15.03 L16.89 14.92 L16.23 14.82 L15.54 14.74 L14.81 14.68 L14.04 14.64 L13.22 14.61 L12.29 14.6 L11.34 14.61 L10.52 14.64 L9.75 14.68 L9.01 14.74 L8.3 14.82 L7.62 14.92 L6.98 15.03 L6.37 15.16 L5.81 15.31 L5.28 15.46 L4.79 15.64 L4.34 15.83 L3.94 16.03 L3.59 16.24 L3.28 16.46 L3.02 16.7 L2.81 16.95 L2.66 17.21 L2.55 17.48 L2.5 17.8 L2.52 18.52 L2.57 18.87 L2.66 19.16 L2.78 19.4 L2.93 19.62 L3.12 19.81 L3.35 19.98 L3.61 20.14 L3.91 20.28 L4.25 20.41 L4.63 20.52 L5.05 20.62 L5.52 20.71 L6.03 20.79 L6.6 20.85 L7.24 20.91 L7.96 20.95 L8.81 20.98 L9.87 20.99 L12 21 L14.13 20.99 L15.19 20.98 L16.04 20.95 L16.76 20.91 L17.4 20.85 L17.97 20.79 L18.48 20.71 L18.95 20.62 L19.37 20.52 L19.75 20.41 L20.09 20.28 L20.39 20.14 L20.65 19.98 L20.88 19.81 L21.07 19.62 L21.22 19.4 L21.34 19.16 L21.43 18.87 L21.48 18.52 Z"/>
+<path class="mid" d="M17.7 11.03 L17.64 10.72 L17.55 10.47 L17.43 10.24 L17.27 10.03 L17.08 9.83 L16.86 9.64 L16.61 9.46 L16.33 9.3 L16.02 9.15 L15.68 9.01 L15.32 8.88 L14.92 8.77 L14.5 8.67 L14.06 8.59 L13.59 8.52 L13.09 8.47 L12.57 8.43 L12.02 8.41 L11.42 8.4 L10.7 8.41 L9.98 8.44 L9.39 8.47 L8.84 8.53 L8.34 8.59 L7.86 8.67 L7.42 8.76 L7 8.87 L6.61 8.99 L6.25 9.12 L5.92 9.26 L5.62 9.42 L5.36 9.59 L5.13 9.76 L4.93 9.95 L4.77 10.15 L4.64 10.36 L4.55 10.58 L4.49 10.81 L4.48 11.07 L4.5 11.37 L4.53 11.89 L4.58 12.18 L4.65 12.43 L4.75 12.65 L4.88 12.84 L5.03 13.01 L5.22 13.17 L5.42 13.31 L5.66 13.44 L5.92 13.56 L6.21 13.66 L6.53 13.75 L6.89 13.83 L7.27 13.89 L7.69 13.95 L8.16 13.99 L8.67 14.01 L9.26 14.03 L9.96 14.02 L11.17 14 L12.38 13.96 L13.09 13.93 L13.67 13.88 L14.19 13.83 L14.65 13.76 L15.07 13.69 L15.45 13.6 L15.79 13.51 L16.11 13.4 L16.39 13.28 L16.65 13.16 L16.88 13.01 L17.08 12.86 L17.25 12.69 L17.4 12.51 L17.51 12.31 L17.6 12.09 L17.66 11.84 L17.7 11.54 Z"/>
+<path class="cap" d="M16.98 5.7 L17.01 5.46 L17.01 5.25 L16.98 5.04 L16.94 4.85 L16.86 4.66 L16.77 4.48 L16.65 4.31 L16.52 4.14 L16.36 3.98 L16.18 3.83 L15.98 3.69 L15.77 3.56 L15.53 3.44 L15.28 3.34 L15.01 3.24 L14.73 3.15 L14.43 3.08 L14.11 3.01 L13.77 2.96 L13.37 2.92 L12.98 2.9 L12.63 2.89 L12.3 2.89 L11.99 2.91 L11.68 2.95 L11.39 2.99 L11.11 3.06 L10.85 3.13 L10.6 3.22 L10.36 3.32 L10.15 3.44 L9.94 3.57 L9.76 3.7 L9.59 3.85 L9.45 4.01 L9.32 4.18 L9.21 4.36 L9.13 4.56 L9.06 4.76 L9.02 5 L8.99 5.4 L8.99 5.65 L9.02 5.87 L9.06 6.07 L9.13 6.25 L9.21 6.42 L9.31 6.57 L9.43 6.72 L9.57 6.86 L9.72 6.98 L9.9 7.1 L10.09 7.21 L10.3 7.31 L10.54 7.4 L10.79 7.48 L11.07 7.55 L11.38 7.62 L11.73 7.68 L12.14 7.73 L12.79 7.79 L13.43 7.84 L13.85 7.86 L14.2 7.87 L14.52 7.86 L14.8 7.83 L15.07 7.8 L15.32 7.75 L15.54 7.69 L15.75 7.61 L15.94 7.53 L16.12 7.43 L16.28 7.32 L16.42 7.2 L16.55 7.06 L16.66 6.91 L16.75 6.74 L16.83 6.56 L16.89 6.34 L16.94 6.09 Z"/>
+</svg>
+<span class="wordmark">cairn</span>
+</a>
+<button class="icon-btn sidebar__close" type="button" aria-label="Close navigation" title="Close" data-close-drawer>
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
+</button>
+</div>
+<a class="nav-item nav-item--me" href="/settings" data-nav="/settings" >
+<span class="avatar c-rose">TE</span>
+<span class="nav-item__label">Tom Example</span>
+</a>
+<div class="sidebar__links" hx-target="#view" hx-swap="innerHTML show:#view:top" hx-push-url="true">
+<a class="nav-item" href="/" hx-get="/" data-nav="/" >
+<span class="emoji">✅</span>
+<span class="nav-item__label">My Tasks</span>
+</a>
+<div class="sidebar__heading">Teams</div>
+<a class="nav-item c-lilac" href="/teams/1" hx-get="/teams/1" data-nav="/teams/1" >
+<span class="emoji">
+<span class="dot dot--team">
+</span>
+</span>
+<span class="nav-item__label">Crew</span>
+</a>
+<div class="sidebar__heading">Public projects</div>
+<a class="nav-item c-sky" id="nav-project-9" href="/p/9" hx-get="/p/9" data-nav="/p/9" aria-current="page">
+<span class="emoji">
+<span class="dot">
+</span>
+</span>
+<span class="nav-item__label">Conference</span>
+</a>
+<a class="nav-item c-mint" id="nav-project-10" href="/p/10" hx-get="/p/10" data-nav="/p/10" >
+<span class="emoji">
+<span class="dot">
+</span>
+</span>
+<span class="nav-item__label">Garden</span>
+</a>
+<div class="sidebar__heading">Private projects</div>
+<a class="nav-item c-slate" id="nav-project-3" href="/p/3" hx-get="/p/3" data-nav="/p/3" >
+<span class="emoji">📥</span>
+<span class="nav-item__label">Inbox</span>
+<svg class="lock" viewBox="0 0 12 12" aria-hidden="true">
+<rect x="2.5" y="5.25" width="7" height="5" rx="1.4" fill="currentColor"/>
+<path d="M4.2 5.25V3.9a1.8 1.8 0 0 1 3.6 0v1.35" fill="none" stroke="currentColor" stroke-width="1.2"/>
+</svg>
+</a>
+</div>
+<button class="nav-item nav-item--quiet nav-item--button" type="button" hx-get="/projects/new" hx-target="#dialog" hx-swap="innerHTML">
+<span class="emoji nav-item__plus">+</span>
+<span class="nav-item__label">New project</span>
+</button>
+<div class="grow">
+</div>
+<form method="post" action="/logout">
+<input type="hidden" name="_csrf_token" value="CSRF">
+<button class="nav-item nav-item--quiet nav-item--button" type="submit">
+<span class="emoji">👋</span>
+<span class="nav-item__label">Sign out</span>
+</button>
+</form>
+</nav>
+<div class="scrim" data-close-drawer aria-hidden="true">
+</div>
+<main class="main" id="main">
+<section class="view" id="view">
+<div class="project c-sky" data-nav-here="/p/9" data-project-id="9" data-list-url="/p/9">
+<header class="view__header project__header">
+<div class="view__title">
+<span class="dot project__dot">
+</span>
+<h1>Conference</h1>
+<span class="pill" title="Everyone on this server can see it; its editors change it">Public</span>
+<span class="pill c-slate project__readonly" title="Only this project's editors can change it">
+<svg class="lock" viewBox="0 0 12 12" aria-hidden="true">
+<rect x="2.5" y="5.25" width="7" height="5" rx="1.4" fill="currentColor"/>
+<path d="M4.2 5.25V3.9a1.8 1.8 0 0 1 3.6 0v1.35" fill="none" stroke="currentColor" stroke-width="1.2"/>
+</svg>View only</span>
+</div>
+<div class="grow">
+</div>
+<button class="btn btn--small btn--quiet project__clip" id="project-clip-9" type="button" hx-get="/p/9/attachments" hx-target="#dialog" hx-swap="innerHTML" aria-label="Attachments" title="Attachments">
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<path d="M14.5 9.5l-4.8 4.8a3 3 0 0 1-4.2-4.2l5.3-5.3a2 2 0 0 1 2.8 2.8l-5.2 5.2a1 1 0 0 1-1.4-1.4l4.6-4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<button class="btn btn--small btn--quiet" type="button" aria-pressed="false" hx-get="/p/9?completed=1" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/9?completed=1"> Show completed </button>
+</header>
+<div class="list list--fields" hx-vals='{"p": "9"}' style="--field-cols: 152px 120px; --fields-w: 288px">
+<div class="list__head">
+<span>
+</span>
+<span>
+</span>
+<span>Task name</span>
+<span>Assignee</span>
+<span>Due date</span>
+<span class="list__col list__col--text">
+<span class="list__col-name" title="Venue · Text">Venue</span>
+</span>
+<span class="list__col list__col--single_select">
+<span class="list__col-name" title="Stage · Single select">Stage</span>
+</span>
+<span>
+</span>
+</div>
+<section class="section section--loose">
+<div class="section__body" id="body-loose">
+<div class="rows" id="rows-loose" data-section="">
+<div class="task-row" id="task-3" data-task-id="3" hx-get="/t/3" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/3" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span>
+</span>
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<span class="task-row__name">
+<span class="task-row__title task-row__title--text">Order badges</span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="avatar c-lilac" title="Asa Example">AE</span>
+</span>
+<span class="task-row__due"> Tomorrow <span class="faint">09:30</span>
+</span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty fval--still" id="fv-row-3-1">
+<span class="fval__empty">—</span>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty fval--still" id="fv-row-3-2">
+<span class="fval__empty">—</span>
+</span>
+</span>
+</span>
+<a class="task-row__open" href="/t/3" hx-get="/t/3" aria-label="Open Order badges" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+</div>
+</div>
+</section>
+<div class="sections" id="sections">
+<section class="section" id="section-1" data-section-id="1">
+<header class="section__head">
+<button class="section__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-1" aria-label="Collapse Program">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<h2 class="section__title">Program</h2>
+</header>
+<div class="section__body" id="body-1">
+<div class="rows" id="rows-1" data-section="1">
+<div class="task-row" id="task-1" data-task-id="1" hx-get="/t/1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span>
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/1/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Draft the call" aria-label="Task title" autocomplete="off" hx-post="/t/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
+</span>
+<span class="task-row__due is-overdue"> Yesterday </span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text" id="fv-row-1-1">
+<input class="fval__input" name="value" value="Hall A" placeholder="—" aria-label="Venue" title="Hall A" autocomplete="off" hx-post="/t/1/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty" id="fv-row-1-2">
+<button class="fval__pick" type="button" popovertarget="pop-row-1-2" aria-label="Stage: choose">
+<span class="fval__empty">—</span>
+</button>
+</span>
+<div class="pop" popover id="pop-row-1-2" aria-label="Stage" hx-get="/t/1/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+</div>
+</span>
+</span>
+<a class="task-row__open" href="/t/1" hx-get="/t/1" aria-label="Open Draft the call" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+<div class="task-row" id="task-2" data-task-id="2" hx-get="/t/2" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/2" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span>
+</span>
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<span class="task-row__name">
+<span class="task-row__title task-row__title--text">Book the hall</span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+</span>
+<span class="task-row__due"> Today </span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty fval--still" id="fv-row-2-1">
+<span class="fval__empty">—</span>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select fval--still" id="fv-row-2-2">
+<span class="pill c-sky" title="Draft">Draft</span>
+</span>
+</span>
+</span>
+<a class="task-row__open" href="/t/2" hx-get="/t/2" aria-label="Open Book the hall" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+<div class="task-row" id="task-15" data-task-id="15" hx-get="/t/15" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/15" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span>
+</span>
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<span class="task-row__name">
+<span class="task-row__title task-row__title--text">Hang lights</span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+</span>
+<span class="task-row__due">
+</span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty fval--still" id="fv-row-15-1">
+<span class="fval__empty">—</span>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty fval--still" id="fv-row-15-2">
+<span class="fval__empty">—</span>
+</span>
+</span>
+</span>
+<a class="task-row__open" href="/t/15" hx-get="/t/15" aria-label="Open Hang lights" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+</div>
+</div>
+</section>
+<section class="section" id="section-2" data-section-id="2">
+<header class="section__head">
+<button class="section__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-2" aria-label="Collapse Later">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<h2 class="section__title">Later</h2>
+</header>
+<div class="section__body" id="body-2">
+<div class="rows" id="rows-2" data-section="2">
+<div class="task-row" id="task-4" data-task-id="4" hx-get="/t/4" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/4" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span>
+</span>
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<span class="task-row__name">
+<span class="task-row__title task-row__title--text">Plan the program</span>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="avatar c-lilac" title="Asa Example">AE</span>
+</span>
+<span class="task-row__due"> Saturday </span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty fval--still" id="fv-row-4-1">
+<span class="fval__empty">—</span>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty fval--still" id="fv-row-4-2">
+<span class="fval__empty">—</span>
+</span>
+</span>
+</span>
+<a class="task-row__open" href="/t/4" hx-get="/t/4" aria-label="Open Plan the program" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+<div class="task-row" id="task-6" data-task-id="6" hx-get="/t/6" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/6" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span>
+</span>
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<span class="task-row__name">
+<span class="task-row__title task-row__title--text">Print signs</span>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="avatar c-lilac" title="Asa Example">AE</span>
+</span>
+<span class="task-row__due"> Jan 5, 2027 </span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty fval--still" id="fv-row-6-1">
+<span class="fval__empty">—</span>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty fval--still" id="fv-row-6-2">
+<span class="fval__empty">—</span>
+</span>
+</span>
+</span>
+<a class="task-row__open" href="/t/6" hx-get="/t/6" aria-label="Open Print signs" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+<div class="task-row" id="task-9" data-task-id="9" hx-get="/t/9" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span>
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/9/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Run the desk" aria-label="Task title" autocomplete="off" hx-post="/t/9" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
+</span>
+<span class="task-row__due">
+</span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty" id="fv-row-9-1">
+<input class="fval__input" name="value" value="" placeholder="—" aria-label="Venue" title="" autocomplete="off" hx-post="/t/9/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty" id="fv-row-9-2">
+<button class="fval__pick" type="button" popovertarget="pop-row-9-2" aria-label="Stage: choose">
+<span class="fval__empty">—</span>
+</button>
+</span>
+<div class="pop" popover id="pop-row-9-2" aria-label="Stage" hx-get="/t/9/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+</div>
+</span>
+</span>
+<a class="task-row__open" href="/t/9" hx-get="/t/9" aria-label="Open Run the desk" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+</div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</section>
+<div class="pane-handle" role="separator" aria-orientation="vertical" aria-controls="pane" aria-label="Resize the task pane" title="Drag to resize · double-click to reset" tabindex="0" aria-valuemin="360" aria-valuemax="1200" aria-valuenow="480">
+</div>
+<aside class="pane" id="pane" aria-label="Task detail">
+</aside>
+</main>
+</div>
+<dialog class="dialog" id="dialog" aria-label="Dialog">
+</dialog>
+<dialog class="dialog dialog--confirm" id="confirm" aria-labelledby="confirm-question">
+<form class="dialog__card stack" method="dialog">
+<p class="confirm__question" id="confirm-question">
+</p>
+<div class="actions">
+<button class="btn btn--quiet" type="submit" value="cancel" autofocus>Cancel</button>
+<button class="btn btn--danger-solid" type="submit" value="ok" data-confirm-ok>OK</button>
+</div>
+</form>
+</dialog>
+<div class="toast" id="toast" popover="manual" role="status" aria-live="polite">
+</div>
+<div class="loading" id="loading" aria-hidden="true">
+<svg class="cairn cairn--loading" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path class="base" d="M21.5 17.8 L21.5 17.48 L21.45 17.21 L21.34 16.95 L21.17 16.7 L20.96 16.46 L20.69 16.24 L20.38 16.03 L20.01 15.83 L19.6 15.64 L19.14 15.46 L18.64 15.31 L18.1 15.16 L17.51 15.03 L16.89 14.92 L16.23 14.82 L15.54 14.74 L14.81 14.68 L14.04 14.64 L13.22 14.61 L12.29 14.6 L11.34 14.61 L10.52 14.64 L9.75 14.68 L9.01 14.74 L8.3 14.82 L7.62 14.92 L6.98 15.03 L6.37 15.16 L5.81 15.31 L5.28 15.46 L4.79 15.64 L4.34 15.83 L3.94 16.03 L3.59 16.24 L3.28 16.46 L3.02 16.7 L2.81 16.95 L2.66 17.21 L2.55 17.48 L2.5 17.8 L2.52 18.52 L2.57 18.87 L2.66 19.16 L2.78 19.4 L2.93 19.62 L3.12 19.81 L3.35 19.98 L3.61 20.14 L3.91 20.28 L4.25 20.41 L4.63 20.52 L5.05 20.62 L5.52 20.71 L6.03 20.79 L6.6 20.85 L7.24 20.91 L7.96 20.95 L8.81 20.98 L9.87 20.99 L12 21 L14.13 20.99 L15.19 20.98 L16.04 20.95 L16.76 20.91 L17.4 20.85 L17.97 20.79 L18.48 20.71 L18.95 20.62 L19.37 20.52 L19.75 20.41 L20.09 20.28 L20.39 20.14 L20.65 19.98 L20.88 19.81 L21.07 19.62 L21.22 19.4 L21.34 19.16 L21.43 18.87 L21.48 18.52 Z"/>
+<path class="mid" d="M17.7 11.03 L17.64 10.72 L17.55 10.47 L17.43 10.24 L17.27 10.03 L17.08 9.83 L16.86 9.64 L16.61 9.46 L16.33 9.3 L16.02 9.15 L15.68 9.01 L15.32 8.88 L14.92 8.77 L14.5 8.67 L14.06 8.59 L13.59 8.52 L13.09 8.47 L12.57 8.43 L12.02 8.41 L11.42 8.4 L10.7 8.41 L9.98 8.44 L9.39 8.47 L8.84 8.53 L8.34 8.59 L7.86 8.67 L7.42 8.76 L7 8.87 L6.61 8.99 L6.25 9.12 L5.92 9.26 L5.62 9.42 L5.36 9.59 L5.13 9.76 L4.93 9.95 L4.77 10.15 L4.64 10.36 L4.55 10.58 L4.49 10.81 L4.48 11.07 L4.5 11.37 L4.53 11.89 L4.58 12.18 L4.65 12.43 L4.75 12.65 L4.88 12.84 L5.03 13.01 L5.22 13.17 L5.42 13.31 L5.66 13.44 L5.92 13.56 L6.21 13.66 L6.53 13.75 L6.89 13.83 L7.27 13.89 L7.69 13.95 L8.16 13.99 L8.67 14.01 L9.26 14.03 L9.96 14.02 L11.17 14 L12.38 13.96 L13.09 13.93 L13.67 13.88 L14.19 13.83 L14.65 13.76 L15.07 13.69 L15.45 13.6 L15.79 13.51 L16.11 13.4 L16.39 13.28 L16.65 13.16 L16.88 13.01 L17.08 12.86 L17.25 12.69 L17.4 12.51 L17.51 12.31 L17.6 12.09 L17.66 11.84 L17.7 11.54 Z"/>
+<path class="cap" d="M16.98 5.7 L17.01 5.46 L17.01 5.25 L16.98 5.04 L16.94 4.85 L16.86 4.66 L16.77 4.48 L16.65 4.31 L16.52 4.14 L16.36 3.98 L16.18 3.83 L15.98 3.69 L15.77 3.56 L15.53 3.44 L15.28 3.34 L15.01 3.24 L14.73 3.15 L14.43 3.08 L14.11 3.01 L13.77 2.96 L13.37 2.92 L12.98 2.9 L12.63 2.89 L12.3 2.89 L11.99 2.91 L11.68 2.95 L11.39 2.99 L11.11 3.06 L10.85 3.13 L10.6 3.22 L10.36 3.32 L10.15 3.44 L9.94 3.57 L9.76 3.7 L9.59 3.85 L9.45 4.01 L9.32 4.18 L9.21 4.36 L9.13 4.56 L9.06 4.76 L9.02 5 L8.99 5.4 L8.99 5.65 L9.02 5.87 L9.06 6.07 L9.13 6.25 L9.21 6.42 L9.31 6.57 L9.43 6.72 L9.57 6.86 L9.72 6.98 L9.9 7.1 L10.09 7.21 L10.3 7.31 L10.54 7.4 L10.79 7.48 L11.07 7.55 L11.38 7.62 L11.73 7.68 L12.14 7.73 L12.79 7.79 L13.43 7.84 L13.85 7.86 L14.2 7.87 L14.52 7.86 L14.8 7.83 L15.07 7.8 L15.32 7.75 L15.54 7.69 L15.75 7.61 L15.94 7.53 L16.12 7.43 L16.28 7.32 L16.42 7.2 L16.55 7.06 L16.66 6.91 L16.75 6.74 L16.83 6.56 L16.89 6.34 L16.94 6.09 Z"/>
+</svg>
+</div>
+</body>
+</html>

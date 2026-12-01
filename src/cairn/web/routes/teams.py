@@ -20,7 +20,7 @@ from litestar.response import Template
 
 from cairn.db import Database, tasks, teams, users, visibility
 from cairn.web.filters import COLOURS
-from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, page, post
+from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, page, post, settle
 from cairn.web.routes.admin import admins_only
 
 GUARDS = {"guards": [admins_only]}
@@ -34,6 +34,7 @@ def team_page(request: Request, db: DB, team_id: FromPath[int]) -> Template:
     if team is None:
         raise NotFoundException()
     rows = tasks.for_team(conn, request.user.id, team_id)
+    settle(request, tasks=[row["id"] for row in rows])
     return page(
         request,
         "teams/team.html",

@@ -47,10 +47,12 @@ project and the private projects they own; a task is visible when one of its hom
 **Editing** is one rule in one place too (`cairn.db.editing.can_edit(conn, user, target,
 action)`), and it asks visibility first. Every write route, page, fragment or `/api/v1`, calls
 it (`editing.require`) before writing: a refusal is a 403 naming the rule, plain text for htmx
-(shown in the toast), `{"error": …}` for the API. Templates ask the same function, its
-arguments in the same order (`can_edit(id, "task")`), so a control appears only where the route
-will take it; anything else renders as plain text. `tests/test_editing.py` walks every unsafe route and fails on one that
-doesn't ask.
+(shown in the toast), `{"error": …}` for the API. Templates draw from the same rule, so a control
+appears only where the route will take it; anything else renders as plain text. A list page or
+a fragment that draws task rows settles their answers in its handler (`http.settle`, from
+`editing.can_edit_many`) before it renders; other templates ask the `can_edit(id, "task")`
+global, its arguments in `can_edit`'s order. AGENTS.md § Invariants 2 says which is which.
+`tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask.
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
 field, before and after as JSON, `via_api`) in the same transaction, one line per mutation:

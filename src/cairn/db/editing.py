@@ -29,19 +29,27 @@ settings, keys and password, and `/admin` for admins, are guarded where they liv
 
 `require()` is `can_edit` that raises `PermissionDeniedException` with the rule's sentence;
 pages show it in a toast and `/api/v1` answers `403 {"error": …}` with the same words.
-`can_edit` is also what templates ask (`can_edit(id, action)`, `cairn.web.http`), so the
-interface offers exactly the edits the routes will take.
+`can_edit_many` is the same rule for many targets at once: for `TASK`, one statement however
+many tasks, which `can_edit` shares, so the two can't disagree.
+
+Templates draw from the same rule, so the interface offers exactly the edits the routes will
+take. The list pages and the fragments that redraw a row read answers their handler settled
+before rendering (`cairn.web.http.settle`, from `can_edit_many`); the other templates ask
+through the `can_edit(id, action)` global in `cairn.web.http`.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from collections.abc import Iterable
 from enum import StrEnum
+from typing import Any
 
 from litestar.exceptions import PermissionDeniedException
 
 from cairn.db.users import User
-from cairn.db.visibility import can_see_task, project_visible
+from cairn.db.visibility import TASK_VISIBLE, can_see_task, project_visible
 
 
 class Action(StrEnum):
@@ -105,17 +113,29 @@ _HOME_NOT_EDITED = (
     f" WHERE h.task_id = :target AND NOT {_EDITS} LIMIT 1"
 )
 
-# `:me` is the assignee, or on the owning team, of `:target` or of a task above it.
-_HOLDS = """
-WITH RECURSIVE up(id, parent_id, assignee_id, team_id) AS (
-    SELECT id, parent_id, assignee_id, team_id FROM task WHERE id = :target
+# The tasks among `:ids` (a JSON list) that `:me` may change (`TASK`): each is visible, and
+# `:me` is an admin, edits one of its visible homes, or is the assignee or on the owning team
+# of the task or of a task above it. One walk up from every id at once serves them all: each
+# row of `up` carries the id it started from (`root`).
+_EDITABLE_TASKS = f"""
+WITH RECURSIVE
+ids(id) AS (SELECT DISTINCT value FROM json_each(:ids)),
+up(root, parent_id, assignee_id, team_id) AS (
+    SELECT t.id, t.parent_id, t.assignee_id, t.team_id FROM task t
+     WHERE t.id IN (SELECT id FROM ids)
     UNION ALL
-    SELECT t.id, t.parent_id, t.assignee_id, t.team_id FROM task t JOIN up ON t.id = up.parent_id
+    SELECT up.root, t.parent_id, t.assignee_id, t.team_id FROM task t JOIN up ON t.id = up.parent_id
 )
-SELECT 1 FROM up
- WHERE up.assignee_id = :me
-    OR up.team_id IN (SELECT tm.team_id FROM team_member tm WHERE tm.user_id = :me)
- LIMIT 1
+SELECT t.id FROM task t
+ WHERE t.id IN (SELECT id FROM ids)
+   AND {TASK_VISIBLE}
+   AND (:admin
+        OR EXISTS (SELECT 1 FROM task_home h JOIN project p ON p.id = h.project_id
+                    WHERE h.task_id = t.id AND {_EDITS})
+        OR t.id IN (SELECT up.root FROM up
+                     WHERE up.assignee_id = :me
+                        OR up.team_id IN (SELECT tm.team_id FROM team_member tm
+                                           WHERE tm.user_id = :me)))
 """
 
 # The projects that show a field as a column.
@@ -131,7 +151,42 @@ _EDITS_A_SHOWING = (
 def can_edit(conn: sqlite3.Connection, user: User, target: int, action: Action | str) -> bool:
     """Whether `user` may make the change `action` names on `target` (a project, task, field
     or comment id, by the action). The one rule; see the module's docstring."""
+    return _answer(conn, user, target, Action(action))
+
+
+def can_edit_many(
+    conn: sqlite3.Connection, user: User, targets: Iterable[Any], action: Action | str
+) -> frozenset[int]:
+    """The targets among `targets` that `user` may change by `action`, as `can_edit` answers
+    each. For `TASK`, one statement however many; other actions ask per target, and a page
+    asks those of one project and its columns, not of every row. A target is taken as the
+    number `int()` makes of it, and one it can't make is never editable; none costs nothing.
+    """
     action = Action(action)
+    ids = _ids(targets)
+    if not ids:
+        return frozenset()
+    if action is Action.TASK:
+        return _editable_tasks(conn, user, ids)
+    return frozenset(i for i in ids if _answer(conn, user, i, action))
+
+
+def _ids(targets: Iterable[Any]) -> list[int]:
+    ids = set()
+    for target in targets:
+        try:
+            ids.add(int(target))
+        except (TypeError, ValueError):
+            continue
+    return sorted(ids)
+
+
+def _editable_tasks(conn: sqlite3.Connection, user: User, ids: list[int]) -> frozenset[int]:
+    params = {"ids": json.dumps(ids), "me": user.id, "admin": int(user.is_admin)}
+    return frozenset(row[0] for row in conn.execute(_EDITABLE_TASKS, params))
+
+
+def _answer(conn: sqlite3.Connection, user: User, target: Any, action: Action) -> bool:
     params = {"me": user.id, "admin": int(user.is_admin), "target": target}
 
     def found(query: str) -> bool:
@@ -146,9 +201,8 @@ def can_edit(conn: sqlite3.Connection, user: User, target: int, action: Action |
                 " AND p.is_inbox = 0"
             )
         case Action.TASK:
-            if not can_see_task(conn, user.id, target):
-                return False
-            return user.is_admin or found(_EDITS_A_HOME) or found(_HOLDS)
+            ids = _ids([target])
+            return bool(ids) and ids[0] in _editable_tasks(conn, user, ids)
         case Action.ASSIGN | Action.RESTORE:
             return can_see_task(conn, user.id, target) and (user.is_admin or found(_EDITS_A_HOME))
         case Action.TRASH:

@@ -43,7 +43,18 @@ from cairn.db.editing import Action
 from cairn.db.users import User
 from cairn.web import history
 from cairn.web.attached import item
-from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, is_htmx, post
+from cairn.web.http import (
+    DB,
+    Form,
+    FromPath,
+    FromQuery,
+    actor,
+    fragment,
+    get,
+    is_htmx,
+    post,
+    settle,
+)
 from cairn.web.routes.mine import mine_page
 from cairn.web.routes.projects import columns_context, project_or_404, project_page
 
@@ -243,6 +254,7 @@ def add_task(
             created(conn, actor(request), task_id, project_id)
     except tasks.Invalid as error:
         return _refuse(error)
+    settle(request, tasks=[task_id], project=project_id)
     return fragment(
         "components/task_row.html",
         task=tasks.row(db.read, task_id),
@@ -300,6 +312,7 @@ def _changed(
     context = _pane_after(conn, request.user, task["id"], data)
     row = tasks.row(conn, task["id"])
     in_list = task["parent_id"] is None or context["mine"]  # My Tasks lists subtasks too
+    settle_rows(request, context, task["id"], task["parent_id"] if came_from == "subtask" else None)
     return fragment(
         CHANGED,
         **context,
@@ -349,6 +362,13 @@ def row_context(
         "project": projects.get(conn, project_id),
         **columns_context(conn, project_id, [t for t in task_ids if t is not None]),
     }
+
+
+def settle_rows(request: Request, context: dict[str, Any], *task_ids: int | None) -> None:
+    """Settle the editing answers of the rows a fragment redraws, and of the list's project
+    when `row_context` kept one (its editors get the grip), before the fragment renders."""
+    project = context.get("project")
+    settle(request, tasks=task_ids, project=project["id"] if project else None)
 
 
 TASKS = "its tasks"
@@ -488,12 +508,14 @@ def add_subtask(
             )
     except tasks.Invalid as error:
         return _refuse(error)
+    rows = row_context(db.read, request.user, data, [task_id])
+    settle_rows(request, rows, task_id)
     return fragment(
         CHANGED,
         main="subtask",
         sub=tasks.get(db.read, sub_id),
         oob_parent_row=tasks.row(db.read, task_id) if parent["parent_id"] is None else None,
-        **row_context(db.read, request.user, data, [task_id]),
+        **rows,
     )
 
 
@@ -551,6 +573,7 @@ def add_home(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Te
                 write, actor(request), task_id, "homes", None, home, project_id=project_id
             )
     context = _pane_after(db.read, request.user, task_id, data)
+    settle_rows(request, context, task_id)
     return fragment(
         "components/task_detail.html",
         **context,
@@ -589,6 +612,7 @@ def remove_home(
                 write, actor(request), task_id, "homes", home, None, project_id=project_id
             )
     context = _pane_after(db.read, request.user, task_id, data)
+    settle_rows(request, context, task_id)
     in_this_list = data.get("mine") != "1" and _int(data.get("p")) == project_id
     return fragment(
         "components/task_detail.html",
@@ -757,6 +781,7 @@ def restore_value(
     except tasks.Invalid as error:
         return _refuse(error)
     context = _pane_after(db.read, request.user, task_id, data)
+    settle_rows(request, context, task_id)
     in_list = context["detail"]["parent_id"] is None or context["mine"]
     return fragment(
         "components/task_detail.html",

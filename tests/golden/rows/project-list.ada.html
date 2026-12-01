@@ -1,0 +1,419 @@
+<title>Conference · Cairn</title>
+<div class="project c-sky" data-nav-here="/p/9" data-project-id="9" data-list-url="/p/9">
+<header class="view__header project__header">
+<div class="view__title">
+<span class="dot project__dot">
+</span>
+<h1>Conference</h1>
+<span class="pill" title="Everyone on this server can see it; its editors change it">Public</span>
+</div>
+<div class="grow">
+</div>
+<button class="btn btn--small btn--quiet project__clip" id="project-clip-9" type="button" hx-get="/p/9/attachments" hx-target="#dialog" hx-swap="innerHTML" aria-label="Attachments" title="Attachments">
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<path d="M14.5 9.5l-4.8 4.8a3 3 0 0 1-4.2-4.2l5.3-5.3a2 2 0 0 1 2.8 2.8l-5.2 5.2a1 1 0 0 1-1.4-1.4l4.6-4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<button class="btn btn--small btn--quiet" type="button" aria-pressed="false" hx-get="/p/9?completed=1" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/9?completed=1"> Show completed </button>
+<button class="btn btn--small btn--quiet icon-btn" type="button" aria-label="Project settings" title="Project settings" hx-get="/p/9/edit" hx-target="#dialog" hx-swap="innerHTML">
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<circle cx="5" cy="10" r="1.6"/>
+<circle cx="10" cy="10" r="1.6"/>
+<circle cx="15" cy="10" r="1.6"/>
+</svg>
+</button>
+</header>
+<div class="list list--fields" hx-vals='{"p": "9"}' style="--field-cols: 152px 120px; --fields-w: 288px">
+<div class="list__head">
+<span>
+</span>
+<span>
+</span>
+<span>Task name</span>
+<span>Assignee</span>
+<span>Due date</span>
+<span class="list__col list__col--text">
+<button class="list__col-btn" type="button" popovertarget="col-1" title="Venue · Text">
+<span class="list__col-name">Venue</span>
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<div class="pop pop--menu" popover id="col-1" aria-label="Venue column">
+<div class="picker">
+<button class="picker__item" type="button" hx-get="/f/1/edit" hx-target="#dialog" hx-swap="innerHTML" hx-on::after-request="closePopover(this)">Edit field…</button>
+<button class="picker__item" type="button" hx-post="/p/9/fields/1/move" hx-vals='{"to": "right"}' hx-target="#view" hx-swap="innerHTML">Move right</button>
+<button class="picker__item picker__item--danger" type="button" hx-post="/p/9/fields/1/remove" hx-target="#view" hx-swap="innerHTML" title="Its values stay with the tasks">Remove from project</button>
+</div>
+</div>
+</span>
+<span class="list__col list__col--single_select">
+<button class="list__col-btn" type="button" popovertarget="col-2" title="Stage · Single select">
+<span class="list__col-name">Stage</span>
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<div class="pop pop--menu" popover id="col-2" aria-label="Stage column">
+<div class="picker">
+<button class="picker__item" type="button" hx-get="/f/2/edit" hx-target="#dialog" hx-swap="innerHTML" hx-on::after-request="closePopover(this)">Edit field…</button>
+<button class="picker__item" type="button" hx-post="/p/9/fields/2/move" hx-vals='{"to": "left"}' hx-target="#view" hx-swap="innerHTML">Move left</button>
+<button class="picker__item picker__item--danger" type="button" hx-post="/p/9/fields/2/remove" hx-target="#view" hx-swap="innerHTML" title="Its values stay with the tasks">Remove from project</button>
+</div>
+</div>
+</span>
+<button class="icon-btn list__add-field" type="button" aria-label="Add a field" title="Add a field" hx-get="/p/9/fields/new" hx-target="#dialog" hx-swap="innerHTML">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M6 2.5v7M2.5 6h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
+</button>
+</div>
+<section class="section section--loose">
+<div class="section__body" id="body-loose">
+<div class="rows" id="rows-loose" data-sortable-tasks data-section="">
+<div class="task-row" id="task-3" data-task-id="3" hx-get="/t/3" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/3" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true">
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/3/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Order badges" aria-label="Task title" autocomplete="off" hx-post="/t/3" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="avatar c-lilac" title="Asa Example">AE</span>
+</span>
+<span class="task-row__due"> Tomorrow <span class="faint">09:30</span>
+</span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty" id="fv-row-3-1">
+<input class="fval__input" name="value" value="" placeholder="—" aria-label="Venue" title="" autocomplete="off" hx-post="/t/3/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty" id="fv-row-3-2">
+<button class="fval__pick" type="button" popovertarget="pop-row-3-2" aria-label="Stage: choose">
+<span class="fval__empty">—</span>
+</button>
+</span>
+<div class="pop" popover id="pop-row-3-2" aria-label="Stage" hx-get="/t/3/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+</div>
+</span>
+</span>
+<a class="task-row__open" href="/t/3" hx-get="/t/3" aria-label="Open Order badges" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+</div>
+</div>
+</section>
+<div class="sections" id="sections" data-sortable-sections>
+<section class="section" id="section-1" data-section-id="1">
+<header class="section__head">
+<span class="grip section__grip" title="Drag to reorder" aria-hidden="true">
+</span>
+<button class="section__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-1" aria-label="Collapse Program">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<input class="section__name" name="name" value="Program" aria-label="Section name" autocomplete="off" hx-post="/s/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<button class="icon-btn section__delete" type="button" aria-label="Delete section Program" title="Delete section" hx-post="/s/1/delete" hx-target="#view" hx-swap="innerHTML" hx-confirm="Delete “Program”? Its tasks move to the top of the project." data-confirm-label="Delete section">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
+</button>
+</header>
+<div class="section__body" id="body-1">
+<div class="rows" id="rows-1" data-sortable-tasks data-section="1">
+<div class="task-row" id="task-1" data-task-id="1" hx-get="/t/1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true">
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/1/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Draft the call" aria-label="Task title" autocomplete="off" hx-post="/t/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
+</span>
+<span class="task-row__due is-overdue"> Yesterday </span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text" id="fv-row-1-1">
+<input class="fval__input" name="value" value="Hall A" placeholder="—" aria-label="Venue" title="Hall A" autocomplete="off" hx-post="/t/1/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty" id="fv-row-1-2">
+<button class="fval__pick" type="button" popovertarget="pop-row-1-2" aria-label="Stage: choose">
+<span class="fval__empty">—</span>
+</button>
+</span>
+<div class="pop" popover id="pop-row-1-2" aria-label="Stage" hx-get="/t/1/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+</div>
+</span>
+</span>
+<a class="task-row__open" href="/t/1" hx-get="/t/1" aria-label="Open Draft the call" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+<div class="task-row" id="task-2" data-task-id="2" hx-get="/t/2" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/2" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true">
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/2/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Book the hall" aria-label="Task title" autocomplete="off" hx-post="/t/2" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+</span>
+<span class="task-row__due"> Today </span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty" id="fv-row-2-1">
+<input class="fval__input" name="value" value="" placeholder="—" aria-label="Venue" title="" autocomplete="off" hx-post="/t/2/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select" id="fv-row-2-2">
+<button class="fval__pick" type="button" popovertarget="pop-row-2-2" aria-label="Stage: choose">
+<span class="pill c-sky" title="Draft">Draft</span>
+</button>
+</span>
+<div class="pop" popover id="pop-row-2-2" aria-label="Stage" hx-get="/t/2/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+</div>
+</span>
+</span>
+<a class="task-row__open" href="/t/2" hx-get="/t/2" aria-label="Open Book the hall" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+<div class="task-row" id="task-15" data-task-id="15" hx-get="/t/15" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/15" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true">
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/15/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Hang lights" aria-label="Task title" autocomplete="off" hx-post="/t/15" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+</span>
+<span class="task-row__due">
+</span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty" id="fv-row-15-1">
+<input class="fval__input" name="value" value="" placeholder="—" aria-label="Venue" title="" autocomplete="off" hx-post="/t/15/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty" id="fv-row-15-2">
+<button class="fval__pick" type="button" popovertarget="pop-row-15-2" aria-label="Stage: choose">
+<span class="fval__empty">—</span>
+</button>
+</span>
+<div class="pop" popover id="pop-row-15-2" aria-label="Stage" hx-get="/t/15/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+</div>
+</span>
+</span>
+<a class="task-row__open" href="/t/15" hx-get="/t/15" aria-label="Open Hang lights" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+</div>
+<form class="add-task" hx-post="/p/9/tasks" hx-target="#rows-1" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+<input type="hidden" name="section" value="1">
+<span class="add-task__plus" aria-hidden="true">+</span>
+<input name="title" placeholder="Add task…" aria-label="New task in Program" autocomplete="off" required >
+</form>
+</div>
+</section>
+<section class="section" id="section-2" data-section-id="2">
+<header class="section__head">
+<span class="grip section__grip" title="Drag to reorder" aria-hidden="true">
+</span>
+<button class="section__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-2" aria-label="Collapse Later">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<input class="section__name" name="name" value="Later" aria-label="Section name" autocomplete="off" hx-post="/s/2" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<button class="icon-btn section__delete" type="button" aria-label="Delete section Later" title="Delete section" hx-post="/s/2/delete" hx-target="#view" hx-swap="innerHTML" hx-confirm="Delete “Later”? Its tasks move to the top of the project." data-confirm-label="Delete section">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
+</button>
+</header>
+<div class="section__body" id="body-2">
+<div class="rows" id="rows-2" data-sortable-tasks data-section="2">
+<div class="task-row" id="task-4" data-task-id="4" hx-get="/t/4" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/4" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true">
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/4/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Plan the program" aria-label="Task title" autocomplete="off" hx-post="/t/4" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="avatar c-lilac" title="Asa Example">AE</span>
+</span>
+<span class="task-row__due"> Saturday </span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty" id="fv-row-4-1">
+<input class="fval__input" name="value" value="" placeholder="—" aria-label="Venue" title="" autocomplete="off" hx-post="/t/4/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty" id="fv-row-4-2">
+<button class="fval__pick" type="button" popovertarget="pop-row-4-2" aria-label="Stage: choose">
+<span class="fval__empty">—</span>
+</button>
+</span>
+<div class="pop" popover id="pop-row-4-2" aria-label="Stage" hx-get="/t/4/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+</div>
+</span>
+</span>
+<a class="task-row__open" href="/t/4" hx-get="/t/4" aria-label="Open Plan the program" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+<div class="task-row" id="task-6" data-task-id="6" hx-get="/t/6" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/6" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true">
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/6/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Print signs" aria-label="Task title" autocomplete="off" hx-post="/t/6" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="avatar c-lilac" title="Asa Example">AE</span>
+</span>
+<span class="task-row__due"> Jan 5, 2027 </span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty" id="fv-row-6-1">
+<input class="fval__input" name="value" value="" placeholder="—" aria-label="Venue" title="" autocomplete="off" hx-post="/t/6/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty" id="fv-row-6-2">
+<button class="fval__pick" type="button" popovertarget="pop-row-6-2" aria-label="Stage: choose">
+<span class="fval__empty">—</span>
+</button>
+</span>
+<div class="pop" popover id="pop-row-6-2" aria-label="Stage" hx-get="/t/6/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+</div>
+</span>
+</span>
+<a class="task-row__open" href="/t/6" hx-get="/t/6" aria-label="Open Print signs" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+<div class="task-row" id="task-9" data-task-id="9" hx-get="/t/9" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true">
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/9/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Run the desk" aria-label="Task title" autocomplete="off" hx-post="/t/9" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
+</span>
+<span class="task-row__due">
+</span>
+<span class="fcell fcell--text" hx-push-url="false">
+<span class="fval fval--text is-empty" id="fv-row-9-1">
+<input class="fval__input" name="value" value="" placeholder="—" aria-label="Venue" title="" autocomplete="off" hx-post="/t/9/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+</span>
+</span>
+<span class="fcell fcell--single_select" hx-push-url="false">
+<span class="fval fval--single_select is-empty" id="fv-row-9-2">
+<button class="fval__pick" type="button" popovertarget="pop-row-9-2" aria-label="Stage: choose">
+<span class="fval__empty">—</span>
+</button>
+</span>
+<div class="pop" popover id="pop-row-9-2" aria-label="Stage" hx-get="/t/9/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+</div>
+</span>
+</span>
+<a class="task-row__open" href="/t/9" hx-get="/t/9" aria-label="Open Run the desk" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+</div>
+<form class="add-task" hx-post="/p/9/tasks" hx-target="#rows-2" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+<input type="hidden" name="section" value="2">
+<span class="add-task__plus" aria-hidden="true">+</span>
+<input name="title" placeholder="Add task…" aria-label="New task in Later" autocomplete="off" required >
+</form>
+</div>
+</section>
+</div>
+<form class="add-section" hx-post="/p/9/sections" hx-target="#view" hx-swap="innerHTML">
+<span class="add-section__plus" aria-hidden="true">+</span>
+<input name="name" placeholder="Add section" aria-label="New section name" autocomplete="off" required>
+</form>
+</div>
+<button class="fab" type="button" data-quick-add aria-label="Add a task" title="Add a task">
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+</svg>
+</button>
+</div>
+<div id="pane" hx-swap-oob="innerHTML">
+</div>

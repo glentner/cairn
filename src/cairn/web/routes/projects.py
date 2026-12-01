@@ -32,7 +32,7 @@ from cairn.db import (
 from cairn.db.editing import Action
 from cairn.db.users import User
 from cairn.web.filters import COLOURS
-from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, page, post
+from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, page, post, settle
 
 NAME_MAX = 120
 ICON_MAX = 8
@@ -95,6 +95,13 @@ def project_page(
     request: Request, conn: sqlite3.Connection, project: sqlite3.Row, **extra: Any
 ) -> Template:
     context = list_context(conn, project, completed=extra.pop("completed", False))
+    rows = [*context["loose"], *(row for _, section in context["groups"] for row in section)]
+    settle(
+        request,
+        tasks=[row["id"] for row in rows],
+        project=project["id"],
+        fields=[field.id for field in context["columns"]],
+    )
     return page(request, "projects/list.html", **{**context, **extra})
 
 

@@ -42,6 +42,16 @@ Templates ask the editing rule per row, each a SQLite read during render. Ask on
 
 **Seed:** [`issues/rights-before-render.md`](issues/rights-before-render.md)
 
+### Settle the pane's editing rights before rendering
+
+*Appetite: small*
+
+The task pane, comments, attachments, the project form and the field picker still ask the
+editing rule as they render. Their targets don't grow with a list, but they are reads in a
+template.
+
+**Seed:** [`issues/pane-rights-before-render.md`](issues/pane-rights-before-render.md)
+
 ### Pin that the token exchange has no per-key-id limit, at any size
 
 *Appetite: small*

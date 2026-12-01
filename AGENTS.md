@@ -23,6 +23,7 @@ and the backup scheduler all assume exactly one worker on one host.
 uv sync --locked                                        # setup
 uv run ruff check . && uv run ruff format --check .     # lint
 uv run pytest                                           # the suite (~30 s)
+CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py # rewrite the goldens (§ Invariants 9)
 uv run playwright install --only-shell chromium         # once, for the smoke
 uv run python -m tests.browser.smoke [--shots DIR]      # §5 steps 1-13 in headless Chromium
 uv run python -m tests.browser.step10 [--shots DIR]     # §5 step 10 alone, at a phone viewport
@@ -190,17 +191,23 @@ never remove the old entry. Skills and templates cite this list and never copy i
   Every unsafe route, whether page, fragment, `/api/v1` or `/mcp`, calls `editing.require` before
   writing; a refusal is a 403 naming the rule. `tests/test_editing.py` walks every unsafe route and
   fails on one that doesn't ask; a new unsafe route joins its walk.
-- **Templates ask the same function** (`can_edit(id, kind)`), so a control appears only where the
-  route will take it; anything else renders as plain text with the view-only marks (design §3 →
-  Editing → The interface). Never a disabled control, never an error after the click.
+- **Templates draw from the same rule,** so a control appears only where the route will take it;
+  anything else renders as plain text with the view-only marks (design §3 → Editing → The
+  interface). Never a disabled control, never an error after the click. The list pages (a
+  project's list, a team's page, My Tasks) and every fragment that redraws a row read answers
+  their handler settled before rendering, with `http.settle(…)` from `editing.can_edit_many`, in
+  a number of statements that doesn't grow with rows: a page that draws more rows adds their ids
+  there, never a read in a template. The other templates ask the `can_edit(id, kind)` global as
+  they render.
 - **An API key carries exactly its owner's rights;** the MCP's tools call the same functions as
   `/api/v1`, as the key's owner. Nothing reaches the database around the rule.
 - **Every change to a project, a task or the shared field library writes activity rows** (who,
   when, what changed, before and after, `via_api`) in the same transaction as the change. A
   library change's row is in `field_activity` and belongs to its field (and option), never to a
   project, so a task's history never shows one.
-- Known limitation (recorded, not fixed): rights are read from SQLite during rendering →
-  `issues/rights-before-render.md`
+- Known limitation (recorded, not fixed): the task pane, comments, attachments, the project form
+  and the field picker still read rights from SQLite during rendering →
+  `issues/pane-rights-before-render.md`
 
 ### 3. The database (`src/cairn/db/__init__.py`, `src/cairn/db/migrate.py`, `src/cairn/db/migrations/`) — read before touching [human gate]
 
@@ -279,6 +286,10 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `bin/throwaway.sh` does the same for anything else.
 - The smoke and every server a test starts bind 127.0.0.1 only, and nothing follows a link off it.
 - **Made-up people only:** fixtures, tests and docs use invented names at `example.org`.
+- **Goldens:** `tests/golden/rows/` holds the lists' HTML and the editing rule's answers that
+  `tests/test_row_html.py` compares against. A change that alters them on purpose rewrites them
+  with `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in a commit of its own, so the
+  change shows as a diff of the goldens alone. They are the only fixtures a command writes.
 
 ### Conventions (same-commit rules)
 
