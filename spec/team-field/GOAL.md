@@ -116,7 +116,11 @@ one My Tasks and the editing rule read. "The three surfaces" are the web, `/api/
 - **Converting an existing single select whose options copy team names** into a team field. A
   project that wants one makes a new team field and sets its values.
 - **`create_field`, `list_fields` and `update_task`'s `fields` themselves.** They are
-  `mcp-field-tools`'s; this cycle makes them accept the team type- **C1 — Q:** What does an archived or deleted team show in a team field? Teams can't be
+  `mcp-field-tools`'s; this cycle makes them accept the team type (R2, R5).
+
+## Clarifications
+
+- **C1 — Q:** What does an archived or deleted team show in a team field? Teams can't be
   archived or deleted on `main`, and with foreign keys on, the database already refuses to delete
   a team a value still names. — **A:** Nothing new is settled here: this cycle adds neither
   archiving nor deleting teams. A value names its team by reference (R3); the cycle that adds team
@@ -129,8 +133,6 @@ one My Tasks and the editing rule read. "The three surfaces" are the web, `/api/
   name two or more teams share, or that no team has, is refused with a message naming the problem
   (R5, R6). (Option (a) of three; the others were ids and the object only, or the slug as well.)
   (resolved 2026-12-01)
-
-e object, or the team's slug.
 
 ## Related materials
 
