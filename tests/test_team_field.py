@@ -43,8 +43,17 @@ from cairn.db.activity import Actor
 from cairn.db.editing import Action
 from cairn.web import history
 from tests.conftest import Browser, make_settings
-from tests.test_editing import db, edit_controls, people, snapshot, world  # noqa: F401
+from tests.test_editing import (  # noqa: F401
+    api_for,
+    db,
+    edit_controls,
+    people,
+    snapshot,
+    world,
+)
 from tests.test_fields import add_field, set_value
+from tests.test_mcp import history as logged_history
+from tests.test_mcp import session_for, unchanged
 from tests.test_projects import HTMX, PASSWORD, sign_in
 from tests.test_teams import make_team, mine_titles
 
@@ -743,3 +752,184 @@ def test_a_viewer_who_cant_edit_sees_a_plain_team_pill(db, people, world, browse
         assert f'id="pop-{where}-{w.owned}-{reviewed}"' not in html
     picker = browser.get(f"/t/{w.owned}/fields/{reviewed}/pick?where=row", headers=HTMX)
     assert picker.status_code == 403
+
+
+# /api/v1 and the MCP's reads ----------------------------------------------------------------
+
+# A refusal names the key it was sent with, as every custom-field value's does.
+WRONG_KIND = "this field takes a team's id or name, or null to clear it."
+NOT_HERE = "That team isn't here."
+
+
+def test_a_team_value_reads_and_writes_through_the_api(client, db, people, world, browser):
+    w = world
+    reviewed = team_field(db, w.conference)
+    strasse = make_team(db, "Straße", colour="sky")  # casefold() matches STRASSE; lower() can't
+    with db.write() as conn:
+        fields.set_value(conn, w.owned, fields.get(conn, reviewed), str(w.volunteers))
+    volunteers = {"id": w.volunteers, "name": "Volunteers"}
+    mcp_ada = session_for(client, browser, "ada")
+    api = api_for(client, browser, "ada")
+
+    # Reads: a task, a project's list, and the MCP's get_task and list_tasks.
+    owned = api("GET", f"/tasks/{w.owned}").json()
+    assert owned["fields"]["Reviewed by"] == volunteers
+    assert owned["field_ids"]["Reviewed by"] == reviewed
+    assert api("GET", f"/tasks/{w.stray}").json()["fields"]["Reviewed by"] is None
+    listed = {t["id"]: t for t in api("GET", f"/projects/{w.conference}/tasks").json()}
+    assert listed[w.owned]["fields"]["Reviewed by"] == volunteers
+    assert listed[w.stray]["fields"]["Reviewed by"] is None
+    assert mcp_ada.call("get_task", task_id=w.owned)["fields"]["Reviewed by"] == volunteers
+    rows = {t["id"]: t for t in mcp_ada.call("list_tasks", project_id=w.conference)}
+    assert rows[w.owned]["fields"]["Reviewed by"] == volunteers
+    assert rows[w.stray]["fields"]["Reviewed by"] is None
+
+    # Writes: an id, as a number or as digits that are a team's id (as an option's digits
+    # are), the {id, name} object a task reads back (its name ignored), a name in another case
+    # and spacing, and null to clear.
+    def written(value) -> int | None:
+        answer = api("PATCH", f"/tasks/{w.stray}", {"fields": {str(reviewed): value}})
+        assert answer.status_code == 200, (value, answer.text)
+        return team_of(db, w.stray, reviewed)
+
+    assert written(w.committee) == w.committee
+    assert written(f" {w.volunteers} ") == w.volunteers
+    assert written({"id": w.volunteers, "name": "Anything"}) == w.volunteers
+    assert written("  program   COMMITTEE ") == w.committee
+    assert written("STRASSE") == strasse
+    assert written(None) is None
+    assert written("Volunteers") == w.volunteers
+
+    with db.write() as conn:  # a rename shows in the next read; the value is untouched
+        teams.update(conn, w.volunteers, name="Helpers", colour="mint", description="")
+    helpers = {"id": w.volunteers, "name": "Helpers"}
+    assert api("GET", f"/tasks/{w.stray}").json()["fields"]["Reviewed by"] == helpers
+    assert mcp_ada.call("get_task", task_id=w.owned)["fields"]["Reviewed by"] == helpers
+
+
+BAD_VALUES = [
+    ("Nobody", 'No team is called "Nobody".'),
+    ("2027", 'No team is called "2027".'),  # digits that are no team's id are a name
+    ("Ops", '2 teams are called "Ops"; give the one you mean by its id.'),
+    (99999, NOT_HERE),
+    (0, NOT_HERE),
+    (-3, NOT_HERE),
+    (2**63, NOT_HERE),
+    (False, WRONG_KIND),
+    (True, WRONG_KIND),
+    (1.5, WRONG_KIND),
+    ("", WRONG_KIND),
+    ("   ", WRONG_KIND),
+    ([], WRONG_KIND),
+    ("[team]", WRONG_KIND),
+    ({}, WRONG_KIND),
+    ({"name": "Volunteers"}, WRONG_KIND),
+    ({"id": True}, WRONG_KIND),
+    ({"id": "2"}, WRONG_KIND),
+    ("{option}", WRONG_KIND),
+]
+
+
+@pytest.mark.parametrize(("value", "message"), BAD_VALUES, ids=[repr(v) for v, _ in BAD_VALUES])
+def test_a_bad_team_value_is_refused_through_the_api(
+    client, db, people, world, browser, value, message
+):
+    w = world
+    reviewed = team_field(db, w.conference)
+    make_team(db, "Ops", colour="sand")
+    make_team(db, "ops", colour="coral")  # two teams share a name, in different case
+    if value == "[team]":
+        value = [w.volunteers]
+    elif value == "{option}":  # a select option's shape, pasted into the wrong field
+        value = {"id": w.volunteers, "label": "Volunteers"}
+    api = api_for(client, browser, "ada")
+    assert api("PATCH", f"/tasks/{w.owned}", {"fields": {str(reviewed): w.committee}}).is_success
+    before = unchanged(db)
+
+    answer = api("PATCH", f"/tasks/{w.owned}", {"title": "Renamed", "fields": {reviewed: value}})
+
+    assert answer.status_code == 400, answer.text
+    assert answer.json()["error"] == f"fields: {reviewed}: {message}"
+    assert unchanged(db) == before  # not the title, not the value, not a log row
+    assert tasks.get(db.read, w.owned)["title"] == "Draft the call"
+    assert team_of(db, w.owned, reviewed) == w.committee
+
+
+def test_a_team_value_through_the_api_is_not_the_owning_team(client, db, people, world, browser):
+    _ada, bo, _cy, di = people
+    w = world
+    reviewed = team_field(db, w.conference)
+    bo_api = api_for(client, browser, "bo")
+    di_api = api_for(client, browser, "di")
+    ada_api = api_for(client, browser, "ada")
+
+    # Bo, on the owning team, sets `owned`'s value; on `stray` he is refused, as for Stage.
+    volunteers = {"fields": {str(reviewed): w.volunteers}}
+    assert bo_api("PATCH", f"/tasks/{w.owned}", volunteers).status_code == 200
+    before = unchanged(db)
+    for body in (volunteers, {"fields": {str(w.stage): w.draft}}):
+        refused = bo_api("PATCH", f"/tasks/{w.stray}", body)
+        assert refused.status_code == 403 and refused.json()["error"] == RULE
+    assert unchanged(db) == before
+
+    # The value names Volunteers, which gives Di nothing; the owning team is untouched.
+    owned = bo_api("GET", f"/tasks/{w.owned}").json()
+    assert owned["team"] == {"id": w.committee, "name": "Program committee"}
+    assert owned["fields"]["Reviewed by"] == {"id": w.volunteers, "name": "Volunteers"}
+    assert "Draft the call" not in [t["title"] for t in di_api("GET", "/my-tasks").json()]
+    assert di_api("PATCH", f"/tasks/{w.owned}", {"fields": {str(reviewed): None}}).status_code == (
+        403
+    )
+    assert "Draft the call" in [t["title"] for t in bo_api("GET", "/my-tasks").json()]
+
+    # Nor does a value naming Bo's own team let him change `stray`.
+    assert ada_api(
+        "PATCH", f"/tasks/{w.stray}", {"fields": {str(reviewed): w.committee}}
+    ).is_success
+    assert not editing.can_edit(db.read, bo, w.stray, Action.TASK)
+    assert bo_api("PATCH", f"/tasks/{w.stray}", {"title": "Mine now"}).status_code == 403
+
+    # Changing the owning team through the API leaves the value as it was.
+    assert ada_api("PATCH", f"/tasks/{w.owned}", {"team_id": w.volunteers}).is_success
+    assert tasks.get(db.read, w.owned)["team_id"] == w.volunteers
+    assert team_of(db, w.owned, reviewed) == w.volunteers
+    assert "Draft the call" in [t["title"] for t in di_api("GET", "/my-tasks").json()]
+    assert di.id  # on Volunteers, now the owning team
+
+
+def test_team_value_changes_through_the_api_are_marked(client, db, people, world, browser):
+    ada, _bo, _, _ = people
+    w = world
+    reviewed = team_field(db, w.conference)
+    bo_api = api_for(client, browser, "bo")
+    for value in (w.committee, "Volunteers", None):
+        answer = bo_api("PATCH", f"/tasks/{w.owned}", {"fields": {str(reviewed): value}})
+        assert answer.status_code == 200, answer.text
+
+    logged = [h for h in logged_history(db, w.owned) if h[0] == f"field:{reviewed}"]
+    assert logged == [
+        (f"field:{reviewed}", True, w.committee),
+        (f"field:{reviewed}", True, w.volunteers),
+        (f"field:{reviewed}", True, None),
+    ]
+    rows = db.read.execute(
+        "SELECT before FROM activity WHERE field = ? ORDER BY id", (f"field:{reviewed}",)
+    ).fetchall()
+    assert [json.loads(r["before"]) for r in rows] == [None, w.committee, w.volunteers]
+    for value in (w.committee, w.volunteers):
+        assert isinstance(value, int) and not isinstance(value, bool)
+
+    first = db.read.execute(
+        "SELECT project_id FROM task_home WHERE task_id = ?", (w.owned,)
+    ).fetchone()[0]
+    shown = fields.of_task(db.read, ada.id, w.owned, first=first)
+    lines = [
+        (line.text, line.before, line.after, line.via_api)
+        for line in history.lines(db.read, ada.id, w.owned, shown)
+        if line.text.endswith("Reviewed by")
+    ]
+    assert lines == [
+        ("changed Reviewed by", "Volunteers", "empty", True),
+        ("changed Reviewed by", "Program committee", "Volunteers", True),
+        ("changed Reviewed by", "empty", "Program committee", True),
+    ]

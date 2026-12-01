@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/team-field
 base: main
-current_phase: P3
+current_phase: P4
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -39,7 +39,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_the_dialog_offers_team_beside_person tests/test_team_field.py::test_a_team_value_draws_the_teams_pill tests/test_team_field.py::test_the_team_picker_lists_every_team tests/test_team_field.py::test_a_viewer_who_cant_edit_sees_a_plain_team_pill && uv run python -m tests.browser.smoke && grep -q 'custom fields of eight types' README.md
 - id: P3
   name: Team values through /api/v1 and the MCP's reads
-  status: pending
+  status: done
   satisfies:
   - R5
   - R6
@@ -271,7 +271,7 @@ of this needs `mcp-field-tools`: `PATCH` already takes `fields`.
 
 Tests first, red on the base (for these rows the base is P2's tree: no team arm in `shape` or
 `write`):
-- [ ] `test_a_team_value_reads_and_writes_through_the_api` (R5),
+- [x] `test_a_team_value_reads_and_writes_through_the_api` (R5),
   `test_a_bad_team_value_is_refused_through_the_api` (R6),
   `test_a_team_value_through_the_api_is_not_the_owning_team` (R7),
   `test_team_value_changes_through_the_api_are_marked` (R8), as PLAN § 6 says. R6's parameters
@@ -280,18 +280,44 @@ Tests first, red on the base (for these rows the base is P2's tree: no team arm 
   `mcp-field-tools` landed with a key prefix on refusals, assert it.
 
 Then the code:
-- [ ] `src/cairn/db/teams.py::named` (PLAN § 2 → The store).
-- [ ] `src/cairn/web/api/shape.py::field_value`: the team arm.
-- [ ] `src/cairn/web/api/write.py`: `_team`, PLAN § 2's rules and four sentences, all raised as
+- [x] `src/cairn/db/teams.py::named` (PLAN § 2 → The store).
+- [x] `src/cairn/web/api/shape.py::field_value`: the team arm.
+- [x] `src/cairn/web/api/write.py`: `_team`, PLAN § 2's rules and four sentences, all raised as
   `cairn.db.tasks.Invalid`; only `null` clears. If `mcp-field-tools` already replaced `_raw`
   with a per-type converter, `_team` is its team arm; otherwise an arm beside `_raw` in
   `_set_values`.
-- [ ] `docs/api.md`: the team value's read shape and its write forms (containing the phrase
+- [x] `docs/api.md`: the team value's read shape and its write forms (containing the phrase
   `a team's id`), and the refusals. If `docs/mcp.md` describes value shapes, it changes here too.
 - **Verify:** the frontmatter's P3 line: lint, the whole suite, the tests above, and the docs
   phrase.
 - **Touches:** `src/cairn/db/teams.py`, `src/cairn/web/api/shape.py`,
   `src/cairn/web/api/write.py`, `docs/api.md`, `tests/test_team_field.py`.
+- **Amendment (build, 2026-12-01).** `mcp-field-tools` hasn't landed on this branch, so
+  `_team` is an arm beside `_raw` in `_set_values` and the refusals carry no key prefix. An
+  integer, in range or not, goes on to `fields.set_value`, whose team arm (P1) already answers
+  "That team isn't here." before SQLite sees an id of 2**63 or more, so the sentence lives in one
+  place; the four id parameters (99999, 0, -3, 2**63) were green on P2's tree for that reason.
+  `docs/mcp.md` doesn't describe value shapes, so it doesn't change here.
+- **Amendment (rebase onto `mcp-field-tools`, 2026-12-01).** The branch now stacks on
+  `mcp-field-tools`, whose `_set_values` keys values by id or name, checks each value's shape
+  per type (`TAKES`, `READ_BACK`, `_one`) and prefixes every refusal with `fields: <key>: `. P3's
+  standalone `_team` is gone; the team type is one arm of that structure, as this phase body
+  said it would be:
+  - `_by_id` turns a team's name into its id (`_team_for`), as it turns a select's label into
+    its option's id; `_one` checks the shape, with `team` in `TAKES` and `READ_BACK`
+    (`{id, name}`, like a person's) and in `WHOLE` (a float is no id).
+  - PLAN § 2's conditional applies: cycle 2 settled digits as an id first (an option's digits,
+    a field key's digits), so digits that are a team's id are that team, and other digits are
+    a name. The " Give an id as a number." hint goes, since digits that are an id now work.
+  - The wrong-kind sentence is cycle 2's per-type one, "this field takes a team's id or name,
+    or null to clear it.", in place of "A team is its id, its {id, …} object, or its name."
+    The name sentences and "That team isn't here." stay, each after the key prefix.
+  - Only `null` clears a team: `""` and a blank name are refused, where cycle 2 keeps `""` as
+    a clear for text, number, date, date-and-time and person.
+  - An object carrying a key besides `id` and `name` is refused, as a person's is (P3 took any
+    key but `label`).
+  The R6 test asserts the prefix and the new sentence, and R5's writes add digits that are a
+  team's id. `docs/api.md` folds the team forms into cycle 2's `fields` paragraph.
 
 ## Phase P4 — Team fields through the MCP's field tools and update_task
 **Satisfies:** R2, R5, R6, R7, R8 (their MCP write halves) · **Depends on:** P3
