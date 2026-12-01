@@ -46,9 +46,8 @@ or a single-select, team or person field the project shows as a column. "The vie
 is the person's own choice for the project, or else the project's default.
 
 - **R1** — WHERE the view's grouping is set, the list SHALL split the top-level tasks of every
-  section into groups by that key, one group per value present, each task under exactly one
-  group. [NEEDS CLARIFICATION: Q4, whether the tasks in no section group too; Q2, whether empty
-  groups show.]
+  section, and the tasks in no section, into groups by that key, each task under exactly one
+  group; a group SHALL appear only while it holds at least one task there (Q2, Q4).
 - **R2** — The grouping choices the list offers SHALL be exactly "None", "Owning team",
   "Assignee", and each single-select, team and person column of the project, by name; a
   multi-select column or any other field type SHALL NOT be offered.
@@ -61,17 +60,18 @@ is the person's own choice for the project, or else the project's default.
 - **R5** — WHEN a person folds or unfolds a section or a group, the list SHALL show the same
   folds for that person on that project after a reload and in another browser signed in as
   them, and SHALL NOT change the folds anyone else sees. This includes people who may only view
-  the project. [NEEDS CLARIFICATION: Q5, whether a fold covers one section's group or that value
-  in every section.]
+  the project. Folding a group SHALL fold it in that section only; the same value's group in
+  other sections stays as it was (Q5).
 - **R6** — WHERE the view is grouped, a person who may add tasks to the project and may set the
   grouped value SHALL see an add-task row in each group; a task added there SHALL appear in that
   section and group with that value set (with none set under "No value"), and the task's
   history SHALL record the value. IF the person may not set the grouped value, THEN that group
-  SHALL show no add-task row.
+  SHALL show no add-task row. A section with no tasks SHALL show one add-task row with nothing
+  pre-filled, to a person who may add tasks to the project (Q2).
 - **R7** — WHILE the view is grouped and sorted manually, a person who may reorder the
-  project's tasks SHALL be able to drag a task within its group, and the new order SHALL hold
-  after a reload; a drop that would change the task's grouped value SHALL NOT be possible.
-  (Wording follows Q1's ruling.) [NEEDS CLARIFICATION: Q1]
+  project's tasks SHALL be able to drag a task within its group, or into the group of the same
+  value in another section (moving the task to that section), and the new order and section
+  SHALL hold after a reload; a drop into a group of another value SHALL NOT be possible (Q1).
 - **R8** — The project header's view control (`list-sort`) SHALL name the grouping beside the
   sort ("Due date · Grouped by Workstream"; the sort alone when ungrouped) and SHALL let any
   person who can see the project set their own grouping, and a project editor set the project's
@@ -82,8 +82,9 @@ is the person's own choice for the project, or else the project's default.
 - **R10** — `GET /api/v1/projects/{id}/tasks` and the MCP's `list_tasks` SHALL take an optional
   group with the same choices as R2, SHALL return the tasks in the order the list shows them
   under that grouping (section, then group, then the sort), and each task SHALL carry its group:
-  the key and the value's id and name, or null for "No value". `docs/api.md` and `docs/mcp.md`
-  SHALL say so. [NEEDS CLARIFICATION: Q3, what an omitted group means.]
+  the key and the value's id and name, or null for "No value". WHEN no group is given, both
+  SHALL use the caller's view grouping (their own, else the project's default), and an explicit
+  "none" SHALL return the tasks ungrouped (Q3). `docs/api.md` and `docs/mcp.md` SHALL say so.
 - **R11** — IF a request's group names anything not groupable in that project (an unknown id, a
   field the project doesn't show, a multi-select), THEN `/api/v1` SHALL answer 400 with a message
   naming the problem, and the MCP SHALL return a tool error with the same words; the answer SHALL
@@ -108,39 +109,38 @@ is the person's own choice for the project, or else the project's default.
   `list-sort`'s. This cycle adds grouping and folds to them.
 - **Carrying over folds a browser kept before this cycle.** Sections open once after the change;
   each person folds them again and the server keeps it from then on.
-- **Changing a value by dragging across groups,** unless Q1 rules option (A).
+- **Changing a value by dragging across groups** (Q1). The value changes through the cell or
+  the task's detail.
 - **The team field type** itself (`team-field`) and the rights cache (`rights-before-render`).
 
 ## Clarifications
 
-- **Q1 (open):** [NEEDS CLARIFICATION: how drag-to-reorder behaves across groups, under the
-  manual sort (the only sort with drag).]
-  - (A) A drop into another group sets the task's grouped value (and its section, across
-    sections), where the dragger may set that value; elsewhere the row can't enter that group.
-  - (B) **Recommended.** A task moves only among groups of its own value: within its group, or
-    into the same value's group in another section (which moves its section, as dragging between
-    sections does today). Changing the value goes through the cell or the task's detail. A drag
-    never hides a second write, and no drop needs refusing after the fact.
-  - (C) No drag while grouped; the grip hides as it does under a non-manual sort.
-- **Q2 (open):** [NEEDS CLARIFICATION: which groups appear in a section.]
-  - (A) **Recommended.** Only groups that hold at least one task in that section; a section with
-    no tasks shows one add-task row with nothing pre-filled. Short on the phone, and the same rule
-    for every key.
-  - (B) As (A), but a single-select grouping shows every option, empty ones too, so each option
-    has an add row.
-- **Q3 (open):** [NEEDS CLARIFICATION: what `/api/v1` and `list_tasks` do when no group is given.]
-  - (A) **Recommended.** The caller's view grouping (their own, else the project's default), so
-    "in the order the list shows them" stays true; an explicit "none" asks for no grouping. Rule
-    the same way as `list-sort` rules for an omitted sort.
-  - (B) Ungrouped unless asked, so existing scripts see no change in order.
-- **Q4 (open):** [NEEDS CLARIFICATION: whether the tasks in no section, above the first one,
-  group too.]
-  - (A) **Recommended.** Yes, the same way, so a project with no sections can still use lanes.
-  - (B) No; they stay one flat block.
-- **Q5 (open):** [NEEDS CLARIFICATION: what folding a group covers.]
-  - (A) **Recommended.** That group in that section only; the same value in other sections stays
-    as it was. A lane belongs to its section.
-  - (B) That value's group in every section of the project.
+- **Size (2026-12-01, foreman's ruling at GOAL sign-off):** 14 R-IDs, past the size breaker's
+  ~8–10, accepted as one cycle with no split. The request assigns the API and MCP grouping to
+  this cycle, and R10–R11 wrap the same ordering the list uses.
+- **Q1 (2026-12-01, foreman's ruling at GOAL sign-off):** Drag across groups, under the manual
+  sort (the only sort with drag): option (B). A task moves only among groups of its own value:
+  within its group, or into the same value's group in another section, which moves its section
+  as dragging between sections does today. Changing the value goes through the cell or the
+  task's detail, so a drag never hides a second write and no drop needs refusing after the fact.
+  R7 states it. Options (A), a drop that sets the value, and (C), no drag while grouped, were
+  not taken.
+- **Q2 (2026-12-01, foreman's ruling at GOAL sign-off):** Which groups appear: option (A). Only
+  groups that hold at least one task in that section; a section with no tasks shows one add-task
+  row with nothing pre-filled. R1 and R6 state it. Option (B), every option of a single-select
+  shown even when empty, was not taken.
+- **Q3 (2026-12-01, foreman's ruling at GOAL sign-off):** An omitted group at `/api/v1` and
+  `list_tasks`: option (A). The caller's view grouping (their own, else the project's default),
+  so "in the order the list shows them" stays true; an explicit "none" asks for no grouping. It
+  follows the same rule as `list-sort` gives an omitted sort. R10 states it. Option (B),
+  ungrouped unless asked, was not taken.
+- **Q4 (2026-12-01, foreman's ruling at GOAL sign-off):** The tasks in no section: option (A).
+  They group the same way, so a project with no sections can still use lanes. R1 states it.
+  Option (B), one flat block, was not taken.
+- **Q5 (2026-12-01, foreman's ruling at GOAL sign-off):** What folding a group covers: option
+  (A). That group in that section only; the same value's group in other sections stays as it
+  was, since a lane belongs to its section. R5 states it. Option (B), that value in every
+  section, was not taken.
 
 ## Related materials
 

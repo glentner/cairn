@@ -156,7 +156,7 @@ project default its editors set and a per-person choice kept on the server.
 A section can't be split by who does the work, which team owns it, or a stage field, and folded
 sections live only in one browser.
 
-**Seed:** [`issues/section-groups.md`](issues/section-groups.md) · *status: adopted:section-groups*
+**Seed:** [`issues/section-groups.md`](issues/section-groups.md)
 
 ## Part II: next
 
