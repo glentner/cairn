@@ -4,7 +4,8 @@ A field is defined once and shown by every project that adds it as a column, so 
 can't belong to any one project: each entry belongs to its field (and option). These tests pin
 that, the upgrade that adds the table to a database already holding data, and that a task's
 history reads exactly as it did. Every library route's entries name the person who made the
-change and how, and commit with the change or not at all (AGENTS.md § Invariants § 2).
+change, when (in UTC) and how, and commit with the change or not at all (AGENTS.md
+§ Invariants § 2).
 """
 
 # The made-up people and world of tests/test_editing.py are its fixtures, used here by name.
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -475,6 +477,38 @@ def test_every_library_change_is_logged_as_its_maker(db, people, world, library,
                 (last,),
             )
             assert [tuple(r) for r in made] == [(what, bo.id, 0) for what in logged]
+
+
+def test_every_library_entry_is_dated_at_its_change_in_utc(
+    db, people, world, library, browser, subtests, monkeypatch
+):
+    # The clock is read in UTC just before and just after each change, to the second, as the
+    # schema stores instants: each entry's `at` lies between, so a fixed instant fails. The
+    # process runs twelve hours west of UTC meanwhile, so local time labelled UTC fails on
+    # any host, a UTC one included.
+    sign_in(browser, "ada")
+    ids = {**vars(world), **vars(library)}
+    try:
+        monkeypatch.setenv("TZ", "XXX+12")
+        time.tzset()
+        assert time.localtime().tm_gmtoff == -12 * 3600
+        hours = "SELECT strftime('%H', 'now'), strftime('%H', 'now', 'localtime')"
+        assert len(set(db.read.execute(hours).fetchone())) == 2
+        for url, form, logged in LIBRARY_CHANGES:
+            where = url.format(**ids)
+            with subtests.test(url=where, form=form):
+                last = db.read.execute("SELECT coalesce(max(id), 0) FROM field_activity")
+                last = last.fetchone()[0]
+                before = now()
+                assert browser.post(where, form, htmx=True).is_success
+                after = now()
+                made = db.read.execute("SELECT at FROM field_activity WHERE id > ?", (last,))
+                times = [r["at"] for r in made]
+                assert len(times) == len(logged)
+                assert all(before <= at <= after for at in times), (before, times, after)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 class Fault(RuntimeError):

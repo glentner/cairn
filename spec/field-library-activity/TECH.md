@@ -3,7 +3,7 @@ slug: field-library-activity
 title: Changes to the shared field library are logged
 kind: fix
 appetite: small
-status: blocked
+status: in_review
 branch: fix/field-library-activity
 base: main
 current_phase: done
@@ -37,7 +37,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_activity.py::test_upgrading_keeps_every_row_and_the_task_history tests/test_field_activity.py::test_an_entry_belongs_to_its_field_not_a_project tests/test_field_activity.py::test_field_entries_are_read_by_index tests/test_field_activity.py::test_an_entry_records_who_when_what_and_how tests/test_field_activity.py::test_creating_a_field_logs_it_and_its_options tests/test_field_activity.py::test_renaming_and_number_settings_log_each_change tests/test_field_activity.py::test_option_changes_are_logged tests/test_field_activity.py::test_moving_an_option_logs_the_order tests/test_field_activity.py::test_a_refused_or_empty_change_logs_nothing tests/test_field_activity.py::test_library_changes_leave_task_history_as_it_was tests/test_field_activity.py::test_library_changes_write_no_project_or_task_rows tests/test_field_activity.py::test_entries_are_found_from_the_field_whichever_project_showed_it tests/test_field_activity.py::test_every_library_change_is_logged_as_its_maker tests/test_field_activity.py::test_a_library_change_and_its_entries_commit_together tests/test_editing.py::test_every_write_route_asks_can_edit && grep -q 'shared field library writes activity rows' AGENTS.md && ! grep -q 'library aren' AGENTS.md && grep -q 'field_activity' docs/architecture.md
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_activity.py::test_upgrading_keeps_every_row_and_the_task_history tests/test_field_activity.py::test_an_entry_belongs_to_its_field_not_a_project tests/test_field_activity.py::test_field_entries_are_read_by_index tests/test_field_activity.py::test_an_entry_records_who_when_what_and_how tests/test_field_activity.py::test_creating_a_field_logs_it_and_its_options tests/test_field_activity.py::test_renaming_and_number_settings_log_each_change tests/test_field_activity.py::test_option_changes_are_logged tests/test_field_activity.py::test_moving_an_option_logs_the_order tests/test_field_activity.py::test_a_refused_or_empty_change_logs_nothing tests/test_field_activity.py::test_library_changes_leave_task_history_as_it_was tests/test_field_activity.py::test_library_changes_write_no_project_or_task_rows tests/test_field_activity.py::test_entries_are_found_from_the_field_whichever_project_showed_it tests/test_field_activity.py::test_every_library_change_is_logged_as_its_maker tests/test_field_activity.py::test_a_library_change_and_its_entries_commit_together tests/test_field_activity.py::test_every_library_entry_is_dated_at_its_change_in_utc tests/test_editing.py::test_every_write_route_asks_can_edit && grep -q 'shared field library writes activity rows' AGENTS.md && ! grep -q 'library aren' AGENTS.md && grep -q 'field_activity' docs/architecture.md
 review:
   last_reviewed_commit: 21b78dd
   verdict: changes-requested
@@ -241,6 +241,21 @@ not changed: both fixes are tests, each a class over every library route.
 - [x] Suite time against `main`, back to back on one host (load 6 to 7 on 10 cores):
   `main` 38.78 s and 37.43 s, this branch 39.72 s and 40.78 s. The two pins add about a
   second (18 subtests over two worlds), well inside the CI budget.
+
+*Amended at review cycle 2's remediation* (REVIEW.md F-2, LOW: an entry's time was pinned by its
+format only). P2 reopened. No production change; the migration is not touched. The fix is a
+test, a class over every library route:
+- [x] `test_every_library_entry_is_dated_at_its_change_in_utc`: over the same table of library
+  changes, the clock is read with `cairn.db.now()` just before and just after each request, and
+  every entry the change wrote has its `at` between the two. The test runs the process twelve
+  hours west of UTC (`TZ`, `time.tzset()`, restored after), and first asserts that SQLite's local
+  time really differs, so local time labelled UTC fails on a UTC host too.
+- [x] Fail-once: the pin is green on the reviewed code and red against the review's three
+  survivors (a fixed default instant, a local-time default, a fixed instant written by the
+  insert) and against an hour's offset either way, each by its own bound assertion, under the
+  host's zone and under `TZ=UTC`. The evidence is in the worktree's ignored
+  `.local/remediation2/`.
+- [x] The gate is P2's cycle-1 gate plus the new test by node id (retune adds).
 - **Verify:** the frontmatter's `verify:`. It runs:
   - ruff check and format, and the full pytest run;
   - every new test by node id, and the unsafe-route walk;
