@@ -3,7 +3,7 @@ slug: token-key-id-lockout
 title: The token exchange throttles bad tries without refusing good ones
 kind: fix
 appetite: small
-status: in_review
+status: blocked
 branch: fix/token-key-id-lockout
 base: main
 current_phase: done
@@ -26,10 +26,10 @@ phases:
   attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && test -f tests/test_token_limits.py && ! grep -rnE 'TOKEN_KEYS|per_key_and' src tests && ! grep -nE 'and per key|exchange.s limits' docs/api.md src/cairn/web/mcp.py src/cairn/web/api/token.py && ! grep -n 'share the exchange' docs/architecture.md && grep -qi 'twenty wrong tries' docs/api.md && grep -q 'no per-key-id limit' AGENTS.md
 review:
-  last_reviewed_commit: ''
-  verdict: none
-  blocked_reason: ''
-  cycle: 0
+  last_reviewed_commit: be923f2d2869016737b81d6ab51cd43361338df5
+  verdict: changes-requested
+  blocked_reason: 'F1: R2''s numbers and window unpinned by the suite; F2: separate exchange and /mcp limits unpinned'
+  cycle: 1
 ---
 
 # TECH.md — The token exchange throttles bad tries without refusing good ones
