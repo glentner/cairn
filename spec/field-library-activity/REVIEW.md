@@ -100,3 +100,36 @@ security lane. R6 holds either way.
 None. F-1 cites `src/cairn/web/routes/fields.py`, which is not on the high-blast-radius list. The
 migration (`src/cairn/db/migrations/006_field_activity.sql`, which is on the list) carries no
 finding. The plan's human sign-off on the schema change stands (2026-12-01).
+
+## Review cycle 2 — changes-requested (2026-12-01)
+
+- **Reviewed commit:** 21b78dd · **Mode:** a fresh blind pass over the full spec-excluded diff.
+- **F-1 (cycle 1) is closed.** The actor and API mark are pinned on every library route, and
+  each change and its entries commit together. The reviewer killed every per-route actor and API
+  mutant, and every separate-transaction mutant on all six routes.
+- **Verification:** `ruff check`, `ruff format --check` and `pytest` exit 0, with 238 passed and
+  44 subtests. The new tests fail 12 of 14 on origin/main; the 2 that pass are R7's regression
+  guards. An upgrade drive on a v5 database built by main's own code: backup equal to the v5
+  dump, exactly four new objects, every row kept, `integrity_check` and `foreign_key_check`
+  clean. 87 mutants planted, 78 killed, 6 ruled equivalent on every reachable input, and 3 left,
+  which are F-2.
+
+### [LOW/CONFIRMED] F-2: an entry's "when" is pinned by format only
+
+- **Where:** `tests/test_field_activity.py:278`. The decision sits at
+  `src/cairn/db/migrations/006_field_activity.sql:11` (the `at` default) and
+  `src/cairn/db/activity.py:127-128`.
+- **Failure scenario:** a default of a fixed instant, or of local time labelled `Z`, passes the
+  whole suite. On this host local time is 5 hours off, which also breaks § 3's "instants as UTC".
+- **Evidence:** mutants MG14, MG15 and AC10 survive (`.local/review2/evidence/at_probe.json`). The
+  shipped default equals `cairn.db.now()`.
+- **Routing (the class):** every entry's `at` is the moment of the change in UTC. Pin it against
+  the clock at write time, within a bound that a fixed instant or a local-time offset can't meet.
+  Then show MG14, MG15 and AC10 die. (The project and task log's `activity.at` has the same gap
+  on main. It is outside this GOAL and is not routed here.)
+
+### Human gate
+
+F-2's decision sits in `src/cairn/db/migrations/`, which is on the high-blast-radius list.
+Geoffrey ruled on 2026-12-01: pin it, and verify the remediation in a scoped cycle 3 (the
+reviewer re-runs F-2's mutants and the suite) instead of a third full pass.
