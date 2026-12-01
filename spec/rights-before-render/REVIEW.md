@@ -79,3 +79,21 @@ task, and under handlers whose own write changes rights.
 
 None. F1 cites `tests/test_editing.py` and F2 cites `tests/test_row_html.py` and `AGENTS.md`;
 neither is on the high-blast-radius list. `editing.py` and `http.py` carry no finding.
+
+## Review cycle 2 — approved (2026-12-01)
+
+- **Reviewed commit:** 64e15be · **Mode:** a fresh blind pass over the full spec-excluded diff.
+- **F2 is closed.** `AGENTS.md` names the golden files' command in § Commands and § Invariants 9,
+  with the commit rule. Regenerating them with that command reproduces byte-identical files. A
+  missing golden or a stray file fails.
+- **F1 is closed.** Every scan-under-alias mutant is killed (W1, W2, W3, W9, V4, O1, O2):
+  `scans ['t']`, `['tm']` and `['h']`.
+- **Verification:** `ruff check`, `ruff format --check` and `pytest` exit 0 (304 tests). Probes
+  over 6 viewers × 3 pages, 9 people × 285 requests, and 652 rows on a real `cairn serve` found
+  0 unsettled asks and 0 answers different from `can_edit`. Base and HEAD responses are
+  byte-identical after normalising: 2565 test-client and 419 real-server responses. 52 mutants,
+  46 killed; the 6 survivors are each equivalent on every reachable input.
+- **Dropped under refutation:** a non-integer target (`1.5`) answers differently from base. No
+  caller can reach that: every caller passes a typed int or a database id.
+- **No findings.** The human gate is not triggered: no finding at all, and none on a
+  high-blast-radius path.
