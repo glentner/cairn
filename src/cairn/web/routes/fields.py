@@ -14,8 +14,9 @@ made and those a project they can see shows (`fields.usable`). Closing the dialo
 list it was opened from.
 
 Who may change what is B19's rule: a project's columns are its editors'; a task's values are
-its content (`Action.TASK`). Each change to a column or a value records itself in
-`cairn.db.activity` in the same transaction.
+its content (`Action.TASK`). Each change to a column, a value, or a library field or option
+records itself in `cairn.db.activity` in the same transaction. A library change's rows
+(`activity.field`) belong to the field, not to the project whose list opened the dialog.
 
 Values. A value belongs to the task, so one edit shows wherever the task's row or pane does:
 the answer carries the row cell's and the pane's copies out of band, whichever asked. Pickers
@@ -147,13 +148,31 @@ def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) 
                     settings=settings,
                     created_by=request.user.id,
                 )
-                for i, label in enumerate(labels):
+                option_ids = [
                     fields.add_option(conn, field_id, label, COLOURS[i % len(COLOURS)])
+                    for i, label in enumerate(labels)
+                ]
+                _created(conn, who, field_id, option_ids)
                 fields.add_column(conn, project_id, field_id)
                 activity.project(conn, who, project_id, "column", None, {"field": field_id})
     except tasks.Invalid as error:
         return _add_dialog(request, db.read, project, values=data, error=str(error))
     return _to_list(_list(request, db.read, project))
+
+
+def _created(conn: sqlite3.Connection, who: Actor, field_id: int, option_ids: list[int]) -> None:
+    """Log a new field and the options it starts with, as they were stored."""
+    fld = fields.get(conn, field_id)
+    made = {"name": fld.name, "type": fld.type, "settings": fld.settings}
+    activity.field(conn, who, field_id, "created", None, made)
+    for option_id in option_ids:
+        _option_created(conn, who, option_id)
+
+
+def _option_created(conn: sqlite3.Connection, who: Actor, option_id: int) -> None:
+    option = fields.option(conn, option_id)
+    made = {"label": option["label"], "colour": option["colour"]}
+    activity.field(conn, who, option["field_id"], "created", None, made, option_id=option_id)
 
 
 def _labels(text: str) -> list[str]:
@@ -236,10 +255,18 @@ def update_field(
     """Rename a field, and for a number its places and unit; saved as each one changes."""
     fld = field_or_404(db.read, field_id)
     editing.require(db.read, request.user, field_id, Action.FIELD)
+    who = actor(request)
     try:
         settings = {**fld.settings, **fields.clean_settings(fld.type, {**fld.settings, **data})}
         with db.write() as conn:
+            old = fields.get(conn, field_id)
             fields.update(conn, field_id, name=data.get("name", fld.name), settings=settings)
+            new = fields.get(conn, field_id)
+            activity.field(conn, who, field_id, "name", old.name, new.name)
+            if new.type == "number":
+                activity.field(conn, who, field_id, "precision", old.precision, new.precision)
+                unit = (old.settings.get("unit"), new.settings.get("unit"))
+                activity.field(conn, who, field_id, "unit", *unit)
     except tasks.Invalid as error:
         return _refuse(error)
     return Response(None, status_code=204)
@@ -258,6 +285,7 @@ def add_option(
         with db.write() as conn:
             colour = COLOURS[fields.option_count(conn, field_id) % len(COLOURS)]
             option_id = fields.add_option(conn, field_id, data.get("label", ""), colour)
+            _option_created(conn, actor(request), option_id)
     except tasks.Invalid as error:
         return _refuse(error)
     return _option_line(db.read, option_id, fresh=True)
@@ -287,9 +315,16 @@ def update_option(
     colour = data.get("colour")
     if colour is not None and colour not in COLOURS:
         return _refuse(tasks.Invalid("Pick one of the colours."))
+    who = actor(request)
     try:
         with db.write() as conn:
+            old = fields.option(conn, option_id)
             fields.update_option(conn, option_id, label=data.get("label"), colour=colour)
+            new = fields.option(conn, option_id)
+            for what in ("label", "colour"):
+                activity.field(
+                    conn, who, new["field_id"], what, old[what], new[what], option_id=option_id
+                )
     except tasks.Invalid as error:
         return _refuse(error)
     return _option_line(db.read, option_id)
@@ -299,8 +334,14 @@ def update_option(
 def archive_option(request: Request, db: DB, option_id: FromPath[int], data: Form) -> Template:
     """Archive an option (or, with `restore=1`, bring it back); tasks keep what they hold."""
     option_or_404(db.read, request.user, option_id)
+    archived = data.get("restore") != "1"
     with db.write() as conn:
-        fields.archive_option(conn, option_id, archived=data.get("restore") != "1")
+        old = fields.option(conn, option_id)
+        fields.archive_option(conn, option_id, archived=archived)
+        was = old["archived_at"] is not None
+        activity.field(
+            conn, actor(request), old["field_id"], "archived", was, archived, option_id=option_id
+        )
     return _option_line(db.read, option_id)
 
 
@@ -310,14 +351,25 @@ def move_option(request: Request, db: DB, option_id: FromPath[int], data: Form) 
     found = option_or_404(db.read, request.user, option_id)
     step = {"up": -1, "down": 1}.get(data.get("to", ""), 0)
     if step:
+        field_id = found["field_id"]
         with db.write() as conn:
+            before = _option_order(conn, field_id)
             fields.move_option(conn, option_id, step)
+            after = _option_order(conn, field_id)
+            activity.field(
+                conn, actor(request), field_id, "order", before, after, option_id=option_id
+            )
     return fragment(
         "fields/options.html",
         field=field_or_404(db.read, found["field_id"]),
         options=fields.options(db.read, found["field_id"], archived=True),
         colours=COLOURS,
     )
+
+
+def _option_order(conn: sqlite3.Connection, field_id: int) -> list[int]:
+    """A field's options in order, archived ones in their places, as its dialog shows them."""
+    return [o["id"] for o in fields.options(conn, field_id, archived=True)]
 
 
 # Values -------------------------------------------------------------------------------------
