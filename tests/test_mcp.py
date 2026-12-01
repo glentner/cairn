@@ -220,7 +220,7 @@ def test_failed_keys_are_rate_limited_per_address_only(client, db, people, brows
     for _ in range(limits.MCP.attempts + 5):
         assert initialize(client, good).status_code == 200
     # Successful token exchanges don't spend /mcp's tries either.
-    for _ in range(limits.TOKEN_KEYS.attempts - 1):
+    for _ in range(limits.TOKENS.attempts + 5):
         assert (
             client.post("/api/v1/auth/token", json={"key_id": key_id, "secret": secret}).status_code
             == 200

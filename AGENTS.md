@@ -228,6 +228,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **Rate limits are in memory, per process** (`auth/limits.py`), which is why one worker is the
   design. The client's address comes only from `http.client_ip`, which believes forwarded headers
   only from `CAIRN_TRUSTED_PROXIES`.
+- **API keys are limited by wrong tries, per address,** at the token exchange and at `/mcp`
+  alike: a right key costs nothing, and there is no per-key-id limit, so knowing a key's id can't
+  hold up its owner.
 
 ### 5. Backups (`src/cairn/backup.py`) — read before touching [human gate]
 

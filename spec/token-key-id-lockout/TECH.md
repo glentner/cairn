@@ -11,7 +11,7 @@ last_updated: '2026-12-01'
 phases:
 - id: P1
   name: Only wrong tries count, per address
-  status: pending
+  status: in_progress
   satisfies:
   - R1
   - R2
@@ -23,7 +23,8 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: "uv run ruff check . && uv run ruff format --check . && uv run pytest && test -f tests/test_token_limits.py && ! grep -rnE 'TOKEN_KEYS|per_key_and' src tests && ! grep -nE 'and per key|exchange.s limits' docs/api.md src/cairn/web/mcp.py src/cairn/web/api/token.py && ! grep -n 'share the exchange' docs/architecture.md && grep -qi 'twenty wrong tries' docs/api.md && grep -q 'no per-key-id limit' AGENTS.md"
+  attempts: 1
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && test -f tests/test_token_limits.py && ! grep -rnE 'TOKEN_KEYS|per_key_and' src tests && ! grep -nE 'and per key|exchange.s limits' docs/api.md src/cairn/web/mcp.py src/cairn/web/api/token.py && ! grep -n 'share the exchange' docs/architecture.md && grep -qi 'twenty wrong tries' docs/api.md && grep -q 'no per-key-id limit' AGENTS.md
 review:
   last_reviewed_commit: ''
   verdict: none
@@ -90,54 +91,55 @@ exchange costs nothing, there is no per-key-id limit, and every text that descri
 so. One phase because the code, `docs/api.md` and AGENTS.md § Invariants must change in one commit.
 
 Tests first, red on the base:
-- [ ] Add `tests/test_token_limits.py`. Override the `settings` fixture with
+- [x] Add `tests/test_token_limits.py`. Override the `settings` fixture with
   `make_settings(tmp_path / "data", trusted_proxies="*")` and send `X-Forwarded-For` for address A
   (`192.0.2.10`) and B (`198.51.100.20`); make people and keys directly in the database
   (`users.create`, `api_keys.mint`), made-up names at `example.org`. Never call
   `limits.TOKENS.reset()` to stand in for a second address. Write the tests in PLAN § 2's table:
   R1, R2 (one key: red; unknown ids: guard; concurrent burst through the handler: guard), R3, R4
   (guard, including from an address with spent slots), R5 (one key, and three keys rotated).
-- [ ] Run the new module against the base tree and confirm R1, R2 (one key), R3 and both R5 tests
+- [x] Run the new module against the base tree and confirm R1, R2 (one key), R3 and both R5 tests
   are red for the reason PLAN gives (429 where 200 or 401 is expected); the guards are green.
 
 The fix:
-- [ ] `src/cairn/auth/limits.py`: delete `TOKEN_KEYS`. Keep `TOKENS = RateLimit(attempts=20,
+- [x] `src/cairn/auth/limits.py`: delete `TOKEN_KEYS`. Keep `TOKENS = RateLimit(attempts=20,
   seconds=300)` as its own object (never share `MCP`). Widen the comment above `MCP` to cover
   `TOKENS` and `MCP` both: wrong API keys, per address, a right key costs nothing, no per-key-id
   limit, and why. Correct the "Ten tries … for each form that takes a secret" comment so it no
   longer covers `TOKENS`. `RateLimit` is unchanged.
-- [ ] `src/cairn/web/api/token.py`: `address = client_ip(request)`; `limits.TOKENS.allow(address)`
+- [x] `src/cairn/web/api/token.py`: `address = client_ip(request)`; `limits.TOKENS.allow(address)`
   reserves a slot (refused → 429 `SLOW_DOWN`); `api_keys.verify` → `None` gives the same 401
   `NO_MATCH` and keeps the slot; a right key calls `limits.TOKENS.forgive(address)` before touch
   and mint. Comment the reserve and the forgive as `mcp.authenticate` does. Rewrite the module
   docstring: only wrong tries count, per client address, as at `/mcp`; it must no longer contain
   "and per key".
-- [ ] Tests that named the old rule: drop `limits.TOKEN_KEYS` from `tests/conftest.py`'s reset
+- [x] Tests that named the old rule: drop `limits.TOKEN_KEYS` from `tests/conftest.py`'s reset
   list; in `tests/test_mcp.py::test_failed_keys_are_rate_limited_per_address_only` loop
   `limits.TOKENS.attempts + 5` right exchanges; rewrite
   `tests/test_api.py::test_token_exchange_is_rate_limited_per_key_and_per_address` to the new rule
   under a new name, or remove it where `tests/test_token_limits.py` covers it (the gate bans the
   string `per_key_and` in `src` and `tests`).
-- [ ] `docs/api.md` § Keys and tokens (R6): replace "Tries are limited per address and per key id
+- [x] `docs/api.md` § Keys and tokens (R6): replace "Tries are limited per address and per key id
   (429 when exceeded)" with the rule as it now behaves. The gate requires the phrase "twenty wrong
   tries" (case-insensitive) and bans "and per key". Suggested wording is in
   [research/03](research/03-docs-and-wording.md) § 1.
-- [ ] `src/cairn/web/mcp.py` module docstring (words only; no code in this file changes) and
+- [x] `src/cairn/web/mcp.py` module docstring (words only; no code in this file changes) and
   `docs/architecture.md`'s `/mcp` paragraph: correct the descriptions that say `/mcp`'s failed
   tries count against the exchange's limits (per key id). The gate bans "exchange's limits" in
   `mcp.py` and "share the exchange" in `docs/architecture.md`. `/mcp` has its own per-address
   limit on wrong keys; a right key costs nothing.
-- [ ] `AGENTS.md` § Invariants 4: add one bullet after the rate-limit bullet. The gate requires the
+- [x] `AGENTS.md` § Invariants 4: add one bullet after the rate-limit bullet. The gate requires the
   literal phrase "no per-key-id limit". Suggested: "**API keys are limited by wrong tries, per
   address,** at the token exchange and at `/mcp` alike: a right key costs nothing, and there is no
   per-key-id limit, so knowing a key's id can't hold up its owner." Re-read § 4 from the current
   tree first; the base moved under this branch.
-- [ ] Human checklist (no gate sees it): `docs/api.md`'s new sentences read plainly, in the doc's
-  own register, and agree with `docs/mcp.md` and the code.
-- [ ] Deferral ledger: walk this phase's body and the build's notes for "do not fix here", "known
+- [x] Human checklist (no gate sees it): `docs/api.md`'s new sentences read plainly, in the doc's
+  own register, and agree with `docs/mcp.md` and the code. Builder's read: they follow
+  research/03 § 1 and match the handler; the reviewer's read stands.
+- [x] Deferral ledger: walk this phase's body and the build's notes for "do not fix here", "known
   limitation" or "left as a follow-up"; each needs an `issues/{slug}.md` from the `ISSUE.md`
   template and a `ROADMAP.md` entry (the security lane instead for anything sensitive). The plan filed
-  none.
+  none, and the build found none.
 - **Verify:** the frontmatter's `verify:` — ruff check and format, the full pytest run, the new
   module present, the old rule's names and wording gone from `src`, `tests`, `docs/api.md`,
   `mcp.py`, `token.py` and `docs/architecture.md`, and the two required phrases present. Stage
