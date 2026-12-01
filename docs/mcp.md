@@ -84,11 +84,18 @@ with that field's id, so you add that one instead; a blank or repeated label is 
 `update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
 exactly as `get_task`'s `field_ids` shows it (`list_tasks` shows only that project's fields), and
 each value is typed as a task reads it, with a select's option given by an option's id or its
-label (a list of them for a multi select, which replaces the set) and `null` to clear:
-`{"Venue": "Hall B", "Stage": "Review"}`. A name two of the task's fields share is refused,
-naming the keys that work: the id, or `Name #<id>`. A value of a shape its field doesn't take
-is refused too, and changes nothing. It takes what `PATCH /api/v1/tasks/{id}` takes
-(`docs/api.md` → Writing).
+label (a list of them for a multi select, which replaces the set), `null` to clear any value,
+and `""` a text, number, date or person value: `{"Venue": "Hall B", "Stage": "Review"}`. Every
+key `field_ids` shows reaches its field; a bare name two of the task's fields share is refused,
+naming a key for each that works (`Name #<id>`, or the id). A blank label, or a value of a
+shape its field doesn't take, is refused too, and changes nothing. It takes what
+`PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).
+
+`list_fields`, `add_field_to_project`, `create_field` and `update_task`'s `fields` take their
+arguments exactly as their routes do, and refuse the rest in the routes' words: a body's
+values are converted as the API converts its body (digits are a number, `true` is not, `null`
+is null, an unknown argument is refused), and a project's id as its route's path takes it
+(a number or its digits; anything else is `not found`).
 
 ## Rights
 

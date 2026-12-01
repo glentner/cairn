@@ -23,7 +23,9 @@ make, the reason for a change that can't be stored.
 
 from __future__ import annotations
 
+import contextvars
 import functools
+import inspect
 import logging
 import re
 from collections.abc import Callable
@@ -35,6 +37,7 @@ import msgspec
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_http_request
+from fastmcp.server.middleware import Middleware, MiddlewareContext
 from litestar import Request, asgi
 from litestar.exceptions import NotFoundException, PermissionDeniedException
 from litestar.handlers import ASGIRouteHandler
@@ -140,14 +143,77 @@ def _invalid(error: msgspec.ValidationError) -> str:
     return f"{where[1]}: {message}" if where else message
 
 
+# Arguments as sent ------------------------------------------------------------------------
+#
+# A tool registered `as_sent` takes its arguments exactly as the client sent them, so it can
+# hand them to the same msgspec conversion its route's body goes through and answer in the
+# route's words: nothing of pydantic's coerces them (`true` is no id), an argument sent as null
+# is null rather than left out, and an unknown one reaches the conversion, which refuses it.
+# Its parameters still describe it in the tool list; each is `Raw` (`SkipValidation`), and one
+# not sent arrives as `MISSING`. The arguments themselves, in the order sent, are `sent()`.
+# `as_sent=("fields",)` takes just those parameters so; the rest are checked as any tool's.
+
+
+class _Missing:
+    def __repr__(self) -> str:
+        return "MISSING"
+
+
+MISSING: Any = _Missing()
+_SENT: contextvars.ContextVar[dict[str, Any]] = contextvars.ContextVar("cairn.mcp.sent")
+_AS_SENT: dict[str, tuple[tuple[str, ...], bool]] = {}  # tool: (its raw parameters, all?)
+
+
+def sent(*, path: tuple[str, ...] = ()) -> dict[str, Any]:
+    """The arguments as the client sent them, less those its route takes in the path."""
+    return {key: value for key, value in _SENT.get().items() if key not in path}
+
+
+def given(value: Any) -> bool:
+    return value is not MISSING
+
+
+def path_id(value: Any, name: str) -> int:
+    """An id the route takes in its path: a number, or its digits, as a URL would carry it.
+    Anything else is no route, so "not found", as the API answers it."""
+    if value is MISSING:
+        raise ToolError(f"Object missing required field `{name}`")
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        return int(value)
+    raise NotFoundException()
+
+
+class AsSent(Middleware):
+    """Keeps an `as_sent` tool's arguments as they came (`sent()`), and gives its function each
+    parameter's value as sent, or `MISSING`, so FastMCP checks nothing of them."""
+
+    async def on_call_tool(self, context: MiddlewareContext, call_next: Any) -> Any:
+        found = _AS_SENT.get(context.message.name)
+        if found is None:
+            return await call_next(context)
+        raw, every = found
+        arguments = dict(context.message.arguments or {})
+        _SENT.set(arguments)
+        passed = {k: v for k, v in arguments.items() if not every or k in raw}
+        context.message.arguments = {**passed, **{p: MISSING for p in raw if p not in arguments}}
+        return await call_next(context)
+
+
+server.add_middleware(AsSent())
+
+
 def tool(
     fn: Callable[..., Any] | None = None,
     *,
     read_only: bool = False,
     destructive: bool = False,
     idempotent: bool = False,
+    as_sent: bool | tuple[str, ...] = False,
 ) -> Any:
-    """Register a tool, its refusals turned into tool errors carrying the API's sentences."""
+    """Register a tool, its refusals turned into tool errors carrying the API's sentences
+    (`as_sent`: its arguments as the client sent them, above)."""
 
     def register(fn: Callable[..., Any]) -> Any:
         @functools.wraps(fn)
@@ -169,6 +235,10 @@ def tool(
         annotations = {"readOnlyHint": True} if read_only else {"destructiveHint": destructive}
         if idempotent:
             annotations["idempotentHint"] = True
+        if as_sent:
+            every = as_sent is True
+            raw = tuple(inspect.signature(fn).parameters) if every else as_sent
+            _AS_SENT[fn.__name__] = (raw, every)
         return server.tool(run, annotations=annotations)
 
     return register(fn) if fn is not None else register
@@ -212,10 +282,14 @@ class Option(TypedDict):
     colour: NotRequired[Colour]
 
 
-# create_field's arguments are described by their types, but reach `schemas.NewField` exactly
-# as sent, with no coercion of pydantic's: msgspec converts them there as Litestar converts the
-# API's body, so each takes what `POST /api/v1/fields` takes and a wrong one gets its words.
+# An argument described by its type but taken as sent (see `as_sent`).
 Raw = SkipValidation()
+
+
+def convert(arguments: dict[str, Any], body: type[Any]) -> Any:
+    """Arguments as a route's body, converted as Litestar converts it (not strictly: digits
+    are a number, `true` is not), so a wrong one is refused in the route's words."""
+    return msgspec.convert(arguments, body, strict=False)
 
 
 # Reads -----------------------------------------------------------------------------------
@@ -291,10 +365,11 @@ def list_attachments(
     return plain(attachments.list_of(c.db.read, c.user, _target(task_id, project_id)))
 
 
-@tool(read_only=True)
+@tool(read_only=True, as_sent=True)
 def list_fields(
     project_id: Annotated[
         int | None,
+        Raw,
         Field(description="A project's id, for its fields in column order; else your library."),
     ] = None,
 ) -> list[dict[str, Any]]:
@@ -305,10 +380,10 @@ def list_fields(
     places and unit, else null), and options: a select's live options in order, each
     {id, label, colour}, else []. In update_task's fields, give an option by these labels or
     ids, and a field by its id or its name as get_task's field_ids shows it."""
-    c = caller()
-    if project_id is None:
+    c = caller()  # GET /fields, or GET /projects/{id}/fields, which ignore anything else sent
+    if project_id is MISSING or project_id is None:
         return plain(custom.library_for(c.db.read, c.user))
-    return plain(custom.columns_for(c.db.read, c.user, project_id))
+    return plain(custom.columns_for(c.db.read, c.user, path_id(project_id, "project_id")))
 
 
 def _target(task_id: int | None, project_id: int | None) -> Target:
@@ -355,7 +430,7 @@ def create_task(
     return _detail(c, task_id)
 
 
-@tool(destructive=True)
+@tool(destructive=True, as_sent=("fields",))  # null fields is null, as PATCH takes it
 def update_task(
     task_id: TaskId,
     title: Annotated[str | None, Field(description="A new title.")] = None,
@@ -378,6 +453,7 @@ def update_task(
     ] = None,
     fields: Annotated[
         dict[str, Any] | None,
+        Raw,
         Field(
             description=(
                 "Custom-field values to set, {key: value}. A key is a field's id or its name,"
@@ -385,8 +461,9 @@ def update_task(
                 " project's); a name two of the task's fields share is refused, so give the id"
                 ' or "Name #<id>". A value is text, a number, a date (YYYY-MM-DD), a select\'s'
                 " option by id or label (for a multi select, a list of them, which replaces the"
-                " set), a person's id, or null to clear it; any other shape is refused."
-            )
+                ' set), a person\'s id, or null to clear it ("" clears text, a number, a'
+                " date or a person); a blank label or any other shape is refused."
+            ),
         ),
     ] = None,
 ) -> dict[str, Any]:
@@ -408,8 +485,9 @@ def update_task(
         due_date=due_date,
         start_date=start_date,
         completed=completed,
-        fields=fields,
     )
+    if given(fields):
+        changes["fields"] = fields
     for name in clear or ():
         if name in changes:
             raise ToolError(f"{name}: give a value or clear it, not both.")
@@ -460,7 +538,7 @@ def add_link(
     return plain(attachments.link_on(c.db, c.user, c.who, target, link))
 
 
-@tool
+@tool(as_sent=True)
 def create_field(
     project_id: Annotated[ProjectId, Raw],
     name: Annotated[
@@ -488,33 +566,24 @@ def create_field(
     one with add_field_to_project instead. Returns the new field as list_fields gives it, with
     its options' ids, labels and colours."""
     c = caller()
-    new = msgspec.convert(
-        _given(
-            project_id=project_id,
-            name=name,
-            type=type,
-            options=options,
-            precision=precision,
-            unit=unit,
-        ),
-        schemas.NewField,
-        strict=False,  # as Litestar converts the API's body: "2" is 2 places, true is refused
-    )
+    new = convert(sent(), schemas.NewField)  # POST /fields's body, as sent
     field_id = custom.create_field(c.db, c.user, c.who, new)
     return plain(custom.one(c.db.read, field_id))
 
 
-@tool(idempotent=True)
+@tool(idempotent=True, as_sent=True)
 def add_field_to_project(
-    project_id: ProjectId,
-    field_id: Annotated[int, Field(description="A field's id, from list_fields().")],
+    project_id: Annotated[ProjectId, Raw],
+    field_id: Annotated[int, Raw, Field(description="A field's id, from list_fields().")],
 ) -> list[dict[str, Any]]:
     """Show a field from your library as a project's last column (the project's editors
     only). A field the project already shows changes nothing. Returns the project's fields in
     column order, as list_fields(project_id) gives them."""
-    c = caller()
-    custom.add_field_to_project(c.db, c.user, c.who, project_id, field_id)
-    return plain(custom.columns_for(c.db.read, c.user, project_id))
+    c = caller()  # POST /projects/{id}/fields: the project in the path, the rest its body
+    project = path_id(project_id, "project_id")
+    new = convert(sent(path=("project_id",)), schemas.NewColumn)
+    custom.add_field_to_project(c.db, c.user, c.who, project, new.field_id)
+    return plain(custom.columns_for(c.db.read, c.user, project))
 
 
 def _detail(c: Caller, task_id: int) -> dict[str, Any]:

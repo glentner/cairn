@@ -3,7 +3,7 @@ slug: mcp-field-tools
 title: Custom fields through the MCP and /api/v1
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/mcp-field-tools
 base: main
 current_phase: done
@@ -20,7 +20,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_values_by_id_name_and_label tests/test_field_tools.py::test_a_multi_select_takes_labels_and_replaces_the_set tests/test_field_tools.py::test_ids_keep_working_as_before tests/test_field_tools.py::test_a_key_of_digits_is_an_id_first tests/test_field_tools.py::test_a_key_of_digits_that_is_no_id_is_a_name tests/test_field_tools.py::test_a_name_two_fields_share_is_refused tests/test_field_tools.py::test_a_refused_value_changes_and_logs_nothing tests/test_field_tools.py::test_values_need_the_right tests/test_field_tools.py::test_a_value_of_the_wrong_shape_is_refused tests/test_field_tools.py::test_update_task_describes_fields tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'api.fields' docs/architecture.md && grep -q 'add_field_to_project' docs/mcp.md && grep -q '/projects/{id}/fields' docs/api.md
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_values_by_id_name_and_label tests/test_field_tools.py::test_a_multi_select_takes_labels_and_replaces_the_set tests/test_field_tools.py::test_ids_keep_working_as_before tests/test_field_tools.py::test_a_key_of_digits_is_an_id_first tests/test_field_tools.py::test_a_key_of_digits_that_is_no_id_is_a_name tests/test_field_tools.py::test_a_name_two_fields_share_is_refused tests/test_field_tools.py::test_a_refused_value_changes_and_logs_nothing tests/test_field_tools.py::test_values_need_the_right tests/test_field_tools.py::test_a_value_of_the_wrong_shape_is_refused tests/test_field_tools.py::test_update_task_describes_fields tests/test_field_tools.py::test_a_key_of_other_digits_is_a_name tests/test_field_tools.py::test_a_field_in_a_home_you_cant_see_has_no_key tests/test_field_tools.py::test_every_field_ids_key_reaches_its_field tests/test_field_tools.py::test_empty_text_clears_but_a_blank_label_is_refused tests/test_field_tools.py::test_objects_read_back_are_taken tests/test_field_tools.py::test_fields_is_taken_as_sent tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'api.fields' docs/architecture.md && grep -q 'add_field_to_project' docs/mcp.md && grep -q '/projects/{id}/fields' docs/api.md
 - id: P2
   name: Listing fields and showing a library field on a project
   status: done
@@ -34,7 +34,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_list_fields tests/test_field_tools.py::test_add_field_to_project tests/test_field_tools.py::test_adding_a_shown_field_changes_nothing tests/test_field_tools.py::test_adding_refused tests/test_field_tools.py::test_list_and_add_describe_themselves tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'api.fields' docs/architecture.md && grep -q 'add_field_to_project' docs/mcp.md && grep -q '/projects/{id}/fields' docs/api.md
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_list_fields tests/test_field_tools.py::test_add_field_to_project tests/test_field_tools.py::test_adding_a_shown_field_changes_nothing tests/test_field_tools.py::test_adding_refused tests/test_field_tools.py::test_list_and_add_describe_themselves tests/test_field_tools.py::test_options_are_listed_in_display_order tests/test_field_tools.py::test_list_fields_takes_arguments_as_sent tests/test_field_tools.py::test_add_field_to_project_takes_arguments_as_sent tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'api.fields' docs/architecture.md && grep -q 'add_field_to_project' docs/mcp.md && grep -q '/projects/{id}/fields' docs/api.md
 - id: P3
   name: Creating a field, and the smoke drives the tools end to end
   status: done
@@ -332,6 +332,49 @@ now holds cycle 1) and this tree alternated over two rounds on one host (load 5.
 55.37 s and 55.75 s (mean 55.6 s), **+16.8 s, about +43 %**, against the +16.2 s (+47 % over
 the older `main`) accepted at the gate. The two shape and argument matrices run as subtests in
 one world per surface: the remediation's 22 new tests and 68 subtests take 4.77 s run alone.
+
+
+**Remediation, review cycle 2 (2026-12-01): P1, P2 and P3 reopened for F5–F8 and the
+observation** (`REVIEW.md` → Review cycle 2; F6 ruled at the human gate).
+- [x] F5, the class (P1, P2, P3): `update_task`'s `fields`, and every argument of
+  `create_field`, `add_field_to_project` and `list_fields`, reach the API's own conversion as
+  sent. `tool(as_sent=…)` in `mcp.py` registers a FastMCP middleware entry: the arguments in
+  the order sent are `sent()`, each parameter is `Raw` (`SkipValidation`), and one not sent is
+  `MISSING`, so pydantic neither coerces (`true` is no id), drops a null, nor refuses an
+  unknown argument in its own words. A body converts as Litestar converts the route's
+  (`strict=False`); a project id taken in a route's path is a number or its digits, else
+  "not found", as the URL would be. `list_fields`, like its GET routes, reads nothing else.
+  Pinned by `test_list_fields_takes_arguments_as_sent`,
+  `test_add_field_to_project_takes_arguments_as_sent`, `test_fields_is_taken_as_sent` and
+  seven more cases in `test_create_field_takes_arguments_as_sent`, accepted and refused, both
+  surfaces.
+- [x] F6, as ruled (P1): `""` clears a text, number, date or person value, as on `main`; a blank
+  or whitespace-only label of a single or multi select names no option and is refused; `null`
+  clears every type (`test_empty_text_clears_but_a_blank_label_is_refused`). The person case
+  keeps `main`'s behaviour, which the ruling didn't name.
+- [x] F7 (P1): a key exactly as `field_ids` shows it reaches that field, even when it reads like
+  another field's `Name #<id>`; only a bare name two fields have is refused, and each key the
+  refusal suggests reaches its field (its `Name #<id>`, or its id when another field holds that
+  text). `test_every_field_ids_key_reaches_its_field`, with an alias-like name and a shadowed
+  `field_ids` key.
+- [x] F8 (P1, P2): `test_a_field_in_a_home_you_cant_see_has_no_key` (§ 1: name, id and
+  `Name #<id>` of a field shown only in a private home are refused, nothing changed),
+  `test_options_are_listed_in_display_order`, `test_a_key_of_other_digits_is_a_name`,
+  `test_objects_read_back_are_taken`.
+- [x] The observation (P3): the types and colours expectations are the contract's literal
+  lists in `tests/test_field_tools.py`.
+- [x] Docs: `docs/api.md` (Writing: `""` and `null`, blank labels, every `field_ids` key,
+  private homes, the person object) and `docs/mcp.md` (the same, and the four tools' arguments
+  taken as their routes take them).
+- **Verify:** P1's and P2's gates add the new nodes; P3's keeps its own, which already name the
+  changed tests. One commit, as in cycle 1 (the fixes share `mcp.py`, `write.py`'s callers, the
+  tests and both docs); P3's gate ran in full on the final tree, with P1's and P2's distinct
+  nodes and doc checks once beside it.
+
+**Suite time, cycle-2 remediation (2026-12-01).** On `main` 3ee2c38 rebased, one host: the
+reviewed tree's suite was 418 tests (121 subtests) in 65.35 s (the rebase check), this tree's
+436 tests (173 subtests) in 60.77 s (the gate's run). The new cases run as subtests in one world
+per surface; the remediation adds no measurable time. `main` itself was not re-timed this round.
 
 ---
 

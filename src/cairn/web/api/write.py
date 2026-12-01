@@ -12,9 +12,11 @@ owner's rights. Every change records itself in `cairn.db.activity` with `via_api
 
 A task's custom-field values are keyed by a field's id or by its name as the task's
 `field_ids` shows it, and a select's option is given by its id or its label, so a program or a
-model can use the names a person sees; ids mean exactly what they always have. A name two of
-the task's fields share is refused, not guessed: `Name #<id>` or the id says which. A value of a
-shape its field's type doesn't take is refused too; only `null` clears.
+model can use the names a person sees; ids mean exactly what they always have. Every key
+`field_ids` shows reaches its field, but a bare name two of the task's fields share is refused,
+not guessed: `Name #<id>` or the id says which. A value of a shape its field's type doesn't take
+is refused too. `null` clears any value, and `""` a text, number, date or person value, as it
+always has; a blank select label names no option and is refused.
 
 A change that can't be stored raises `tasks.Invalid`, which rolls the write back and answers
 400 with its message (`cairn.web.api`).
@@ -173,32 +175,62 @@ def _set_values(
 
 
 def _field_for(key: str, shown: list[Field]) -> Field:
-    """The task's field a key names. Digits that are one of its fields' ids name that field
-    first, so every request that worked with ids alone means what it did; then a name, exactly
-    as `field_ids` shows it, or `Name #<id>` for any of its fields. A bare name more than one
-    of its fields has is refused, naming the keys that say which."""
+    """The task's field a key names, or a refusal.
+
+    Digits that are one of its fields' ids name that field first, so every request that worked
+    with ids alone means what it did. A bare name more than one of its fields has is refused,
+    naming a key for each that reaches it. Otherwise a key exactly as `field_ids` shows it
+    reaches that field; then a name one field has; then `Name #<id>` for any of them.
+    """
     by_id = {f.id: f for f in shown}
     if _digits(key) and int(key) in by_id:
         return by_id[int(key)]
-    named = [f for f in shown if key in (f.name, f"{f.name} #{f.id}")]
+    named = [f for f in shown if f.name == key]
+    if len(named) > 1:
+        keys = " or ".join(f'"{_key_of(f, shown)}"' for f in named)
+        raise Invalid(
+            f'fields: {key}: more than one of this task\'s fields is named "{key}"; give the'
+            f" one you mean as {keys}, or by its id."
+        )
+    found = _named(key, shown)
+    if found is None:
+        raise Invalid(f"fields: {key} isn't one of this task's fields.")
+    return found
+
+
+def _named(key: str, shown: list[Field]) -> Field | None:
+    """The field a key that isn't a bare shared name reaches: its `field_ids` key, a name one
+    field has, or `Name #<id>`."""
+    by_id = {f.id: f for f in shown}
+    listed = shape.field_map(shown, {})[1]
+    if key in listed:
+        return by_id[listed[key]]
+    named = [f for f in shown if f.name == key]
     if len(named) == 1:
         return named[0]
-    if named:
-        keys = " or ".join(f'"{f.name} #{f.id}"' for f in named)
-        raise Invalid(
-            f'fields: {key}: more than one of this task\'s fields is named "{key}";'
-            f" give its id, or {keys}."
-        )
-    raise Invalid(f"fields: {key} isn't one of this task's fields.")
+    name, mark, ident = key.rpartition(" #")
+    if mark and _digits(ident) and int(ident) in by_id and by_id[int(ident)].name == name:
+        return by_id[int(ident)]
+    return None
+
+
+def _key_of(fld: Field, shown: list[Field]) -> str:
+    """A key that reaches this field: `Name #<id>`, unless another field takes that key (one
+    named exactly that), then its id."""
+    key = f"{fld.name} #{fld.id}"
+    return key if _named(key, shown) is fld else str(fld.id)
 
 
 def _by_id(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
     """A select's value with each label turned into its option's id; any other value, and a
-    multi select's text (ids comma-joined, as before), as it came."""
+    multi select's text (ids comma-joined, as before), as it came. A blank label names no
+    option, so it is refused rather than clearing."""
     if fld.type == "single_select":
         return _option_for(conn, fld, value)
     if fld.type == "multi_select" and isinstance(value, list):
         return [_option_for(conn, fld, item) for item in value]
+    if fld.type == "multi_select" and isinstance(value, str) and not value.strip():
+        return _option_for(conn, fld, value)
     return value
 
 
@@ -206,8 +238,9 @@ def _option_for(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
     """One option of a select. An id stays as it came: a number, the `{id, label}` object a
     task reads back, or digits that are one of this field's options' ids (archived ones too,
     so `set_value` refuses those as before). Other text is a label, matched against the live
-    options with case and extra spaces ignored; it must name exactly one."""
-    if not isinstance(value, str) or not value.strip():
+    options with case and extra spaces ignored; it must name exactly one (a blank one names
+    none)."""
+    if not isinstance(value, str):
         return value
     label = " ".join(value.split())
     every = fields.options(conn, fld.id, archived=True)

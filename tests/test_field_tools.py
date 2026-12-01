@@ -14,6 +14,7 @@ MCP's tools, and asserts the same things of both; only the status code is the AP
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,7 +25,6 @@ from fastmcp.exceptions import ToolError
 
 from cairn.db import fields, tasks
 from cairn.web import mcp
-from cairn.web.filters import COLOURS
 from tests.test_editing import api_for, db, people, world  # noqa: F401
 from tests.test_field_activity import entries
 from tests.test_fields import add_field, option_ids
@@ -32,6 +32,22 @@ from tests.test_mcp import history, session_for, unchanged
 from tests.test_projects import make_project, sign_in
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
+# The contract's lists (GOAL R3 and Q5), written out rather than read from the code they check.
+TYPES = ["text", "number", "date", "datetime", "single_select", "multi_select", "person"]
+COLOURS = [
+    "sky",
+    "lilac",
+    "rose",
+    "peach",
+    "butter",
+    "mint",
+    "sage",
+    "teal",
+    "lavender",
+    "coral",
+    "sand",
+    "slate",
+]
 VALUES_RULE = (
     "Only the assignee, the owning team and the project's editors can change this task's fields."
 )
@@ -74,6 +90,25 @@ class Api:
     def create_field(self, **body: Any) -> Answer:
         return self._answer(self.call("POST", "/fields", body))
 
+    def add_field_as_sent(self, **arguments: Any) -> Answer:
+        """The tool's arguments as its route takes them: the project in the path, the rest
+        the body."""
+        project = in_path(arguments.pop("project_id"))
+        return self._answer(self.call("POST", f"/projects/{project}/fields", arguments))
+
+    def list_fields_as_sent(self, **arguments: Any) -> Answer:
+        """The project in the path, if any; anything else as the query, which the route
+        ignores."""
+        project = arguments.pop("project_id", None)
+        url = "/fields" if project is None else f"/projects/{in_path(project)}/fields"
+        query = "&".join(f"{key}={in_path(value)}" for key, value in arguments.items())
+        return self._answer(self.call("GET", f"{url}?{query}" if query else url))
+
+
+def in_path(value: Any) -> str:
+    """A JSON value as a URL carries it."""
+    return json.dumps(value) if isinstance(value, bool) or value is None else str(value)
+
 
 class Mcp:
     """One person's calls through the MCP's tools, with a key minted in their settings."""
@@ -100,6 +135,12 @@ class Mcp:
 
     def create_field(self, **arguments: Any) -> Answer:
         return self._answer("create_field", **arguments)
+
+    def add_field_as_sent(self, **arguments: Any) -> Answer:
+        return self._answer("add_field_to_project", **arguments)
+
+    def list_fields_as_sent(self, **arguments: Any) -> Answer:
+        return self._answer("list_fields", **arguments)
 
 
 class Surface:
@@ -350,6 +391,177 @@ def test_a_key_of_digits_that_is_no_id_is_a_name(db, people, fields_world, surfa
     assert field_rows(db, w.owned) == [(f"field:{year}", True, "By its name")]
 
 
+def test_a_key_of_other_digits_is_a_name(db, people, fields_world, surface):
+    """A key of digits that aren't ASCII (here Arabic-Indic, spelling Venue's id) is a name:
+    only ASCII digits are an id."""
+    ada_user, *_ = people
+    w = fields_world
+    spelled = str(w.venue).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    with db.write() as conn:
+        other = fields.create(conn, name=spelled, type="text", created_by=ada_user.id)
+        fields.add_column(conn, w.conference, other)
+
+    named = surface("ada").update_task(w.owned, fields={spelled: "By its name"})
+    assert named.ok, named.error
+    assert named.data["fields"][spelled] == "By its name"
+    assert named.data["fields"]["Venue"] is None
+    assert field_rows(db, w.owned) == [(f"field:{other}", True, "By its name")]
+
+
+def test_a_field_in_a_home_you_cant_see_has_no_key(db, fields_world, surface):
+    """The task is also in Ada's private Sketches, which shows Mood. Bo may change the task's
+    values but can't see Sketches: Mood's name, id and `Mood #<id>` each name none of the
+    task's fields, and nothing changes."""
+    w = fields_world
+    with db.write() as conn:
+        tasks.add_home(conn, w.owned, w.sketches)
+    bo_surface = surface("bo")
+    seen = bo_surface.update_task(w.owned, fields={"Venue": "Hall B"})
+    assert seen.ok, seen.error
+    assert "Mood" not in seen.data["field_ids"]
+    before, logged = unchanged(db), activity_count(db)
+
+    for key in ("Mood", str(w.mood), f"Mood #{w.mood}"):
+        refused = bo_surface.update_task(w.owned, fields={key: "Peeked"})
+        assert not refused.ok, key
+        assert refused.error == f"fields: {key} isn't one of this task's fields."
+        if surface.name == "api":
+            assert refused.status == 400
+    assert unchanged(db) == before
+    assert activity_count(db) == logged
+
+
+def test_every_field_ids_key_reaches_its_field(client, browser, db, people, fields_world, surface):
+    """Conference shows Stage, a text field named exactly "Stage #<Stage's id>", a text field
+    named "Stage #<the second Stage's id>", then a second Stage, whose `field_ids` key is that
+    same text. Every key the task's `field_ids` shows reaches the field it shows, the
+    alias-like names included; only the bare "Stage", which two fields have, is refused, and
+    every key that refusal suggests reaches the field it is for."""
+    ada_user, bo, *_ = people
+    w = fields_world
+    alias = f"Stage #{w.stage}"
+    with db.write() as conn:
+        literal = fields.create(conn, name=alias, type="text", created_by=ada_user.id)
+        second = fields.create(conn, name="Stage", type="text", created_by=ada_user.id)
+        shadow = fields.create(conn, name=f"Stage #{second}", type="text", created_by=ada_user.id)
+        for fld in (literal, shadow, second):
+            fields.add_column(conn, w.conference, fld)
+    shown = api_for(client, browser, "ada")("GET", f"/tasks/{w.owned}").json()["field_ids"]
+    assert shown[alias] == literal and shown["Stage"] == w.stage
+    assert shown[f"Stage #{second}"] == second  # the key the second Stage is shown by
+    kinds = {f.id: f.type for f in fields.of_task(db.read, ada_user.id, w.owned)}
+    value = {
+        "text": "Written",
+        "number": 3,
+        "date": "2026-12-15",
+        "person": bo.id,
+        "single_select": "Review",
+        "multi_select": ["AV"],
+    }
+    ada = surface("ada")
+
+    for key, field_id in shown.items():
+        if key == "Stage":
+            continue
+        answer = ada.update_task(w.owned, fields={key: value[kinds[field_id]]})
+        assert answer.ok, (key, answer.error)
+        assert field_rows(db, w.owned)[-1][0] == f"field:{field_id}", key
+
+    bare = ada.update_task(w.owned, fields={"Stage": "Draft"})
+    assert not bare.ok
+    suggested = re.findall(r'"([^"]+)"', bare.error.split(" as ", 1)[1])
+    assert suggested == [str(w.stage), f"Stage #{second}"]  # Stage's own alias is taken
+    value.update(text="Written again", single_select="Final")  # a change, so a row
+    for key, field_id in zip(suggested, (w.stage, second), strict=True):
+        answer = ada.update_task(w.owned, fields={key: value[kinds[field_id]]})
+        assert answer.ok, (key, answer.error)
+        assert field_rows(db, w.owned)[-1][0] == f"field:{field_id}", key
+
+
+def test_empty_text_clears_but_a_blank_label_is_refused(
+    db, people, fields_world, surface, subtests
+):
+    """`""` clears a text, number, date or person value, as it always has; a blank label
+    names no option of a select, so it is refused and changes nothing; null clears any
+    value."""
+    _ada, bo, *_ = people
+    w = fields_world
+    ada = surface("ada")
+    full = {
+        "Venue": "Hall B",
+        "Stage": w.draft,
+        "Hours": 2,
+        "Decide by": "2026-12-15",
+        "Lead": bo.id,
+        "Tags": [w.tag["AV"]],
+    }
+    assert ada.update_task(w.owned, fields=full).ok
+
+    emptied = ada.update_task(
+        w.owned, fields=dict.fromkeys(("Venue", "Hours", "Decide by", "Lead"), "")
+    )
+    assert emptied.ok, emptied.error
+    assert all(emptied.data["fields"][k] is None for k in ("Venue", "Hours", "Decide by", "Lead"))
+    assert emptied.data["fields"]["Stage"]["id"] == w.draft
+
+    before, logged = unchanged(db), activity_count(db)
+    for key, blank in (
+        ("Stage", ""),
+        ("Stage", "   "),
+        ("Tags", [""]),
+        ("Tags", [" "]),
+        ("Tags", ""),
+    ):
+        with subtests.test(key=key, blank=blank):
+            refused = ada.update_task(w.owned, fields={key: blank})
+            assert not refused.ok
+            assert refused.error == f'fields: {key}: no option is labelled "".'
+            if surface.name == "api":
+                assert refused.status == 400
+            assert unchanged(db) == before
+            assert activity_count(db) == logged
+
+    assert ada.update_task(w.owned, fields=full).ok
+    cleared = ada.update_task(w.owned, fields=dict.fromkeys(full))
+    assert cleared.ok, cleared.error
+    assert cleared.data["fields"] == {**dict.fromkeys(full), "Tags": []}
+
+
+def test_objects_read_back_are_taken(db, people, fields_world, surface):
+    """The objects a task reads back are taken as values: a person's `{id, name}` and a
+    select's `{id, label}` (a list of them for a multi select)."""
+    _ada, bo, *_ = people
+    w = fields_world
+    read_back = {
+        "Lead": {"id": bo.id, "name": "Bo Example"},
+        "Stage": {"id": w.review, "label": "Review"},
+        "Tags": [{"id": w.tag["AV"], "label": "AV"}],
+    }
+
+    answer = surface("ada").update_task(w.owned, fields=read_back)
+    assert answer.ok, answer.error
+    assert answer.data["fields"]["Lead"] == {"id": bo.id, "name": "Bo Example"}
+    assert answer.data["fields"]["Stage"] == {"id": w.review, "label": "Review"}
+    assert answer.data["fields"]["Tags"] == [{"id": w.tag["AV"], "label": "AV"}]
+
+
+def test_fields_is_taken_as_sent(db, fields_world, surface):
+    """`fields` itself reaches the API's conversion as sent on both surfaces: null, a list or
+    text is refused in the API's words, and nothing changes."""
+    w = fields_world
+    ada = surface("ada")
+    before, logged = unchanged(db), activity_count(db)
+
+    for sent, kind in ((None, "null"), (["Venue"], "array"), ("Venue", "str")):
+        refused = ada.update_task(w.owned, title="Renamed", fields=sent)
+        assert not refused.ok, sent
+        assert refused.error == f"fields: Expected `object`, got `{kind}`"
+        if surface.name == "api":
+            assert refused.status == 400
+    assert unchanged(db) == before
+    assert activity_count(db) == logged
+
+
 def test_a_name_two_fields_share_is_refused(client, browser, db, people, fields_world, surface):
     """A task in two projects, each showing a text field named Note: the second project's list
     keys its own Note by the bare name, so a bare name could write the other one. It is
@@ -373,8 +585,8 @@ def test_a_name_two_fields_share_is_refused(client, browser, db, people, fields_
     bare = ada.update_task(w.owned, title="Renamed", fields={"Note": "For Beta"})
     assert not bare.ok
     assert bare.error == (
-        'fields: Note: more than one of this task\'s fields is named "Note"; give its id, or'
-        f' "Note #{note_a}" or "Note #{note_b}".'
+        'fields: Note: more than one of this task\'s fields is named "Note"; give the one you'
+        f' mean as "Note #{note_a}" or "Note #{note_b}", or by its id.'
     )
     if surface.name == "api":
         assert bare.status == 400
@@ -662,6 +874,54 @@ def test_list_fields(db, people, fields_world, surface):
         assert hidden.status == 404
 
 
+def test_options_are_listed_in_display_order(db, fields_world, surface):
+    """A select's options are listed in the order a person set, not the order they were made:
+    after Final moves above Review, Stage lists Draft, Final, Review, in the library and on a
+    project alike."""
+    w = fields_world
+    with db.write() as conn:
+        fields.move_option(conn, w.final, -1)
+    ada = surface("ada")
+
+    for listed in (ada.list_fields().data, ada.list_fields(w.conference).data):
+        (stage,) = [f for f in listed if f["id"] == w.stage]
+        assert [o["label"] for o in stage["options"]] == ["Draft", "Final", "Review"]
+
+
+# list_fields' arguments as JSON can send them, and how its routes take them: the project in the
+# path (digits are its id; anything else is no route, "not found"), nothing else read.
+LISTING_AS_SENT = {
+    "project-true": ({"project_id": True}, "not found"),
+    "project-float": ({"project_id": 1.0}, "not found"),
+    "project-digits": ({"project_id": "{conference}"}, "conference"),
+    "project-null": ({"project_id": None}, "library"),
+    "unknown-argument": ({"project_id": "{conference}", "extra": 1}, "conference"),
+}
+
+
+def test_list_fields_takes_arguments_as_sent(db, fields_world, surface, subtests):
+    """list_fields takes what its routes take, and refuses the rest in their words."""
+    w = fields_world
+    ada = surface("ada")
+    library = [f["id"] for f in ada.list_fields().data]
+    shown = [f["id"] for f in ada.list_fields(w.conference).data]
+    for case, (arguments, expected) in LISTING_AS_SENT.items():
+        with subtests.test(case=case):
+            sent = {
+                k: str(w.conference) if v == "{conference}" else v for k, v in arguments.items()
+            }
+            answer = ada.list_fields_as_sent(**sent)
+            if expected == "not found":
+                assert not answer.ok
+                assert answer.error == "not found"
+                if surface.name == "api":
+                    assert answer.status == 404
+                continue
+            assert answer.ok, answer.error
+            ids = [f["id"] for f in answer.data]
+            assert ids == (library if expected == "library" else shown)
+
+
 # Adding a library field to a project ---------------------------------------------------------
 
 
@@ -746,6 +1006,49 @@ def test_adding_refused(db, people, fields_world, surface, case):
         assert refused.status == status
     assert unchanged(db) == before
     assert activity_count(db) == logged
+
+
+# add_field_to_project's arguments as JSON can send them (given Hours' id and Bo's Inbox): the
+# project as its route's path takes it, the field as its body does (converted, not strictly:
+# digits and 1.0 are an id, true is not), and anything else refused in the route's words.
+ADDING_AS_SENT = {
+    "field-true": (lambda h, i: {"field_id": True}, "field_id: Expected `int`, got `bool`"),
+    "field-null": (lambda h, i: {"field_id": None}, "field_id: Expected `int`, got `null`"),
+    "field-name": (lambda h, i: {"field_id": "Hours"}, "field_id: Expected `int`, got `str`"),
+    "field-digits": (lambda h, i: {"field_id": str(h)}, None),
+    "field-float": (lambda h, i: {"field_id": float(h)}, None),
+    "unknown-argument": (
+        lambda h, i: {"field_id": h, "extra": 1},
+        "Object contains unknown field `extra`",
+    ),
+    "project-true": (lambda h, i: {"project_id": True, "field_id": h}, "not found"),
+    "project-float": (lambda h, i: {"project_id": float(i), "field_id": h}, "not found"),
+    "project-digits": (lambda h, i: {"project_id": str(i), "field_id": h}, None),
+}
+
+
+def test_add_field_to_project_takes_arguments_as_sent(db, people, fields_world, surface, subtests):
+    """add_field_to_project takes what its route takes and refuses the rest in its words; a
+    refusal shows and logs nothing."""
+    _ada, bo, *_ = people
+    w = fields_world
+    inbox = w.inbox[bo.id]
+    bo_surface = surface("bo")
+    for case, (arguments, expected) in ADDING_AS_SENT.items():
+        with subtests.test(case=case):
+            sent = {"project_id": inbox, **arguments(w.hours, inbox)}
+            before, logged = unchanged(db), activity_count(db)
+            answer = bo_surface.add_field_as_sent(**sent)
+            if expected is None:
+                assert answer.ok, answer.error
+                assert [f["id"] for f in answer.data] == [w.hours]
+                continue
+            assert not answer.ok
+            assert answer.error == expected
+            if surface.name == "api":
+                assert answer.status == (404 if expected == "not found" else 400)
+            assert unchanged(db) == before
+            assert activity_count(db) == logged
 
 
 def test_list_and_add_describe_themselves(client, browser, people):
@@ -1049,6 +1352,19 @@ CREATING_AS_SENT = {
     "name-number": ({"type": "text", "name": 5}, "name: Expected `str`, got `int`"),
     "type-number": ({"type": 5}, "type: Expected `str`, got `int`"),
     "unit-number": ({"type": "number", "unit": 5}, "unit: Expected `str | null`, got `int`"),
+    "places-null": ({"type": "number", "precision": None}, {"precision": 0}),
+    "unit-null": ({"type": "number", "unit": None}, {"unit": None}),
+    "project-float": ({"type": "text", "project_id": "{conference}.0"}, {"type": "text"}),
+    "options-null": (
+        {"type": "single_select", "options": None},
+        "options: Expected `array`, got `null`",
+    ),
+    "name-null": ({"type": "text", "name": None}, "name: Expected `str`, got `null`"),
+    "type-null": ({"type": None}, "type: Expected `str`, got `null`"),
+    "unknown-argument": (
+        {"type": "text", "colour": "mint"},
+        "Object contains unknown field `colour`",
+    ),
 }
 
 
@@ -1063,6 +1379,8 @@ def test_create_field_takes_arguments_as_sent(db, fields_world, surface, subtest
             body = {"project_id": w.conference, "name": f"Made {case}", **sent}
             if body["project_id"] == "{conference}":
                 body["project_id"] = str(w.conference)
+            if body["project_id"] == "{conference}.0":
+                body["project_id"] = float(w.conference)
             counted = library_counts(db)
 
             answer = ada.create_field(**body)
@@ -1144,12 +1462,12 @@ def test_create_field_describes_itself(client, browser, people):
     assert set(create.input_schema["required"]) == {"project_id", "name", "type"}
     for name in ("project_id", "name", "type", "options", "precision", "unit"):
         assert arguments[name]["description"], name
-    assert arguments["type"]["enum"] == list(fields.TYPES)
+    assert arguments["type"]["enum"] == TYPES
     item = next(
         choice for choice in arguments["options"]["anyOf"] if choice.get("type") == "array"
     )["items"]
     option = next(choice for choice in item["anyOf"] if choice.get("type") == "object")
-    assert option["properties"]["colour"]["enum"] == list(COLOURS)
+    assert option["properties"]["colour"]["enum"] == COLOURS
 
     async def served(client) -> str | None:  # what a connecting client is told
         return client.instructions
