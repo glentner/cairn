@@ -1,0 +1,299 @@
+---
+slug: section-groups
+title: Groups inside sections, as collapsible swim lanes
+kind: feature
+appetite: big
+status: in_progress
+branch: feature/section-groups
+base: main
+current_phase: P1
+last_updated: '2026-12-01'
+phases:
+- id: P1
+  name: The grouping model and the API pair
+  status: pending
+  satisfies:
+  - R1
+  - R2
+  - R4
+  - R9
+  - R10
+  - R11
+  depends_on: []
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest
+- id: P2
+  name: The grouped list, its control and the lane add rows
+  status: pending
+  satisfies:
+  - R1
+  - R2
+  - R3
+  - R6
+  - R8
+  - R9
+  - R12
+  - R14
+  depends_on:
+  - P1
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest
+- id: P3
+  name: Folds on the server, and drag within lanes
+  status: pending
+  satisfies:
+  - R5
+  - R7
+  - R12
+  depends_on:
+  - P2
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest
+- id: P4
+  name: The browser smoke at desktop and phone widths
+  status: pending
+  satisfies:
+  - R3
+  - R5
+  - R6
+  - R7
+  - R12
+  - R13
+  depends_on:
+  - P3
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: grep -q 'grouping' tests/browser/smoke.py && git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
+review:
+  last_reviewed_commit: ''
+  verdict: none
+  blocked_reason: ''
+  cycle: 0
+---
+
+# TECH.md — Groups inside sections, as collapsible swim lanes
+
+The **context engine and finite-state machine** for building this feature. The YAML
+frontmatter above is the resume ground-truth (read it from the cycle worktree with
+`uv run --no-project --with pyyaml python "$KB/bin/factory/next_phase.py" spec/section-groups/TECH.md`); the per-phase
+checklists below are the work. `code-build` executes the next actionable phase, runs its
+`verify:` command, updates state via
+`uv run --no-project --with pyyaml python "$KB/bin/factory/set_phase.py" …`, and makes one atomic code+state commit.
+
+- **Vision / requirements (locked):** [`GOAL.md`](GOAL.md) — R-IDs are the contract.
+- **Authoritative design:** [`PLAN.md`](PLAN.md).
+- **Backing research:** [`research/00-digest.md`](research/00-digest.md) + briefs.
+
+## Frontmatter field reference
+
+- `status` (top): `planned | in_progress | blocked | in_review | done` (`done` is stamped by
+  `code-publish` after confirmation, just before landing — the terminal state of the retained record)
+- `appetite`: `small | big` — caps phase count and build-iteration budget (circuit breaker).
+- `branch`, `base`: the cycle's branch (prefix per GOAL `kind`, from the profile's `branches`) and the
+  profile's `base`.
+- phase `status`: `pending | in_progress | done | blocked`
+- `satisfies`: GOAL R-IDs this phase delivers (traceability anchor for `code-review`).
+- `depends_on`: phase ids that must be `done` first (a phase is actionable only when met).
+- `parallel`: `true` only for genuinely independent, non-coupled work (docs, tests, isolated leaf
+  modules). Any phase touching the profile's `coupled core` is always `false`.
+- `hammerable`: `false` marks a correctness/security phase that scope-hammering must **never** cut.
+- `hill`: `uphill` (still figuring it out) → `crest` (unknowns resolved) → `downhill` (just
+  executing). A phase stuck `uphill` across builds is a raised hand → escalate to the human.
+- `attempts`: durable failed-verify counter (absent = 0), bumped by `set_phase.py --phase P<n>
+  --record-attempt` on every red verify gate; `next_phase.py` warns at ≥3.
+- `verify`: the exact command that proves the phase. A gate carrying `$( )` or quoting the
+  calling shell would mangle is set with `set_phase.py --verify-file PATH`, not `--verify`.
+- `review.cycle`: completed review passes, auto-incremented by every `set_phase.py --verdict …`.
+
+## Conventions (apply to every phase)
+
+- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
+  is the constitution. Walk the sections of its § Invariants that this change touches (1, 2, 3, 7,
+  8, 9 and § Conventions; PLAN § 3); that is the curated footgun checklist.
+- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
+  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
+  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
+  `landing`. Trailers follow the profile's `branch commits`.
+- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8).
+  The previous cycle on `main` carried no other project-level last-phase item.
+- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
+  harness, model, and variant.
+- A CLI/feature change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the
+  help text, docs, or generated files it names change **in the same commit**.
+- **Before P1:** the branch is rebased onto the cycles that landed on `main` before it
+  (`field-library-activity`, `mcp-field-tools`, `rights-before-render`, `team-field`,
+  `list-sort`). Read what landed where PLAN § 2 "What this cycle needs from the earlier ones" and
+  § 5 name queue drift. If one of them landed without what that list needs, stop and ask.
+- **No migration.** Every `verify:` checks that nothing under `src/cairn/db/migrations/` differs
+  from `origin/main`. If the build finds it needs one, it stops and asks; it would be `009`. The
+  check reads tracked and staged files only (an untracked new file passes it, probed), so stage
+  per code-build's staging rule (Step 6) before running `verify:`.
+- Each new test says in its docstring what it pins, and fails on the base (the rebased tree before
+  P1) by its assertion, or by importing a module the base lacks, unless PLAN § 6 marks it a pin.
+
+---
+
+## Phase P1 — The grouping model and the API pair
+**Satisfies:** R1, R2, R4, R9, R10, R11 · **Depends on:** —
+**Goal:** one module turns a stored or requested grouping into lanes in the right order, and
+`/api/v1` and `list_tasks` take `group` and return each task's group. Observable through the API
+and the MCP before any page changes.
+
+- [ ] `src/cairn/db/fields.py`: `GROUPABLE = ("single_select", "person", "team")` beside `PICKED`
+      (the team type's name as `team-field` landed it).
+- [ ] `src/cairn/db/grouping.py` (new): `Group`, `choices`, `parse` (the regex for `field:<id>`;
+      `tasks.Invalid('group: "<as sent>" isn\'t one of this list\'s groupings.')`), `resolve`,
+      `current` (own row if any, else the default, then resolved: a stale own grouping is
+      ungrouped, PLAN § 2), `Lane`, `split` (place: option index with archived options; casefold
+      name, then id; "No value" last; only lanes with rows), per PLAN § 2 → The model. Module
+      docstring: what a grouping is, and that the page and the API share it.
+- [ ] `src/cairn/db/views.py`: `VIEW_KEYS = ("sort", "group")`; the module docstring's key list
+      names `group`.
+- [ ] `src/cairn/web/api/read.py`: `project_tasks` takes `group: FromQuery[str | None] = None`;
+      `tasks_of_project(…, group=None)` parses a given group after `project_or_404` and the
+      sort, else `grouping.current`; orders by section rank, lane, sort; never stores it.
+      `ROUTES` untouched.
+- [ ] `src/cairn/web/api/schemas.py`: `Group(key, id, name)`; `Task.group: Group | None |
+      UnsetType = UNSET`. `src/cairn/web/api/shape.py`: `task_list` fills it only when grouped.
+- [ ] `src/cairn/web/mcp.py`: `list_tasks` gains `group` (inline `Annotated` with a description
+      of the forms, the default and `none`), one docstring sentence, the pass-through. Nothing
+      else in the file; still `read_only=True`.
+- [ ] Docs, same commit: `docs/api.md` (the `GET /projects/{id}/tasks` row; a paragraph after the
+      sort's: forms, default, order, the `group` member, the 400); `docs/mcp.md` (the `list_tasks`
+      row); `docs/architecture.md`'s map gains `grouping.py`.
+- [ ] `tests/test_list_groups.py`: PLAN § 6 P1 (R1, R2, R4, R9, R10, R11).
+- **Verify:** `git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest`.
+- **Touches:** `src/cairn/db/fields.py`, `src/cairn/db/grouping.py`, `src/cairn/db/views.py`,
+  `src/cairn/web/api/{read,schemas,shape}.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
+  `docs/mcp.md`, `docs/architecture.md`, `tests/test_list_groups.py`.
+
+## Phase P2 — The grouped list, its control and the lane add rows
+**Satisfies:** R1, R2, R3, R6, R8, R9, R12, R14 · **Depends on:** P1
+**Goal:** the list draws lanes for the view's grouping, the control sets it and the project's
+default, a lane's add row pre-fills its value, view-only people see the same lanes with nothing
+to edit, and rendering asks the rule no more than ungrouped.
+
+- [ ] `routes/projects.py`: `list_context` reads `grouping.current` and builds each section's
+      and the loose block's `lanes` (`None` ungrouped), each lane's settable flag (PLAN § 2 →
+      Who sees it), the control's label and Group by entries; renames the context's `groups`
+      (sections) to `sections` everywhere it is read, the `settle` line included.
+- [ ] `routes/views.py`: `/view` takes `group`; `/view/reset` drops both view keys;
+      `/view/default` takes `group`, parses both before the write, writes `set_default(…,
+      "group", …, unset="none")`, one `activity.project(…, "group", before, after)` row when it
+      changed, and drops the editor's own `group` with their `sort`.
+- [ ] `routes/tasks.py`: `add_task` takes `group` and `value` (PLAN § 2 → `add_task`): parse
+      before the write; inside it, after `create` and `created`, `require_changes` or
+      `editing.require(…, TASK, …)` on the writer, then the value and its activity row.
+- [ ] Templates: `components/section.html` (today's body verbatim when ungrouped; lanes
+      otherwise, with `data-lane`, the lane's `.rows` id `rows-<sid|loose>-<value id|none>`, its
+      add row); `components/lane_value.html` (new); `components/view_control.html` (label, Group
+      by, "Reset" while `sort` or `group` is own); `projects/list.html` (the renamed `sections`).
+- [ ] `static/css/cairn.css`: `.lane…` per PLAN § 2 → CSS, the 44 px toggle under coarse pointers
+      and narrow screens.
+- [ ] `tests/test_editing.py`: the walk's form gains `"group": "assignee"`; `/view/default` still
+      walked; the B19 pin (PLAN deviation row 1): for every person in the rights matrix,
+      `can_edit(P, PROJECT)` equals `can_edit(t, ASSIGN)` and `can_edit(t, TASK)` for a task just
+      made in P.
+- [ ] `tests/test_group_view.py`: PLAN § 6 P2 (R1 and R3 with the page-equals-API order check,
+      R2's rendered menu, R6 posting each lane's rendered form and the split test, R8, R9, R12
+      with the view-only marks, R14 as grouped ≤ ungrouped and flat in N, importing
+      `rights-before-render`'s `statements` spy). Lane headers carry no `hx-*`.
+- [ ] `rights-before-render`'s HTML pins: rewrite with the pin's own switch, read the diff, and
+      say in the commit body that it is confined to the view control's menu. A change in a
+      section or a row is a finding: stop and fix it, never rewrite past it.
+- [ ] `README.md`'s list paragraph names grouping by a field, same commit.
+- **Verify:** `git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest`.
+- **Touches:** `src/cairn/web/routes/{projects,views,tasks}.py`,
+  `src/cairn/web/templates/components/{section,lane_value,view_control}.html`,
+  `src/cairn/web/templates/projects/list.html`, `src/cairn/web/static/css/cairn.css`,
+  `tests/test_editing.py`, `tests/test_group_view.py`, the HTML pins, `README.md`.
+
+## Phase P3 — Folds on the server, and drag within lanes
+**Satisfies:** R5, R7, R12 · **Depends on:** P2
+**Goal:** each person's section and lane folds are kept on the server and drawn on every load,
+for view-only people too; drag stays within lanes of one value.
+
+- [ ] `src/cairn/db/views.py`: `views.mark(conn, project_id, user_id, key, entry, on, live)`
+      (read on the write connection, set or unset one entry, read live section ids on the writer
+      and drop entries of sections gone, keep at most 500 entries, delete the row when empty;
+      section ids as integers) and `views.forget_section(conn, project_id, section_id)` (exact
+      integer, whole prefix up to `/`); the docstring names `section_folds` and `group_folds` as
+      list state.
+- [ ] `routes/views.py`: `POST /p/{id}/view/fold` per PLAN § 2 → Routes (404 for a section not
+      in the project, 400 for the loose block with no lane, the lane key parsed and its value
+      `none` or ASCII digits, 204).
+      `routes/projects.py`: `delete_section` calls `views.forget_section` in its write;
+      `list_context` reads both fold keys and marks sections and lanes folded.
+- [ ] `components/section.html`: `is-folded` and `aria-expanded` from the store for sections and
+      lanes.
+- [ ] `static/js/cairn.js` per PLAN § 2 → `cairn.js`: the fold handler (`.lane, .section`,
+      optimistic, chained `htmx.ajax` posts from `document.body`, never the toggle; no
+      `hx-post`); an `htmx:confirm` hold so a `#view` redraw waits for pending fold posts;
+      `cairn:folded` removed once and the `onLoad` re-apply gone; quick-add and `n` open and
+      post every folded ancestor; `sortables()` (only on `[data-sortable-tasks]`) groups by
+      `tasks:<data-lane>`, and only `data-lane-any` lists get a `put` function; a drop into a
+      lane-less section redraws the list; `recount` on every `htmx:afterSwap` in `#view` and
+      after a drop, hiding a lane at 0.
+- [ ] `tests/test_editing.py`: the fold route joins `ALLOWED` as "your own view of a project".
+- [ ] `tests/test_group_folds.py`: PLAN § 6 P3 (R5 posting the rendered tokens, with the
+      ungrouped fold, the 9-and-19 delete, the cap and the value check; R7 with
+      `data-sortable-tasks` absent for viewers and while sorted; R12's folding for a view-only
+      person).
+- [ ] `AGENTS.md` § Invariants 2: `list-sort`'s bullet on a person's own view names folds too;
+      `docs/architecture.md`'s matching line, same commit.
+- **Verify:** `git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest`.
+- **Touches:** `src/cairn/db/views.py`, `src/cairn/web/routes/{views,projects}.py`,
+  `src/cairn/web/templates/components/section.html`, `src/cairn/web/static/js/cairn.js`,
+  `tests/test_editing.py`, `tests/test_group_folds.py`, `AGENTS.md`, `docs/architecture.md`.
+
+## Phase P4 — The browser smoke at desktop and phone widths
+**Satisfies:** R3, R5, R6, R7, R12, R13 · **Depends on:** P3
+**Goal:** grouping, folding, the lane add row and drag work in a real browser at both widths, and
+the PR's screenshots exist.
+
+- [ ] `tests/browser/grouping.py` (new), smoke step 15 on 127.0.0.1:8795 with its own data
+      directory, on `tests/browser/step10.py`'s pattern. Named checks, per PLAN § 6 P4:
+      desktop 1440 × 960 `group-by-select`, `lanes-and-counts`, `fold-lane-section` (the count
+      shows while folded), `reload-keeps-folds`, `fold-then-regroup` (fold, change the grouping
+      at once, reload: kept), `same-person-elsewhere`, `others-unchanged`, `stale-local-folds`,
+      `add-in-lane`, `quick-add-opens-lane`, `drag-in-lane`, `drag-across-sections`,
+      `refused-drops` (onto another value's lane in the same and another section, and onto a
+      non-empty section without the value's lane: no `/t/*/move` request, the row back in
+      place), `group-names` (each lane's `Sortable.get(el).option('group').name` shared only by
+      its value; a `put` function only on `data-lane-any`), `view-only`; phone 375 × 812, touch,
+      `phone-lanes` (for an option, a team and a person lane with long names: toggle height at
+      least 44 px, value, name and count rectangles overlapping vertically, the name truncated,
+      `no_sideways`).
+- [ ] `tests/browser/smoke.py` runs it as step 15 (its docstring's step count and ports);
+      `AGENTS.md` § Commands says steps 1–15 and ports 8791–8795, same commit.
+- [ ] `--shots`: `group-desk-light`, `group-desk-dark`, `group-phone-light`, `group-phone-dark`:
+      a sectioned, grouped, sorted list, for the PR's question.
+- [ ] Human checklist (no gate sees these): the four screenshots read well in both themes at both
+      widths (lane headers, pills and avatars, counts, the control's label); folding and dragging
+      work with a thumb; § Invariants 2's amended bullet reads plainly.
+- [ ] Deferral ledger: walk P1–P4's bodies and commit bodies (after the plan's last commit) for
+      "do not fix here", "known limitation", "left as a follow-up" and the like; each has an
+      `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry. None is planned.
+- **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
+  (the profile's full verify).
+- **Touches:** `tests/browser/grouping.py`, `tests/browser/smoke.py`, `AGENTS.md`.
+
+---
+
+## How `code-build` drives this
+
+1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
+   `current_phase` pointer is reconciled against them).
+2. Pre-flight: the cycle worktree is clean, on `branch`, and `base` is reachable.
+3. Execute every `[ ]` in the phase (consult `PLAN.md` / `research/` for detail).
+4. Run the phase's `verify:` command — never advance on a checkbox alone.
+5. Amend this file freely if reality diverges (regenerate frontmatter with `set_phase.py`; note the
+   amendment in the commit body). STOP and escalate only on a **`GOAL.md` contradiction**.
+6. Mark the phase `done`, advance `current_phase`, `--touch`; one `[{category}]` commit; stop and report.
