@@ -64,6 +64,13 @@ so the two ways in with an API key follow one rule, and the API docs say what th
   `/mcp` (§ Invariants 7, "a right key costs nothing"). R5 stands. A right secret ends guessing,
   so this costs no resistance to it. Option (B), every try counting, was not taken.
 
+- **Q2 (2026-12-01, foreman's ruling at the plan step's questions checkpoint):** R5 holds for
+  exchanges from one address that are not more than 20 in flight at the same instant. Exchanges
+  that overlap beyond that may see 429, as at `/mcp`, whose limiter holds a slot while it checks a
+  key and gives it back on a right one. The window is one key check long, and a retry gets
+  through. Read this way, both ways in with an API key keep one rule; serialising exchanges under
+  a lock to meet R5 strictly (option B) was not taken.
+
 ## Related materials
 
 - Seed: the security lane's seed for this slug (undisclosed; not in the public tree).
