@@ -195,12 +195,12 @@ never remove the old entry. Skills and templates cite this list and never copy i
   Editing → The interface). Never a disabled control, never an error after the click.
 - **An API key carries exactly its owner's rights;** the MCP's tools call the same functions as
   `/api/v1`, as the key's owner. Nothing reaches the database around the rule.
-- **Every change to a project or task writes activity rows** (who, when, field, before and after,
-  `via_api`) in the same transaction as the change.
+- **Every change to a project, a task or the shared field library writes activity rows** (who,
+  when, what changed, before and after, `via_api`) in the same transaction as the change. A
+  library change's row is in `field_activity` and belongs to its field (and option), never to a
+  project, so a task's history never shows one.
 - Known limitation (recorded, not fixed): rights are read from SQLite during rendering →
   `issues/rights-before-render.md`
-- Known limitation (recorded, not fixed): changes to the shared field library aren't logged →
-  `issues/field-library-activity.md`
 
 ### 3. The database (`src/cairn/db/__init__.py`, `src/cairn/db/migrate.py`, `src/cairn/db/migrations/`) — read before touching [human gate]
 

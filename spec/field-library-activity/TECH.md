@@ -3,10 +3,10 @@ slug: field-library-activity
 title: Changes to the shared field library are logged
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/field-library-activity
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -22,7 +22,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_activity.py::test_upgrading_keeps_every_row_and_the_task_history tests/test_field_activity.py::test_an_entry_belongs_to_its_field_not_a_project tests/test_field_activity.py::test_field_entries_are_read_by_index && grep -q 'Additive only' src/cairn/db/migrations/006_field_activity.sql
 - id: P2
   name: Every library route logs its change
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -155,34 +155,37 @@ The change:
 known-limitation line. The routes and § Invariants land in one commit, as § Conventions requires.
 
 Tests first, red on the base where PLAN says:
-- [ ] Add P2's nine tests from PLAN § 2's table to `tests/test_field_activity.py`, under those
+- [x] Add P2's nine tests from PLAN § 2's table to `tests/test_field_activity.py`, under those
   names. Read through `activity.of_field`, or raw SQL on `field_activity` when columns are needed.
   `test_a_refused_or_empty_change_logs_nothing` is parametrised over every case PLAN lists, the
   create refused in the "+" dialog among them. Each case asserts the table's row count is
   unchanged, and that the route answered as it does today (403, 404, 400, the dialog's error, or
   204/200).
-- [ ] Run them on the base tree: the R1–R6 and R8 tests are red for PLAN's reason; R7's two are
+  *Amended at build:* the cases run as subtests of one test (pytest's `subtests`), each reported
+  on its own, over one world: every case refuses or changes nothing, so none disturbs the next,
+  and 26 parametrised cases would each pay the app and its people's password hashing.
+- [x] Run them on the base tree: the R1–R6 and R8 tests are red for PLAN's reason; R7's two are
   green. They pin unchanged behaviour.
 
 The change (`src/cairn/web/routes/fields.py`, the route table in PLAN § 2):
-- [ ] `add_column`, new-field branch: after `fields.create` and each `fields.add_option`, write
+- [x] `add_column`, new-field branch: after `fields.create` and each `fields.add_option`, write
   `created` for the field (`{"name", "type", "settings"}` read back with `fields.get`) and for each
   option (`{"label", "colour"}` read back with `fields.option`). The project's `column` row stays.
   The library-pick branch is unchanged.
-- [ ] `update_field`: read `old` and `new` with `fields.get(conn, field_id)` inside the write; rows
+- [x] `update_field`: read `old` and `new` with `fields.get(conn, field_id)` inside the write; rows
   `name`, and for a number `precision` and `unit` (`settings.get("unit")`). The `settings` merge
   is not changed (`issues/field-unit-clear.md`).
-- [ ] `add_option` (`created`), `update_option` (`label`, `colour` from `fields.option` read
+- [x] `add_option` (`created`), `update_option` (`label`, `colour` from `fields.option` read
   inside the write, `field_id` from the option row), `archive_option` (`archived`, as booleans).
   `fields.archive_option` is still called as today.
-- [ ] `move_option`: `order`, the ids from `fields.options(conn, fid, archived=True)` before and
+- [x] `move_option`: `order`, the ids from `fields.options(conn, fid, archived=True)` before and
   after, with `option_id` set to the moved option.
-- [ ] Every row is written inside the route's existing `db.write()`, after `editing.require` and
+- [x] Every row is written inside the route's existing `db.write()`, after `editing.require` and
   validation. No route is added, and none changes its status codes or answers.
   `cairn.db.fields` stays free of logging.
-- [ ] Widen the `routes/fields.py` module docstring's sentence on what records itself in
+- [x] Widen the `routes/fields.py` module docstring's sentence on what records itself in
   `cairn.db.activity`.
-- [ ] `AGENTS.md` § Invariants § 2: replace the bullet "**Every change to a project or task writes
+- [x] `AGENTS.md` § Invariants § 2: replace the bullet "**Every change to a project or task writes
   activity rows** …" with one that covers the library. The gate requires the literal phrase
   `shared field library writes activity rows`. Suggested: "**Every change to a project, a task or
   the shared field library writes activity rows** (who, when, what changed, before and after,
@@ -191,23 +194,28 @@ The change (`src/cairn/web/routes/fields.py`, the route table in PLAN § 2):
   never shows one." Remove the line "Known limitation (recorded, not fixed): changes to the shared
   field library aren't logged → `issues/field-library-activity.md`" (the gate bans `library
   aren`). Re-read § 2 from the current tree first.
-- [ ] `docs/architecture.md`'s **Activity** paragraph: a library change writes
+- [x] `docs/architecture.md`'s **Activity** paragraph: a library change writes
   `activity.field(...)` rows in `field_activity`, which belong to the field. The gate requires
   `field_activity` in the file.
-- [ ] Fail-once (code-build Step 4): show `test_a_refused_or_empty_change_logs_nothing` goes red
+- [x] Fail-once (code-build Step 4): show `test_a_refused_or_empty_change_logs_nothing` goes red
   against two mutants, then restore. One drops `activity.field`'s equal-values skip. The other
   writes `update_field`'s row before `fields.update` validates the name. PLAN § 5 says why: on the
   base, this test is red only because the table is missing.
-- [ ] Human checklist (no gate sees it): § 2's new bullet and the `docs/architecture.md` sentence
+- [x] Human checklist (no gate sees it): § 2's new bullet and the `docs/architecture.md` sentence
   read plainly, in the docs' own register, and match the code. The upgrade on the server's own
   database happens at deploy, after `migrate.py`'s automatic backup: the maintainer's to watch.
-- [ ] Suite time against `main`, back to back on one host. The plan measured 31.5 s and 32.1 s
+  *Handed to the maintainer in the build's report; no gate checks it.*
+- [x] Suite time against `main`, back to back on one host. The plan measured 31.5 s and 32.1 s
   before and estimated 34–35 s after. Report the figure; a real increase is the maintainer's to
   judge.
-- [ ] Deferral ledger: walk P1 and P2's bodies and the build's notes for "do not fix here", "known
+  *Measured* back to back on one host (load about 3 on 10 cores), `uv run pytest`: `main`
+  31.15 s and 32.99 s, this branch 32.75 s and 35.05 s, about +1.8 s (+6 %), inside the
+  estimate.
+- [x] Deferral ledger: walk P1 and P2's bodies and the build's notes for "do not fix here", "known
   limitation" or "left as a follow-up". Each needs an `issues/{slug}.md` from the `ISSUE.md`
   template and a `ROADMAP.md` entry (the security lane instead for anything sensitive). The plan
   filed one: `issues/field-unit-clear.md`, with its entry, committed with the plan.
+  *Walked:* P1 and P2 defer nothing else; the build's notes add no deferral.
 - **Verify:** the frontmatter's `verify:`. It runs:
   - ruff check and format, and the full pytest run;
   - every new test by node id, and the unsafe-route walk;

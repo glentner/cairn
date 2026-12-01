@@ -54,7 +54,10 @@ doesn't ask.
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
 field, before and after as JSON, `via_api`) in the same transaction, one line per mutation:
-`activity.task(conn, actor(request), task_id, "title", before, after)`.
+`activity.task(conn, actor(request), task_id, "title", before, after)`. A change to the shared
+field library writes `activity.field(...)` rows, in `field_activity`: they belong to the field
+(and option), not to a project, so a field's history is found from the field whichever projects
+show it.
 
 **Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
 thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values

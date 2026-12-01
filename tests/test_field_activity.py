@@ -13,17 +13,21 @@ from __future__ import annotations
 
 import json
 import re
+from types import SimpleNamespace
 
+import pytest
 from litestar.testing import TestClient
 from markupsafe import escape
 
 from cairn import backup
 from cairn.auth import passwords
-from cairn.db import Database, activity, fields, migrate, projects, sections, tasks, users
+from cairn.db import Database, activity, fields, migrate, now, projects, sections, tasks, users
 from cairn.db.activity import Actor
 from cairn.web import history
+from cairn.web.filters import COLOURS
 from tests.conftest import Browser, make_settings
 from tests.test_editing import db, people, world  # noqa: F401
+from tests.test_fields import add_field, option_ids
 from tests.test_projects import HTMX, PASSWORD, make_project, sign_in
 
 # What version 6 adds to the schema, and nothing else.
@@ -235,3 +239,297 @@ def test_field_entries_are_read_by_index(db, people, world):
     plan = " ".join(r["detail"] for r in conn.execute(f"EXPLAIN QUERY PLAN {query}"))
     assert "field_activity_field" in plan, plan
     assert not re.search(r"\bSCAN\b", plan) and "TEMP B-TREE" not in plan, plan
+
+
+# Every library route logs its change -------------------------------------------------------
+
+
+def entries(db, field_id: int) -> list[tuple]:
+    """A field's entries, oldest first: (option, what, before, after)."""
+    rows = db.read.execute(
+        "SELECT option_id, what, before, after FROM field_activity WHERE field_id = ? ORDER BY id",
+        (field_id,),
+    )
+    return [
+        (r["option_id"], r["what"], json.loads(r["before"]), json.loads(r["after"])) for r in rows
+    ]
+
+
+def counts(db) -> tuple[int, int, int]:
+    """How many library entries, fields and project or task rows the database holds."""
+    return tuple(
+        db.read.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+        for table in ("field_activity", "field", "activity")
+    )
+
+
+def test_an_entry_records_who_when_what_and_how(db, people, world, browser):
+    ada = people[0]
+    sign_in(browser, "ada")
+    assert browser.post(f"/f/{world.stage}", {"name": "Phase"}, htmx=True).status_code == 204
+    (row,) = db.read.execute("SELECT * FROM field_activity").fetchall()
+    assert (row["actor_id"], row["field_id"], row["option_id"], row["what"]) == (
+        ada.id,
+        world.stage,
+        None,
+        "name",
+    )
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", row["at"]), row["at"]
+    assert (row["before"], row["after"], row["via_api"]) == ('"Stage"', '"Phase"', 0)
+
+
+def test_creating_a_field_logs_it_and_its_options(db, people, world, browser):
+    ada = people[0]
+    sign_in(browser, "ada")
+    hours = add_field(browser, world.conference, "Hours", "number", precision="2", unit="h")
+    typed = "Seed\nSprout\n\nBloom\nSprout"
+    sown = add_field(browser, world.conference, "Sown", "single_select", options=typed)
+    settings = {"precision": 2, "unit": "h"}
+    assert entries(db, hours) == [
+        (None, "created", None, {"name": "Hours", "type": "number", "settings": settings})
+    ]
+    ids = option_ids(db, sown)
+    assert list(ids) == ["Seed", "Sprout", "Bloom"]
+    assert entries(db, sown) == [
+        (None, "created", None, {"name": "Sown", "type": "single_select", "settings": {}}),
+        *(
+            (ids[label], "created", None, {"label": label, "colour": COLOURS[i]})
+            for i, label in enumerate(ids)
+        ),
+    ]
+    assert {r[0] for r in db.read.execute("SELECT actor_id FROM field_activity")} == {ada.id}
+    # The project's own row for each new column is still written.
+    columns = db.read.execute(
+        "SELECT before, after FROM activity WHERE target_kind = 'project' AND target_id = ?"
+        " AND field = 'column' ORDER BY id",
+        (world.conference,),
+    )
+    assert [(json.loads(b), json.loads(a)) for b, a in columns] == [
+        (None, {"field": hours}),
+        (None, {"field": sown}),
+    ]
+
+
+def test_renaming_and_number_settings_log_each_change(db, people, world, browser):
+    with db.write() as conn:
+        hours = fields.create(
+            conn, name="Hours", type="number", created_by=people[0].id, settings={"precision": 0}
+        )
+        fields.add_column(conn, world.conference, hours)
+    sign_in(browser, "ada")
+    # The dialog posts every input on each save, so most of a save is unchanged.
+    renamed = {"name": "Duration", "precision": "0", "unit": ""}
+    assert browser.post(f"/f/{hours}", renamed, htmx=True).status_code == 204
+    assert entries(db, hours) == [(None, "name", "Hours", "Duration")]
+    settings = {"name": "Duration", "precision": "2", "unit": "h"}
+    assert browser.post(f"/f/{hours}", settings, htmx=True).status_code == 204
+    assert entries(db, hours)[1:] == [(None, "precision", 0, 2), (None, "unit", None, "h")]
+
+
+def test_option_changes_are_logged(db, people, world, browser):
+    w = world
+    sign_in(browser, "ada")
+    assert browser.post(f"/f/{w.stage}/options", {"label": "Final"}, htmx=True).status_code == 200
+    final = option_ids(db, w.stage)["Final"]
+    for url, form in (
+        (f"/o/{w.draft}", {"label": "Sketch"}),
+        (f"/o/{w.draft}", {"colour": "coral"}),
+        (f"/o/{w.draft}/archive", {}),
+        (f"/o/{w.draft}/archive", {"restore": "1"}),
+    ):
+        assert browser.post(url, form, htmx=True).status_code == 200, url
+    assert entries(db, w.stage) == [
+        (final, "created", None, {"label": "Final", "colour": COLOURS[1]}),
+        (w.draft, "label", "Draft", "Sketch"),
+        (w.draft, "colour", "sky", "coral"),
+        (w.draft, "archived", False, True),
+        (w.draft, "archived", True, False),
+    ]
+
+
+def test_moving_an_option_logs_the_order(db, people, world, browser):
+    w = world
+    with db.write() as conn:
+        held = fields.add_option(conn, w.stage, "Held", "rose")
+        urgent = fields.add_option(conn, w.stage, "Urgent", "coral")
+        fields.archive_option(conn, held)
+    sign_in(browser, "ada")
+    assert browser.post(f"/o/{urgent}/move", {"to": "up"}, htmx=True).status_code == 200
+    assert list(option_ids(db, w.stage).values()) == [w.draft, urgent, held]
+    # Past an archived neighbour: the dialog shows it in its place, so the order includes it.
+    assert entries(db, w.stage) == [
+        (urgent, "order", [w.draft, held, urgent], [w.draft, urgent, held])
+    ]
+
+
+@pytest.fixture
+def library(db, people, world):
+    """Beside the world's fields: a number with places and a unit, the select's archived option
+    between two live ones, and a field taken out of the library."""
+    ada = people[0]
+    with db.write() as conn:
+        hours = fields.create(
+            conn,
+            name="Hours",
+            type="number",
+            created_by=ada.id,
+            settings={"precision": 2, "unit": "h"},
+        )
+        fields.add_column(conn, world.conference, hours)
+        old = fields.add_option(conn, world.stage, "Old", "slate")
+        fields.archive_option(conn, old)
+        final = fields.add_option(conn, world.stage, "Final", "mint")
+        gone = fields.create(conn, name="Gone", type="text", created_by=ada.id)
+        conn.execute("UPDATE field SET archived_at = ? WHERE id = ?", (now(), gone))
+    return SimpleNamespace(hours=hours, old=old, final=final, gone=gone)
+
+
+# (who, where, what is posted, the answer as it is today)
+REFUSED_OR_EMPTY = [
+    # No right to edit the field (Cy edits no project that shows it).
+    ("cy", "/f/{stage}", {"name": "Phase"}, 403),
+    ("cy", "/f/{stage}/options", {"label": "New"}, 403),
+    ("cy", "/o/{draft}", {"label": "New"}, 403),
+    ("cy", "/o/{draft}/archive", {}, 403),
+    ("cy", "/o/{draft}/move", {"to": "down"}, 403),
+    ("cy", "/p/{conference}/fields", {"name": "New", "type": "text"}, 403),
+    # A field or option out of reach.
+    ("ada", "/f/99999", {"name": "Phase"}, 404),
+    ("ada", "/f/{gone}", {"name": "Back"}, 404),
+    ("ada", "/o/99999", {"label": "New"}, 404),
+    ("ada", "/f/{venue}/options", {"label": "New"}, 404),
+    # An invalid value.
+    ("ada", "/f/{stage}", {"name": "  "}, 400),
+    ("ada", "/f/{hours}", {"precision": "9"}, 400),
+    ("ada", "/o/{draft}", {"colour": "plaid"}, 400),
+    ("ada", "/o/{draft}", {"label": "  "}, 400),
+    # A new field the "+" dialog refuses, answered with the dialog and its error.
+    ("ada", "/p/{conference}/fields", {"name": "  ", "type": "text"}, 200),
+    ("ada", "/p/{conference}/fields", {"name": "Late", "type": "number", "precision": "9"}, 200),
+    # A save that changes nothing.
+    ("ada", "/f/{stage}", {"name": "Stage"}, 204),
+    ("ada", "/f/{stage}", {"name": " Stage "}, 204),
+    ("ada", "/f/{hours}", {"name": "Hours", "precision": "2", "unit": "h"}, 204),
+    ("ada", "/o/{draft}/move", {"to": "up"}, 200),
+    ("ada", "/o/{final}/move", {"to": "down"}, 200),
+    ("ada", "/o/{draft}/move", {"to": ""}, 200),
+    ("ada", "/o/{old}/archive", {}, 200),
+    ("ada", "/o/{draft}/archive", {"restore": "1"}, 200),
+    ("ada", "/o/{draft}", {"label": "Draft"}, 200),
+    ("ada", "/o/{draft}", {"colour": "sky"}, 200),
+]
+
+
+def test_a_refused_or_empty_change_logs_nothing(db, people, world, library, browser, subtests):
+    # One world for every case, each its own subtest: a case refuses or changes nothing, so
+    # none disturbs the next, and the suite pays for the setup once.
+    ids = {**vars(world), **vars(library)}
+    signed = None
+    for who, url, form, answer in REFUSED_OR_EMPTY:
+        where = url.format(**ids)
+        with subtests.test(who=who, url=where, form=form):
+            if who != signed:
+                sign_in(browser, who)
+                signed = who
+            before = counts(db)
+            response = browser.post(where, form, htmx=True)
+            assert response.status_code == answer, response.text
+            if answer == 200 and where.endswith("/fields"):
+                assert "hx-retarget" not in response.headers  # the dialog, with its error
+            assert counts(db) == before
+
+
+def test_library_changes_leave_task_history_as_it_was(db, people, world, browser):
+    ada = people[0]
+    w = world
+    sign_in(browser, "ada")
+    browser.post(f"/t/{w.owned}", {"title": "Draft the call for talks"}, htmx=True)
+    browser.post(f"/t/{w.owned}/fields/{w.stage}", {"value": str(w.draft)}, htmx=True)
+    before = _history(db, ada.id, w.owned, w.conference)
+    shown_before = _pane_lines(browser, w.owned)
+    assert len(before) == 2 and shown_before == 2
+
+    for url, form in (
+        (f"/f/{w.stage}", {"name": "Phase"}),
+        (f"/f/{w.stage}/options", {"label": "Final"}),
+        (f"/o/{w.draft}", {"label": "Sketch"}),
+        (f"/o/{w.draft}", {"colour": "coral"}),
+        (f"/o/{w.draft}/move", {"to": "down"}),
+        (f"/o/{w.draft}/archive", {}),
+    ):
+        assert browser.post(url, form, htmx=True).is_success, url
+    # The library did change.
+    assert fields.get(db.read, w.stage).name == "Phase"
+    assert fields.option(db.read, w.draft)["archived_at"] is not None
+
+    after = _history(db, ada.id, w.owned, w.conference)
+    assert [line.id for line in after] == [line.id for line in before]
+    assert _pane_lines(browser, w.owned) == shown_before
+    # The value's line names the field and option as they are now, as it always has.
+    was, now_ = before[0], after[0]
+    assert (was.text, was.after) == ("changed Stage", "Draft")
+    assert (now_.text, now_.after) == ("changed Phase", "Sketch")
+    assert after[1:] == before[1:]
+
+
+def _history(db, user_id: int, task_id: int, project_id: int) -> list[history.Line]:
+    shown = fields.of_task(db.read, user_id, task_id, first=project_id)
+    return history.lines(db.read, user_id, task_id, shown)
+
+
+def _pane_lines(browser, task_id: int) -> int:
+    pane = browser.get(f"/t/{task_id}", headers=HTMX).text
+    return pane.split('class="history"')[1].count('class="history__line"')
+
+
+def test_library_changes_write_no_project_or_task_rows(db, people, world, browser):
+    w = world
+    sign_in(browser, "ada")
+    rows = db.read.execute("SELECT count(*) FROM activity").fetchone()[0]
+    for url, form in (
+        (f"/f/{w.stage}", {"name": "Phase"}),
+        (f"/f/{w.stage}/options", {"label": "Final"}),
+        (f"/o/{w.draft}", {"label": "Sketch"}),
+        (f"/o/{w.draft}", {"colour": "coral"}),
+        (f"/o/{w.draft}/archive", {}),
+        (f"/o/{w.draft}/archive", {"restore": "1"}),
+        (f"/o/{w.draft}/move", {"to": "down"}),
+    ):
+        assert browser.post(url, form, htmx=True).is_success, url
+    assert fields.get(db.read, w.stage).name == "Phase"
+    assert db.read.execute("SELECT count(*) FROM activity").fetchone()[0] == rows
+    # Making a field from the "+" dialog writes the one row it always has: the new column.
+    last = db.read.execute("SELECT coalesce(max(id), 0) FROM activity").fetchone()[0]
+    notes = add_field(browser, w.conference, "Notes", "text")
+    made = db.read.execute(
+        "SELECT target_kind, target_id, field, before, after FROM activity WHERE id > ?", (last,)
+    ).fetchall()
+    assert [tuple(r) for r in made] == [
+        ("project", w.conference, "column", "null", json.dumps({"field": notes}))
+    ]
+
+
+def test_entries_are_found_from_the_field_whichever_project_showed_it(db, people, world, browser):
+    ada, bo, _, _ = people
+    w = world
+    garden = make_project(db, bo, "Garden")
+    with db.write() as conn:
+        fields.add_column(conn, garden, w.stage)
+    # From Ada's project's list, from Bo's, and from My Tasks, where no project is beside it.
+    for who, opened, url, form in (
+        ("ada", f"p={w.conference}", f"/f/{w.stage}", {"name": "Phase"}),
+        ("bo", f"p={garden}", f"/f/{w.stage}/options", {"label": "Final"}),
+        ("ada", "mine=1", f"/o/{w.draft}", {"label": "Sketch"}),
+    ):
+        sign_in(browser, who)
+        assert browser.get(f"/f/{w.stage}/edit?{opened}", headers=HTMX).status_code == 200
+        assert browser.post(url, form, htmx=True).is_success, url
+    rows = activity.of_field(db.read, w.stage)
+    assert [(r["actor_id"], r["what"]) for r in rows] == [
+        (ada.id, "label"),
+        (bo.id, "created"),
+        (ada.id, "name"),
+    ]
+    for row in rows:
+        assert not [k for k in dict(row) if "project" in k]
+        assert "project" not in row["before"] + row["after"]
