@@ -18,6 +18,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_activity.py::test_upgrading_keeps_every_row_and_the_task_history tests/test_field_activity.py::test_an_entry_belongs_to_its_field_not_a_project tests/test_field_activity.py::test_field_entries_are_read_by_index && grep -q 'Additive only' src/cairn/db/migrations/006_field_activity.sql
 - id: P2
   name: Every library route logs its change
