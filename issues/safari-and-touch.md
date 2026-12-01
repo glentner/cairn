@@ -31,5 +31,6 @@ CI runs the smoke in Chromium and WebKit; touch reorder has a test; the iPhone i
 ## Notes
 
 - Playwright's WebKit is not Safari; the home-screen install stays a manual check.
-- Related: `light-dark-fallback.md`.
+- Not a check for `light-dark-fallback.md` (declined): Playwright's WebKit is current and has
+  `light-dark()`, so this run would not show that gap.
 - Found by: the spike's end report (2026-11-30)

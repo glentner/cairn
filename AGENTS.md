@@ -268,7 +268,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **The service worker precaches only `assets.SHELL`, by `assets.VERSION`,** and never a page, a
   fragment or an API answer. `/a/` (attachments) is left to the network.
 - Vendored scripts and fonts only; nothing is loaded from a CDN at runtime.
-- Known limitation (recorded, not fixed): no colours in browsers without `light-dark()` →
+- Known limitation, declined: no colours in browsers without `light-dark()` (releases from before
+  early 2024). Cairn doesn't chase older browsers until someone using one reports it →
   `issues/light-dark-fallback.md`
 
 ### 9. Tests
