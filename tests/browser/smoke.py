@@ -227,9 +227,11 @@ def pick(page: Page, scope, labels: list[str]) -> None:
 
 
 def where(error: Exception) -> str:
-    """The smoke's own line the failure came from, for the FAIL line."""
+    """The smoke's own lines the failure came through, outermost first, for the FAIL line: a
+    shared helper's line alone (`answered`) doesn't say which action it was waiting on."""
     frames = [f for f in traceback.extract_tb(error.__traceback__) if f.filename == __file__]
-    return f" (smoke.py:{frames[-1].lineno})" if frames else ""
+    lines = [str(f.lineno) for f in frames if f.name != "main"]
+    return f" (smoke.py:{' → '.join(lines)})" if lines else ""
 
 
 # The run ------------------------------------------------------------------------------------
