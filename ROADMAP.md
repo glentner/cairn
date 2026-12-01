@@ -34,6 +34,15 @@ Renaming a field or its options changes every project that shows it, with no rec
 
 **Seed:** [`issues/field-library-activity.md`](issues/field-library-activity.md)
 
+### Custom fields through the MCP and `/api/v1`
+
+*Appetite: big*
+
+A model can make tasks over the MCP but can't create a field, show it on a project, list fields,
+or set a task's values.
+
+**Seed:** [`issues/mcp-field-tools.md`](issues/mcp-field-tools.md)
+
 ### Settle editing rights before rendering
 
 *Appetite: small*
