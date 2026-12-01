@@ -1,0 +1,118 @@
+# Cairn Roadmap
+
+Cairn 0.1.0 is the spike: built in one day on 2026-11-30 from the design frozen at
+[`spec/spike-0.1.0/DESIGN.md`](spec/spike-0.1.0/DESIGN.md), its §5 smoke green in Chromium, and in
+use by one conference committee on one server. What follows is what the spike left open.
+
+This is a **forward-looking index, not an implementation plan.** Each entry states a problem and
+the intention behind solving it; the *how* belongs to the plan step. The load-bearing rules live in
+[`AGENTS.md`](AGENTS.md) § Invariants, which stays ground truth.
+
+Each entry's **Seed** points at an [`issues/{slug}.md`](issues/) file with the evidence. Seeds are
+**candidates, not contracts**: `code cairn feature` promotes one into `spec/{slug}/GOAL.md`, and
+that is where appetite, non-goals and R-IDs are negotiated. The `status:` field on each seed is the
+guard (`unshaped`, `shaped`, `adopted:{slug}`; `declined` and `accepted-behaviour` close a question
+and are listed under *Settled questions*).
+
+## Part I: now
+
+Gaps in what 0.1.0 already does.
+
+### Colours for browsers without `light-dark()`
+
+*Appetite: small*
+
+An older Safari, Chrome or Firefox drops every colour token and shows an uncoloured page. Give each
+token a light fallback.
+
+**Seed:** [`issues/light-dark-fallback.md`](issues/light-dark-fallback.md)
+
+### Run the smoke in WebKit, and check touch and the iPhone install
+
+*Appetite: small*
+
+Only Chromium has run the smoke; touch reorder and the home-screen install have never been tried.
+
+**Seed:** [`issues/safari-and-touch.md`](issues/safari-and-touch.md)
+
+### Log changes to the shared field library
+
+*Appetite: small*
+
+Renaming a field or its options changes every project that shows it, with no record of who did it.
+
+**Seed:** [`issues/field-library-activity.md`](issues/field-library-activity.md)
+
+### Settle editing rights before rendering
+
+*Appetite: small*
+
+Templates ask the editing rule per row, each a SQLite read during render. Ask once per page.
+
+**Seed:** [`issues/rights-before-render.md`](issues/rights-before-render.md)
+
+## Part II: next
+
+Small features the committee will want soon.
+
+### A project's history on screen
+
+*Appetite: small*
+
+A project's changes are logged but can't be read anywhere.
+
+**Seed:** [`issues/project-history.md`](issues/project-history.md)
+
+### Archive a custom field
+
+*Appetite: small*
+
+Options can be archived, fields can't; the shared library only grows.
+
+**Seed:** [`issues/archive-fields.md`](issues/archive-fields.md)
+
+### Keyboard shortcuts in the list
+
+*Appetite: small*
+
+`j`/`k`, `x`, `n`: the design's stretch keys.
+
+**Seed:** [`issues/keyboard-shortcuts.md`](issues/keyboard-shortcuts.md)
+
+### Progress cairns in the sidebar
+
+*Waits on: the maintainer's ruling · Appetite: small*
+
+Identity study 2's tiny per-project stacks.
+
+**Seed:** [`issues/progress-cairns.md`](issues/progress-cairns.md)
+
+### A designer's redraw of the three stones
+
+*Waits on: a designer · Appetite: small*
+
+The mark's stones are generated; study 2 asks for a human redraw before Cairn is shown widely.
+
+**Seed:** [`issues/designer-redraw.md`](issues/designer-redraw.md)
+
+## Part III: later
+
+### Copy backups off the server
+
+*Appetite: big*
+
+Backups share the database's disk. Send each good one, with its attachment bytes, somewhere else.
+
+**Seed:** [`issues/off-server-backups.md`](issues/off-server-backups.md)
+
+### Search tasks
+
+*Appetite: big*
+
+FTS5 over titles and notes, filtered by the visibility rule.
+
+**Seed:** [`issues/search.md`](issues/search.md)
+
+## Settled questions
+
+None yet.

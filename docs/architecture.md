@@ -120,7 +120,9 @@ CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
 uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
 uv run python -m tests.browser.smoke [--shots DIR]    # §5 steps 1-13, PASS or FAIL per step
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
+bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
 ```
 
 The browser smokes under `tests/browser/` drive a real headless Chromium through Playwright
-(a dev dependency; `uv run playwright install chromium` once). pytest doesn't collect them.
+(a dev dependency; `uv run playwright install --only-shell chromium` once). pytest doesn't collect
+them. `AGENTS.md` holds the rules for changing any of this.

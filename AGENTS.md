@@ -1,0 +1,306 @@
+# AGENTS.md
+
+Guidance for agents (and people) working **on** this repository. `CLAUDE.md` is a symlink to this
+file. `README.md` is the user's view; `docs/architecture.md` is the map of the code and its
+conventions; § Invariants below are the rules the design rests on; `ROADMAP.md` and `issues/` are
+the work ahead; `spec/spike-0.1.0/` is the frozen record of how 0.1.0 was built and why (the design,
+and the two identity studies). When this file and the code disagree, the code is ground truth: fix
+this file.
+
+## What this is
+
+Cairn is a soft, self-hosted task tracker for a small committee: Litestar and htmx over one SQLite
+file, served by one Python process. `docs/architecture.md` maps `src/cairn/` module by module; read
+it before changing anything structural. `docs/api.md` is the JSON API under `/api/v1`, `docs/mcp.md`
+the MCP at `/mcp`, `docs/deploy.md` the container and its operation.
+
+One process is the design, not a limit to grow out of: the writer lock, the in-memory rate limits
+and the backup scheduler all assume exactly one worker on one host.
+
+## Commands
+
+```sh
+uv sync --locked                                        # setup
+uv run ruff check . && uv run ruff format --check .     # lint
+uv run pytest                                           # the suite (~30 s)
+uv run playwright install --only-shell chromium         # once, for the smoke
+uv run python -m tests.browser.smoke [--shots DIR]      # §5 steps 1-13 in headless Chromium
+uv run python -m tests.browser.step10 [--shots DIR]     # §5 step 10 alone, at a phone viewport
+bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
+CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
+```
+
+The smoke binds 127.0.0.1:8791–8793. `cairn fixtures` fills a development database with a made-up
+committee.
+
+## Factory
+
+This repo is built by the spec-driven factory: GOAL → PLAN/TECH → build → blind review → publish.
+The method and the skills live in the operator's KB (`method/agentic-engineering.md`,
+`skill/code-*.md`). The cycle's records live here: `spec/{slug}/` for work in flight, `issues/` and
+`ROADMAP.md` for deferred work. Inside this repo, its own rules win.
+
+### Profile
+
+| Key | Value |
+|---|---|
+| base | `main`, the branch every cycle starts from and lands on |
+| branches | `feature/{slug}`, `fix/{slug}`: the prefix per GOAL `kind`; the set is open |
+| commit categories | `[feature]`, `[fix]`, `[perf]`, `[refactor]`, `[docs]`, `[test]`, `[ci]`, `[design]`, `[deps]`, `[release]`, and new lowercase categories where one fits. Branch commits take the GOAL's `kind` verbatim (an open set); landing subjects use these categories |
+| branch commits | `[{kind}] Build {slug} P<n>`, a body that says why; signed; no `Co-Authored-By` or other trailers |
+| landing | `squash-pr`: one PR per cycle into `main`, squashed on merge, subject `[category] Imperative summary` |
+| ci | `gh pr checks` must be green before landing: the `CI` workflow's *Lint and tests*, *Browser smoke (§5)* and *Container image* jobs |
+| setup | `uv sync --locked` |
+| verify | `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`. Red is a non-zero exit from any of the four; ruff findings are red, pytest warnings are not. No baseline file |
+| throwaway environment | `bin/throwaway.sh <cmd…>` (contract below) |
+| coupled core | `src/cairn/db/visibility.py` with `src/cairn/db/editing.py` and the templates' `can_edit(…)` calls; `src/cairn/web/api/` with `src/cairn/web/mcp.py`, `docs/api.md` and `docs/mcp.md`; `src/cairn/db/migrations/` with the `src/cairn/db/` modules that read the columns a migration adds; `src/cairn/web/static/` with `src/cairn/web/assets.py` (`SHELL`, `VERSION`) and the service worker (`/sw.js` in `routes/system.py`) |
+| same-commit rules | see § Conventions |
+| high-blast-radius paths | see § Invariants |
+| security lane | on: undisclosed security findings go to gitignored `.security/`, never `issues/` |
+| release | see Release recipe (`release.trigger`) |
+
+- `push`: by PR into `main`; no freeze window. **A merge to `main` is a deploy:** the maintainer's
+  server builds and runs `main` on every push. Merges are the maintainer's.
+- `build environment`: Python 3.14 (`.python-version`) through uv; Playwright's Chromium headless
+  shell for the smoke (`uv run playwright install --only-shell chromium`). The container image is
+  built only in CI: the machine Cairn is developed on has no Docker.
+- `scratch`: `.local/` (gitignored), for logs, probes and screenshots a resumable step depends on.
+
+### Release recipe
+
+```yaml
+release:
+  trigger: on-demand
+  version:
+    source: pyproject.toml project.version
+    scheme: semver
+    tag_format: "{v}"
+    prerelease_syntax: '^\d+\.\d+\.\d+-(alpha|beta|rc)\.\d+$'
+    propose_next: by-kind
+  bump:
+    lock: uv lock
+    lockstep: []
+    files: [pyproject.toml, src/cairn/__init__.py, uv.lock]
+    diff_rule: only the version string in pyproject.toml and src/cairn/__init__.py, and the lockfile's own entry for cairn
+    subject: "[release] Version {v}"
+  gate:
+    - uv sync --locked
+    - uv run ruff check .
+    - uv run ruff format --check .
+    - uv run pytest
+    - uv run python -m tests.browser.smoke
+    - uv build
+  tag:
+    message: "Release {v}"
+    signed: true
+  notes: git-log-by-category
+  modes:
+    release:
+      base: main
+      prerelease: forbidden
+      final: true
+      inputs: []
+      work_branch: in-place
+      branch_ops: []
+      merge_into: none
+      tag_on: bump
+      back_merge_into: none
+      push: [HEAD:main, "{v}"]
+      publish: none
+  post_verify:
+    - gh run list --branch main --limit 1
+  caveats:
+    image: "The container image is built only by CI's *Container image* job; the release's image check is that job's run on the release commit (post_verify)."
+    deploy: "The maintainer's server deploys `main`, not tags: pushing the bump commit deploys it."
+    pypi: "Not published to PyPI: the name `cairn` is taken there by an unrelated package."
+  clean_paths: [dist/]
+```
+
+### Throwaway environment
+
+`bin/throwaway.sh <cmd…>` runs `<cmd…>` against a disposable Cairn. It:
+
+1. runs from the repo or worktree root;
+2. creates a fresh state directory and removes it on every exit path;
+3. redirects all app state into that directory: it drops every inherited `CAIRN_*` variable, then
+   sets `CAIRN_DATA` (database, backups, attachments) and `CAIRN_CONFIG` (a `cairn.toml` that
+   doesn't exist) inside it, `CAIRN_MODE=development` and a random `CAIRN_SECRET`, so real data
+   and a stray `cairn.toml` are never touched;
+4. runs the command inside it, so relative writes can't reach the worktree;
+5. exercises the current tree: `uv sync --locked` on the tree every run, which installs it
+   editable;
+6. pins tool discovery back to the repo: its `.venv/bin` (`cairn`) first on `PATH`; `REPO_ROOT`
+   is exported;
+7. writes its own output to stderr and passes the command's exit status through.
+
+The data directory starts empty: `cairn init` makes the database, and `cairn serve` makes it too.
+
+### Where deferred work goes
+
+A pass that decides not to fix something records it, and the destination is fixed:
+
+| Home | Holds | Written by |
+|---|---|---|
+| `issues/{slug}.md` | deferred code work, from the `ISSUE.md` template, `status: unshaped`, `lane: public` | whoever defers it |
+| `ROADMAP.md` | the ordered index: one entry per issue, its `**Seed:**` pointing at the `issues/` file | whoever defers it |
+| `.security/issues/{slug}.md`, `.security/ROADMAP.md` | undisclosed security findings (gitignored) | whoever defers it |
+| `spec/{slug}/` | work in flight | the lifecycle skills |
+| the KB inbox | harness friction ("was this the skill's fault?"), as `friction` lines; never code follow-ups | the lifecycle skills |
+
+An `issues/` seed is a candidate, not a contract. The feature step promotes it into
+`spec/{slug}/GOAL.md`, and that is where appetite, non-goals and R-IDs get negotiated. A seed is
+never copied into a GOAL verbatim.
+
+## Invariants
+
+The gate for every plan and the footgun list for every review. A plan walks only the sections its
+change touches. A review grades every violation of a numbered section, lettered subsections
+included, as CRITICAL; a violation of § Conventions is HIGH. Section and B-numbers cite
+`spec/spike-0.1.0/DESIGN.md`.
+
+### High-blast-radius paths (human gate)
+
+A CONFIRMED finding in any of these files needs a human decision before the cycle lands; a plan
+touching one always runs research. The list only widens: when code moves, add the new home and
+never remove the old entry. Skills and templates cite this list and never copy it.
+
+- `src/cairn/db/visibility.py`
+- `src/cairn/db/editing.py`
+- `src/cairn/auth/`
+- `src/cairn/db/migrate.py`
+- `src/cairn/db/migrations/`
+- `src/cairn/backup.py`
+- `src/cairn/files.py`
+- `src/cairn/web/mcp.py`
+- `src/cairn/web/http.py`
+- `src/cairn/web/__init__.py`
+
+### 1. Visibility (`src/cairn/db/visibility.py`) — read before touching [human gate]
+
+- **One rule, in one place** (B8): a person sees every public project and the private projects they
+  own; a task is visible exactly when one of its homes is. Every read, whether a page, a fragment,
+  `/api/v1`, `/mcp` or an attachment's bytes, goes through it. No route writes its own version.
+- **Invisible answers like missing:** 404, never 403, so a private project's existence never leaks.
+  That includes ids inside a request (a section, a project, a field), not only the path.
+- A task's project chips show only the homes the viewer can see.
+
+### 2. Editing and the activity log (`src/cairn/db/editing.py`, `src/cairn/db/activity.py`) — read before touching [human gate]
+
+- **One rule, in one place** (B19): `can_edit(conn, user, target, action)` asks visibility first.
+  Every unsafe route, whether page, fragment, `/api/v1` or `/mcp`, calls `editing.require` before
+  writing; a refusal is a 403 naming the rule. `tests/test_editing.py` walks every unsafe route and
+  fails on one that doesn't ask; a new unsafe route joins its walk.
+- **Templates ask the same function** (`can_edit(id, kind)`), so a control appears only where the
+  route will take it; anything else renders as plain text with the view-only marks (design §3 →
+  Editing → The interface). Never a disabled control, never an error after the click.
+- **An API key carries exactly its owner's rights;** the MCP's tools call the same functions as
+  `/api/v1`, as the key's owner. Nothing reaches the database around the rule.
+- **Every change to a project or task writes activity rows** (who, when, field, before and after,
+  `via_api`) in the same transaction as the change.
+- Known limitation (recorded, not fixed): rights are read from SQLite during rendering →
+  `issues/rights-before-render.md`
+- Known limitation (recorded, not fixed): changes to the shared field library aren't logged →
+  `issues/field-library-activity.md`
+
+### 3. The database (`src/cairn/db/__init__.py`, `src/cairn/db/migrate.py`, `src/cairn/db/migrations/`) — read before touching [human gate]
+
+- **One process, one writer.** Every write is inside `with db.write() as conn:` (one
+  `BEGIN IMMEDIATE` transaction behind a lock); reads use the per-thread `query_only` connections.
+  Nothing slow (password hashing, rendering, file I/O) runs inside a write.
+- **Migrations are additive.** A schema change is a new numbered `NNN_name.sql`; a shipped
+  migration is never edited. A migration that would drop or rewrite stored data needs its own
+  backup step, besides the automatic backup `migrate.py` takes before migrating a database that
+  holds data (keep that backup).
+- **Schema conventions** are stated once, in `001_initial.sql`'s header: `STRICT` tables,
+  `INTEGER PRIMARY KEY`, instants as UTC text `YYYY-MM-DDTHH:MM:SSZ` (`cairn.db.now()`), dates
+  `YYYY-MM-DD`. One representation per kind of value.
+- The pragmas in `cairn.db.PRAGMAS` hold for every connection; `optimize` runs only on the writer.
+
+### 4. Auth (`src/cairn/auth/`, `src/cairn/web/__init__.py`, `src/cairn/web/http.py`) — read before touching [human gate]
+
+- **Secrets are stored only as hashes:** passwords with argon2id; door tokens, door codes (salted
+  with their token) and API key secrets with SHA-256. A secret is shown once, when made.
+- **Doors** (B15) are single-use and bound to one email: any mismatch costs a try and gets the same
+  message, never saying which part was wrong; a new door for an email revokes the open one.
+- **A password set through a door or a reset bumps `session_epoch`**, ending every session.
+- **CSRF** guards every unsafe method except `/api/` (bearer tokens) and `/mcp` (the key on every
+  request). Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` outside development.
+- **Rate limits are in memory, per process** (`auth/limits.py`), which is why one worker is the
+  design. The client's address comes only from `http.client_ip`, which believes forwarded headers
+  only from `CAIRN_TRUSTED_PROXIES`.
+
+### 5. Backups (`src/cairn/backup.py`) — read before touching [human gate]
+
+- A backup is `VACUUM INTO` a `.partial` file, `PRAGMA quick_check` on the copy, then a rename; a
+  failed run removes its partial file and keeps every good backup.
+- `cairn restore` checks a backup before using it and sets the current database (with its `-wal`
+  and `-shm`) aside; it never overwrites one.
+- A blob no attachment names is removed only after 30 days, so restoring a recent backup still finds
+  its files. A backup run checks every blob its copy names.
+
+### 6. Attachments (`src/cairn/files.py`, `src/cairn/web/routes/attachments.py`, `src/cairn/web/api/attachments.py`) — read before touching [human gate]
+
+- Bytes are served only after the visibility check, with `nosniff` and the type Cairn detected from
+  the bytes, never the one the browser sent; inline only for a PDF or a raster image. HTML and SVG
+  are never served inline.
+- Nothing on disk is named from user input: blobs live at `files/<aa>/<sha256>`, written once.
+- Uploads stream to disk under `CAIRN_MAX_UPLOAD` and are refused while they stream in, not after.
+- **Cairn never fetches a link:** no unfurling, no remote favicons.
+
+### 7. The MCP (`src/cairn/web/mcp.py`) — read before touching [human gate]
+
+- Every request carries the API key itself, checked before any MCP handling. Wrong keys count
+  against a per-address limit; a right key costs nothing (a standing connection sends it on every
+  request).
+- Tools are thin: each calls the `/api/v1` functions as the key's owner (§ 2), and a tool that
+  changes data says so in its annotations (`destructiveHint`).
+
+### 8. The interface (`src/cairn/web/templates/`, `src/cairn/web/static/`)
+
+- **Every URL loads by itself:** `page()` renders the whole shell on a direct load and only the
+  block on an htmx request; a component is one partial returned alone with `fragment()`.
+- **Built for every width from the start** (B18): one set of templates; touch targets at least 44
+  px, form inputs at 16 px or more, nothing reachable only by hover or a key, safe-area insets at
+  every edge.
+- **The service worker precaches only `assets.SHELL`, by `assets.VERSION`,** and never a page, a
+  fragment or an API answer. `/a/` (attachments) is left to the network.
+- Vendored scripts and fonts only; nothing is loaded from a CDN at runtime.
+- Known limitation (recorded, not fixed): no colours in browsers without `light-dark()` →
+  `issues/light-dark-fallback.md`
+
+### 9. Tests
+
+- **Tests never touch a real data directory:** pytest makes its own per test (`tests/conftest.py`,
+  which also resets the rate limits); the smoke makes fresh ones under a temporary directory;
+  `bin/throwaway.sh` does the same for anything else.
+- The smoke and every server a test starts bind 127.0.0.1 only, and nothing follows a link off it.
+- **Made-up people only:** fixtures, tests and docs use invented names at `example.org`.
+
+### Conventions (same-commit rules)
+
+- The version moves in every file the release recipe's `bump.files` names, in one commit; the
+  release recipe's `gate` mirrors CI.
+- Commits: `[category] Imperative summary`, a body that says why, signed. **No `Co-Authored-By` or
+  other trailers.**
+- A user-visible change updates `README.md` (or the `docs/` page it belongs to) in the same commit:
+  a setting updates the README's table and `docs/deploy.md`'s; an API change `docs/api.md`; a tool
+  change `docs/mcp.md`.
+- A module added, moved or split updates `docs/architecture.md`'s map in the same commit.
+- A design change updates § Invariants in the same commit. `spec/spike-0.1.0/` is frozen; it is
+  never edited.
+- Python: `from __future__ import annotations`, ruff at 100 columns (`pyproject.toml`), plain SQL
+  in `cairn.db.<aggregate>` with the connection first. Module docstrings say what the module is for
+  and why; comments say why, not what.
+- Dependencies are pinned exactly in `pyproject.toml` and locked in `uv.lock`; a vendored
+  script's version is in its URL in `src/cairn/web/assets.py` (`HTMX`, `SORTABLE`) and moves with
+  the file.
+- Deleting files: the maintainer's shell blocks interactive `rm` (it suggests `del`). The one place
+  this repo deletes with `rm` is a script removing its own `mktemp` directory (`bin/throwaway.sh`).
+- `.security/` (gitignored) holds unremediated weaknesses, never the public tree.
+- **This is a public repo:** no real people other than the maintainer, no accounts, host names,
+  home paths, secrets, or paths into the operator's private notes, in its files, commits, issues
+  or PRs.
+- No spec R#/P# ids in source code.
+- Point to a rule; don't restate it. A rule restated in N places is a same-commit obligation in all N.
+- Prose and commit voice follow the existing docs: short, plain sentences that say what a thing
+  does and why. Voice is hygiene, not a review finding.

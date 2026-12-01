@@ -5,6 +5,12 @@ middle, a task's detail on the right. One Python process, one SQLite file.
 
 A cairn is a stack of stones that marks the trail for whoever comes next.
 
+Cairn was built for one conference committee and runs as one container. It has projects (public
+or private), sections, tasks that live in more than one project, teams, custom fields of seven
+types, scoped editing with an activity log, attachments and links, invite links bound to an
+email, scheduled backups, a JSON API and an MCP server for assistants. It works on a phone and
+installs to the home screen.
+
 ## Run it locally
 
 ```sh
@@ -53,6 +59,16 @@ its `files/` directory** (attachments, which the backup doesn't hold) to the new
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
-**Smoke:** `uv run python -m tests.browser.smoke [--shots DIR]` runs §5's acceptance path
-(steps 1–12) in headless Chromium on 127.0.0.1:8788–8790 and prints PASS or FAIL per step
-(`uv run playwright install chromium` once).
+**Smoke:** `uv run python -m tests.browser.smoke [--shots DIR]` runs the design's acceptance path
+(§5, steps 1–13) in headless Chromium on 127.0.0.1:8791–8793 and prints PASS or FAIL per step
+(`uv run playwright install --only-shell chromium` once).
+
+[AGENTS.md](AGENTS.md) holds the rules the code rests on and how changes are made;
+[ROADMAP.md](ROADMAP.md) and [issues/](issues/) the work ahead.
+[spec/spike-0.1.0/](spec/spike-0.1.0/) is the frozen record of how 0.1.0 was designed: the design
+itself, and the two studies behind the pebble mark.
+
+## License
+
+Apache-2.0; see [LICENSE](LICENSE). Nunito, the wordmark's face, is under the SIL Open Font
+License ([OFL.txt](src/cairn/web/static/fonts/OFL.txt)); htmx and SortableJS are MIT.

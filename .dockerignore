@@ -11,3 +11,9 @@ docs
 *.db-wal
 *.db-shm
 cairn.toml
+spec
+issues
+.github
+bin
+.security
+.local

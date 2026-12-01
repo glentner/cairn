@@ -171,7 +171,9 @@ def row(page: Page, title: str):
 @contextmanager
 def answered(page: Page, ending: str) -> Iterator:
     """Wait for the answer to a request whose path ends with `ending`, then for htmx to
-    settle, so the next action meets the new elements with their handlers on."""
+    settle, so the next action meets the new elements with their handlers on. Opening a dialog
+    needs it too: a control used the moment it appears can beat htmx to it, and a select changed
+    then sends nothing (CI's slower runner, 2026-11-30)."""
     with page.expect_response(lambda r: urlsplit(r.url).path.endswith(ending)) as answer:
         yield answer
     settle(page)
@@ -227,9 +229,11 @@ def pick(page: Page, scope, labels: list[str]) -> None:
 
 
 def where(error: Exception) -> str:
-    """The smoke's own line the failure came from, for the FAIL line."""
+    """The smoke's own lines the failure came through, outermost first, for the FAIL line: a
+    shared helper's line alone (`answered`) doesn't say which action it was waiting on."""
     frames = [f for f in traceback.extract_tb(error.__traceback__) if f.filename == __file__]
-    return f" (smoke.py:{frames[-1].lineno})" if frames else ""
+    lines = [str(f.lineno) for f in frames if f.name != "main"]
+    return f" (smoke.py:{' → '.join(lines)})" if lines else ""
 
 
 # The run ------------------------------------------------------------------------------------
@@ -350,7 +354,8 @@ class Smoke:
 
     def new_project(self, name: str, visibility: str, colour: str, sections: list[str]) -> int:
         page = self.page("admin")
-        page.locator("#sidebar button", has_text="New project").click()
+        with answered(page, "/projects/new"):  # the dialog's controls wired up before use
+            page.locator("#sidebar button", has_text="New project").click()
         dialog = page.locator("#dialog")
         expect(dialog.locator("#project-name")).to_be_visible()
         dialog.locator("#project-name").fill(name)
@@ -458,7 +463,8 @@ class Smoke:
         task = self.ids["task"]
         page.goto(f"/p/{self.ids['public']}")
         for name, kind, extra, _ in FIELDS:
-            page.locator(".list__add-field").click()
+            with answered(page, "/fields/new"):
+                page.locator(".list__add-field").click()
             form = page.locator("#dialog form.new-field")
             expect(form).to_be_visible()
             form.locator("#field-name").fill(name)
@@ -903,7 +909,8 @@ class Smoke:
 
         # The admin makes the team a project editor: the marks vanish, the refused edits work.
         admin.goto(f"/p/{public}")
-        admin.locator(".project__header [aria-label='Project settings']").click()
+        with answered(admin, f"/p/{public}/edit"):
+            admin.locator(".project__header [aria-label='Project settings']").click()
         editors = admin.locator(f"#editors-{public}")
         with answered(admin, f"/p/{public}/editors"):
             editors.locator("select[aria-label='Add an editor']").select_option(label=TEAM)
@@ -947,7 +954,8 @@ class Smoke:
         with answered(bo, f"/p/{public}/tasks"):
             add.press("Enter")
         expect(row(bo, "Order name badges")).to_be_visible()
-        bo.locator(".project__header [aria-label='Project settings']").click()
+        with answered(bo, f"/p/{public}/edit"):
+            bo.locator(".project__header [aria-label='Project settings']").click()
         bo.locator("#project-name").fill(f"{PUBLIC} 2027")
         bo.locator("#dialog").get_by_role("button", name="Save").click()
         expect(bo.locator("#view h1")).to_have_text(f"{PUBLIC} 2027")
