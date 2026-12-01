@@ -149,6 +149,15 @@ project default its editors set and a per-person choice kept on the server.
 
 **Seed:** [`issues/list-sort.md`](issues/list-sort.md)
 
+### Groups inside sections, as collapsible swim lanes
+
+*Appetite: big*
+
+A section can't be split by who does the work, which team owns it, or a stage field, and folded
+sections live only in one browser.
+
+**Seed:** [`issues/section-groups.md`](issues/section-groups.md) · *status: adopted:section-groups*
+
 ## Part II: next
 
 Small features a team will want soon.
