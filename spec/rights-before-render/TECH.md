@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: refactor/rights-before-render
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: Pin the base's HTML and answers
-  status: pending
+  status: done
   satisfies:
   - R4
   depends_on: []
@@ -117,12 +117,12 @@ person × target matrix, and a check that every answer a page uses is the rule's
 untouched tree and committed with **no source change**, so P2 is graded against the base and not
 against itself (PLAN § 6, P1).
 
-- [ ] `tests/test_row_html.py`: a module docstring that says what it pins and that a cycle which
+- [x] `tests/test_row_html.py`: a module docstring that says what it pins and that a cycle which
   changes this HTML on purpose rewrites the goldens with `CAIRN_GOLDEN=write` in a commit of its
   own. Fixed `today` (monkeypatch `cairn.web.filters.today` and `cairn.web.routes.mine.today`);
   every date in the data absolute, never derived from the real date; made-up people at
   `example.org`.
-- [ ] The matrix world, a builder in that module that P2's tests import (PLAN § 6 names every
+- [x] The matrix world, a builder in that module that P2's tests import (PLAN § 6 names every
   cell; each one kills a plausible wrong query): an admin who owns nothing; an assignee who edits
   nothing; an owning-team member; a project editor by user and one by team, each also listed on a
   private project they don't own; the owner of a public and a private project; an involved person
@@ -132,7 +132,7 @@ against itself (PLAN § 6, P1).
   task homed in a public project and in a private one its editors can't see; a task whose only
   home is someone else's private project, with an assignee and an owning team; a trashed task a
   non-admin may edit.
-- [ ] Golden HTML, one file per (view, viewer) under `tests/golden/rows/`: the project list, team
+- [x] Golden HTML, one file per (view, viewer) under `tests/golden/rows/`: the project list, team
   page and My Tasks as htmx blocks for the admin, a team member and a view-only person, one full
   page for each; a full `/t/<id>` (list with pane); and each row fragment: add task, complete from
   a row (with the pane open, by `hx-current-url`, and without), complete from a subtask, update
@@ -141,26 +141,34 @@ against itself (PLAN § 6, P1).
   that takes the viewer's rights away: the involved person removes the one home they edit, in My
   Tasks, and the out-of-band row comes back view-only. The test lists the goldens it expects and
   fails on a missing file and on a file in `tests/golden/rows/` that no case reads.
-- [ ] Normalisation, the only one, in this order: the CSRF token (the `hx-headers` JSON and the
+- [x] Normalisation, the only one, in this order: the CSRF token (the `hx-headers` JSON and the
   `_csrf_token` inputs) to a constant, `?v=` followed by `[^"&\s]*` to `?v=`, relative times
   (`just now`, `\d+ min ago`, `\d+ h ago`) to a constant, each by a character-class regex on the
   raw HTML; then whitespace runs to one space and `>\s+<` to `><`. A self-check: every
   `id="task-N"` and the count of each view-only mark (the dotted checkbox, the plain-text title and
   values, the "View only" pill) are the same before and after normalising. On a mismatch write the
   normalised actual to `.local/` and fail with the path.
-- [ ] `tests/golden/rows/rights.json`: for every person × every target × every `Action` that
+- [x] `tests/golden/rows/rights.json`: for every person × every target × every `Action` that
   applies (task actions on tasks, the missing id, `"5"` and `None`; `project`, `visibility` on
   projects; `field` on fields), the base's `editing.can_edit` answer, keyed by names, not ids. A
   test asserts the live `can_edit` matches it.
-- [ ] The page-level oracle: wrap the template global (the `can_edit` entry in the app's Jinja
+- [x] The page-level oracle: wrap the template global (the `can_edit` entry in the app's Jinja
   globals) to record every `(action, target) → answer` it returns in a request; after the request,
   compare each with `editing.can_edit` on a fresh read. Run it for every person on the three list
   pages, and on every request the goldens make. Green on the base.
-- [ ] Capture: run `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py` once on the
+- [x] Capture: run `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py` once on the
   untouched tree; run it again without the variable and confirm green; run it twice more to show
   determinism (no golden changes, `git status` clean after the second).
-- [ ] Stage by path, never `-A` (code-build Step 6). `src/` is untouched: the gate checks
+- [x] Stage by path, never `-A` (code-build Step 6). `src/` is untouched: the gate checks
   `git diff --quiet HEAD -- src` on the staged tree.
+- **Amendment (build, P1):** the normalisation gains one step after the relative times: the
+  history's instants (`YYYY-MM-DDTHH:MM:SSZ` in `<time datetime>`, and its `… UTC` title)
+  become a constant, each by a character-class regex. They are stamped by SQLite's clock (the
+  `activity.at` column's default), so a fixture can't fix them, and every fragment that logs a
+  change (homes, restore, links) drew a different instant on each run. Seen red on the second
+  run, then deterministic over three runs. The goldens are stored one tag per line for reading;
+  the comparison removes those line breaks, so what is compared is the normalised string. My
+  Tasks is pinned for two more viewers (an assignee, and a subtask's assignee) than the minimum.
 - **Verify:** ruff over the tree; `src` unchanged; `rights.json` exists; the full suite and the
   pin module by path, with `CAIRN_GOLDEN` unset so a leaked variable can't rewrite and pass.
 - **Touches:** `tests/test_row_html.py`, `tests/golden/rows/`.
