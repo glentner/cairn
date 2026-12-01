@@ -140,6 +140,15 @@ ids still answer 500 where they should refuse it.
 
 **Seed:** [`issues/field-value-id-parse.md`](issues/field-value-id-parse.md)
 
+### Sort the list, and remember each person's view
+
+*Appetite: big*
+
+The list shows only its dragged order. Sort it by due date or any field, per view, with a
+project default its editors set and a per-person choice kept on the server.
+
+**Seed:** [`issues/list-sort.md`](issues/list-sort.md) · *status: adopted:list-sort*
+
 ## Part II: next
 
 Small features a team will want soon.
