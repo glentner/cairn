@@ -13,7 +13,7 @@ every handler; an htmx fragment doesn't need it, since the sidebar stays put.
 from __future__ import annotations
 
 import ipaddress
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import cache, partial, wraps
 from typing import Annotated, Any
 
@@ -179,8 +179,9 @@ def can_edit(context: Any, target: int, action: str) -> bool:
     connection and the user come from the request): `{% if can_edit(task.id, "task") %}`.
 
     The interface offers an edit only when the route behind it will take it, so a field the
-    viewer can't change renders as plain text. Answers are kept for the request, since a list
-    asks once per row and a row can be drawn twice (the list and an out-of-band copy).
+    viewer can't change renders as plain text. Answers are kept for the request, since a row
+    can be drawn twice (the list and an out-of-band copy); a handler that draws rows settles
+    theirs before rendering (`settle`), and anything else is asked here, as it renders.
     """
     request = context.get("request")
     user = request.scope.get("user") if request is not None else None
@@ -191,3 +192,37 @@ def can_edit(context: Any, target: int, action: str) -> bool:
     if key not in answers:
         answers[key] = editing.can_edit(request.app.state.db.read, user, target, action)
     return answers[key]
+
+
+def settle(
+    request: Request,
+    *,
+    tasks: Iterable[int | None] = (),
+    project: int | None = None,
+    fields: Iterable[int | None] = (),
+) -> None:
+    """Answer, before rendering, what a page's rows will ask `can_edit`: `task` for each of
+    `tasks`, `project` for `project`, `field` for each of `fields` (None ids are skipped).
+
+    A handler calls it once, after its write, with the ids of every row it is about to draw,
+    so the rule answers a list in a few statements however long it is, and the template reads
+    the answers. They are the rule's own (`cairn.db.editing.can_edit_many`), kept where the
+    global keeps its answers for the request.
+    """
+    user = request.scope.get("user")
+    if user is None:
+        return
+    answers = request.scope.setdefault("cairn.can_edit", {})
+    conn = request.app.state.db.read
+    asked = (
+        (editing.Action.TASK, tasks),
+        (editing.Action.PROJECT, [project]),
+        (editing.Action.FIELD, fields),
+    )
+    for action, targets in asked:
+        ids = [target for target in targets if target is not None]
+        if not ids:
+            continue
+        allowed = editing.can_edit_many(conn, user, ids, action)
+        for target in ids:
+            answers[(action.value, target)] = target in allowed

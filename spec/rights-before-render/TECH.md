@@ -3,10 +3,10 @@ slug: rights-before-render
 title: Settle editing rights before rendering
 kind: refactor
 appetite: small
-status: in_progress
+status: in_review
 branch: refactor/rights-before-render
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -21,7 +21,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && git diff --quiet HEAD -- src && test -f tests/golden/rows/rights.json && env -u CAIRN_GOLDEN uv run pytest && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_row_html.py
 - id: P2
   name: Settle row answers in the handler
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -180,7 +180,7 @@ in a number of statements that doesn't grow with rows, from `cairn.db.editing`, 
 P1 goldens unchanged (PLAN § 2).
 
 Tests first, red on the base where PLAN § 6 says:
-- [ ] `tests/test_row_rights.py`, importing P1's builder, with one spy: a trace callback on
+- [x] `tests/test_row_rights.py`, importing P1's builder, with one spy: a trace callback on
   `db._writer` and every `db._readers` entry, attached after `connect` returns, and on readers
   opened later through a patched `cairn.db.connect`; a statement is rights when a
   `cairn/db/editing.py` frame is on its stack, render-time when a `.html` frame is.
@@ -198,11 +198,11 @@ Tests first, red on the base where PLAN § 6 says:
     the literal `"cairn.can_edit"` only in `http.py`); by AST, `settle` and `can_edit_many` never
     name `can_edit`, and `settle` writes only membership in `can_edit_many`'s result.
   - Each test's docstring says what it guards, without R-ids.
-- [ ] Run the module on the tree before the source change and record which tests are red and why
+- [x] Run the module on the tree before the source change and record which tests are red and why
   (the counts, the settled keys and the set form red; the guard green) in the commit body.
 
 The change:
-- [ ] `src/cairn/db/editing.py`: `can_edit_many(conn, user, targets, action) -> frozenset[int]`;
+- [x] `src/cairn/db/editing.py`: `can_edit_many(conn, user, targets, action) -> frozenset[int]`;
   the private one-statement `TASK` query (`json_each(:ids)`, `TASK_VISIBLE`, `_EDITS` per home,
   a `root`-carrying recursive walk with `UNION ALL`); other actions loop a private single-target
   function, never the module attribute `can_edit`; `can_edit`'s `TASK` branch uses the same query
@@ -210,18 +210,18 @@ The change:
   empty set returns with no statement. `require` unchanged. Docstring's last paragraph:
   templates read answers their handler settled through `cairn.web.http`, for the list pages and
   row fragments, and ask the global elsewhere.
-- [ ] `src/cairn/web/http.py`: `settle(request, *, tasks=(), project=None, fields=())` beside the
+- [x] `src/cairn/web/http.py`: `settle(request, *, tasks=(), project=None, fields=())` beside the
   global, writing, for every target asked, whether it is in `editing.can_edit_many`'s result,
   under `(action value, id)`; `None` ids skipped. The global is unchanged.
-- [ ] Settle after the write, on a read after it commits, before returning, in
+- [x] Settle after the write, on a read after it commits, before returning, in
   `routes/projects.py::project_page`, `routes/mine.py::mine_page`, `routes/teams.py::team_page`,
   `routes/tasks.py` (`add_task`, `_changed`, `add_subtask`, `add_home`, `remove_home`,
   `restore_value`), `routes/attachments.py::_answer`, `routes/fields.py::_value_changed` (PLAN § 2
   table).
-- [ ] `tests/test_editing.py`: `test_editing_queries_use_indexes` checks the set query in place of
+- [x] `tests/test_editing.py`: `test_editing_queries_use_indexes` checks the set query in place of
   `_HOLDS`; the `watching` docstring no longer says templates ask for rows. The route walk, its
   `ALLOWED` and `ANYONE_WHO_SEES` sets and its assertions are unchanged.
-- [ ] `AGENTS.md` § Invariants 2 (R7; graded by the orchestrator's read of the text as well as the
+- [x] `AGENTS.md` § Invariants 2 (R7; graded by the orchestrator's read of the text as well as the
   gate): rewrite "Templates ask the same function" to say the list pages and row fragments read
   answers their handler settled with `http.settle(…)` from `editing.can_edit_many`, and the other
   templates ask through the global. Replace the known-limitation line so it no longer cites
@@ -230,18 +230,30 @@ The change:
   `issues/pane-rights-before-render.md`. The gate requires `settle(` and
   `issues/pane-rights-before-render.md` in `AGENTS.md` and bans `issues/rights-before-render.md`
   there.
-- [ ] `docs/architecture.md`'s Editing paragraph: the same change, pointing to the rule, not
+- [x] `docs/architecture.md`'s Editing paragraph: the same change, pointing to the rule, not
   restating it.
-- [ ] The seed: `issues/pane-rights-before-render.md` from the `ISSUE.md` template
+- [x] The seed: `issues/pane-rights-before-render.md` from the `ISSUE.md` template
   (`status: unshaped`, `kind: refactor`, `appetite: small`, `lane: public`): the pane's four
   actions, each comment's control, attachments, the project form and the field picker still ask
   during render (GOAL Q1, ruled A); and its `ROADMAP.md` entry with `**Seed:**` pointing at it.
-- [ ] Human checklist (no gate sees it): § Invariants 2's new wording, `docs/architecture.md` and
+- [x] Human checklist (no gate sees it): § Invariants 2's new wording, `docs/architecture.md` and
   the `editing.py` docstring read plainly and agree with each other and the code.
-- [ ] Deferral ledger: walk P1's and this phase's bodies and the build's notes for "do not fix
+- [x] Deferral ledger: walk P1's and this phase's bodies and the build's notes for "do not fix
   here", "known limitation" or "left as a follow-up"; each needs an `issues/` file and a
   `ROADMAP.md` entry. The plan filed none; this phase files `pane-rights-before-render`.
-- [ ] Stage by path, never `-A` (code-build Step 6).
+- [x] Stage by path, never `-A` (code-build Step 6).
+- **Amendment (build, P2):** the pane's allow-list in `tests/test_row_rights.py` names the
+  pane's own templates (`task_detail.html` and the parts it alone includes, the comments, the
+  attachments, the picker, `subtask.html`, and `attachments/changed.html` for its history's
+  restore ask) and leaves out the layout and the sidebar. Both ask nothing, and every block of a
+  full page renders with the layout on the stack, so listing them would have let a full page's
+  header and rows ask unsettled: a strictly tighter check than PLAN § 6 wrote. The row
+  fragments in `routes/tasks.py` and `routes/attachments.py` settle through one helper beside
+  `row_context`, `settle_rows`, which passes the row ids and the project `row_context` kept to
+  `http.settle`; it decides nothing. Red on base (`.local/`, not committed): the counts
+  (project 9 → 85 rights statements at N = 2 → 40, team 6 → 120, My Tasks 6 → 120), the
+  settled keys (30 of 32 cases; the two empty My Tasks ask nothing) and the set form (8, no
+  `can_edit_many`) red; the guard green. After: 6, 1 and 1 rights statements at both sizes.
 - **Verify:** ruff over the tree; `tests/test_row_html.py` and `tests/golden/` unchanged since P1
   (`git diff --quiet HEAD -- …` on the staged tree, HEAD being P1's commit); the full suite and the
   three modules by path with `CAIRN_GOLDEN` unset; the `AGENTS.md`, seed and ROADMAP text checks;

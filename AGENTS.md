@@ -190,17 +190,23 @@ never remove the old entry. Skills and templates cite this list and never copy i
   Every unsafe route, whether page, fragment, `/api/v1` or `/mcp`, calls `editing.require` before
   writing; a refusal is a 403 naming the rule. `tests/test_editing.py` walks every unsafe route and
   fails on one that doesn't ask; a new unsafe route joins its walk.
-- **Templates ask the same function** (`can_edit(id, kind)`), so a control appears only where the
-  route will take it; anything else renders as plain text with the view-only marks (design §3 →
-  Editing → The interface). Never a disabled control, never an error after the click.
+- **Templates draw from the same rule,** so a control appears only where the route will take it;
+  anything else renders as plain text with the view-only marks (design §3 → Editing → The
+  interface). Never a disabled control, never an error after the click. The list pages (a
+  project's list, a team's page, My Tasks) and every fragment that redraws a row read answers
+  their handler settled before rendering, with `http.settle(…)` from `editing.can_edit_many`, in
+  a number of statements that doesn't grow with rows: a page that draws more rows adds their ids
+  there, never a read in a template. The other templates ask the `can_edit(id, kind)` global as
+  they render.
 - **An API key carries exactly its owner's rights;** the MCP's tools call the same functions as
   `/api/v1`, as the key's owner. Nothing reaches the database around the rule.
 - **Every change to a project, a task or the shared field library writes activity rows** (who,
   when, what changed, before and after, `via_api`) in the same transaction as the change. A
   library change's row is in `field_activity` and belongs to its field (and option), never to a
   project, so a task's history never shows one.
-- Known limitation (recorded, not fixed): rights are read from SQLite during rendering →
-  `issues/rights-before-render.md`
+- Known limitation (recorded, not fixed): the task pane, comments, attachments, the project form
+  and the field picker still read rights from SQLite during rendering →
+  `issues/pane-rights-before-render.md`
 
 ### 3. The database (`src/cairn/db/__init__.py`, `src/cairn/db/migrate.py`, `src/cairn/db/migrations/`) — read before touching [human gate]
 

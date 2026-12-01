@@ -24,7 +24,7 @@ from cairn.db import activity, editing, projects, tasks, visibility
 from cairn.db.editing import Action
 from cairn.db.users import User
 from cairn.web.filters import today
-from cairn.web.http import DB, Form, FromQuery, actor, get, page, post
+from cairn.web.http import DB, Form, FromQuery, actor, get, page, post, settle
 
 # The groups, in the order they show; "done" appears only with completed tasks shown.
 GROUPS = (
@@ -72,6 +72,7 @@ def mine_page(
     request: Request, conn: sqlite3.Connection, *, completed: bool = False, **extra: Any
 ) -> Template:
     context = mine_context(conn, request.user, completed=completed)
+    settle(request, tasks=[row["id"] for _, _, rows in context["groups"] for row in rows])
     return page(request, "mine/list.html", **{**context, **extra})
 
 
