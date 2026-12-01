@@ -90,7 +90,9 @@ What later cycles can rely on, so they extend this rather than re-open it:
 
 ## Clarifications
 
-- **Q1:** [NEEDS CLARIFICATION: how far does "settled before rendering" reach?]
+- **Q1 (2026-12-01, resolved: A):** how far does "settled before rendering" reach? **Ruled (A),
+  foreman, small-seed gate: the three list pages in full and every fragment that redraws a row;
+  the rest keep asking during render, with a seed filed for them.**
   Task rows are what grows with a page and what cycles 5–7 multiply. Other templates also ask
   the global during rendering: the task pane (four actions on one task), each comment's edit
   control, attachments, the project form, and the field picker.
