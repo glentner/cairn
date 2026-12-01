@@ -814,6 +814,8 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         # Uploads are multipart; refused before the body is read, so any body will do.
         ("POST", f"{v1}/tasks/{{task_id:int}}/attachments"): None,
         ("POST", f"{v1}/projects/{{project_id:int}}/attachments"): None,
+        # Venue is already one of Conference's columns: the rule is asked before the no-op.
+        ("POST", f"{v1}/projects/{{project_id:int}}/fields"): {"field_id": w.venue},
     }
 
     checked = []
@@ -847,6 +849,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     assert len(checked) >= 40
     assert ("PATCH", "/api/v1/tasks/{task_id:int}") in checked
     assert ("DELETE", "/api/v1/tasks/{task_id:int}/homes/{project_id:int}") in checked
+    assert ("POST", "/api/v1/projects/{project_id:int}/fields") in checked
     for path in ("/t/{task_id:int}/attachments", "/api/v1/tasks/{task_id:int}/attachments"):
         assert ("POST", path) in checked
     assert ("POST", "/a/{attachment_id:int}/trash") in checked

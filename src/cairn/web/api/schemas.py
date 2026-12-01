@@ -69,6 +69,10 @@ class NewLink(Struct, forbid_unknown_fields=True):
     name: str | None = None
 
 
+class NewColumn(Struct, forbid_unknown_fields=True):
+    field_id: int
+
+
 class AttachmentChanges(Struct, forbid_unknown_fields=True):
     name: str | UnsetType = UNSET
     trashed: bool | UnsetType = UNSET
@@ -193,6 +197,24 @@ class TaskDetail(Task):
     subtasks: list[Subtask] = []
     people: list[TaskPerson] = []
     comments: list[Comment] = []
+
+
+class FieldOption(Struct):
+    id: int
+    label: str
+    colour: str
+
+
+class CustomField(Struct):
+    """A field of the shared library: a number's places and unit (`unit` null when it has
+    none), null for every other type; a select's live options in order, `[]` for the rest."""
+
+    id: int
+    name: str
+    type: str  # text, number, date, datetime, single_select, multi_select, person
+    precision: int | None
+    unit: str | None
+    options: list[FieldOption]
 
 
 class Provider(Struct):

@@ -1270,7 +1270,7 @@ class Smoke:
             return seen
 
         seen = self.mcp(f"{key_id}.{secret}", work)
-        check(len(seen["tools"]) == 12, f"the tools: {sorted(seen['tools'])}")
+        check(len(seen["tools"]) == 14, f"the tools: {sorted(seen['tools'])}")
         made = seen["made"]
         check(made["title"] == BADGES and made["due_date"] == "2026-12-18", f"made: {made}")
         check(made["assignee"] == {"id": me, "name": ADMIN["name"]}, f"its assignee: {made}")

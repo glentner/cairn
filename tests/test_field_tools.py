@@ -12,6 +12,7 @@ MCP's tools, and asserts the same things of both; only the status code is the AP
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -57,6 +58,14 @@ class Api:
     def update_task(self, task_id: int, **changes: Any) -> Answer:
         return self._answer(self.call("PATCH", f"/tasks/{task_id}", changes))
 
+    def list_fields(self, project_id: int | None = None) -> Answer:
+        url = "/fields" if project_id is None else f"/projects/{project_id}/fields"
+        return self._answer(self.call("GET", url))
+
+    def add_field(self, project_id: int, field_id: int) -> Answer:
+        body = {"field_id": field_id}
+        return self._answer(self.call("POST", f"/projects/{project_id}/fields", body))
+
 
 class Mcp:
     """One person's calls through the MCP's tools, with a key minted in their settings."""
@@ -72,6 +81,14 @@ class Mcp:
 
     def update_task(self, task_id: int, **changes: Any) -> Answer:
         return self._answer("update_task", task_id=task_id, **changes)
+
+    def list_fields(self, project_id: int | None = None) -> Answer:
+        if project_id is None:
+            return self._answer("list_fields")
+        return self._answer("list_fields", project_id=project_id)
+
+    def add_field(self, project_id: int, field_id: int) -> Answer:
+        return self._answer("add_field_to_project", project_id=project_id, field_id=field_id)
 
 
 class Surface:
@@ -152,6 +169,20 @@ def field_rows(db, task_id: int) -> list[tuple[str, bool, Any]]:
 
 def activity_count(db) -> int:
     return db.read.execute("SELECT count(*) FROM activity").fetchone()[0]
+
+
+def columns(db, project_id: int) -> list[int]:
+    return [f.id for f in fields.columns(db.read, project_id)]
+
+
+def column_rows(db, project_id: int) -> list[tuple[bool, Any, Any]]:
+    """A project's column history, oldest first: (via_api, before, after)."""
+    rows = db.read.execute(
+        "SELECT via_api, before, after FROM activity WHERE target_kind = 'project'"
+        " AND target_id = ? AND field = 'column' ORDER BY id",
+        (project_id,),
+    ).fetchall()
+    return [(bool(r["via_api"]), json.loads(r["before"]), json.loads(r["after"])) for r in rows]
 
 
 # Values --------------------------------------------------------------------------------------
@@ -362,3 +393,207 @@ def test_update_task_describes_fields(client, browser, people):
         text = " ".join((DOCS / doc).read_text().split())
         for phrase in ("a field's id or its name", "an option's id or its label"):
             assert phrase in text, (doc, phrase)
+
+
+# Listing fields ------------------------------------------------------------------------------
+
+
+def test_list_fields(db, people, fields_world, surface):
+    """The library by name, and a project's fields in column order. Each field carries its
+    id, name and type, a number's places and unit, and a select's live options in order with
+    their ids, labels and colours. A private project's field stays out of reach of anyone
+    who can't see that project."""
+    ada_user, *_ = people
+    w = fields_world
+    with db.write() as conn:  # a field Ada made that no project shows yet, a number with no unit
+        seats = fields.create(
+            conn, name="Seats", type="number", created_by=ada_user.id, settings={"precision": 0}
+        )
+    ada, bo = surface("ada"), surface("bo")
+
+    library = ada.list_fields()
+    assert library.ok, library.error
+    if surface.name == "api":
+        assert library.status == 200
+    by_name = {f["name"]: f for f in library.data}
+    assert [f["name"] for f in library.data] == [
+        "Decide by",
+        "Hours",
+        "Lead",
+        "Mood",
+        "Seats",
+        "Stage",
+        "Tags",
+        "Venue",
+    ]
+    assert by_name["Stage"] == {
+        "id": w.stage,
+        "name": "Stage",
+        "type": "single_select",
+        "precision": None,
+        "unit": None,
+        "options": [
+            {"id": w.draft, "label": "Draft", "colour": "sky"},
+            {"id": w.review, "label": "Review", "colour": "lilac"},
+            {"id": w.final, "label": "Final", "colour": "mint"},
+        ],
+    }
+    assert by_name["Hours"] == {
+        "id": w.hours,
+        "name": "Hours",
+        "type": "number",
+        "precision": 1,
+        "unit": "h",
+        "options": [],
+    }
+    assert by_name["Seats"] == {
+        "id": seats,
+        "name": "Seats",
+        "type": "number",
+        "precision": 0,
+        "unit": None,
+        "options": [],
+    }
+    assert by_name["Venue"]["type"] == "text" and by_name["Venue"]["options"] == []
+    assert by_name["Venue"]["precision"] is None and by_name["Venue"]["unit"] is None
+    assert [o["label"] for o in by_name["Tags"]["options"]] == [
+        "Catering",
+        "AV",
+        "Signage",
+        "Badges",
+        "badges",
+    ]  # Posters is archived
+
+    project = ada.list_fields(w.conference)
+    assert project.ok, project.error
+    assert [f["id"] for f in project.data] == [
+        w.venue,
+        w.stage,
+        w.hours,
+        w.decide,
+        w.lead,
+        w.tags,
+    ]
+    assert project.data[1] == by_name["Stage"]
+
+    # Bo can't see Sketches: its field isn't in his library, and its list is "not found".
+    assert not {"Mood", "Seats"} & {f["name"] for f in bo.list_fields().data}
+    hidden = bo.list_fields(w.sketches)
+    assert not hidden.ok and hidden.error == "not found"
+    if surface.name == "api":
+        assert hidden.status == 404
+
+
+# Adding a library field to a project ---------------------------------------------------------
+
+
+def test_add_field_to_project(db, people, fields_world, surface):
+    """A field from the caller's library becomes the project's last column, the project's
+    history says so through the API, and the answer is the project's fields."""
+    _ada, bo, *_ = people
+    w = fields_world
+    inbox = w.inbox[bo.id]
+    bo_surface = surface("bo")
+
+    hours = bo_surface.add_field(inbox, w.hours)
+    assert hours.ok, hours.error
+    if surface.name == "api":
+        assert hours.status == 201
+    assert [f["id"] for f in hours.data] == [w.hours]
+    assert hours.data[0]["unit"] == "h"
+
+    stage = bo_surface.add_field(inbox, w.stage)
+    assert stage.ok, stage.error
+    assert [f["name"] for f in stage.data] == ["Hours", "Stage"]
+    assert stage.data[1]["options"][0] == {"id": w.draft, "label": "Draft", "colour": "sky"}
+    assert columns(db, inbox) == [w.hours, w.stage]
+    assert column_rows(db, inbox) == [
+        (True, None, {"field": w.hours}),
+        (True, None, {"field": w.stage}),
+    ]
+
+
+def test_adding_a_shown_field_changes_nothing(db, fields_world, surface):
+    """Adding a field the project already shows changes nothing and logs nothing; the answer
+    is the project's fields, as they were."""
+    w = fields_world
+    ada = surface("ada")
+    listed = ada.list_fields(w.conference)
+    before, logged = unchanged(db), activity_count(db)
+
+    again = ada.add_field(w.conference, w.venue)
+    assert again.ok, again.error
+    if surface.name == "api":
+        assert again.status == 201
+    assert again.data == listed.data
+    assert unchanged(db) == before
+    assert activity_count(db) == logged
+
+
+# Bo sees Conference but doesn't edit it, and can't see Ada's private Sketches. The rule is
+# asked before the field is looked up, so a field id tells someone who can't edit nothing.
+ADDING_REFUSED = {
+    "unseen-project": (lambda w, bo: (w.sketches, w.venue), "not found", 404),
+    "unseen-field": (lambda w, bo: (w.inbox[bo.id], w.mood), "not found", 404),
+    "missing-field": (lambda w, bo: (w.inbox[bo.id], 999999), "not found", 404),
+    "not-an-editor": (
+        lambda w, bo: (w.conference, w.venue),
+        "Only this project's editors can change its columns.",
+        403,
+    ),
+    "not-an-editor-missing-field": (
+        lambda w, bo: (w.conference, 999999),
+        "Only this project's editors can change its columns.",
+        403,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(ADDING_REFUSED))
+def test_adding_refused(db, people, fields_world, surface, case):
+    """A project the caller can't see, or a field outside their library, is "not found", as
+    one that doesn't exist; a project they see but don't edit is the web's sentence. Nothing
+    is shown or logged."""
+    _ada, bo, *_ = people
+    w = fields_world
+    where, expected, status = ADDING_REFUSED[case]
+    project_id, field_id = where(w, bo)
+    bo_surface = surface("bo")
+    before, logged = unchanged(db), activity_count(db)
+
+    refused = bo_surface.add_field(project_id, field_id)
+    assert not refused.ok
+    assert refused.error == expected
+    if surface.name == "api":
+        assert refused.status == status
+    assert unchanged(db) == before
+    assert activity_count(db) == logged
+
+
+def test_list_and_add_describe_themselves(client, browser, people):
+    """The tool list says what each tool takes, who may call it and what it answers, and marks
+    listing read-only and adding as a change that isn't destructive and can be repeated. Both
+    docs name the tools and the routes."""
+    session = session_for(client, browser, "ada")
+    tools = {t.name: t for t in session.run(lambda s: s.list_tools())}
+
+    listing, adding = tools["list_fields"], tools["add_field_to_project"]
+    assert listing.annotations.read_only_hint is True
+    assert adding.annotations.read_only_hint is not True
+    assert adding.annotations.destructive_hint is False
+    assert adding.annotations.idempotent_hint is True
+    for phrase in ("library", "column order", "options", "precision", "unit", "project_id"):
+        assert phrase in listing.description, phrase
+    for phrase in ("last column", "editors", "library", "already", "list_fields"):
+        assert phrase in adding.description, phrase
+    assert listing.input_schema["properties"]["project_id"]["description"]
+    for argument in ("project_id", "field_id"):
+        assert adding.input_schema["properties"][argument]["description"], argument
+    assert set(adding.input_schema["required"]) == {"project_id", "field_id"}
+
+    mcp_doc = (DOCS / "mcp.md").read_text()
+    for name in ("list_fields(project_id?)", "add_field_to_project(project_id, field_id)"):
+        assert name in mcp_doc, name
+    api_doc = (DOCS / "api.md").read_text()
+    for route in ("GET /fields", "GET /projects/{id}/fields", "POST /projects/{id}/fields"):
+        assert route in api_doc, route

@@ -67,6 +67,8 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `add_comment(task_id, body)` | Comment on a task. |
 | `list_attachments(task_id or project_id)` | A task's or a project's files and links. |
 | `add_link(url, task_id or project_id, title?)` | Attach a link. **Cairn never fetches it.** |
+| `list_fields(project_id?)` | Your field library by name; with `project_id`, that project's fields in column order. Each has its id, name, type, a number's `precision` and `unit`, and a select's live `options` (`{id, label, colour}`). |
+| `add_field_to_project(project_id, field_id)` | Show a field from your library as the project's last column; one it already shows changes nothing. Returns the project's fields. |
 
 `update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
 exactly as the task's `field_ids` shows it, and each value is typed as a task reads it, with a
@@ -82,8 +84,8 @@ A key carries exactly its owner's rights (B19): every tool goes through the same
 - **Seeing:** every public project and your own private ones; a task when one of its projects
   is visible. Anything else is the tool error `not found`, exactly like a task that doesn't
   exist.
-- **Changing:** a project's structure (its sections, creating tasks in it) is for its editors
-  and admins; a task's content (title, notes, dates, custom-field values, completing) for its
+- **Changing:** a project's structure (its sections, its columns, creating tasks in it) is for
+  its editors and admins; a task's content (title, notes, dates, custom-field values, completing) for its
   assignee, its owning team's members, its projects' editors and admins; its assignee and team
   for its projects' editors and admins;
   comments for anyone who sees the task. A refusal is a tool error with the rule's sentence,

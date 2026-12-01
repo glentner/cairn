@@ -38,10 +38,10 @@ only projects you can see.
 Exactly what you could change on the web: an API key carries its owner's rights. Seeing a
 public project is not editing it.
 
-- **A project and its structure** (name, colour, icon, archiving, sections, creating tasks in
-  it, adding a task to it or taking one out, moving tasks in it): its *project editors*, who are
-  its owner, the people and teams listed in its settings under Editors, and admins. Public or
-  private is the owner's alone.
+- **A project and its structure** (name, colour, icon, archiving, sections, its columns,
+  creating tasks in it, adding a task to it or taking one out, moving tasks in it): its
+  *project editors*, who are its owner, the people and teams listed in its settings under
+  Editors, and admins. Public or private is the owner's alone.
 - **A task's content** (title, notes, dates, custom-field values, completing, comments aside):
   its assignee, the members of its owning team, the project editors of any of its projects, and
   admins. A subtask counts its parent's assignee and team too.
@@ -77,6 +77,9 @@ as made through the API.
 | `PATCH /projects/{id}` | Rename, restyle, archive it, or make it public or private (403 unless allowed). |
 | `POST /projects/{id}/sections` | Add a section at the end (201; project editors). |
 | `POST /projects/{id}/tasks` | Add a task (201; project editors). |
+| `GET /fields` | Your field library, by name: the fields you made and those a project you can see shows. |
+| `GET /projects/{id}/fields` | A project's fields, in column order. |
+| `POST /projects/{id}/fields` | Show a field from your library as its last column: `{field_id}`; answers with its fields (201; project editors). |
 | `GET /tasks/{id}` | One task, with subtasks, people and comments. |
 | `PATCH /tasks/{id}` | Change a task (403 for a part you may not change). |
 | `POST /tasks/{id}/homes` | Add it to another project: `{project_id, section_id?}` (201; project editors). |
@@ -103,6 +106,14 @@ A task carries `id`, `title`, `notes` (Markdown), `parent_id`, `assignee` and `t
 `section` are its place there, and `fields` are that project's columns; elsewhere they are the
 columns of every home you can see. A select's value is `{id, label}` (a list for multi
 select), a person's `{id, name}`, a date `YYYY-MM-DD`; unset is null (or `[]`).
+
+A field carries `id`, `name`, `type` (`text`, `number`, `date`, `datetime`, `single_select`,
+`multi_select` or `person`), `precision` and `unit` (a number's decimal places and unit, null
+when it has no unit; null for every other type), and `options`: a select's live options in
+order, each `{id, label, colour}`, and `[]` for every other type. A project's fields are its
+columns, shared from one library: adding a field to a project is for its editors, and only a
+field in your library (`GET /fields`) can be added. A project you can't see, or a field outside
+your library, is a 404; adding a field the project already shows changes nothing.
 
 ## Writing
 

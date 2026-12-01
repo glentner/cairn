@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/mcp-field-tools
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -23,7 +23,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_values_by_id_name_and_label tests/test_field_tools.py::test_a_multi_select_takes_labels_and_replaces_the_set tests/test_field_tools.py::test_ids_keep_working_as_before tests/test_field_tools.py::test_a_key_of_digits_is_an_id_first tests/test_field_tools.py::test_a_refused_value_changes_and_logs_nothing tests/test_field_tools.py::test_values_need_the_right tests/test_field_tools.py::test_update_task_describes_fields tests/test_editing.py::test_every_write_route_asks_can_edit
 - id: P2
   name: Listing fields and showing a library field on a project
-  status: pending
+  status: done
   satisfies:
   - R5
   - R6
@@ -158,30 +158,30 @@ The change:
 column write shared through `show_field`.
 
 Tests first, red on the base:
-- [ ] The five P2 tests in PLAN § 2's table, in `tests/test_field_tools.py`.
-- [ ] `tests/test_editing.py`: add the body
+- [x] The five P2 tests in PLAN § 2's table, in `tests/test_field_tools.py`.
+- [x] `tests/test_editing.py`: add the body
   `("POST", f"{v1}/projects/{{project_id:int}}/fields"): {"field_id": w.venue}` and assert the
   route is in `checked`. `tests/test_mcp.py`: `TOOLS` gains `list_fields` and
   `add_field_to_project`; `test_refusals_carry_the_rule` gains Bo's `add_field_to_project` on
   Conference.
 
 The change:
-- [ ] `src/cairn/web/routes/fields.py`: extract `show_field(conn, who, project_id, field_id) ->
+- [x] `src/cairn/web/routes/fields.py`: extract `show_field(conn, who, project_id, field_id) ->
   bool` from `add_column`'s library branch; `add_column` calls it. Its behaviour, and its 400
   "Pick a field to add.", are unchanged.
-- [ ] `src/cairn/db/fields.py`: `options_of(conn, field_ids) -> dict[int, list[Row]]`, live
+- [x] `src/cairn/db/fields.py`: `options_of(conn, field_ids) -> dict[int, list[Row]]`, live
   options in position order, one query (`json_each`, as `VALUES_QUERY` does).
-- [ ] `src/cairn/web/api/schemas.py`: `NewColumn{field_id}`; answered `FieldOption{id, label,
+- [x] `src/cairn/web/api/schemas.py`: `NewColumn{field_id}`; answered `FieldOption{id, label,
   colour}` and `CustomField{id, name, type, precision, unit, options}` (PLAN § 2 → Listing).
-- [ ] `src/cairn/web/api/fields.py` (new; module docstring): the shape of a field,
+- [x] `src/cairn/web/api/fields.py` (new; module docstring): the shape of a field,
   `library_for`, `columns_for`, `add_field_to_project` in PLAN's order (`project_or_404` →
   the rule inside the write → `usable` else 404 → `show_field`), and the three routes with
   `cairn.web.http`'s decorators. `ROUTES` joins in `src/cairn/web/api/__init__.py`.
-- [ ] `src/cairn/web/mcp.py`: `tool()` gains `idempotent`; `list_fields(project_id=None)`
+- [x] `src/cairn/web/mcp.py`: `tool()` gains `idempotent`; `list_fields(project_id=None)`
   read-only and `add_field_to_project` idempotent, each with a docstring saying what it does,
   who may call it and what it answers, and described arguments. The module docstring names
   `api.fields`.
-- [ ] Docs in this commit: `docs/api.md` (the three routes' rows, and what a field carries),
+- [x] Docs in this commit: `docs/api.md` (the three routes' rows, and what a field carries),
   `docs/mcp.md` (the two tools' rows; the Rights list names a project's columns),
   `docs/architecture.md` (the `api/` line, and the MCP paragraph names `api.fields`, as the
   gate checks).

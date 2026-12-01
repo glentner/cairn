@@ -14,10 +14,11 @@ every request from that address is a 429 until the window passes; a right key co
 since a standing connection sends the key on every call.
 
 **Rights.** A tool acts as the key's owner, exactly: the same functions as `/api/v1`
-(`cairn.web.api.read`, `.write`, `.attachments`), so visibility (`cairn.db.visibility`) and
-B19's `can_edit` decide, and every change is in the activity log with `via_api`. A refusal is
-a tool error carrying the API's sentence: "not found" for anything missing or invisible, the
-rule's words for a change the owner may not make, the reason for a change that can't be stored.
+(`cairn.web.api.read`, `.write`, `.attachments`; `cairn.web.api.fields` for custom fields), so
+visibility (`cairn.db.visibility`) and B19's `can_edit` decide, and every change is in the
+activity log with `via_api`. A refusal is a tool error carrying the API's sentence: "not
+found" for anything missing or invisible, the rule's words for a change the owner may not
+make, the reason for a change that can't be stored.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ from cairn.db.attachments import Target
 from cairn.db.tasks import Invalid
 from cairn.db.users import User
 from cairn.web.api import attachments, read, schemas, token, write
+from cairn.web.api import fields as custom
 from cairn.web.http import client_ip
 from cairn.web.routes.projects import project_or_404
 
@@ -128,7 +130,11 @@ def _invalid(error: msgspec.ValidationError) -> str:
 
 
 def tool(
-    fn: Callable[..., Any] | None = None, *, read_only: bool = False, destructive: bool = False
+    fn: Callable[..., Any] | None = None,
+    *,
+    read_only: bool = False,
+    destructive: bool = False,
+    idempotent: bool = False,
 ) -> Any:
     """Register a tool, its refusals turned into tool errors carrying the API's sentences."""
 
@@ -147,8 +153,11 @@ def tool(
                 raise ToolError(_invalid(error)) from None
 
         # MCP's hints: read-only tools change nothing; a destructive one can overwrite or
-        # clear what's there (so a client may ask first); the rest only add.
+        # clear what's there (so a client may ask first); the rest only add. An idempotent
+        # one can be repeated with the same arguments and changes nothing the second time.
         annotations = {"readOnlyHint": True} if read_only else {"destructiveHint": destructive}
+        if idempotent:
+            annotations["idempotentHint"] = True
         return server.tool(run, annotations=annotations)
 
     return register(fn) if fn is not None else register
@@ -239,6 +248,26 @@ def list_attachments(
     mime and download (a path under /api/v1 for its bytes)."""
     c = caller()
     return plain(attachments.list_of(c.db.read, c.user, _target(task_id, project_id)))
+
+
+@tool(read_only=True)
+def list_fields(
+    project_id: Annotated[
+        int | None,
+        Field(description="A project's id, for its fields in column order; else your library."),
+    ] = None,
+) -> list[dict[str, Any]]:
+    """Custom fields. Without project_id, your library: the fields you may add to a project
+    (ones you made, and ones a project you can see shows), by name. With project_id, that
+    project's fields in column order. Each field has id, name, type (text, number, date,
+    datetime, single_select, multi_select or person), precision and unit (a number's decimal
+    places and unit, else null), and options: a select's live options in order, each
+    {id, label, colour}, else []. Use these names and labels, or the ids, in update_task's
+    fields."""
+    c = caller()
+    if project_id is None:
+        return plain(custom.library_for(c.db.read, c.user))
+    return plain(custom.columns_for(c.db.read, c.user, project_id))
 
 
 def _target(task_id: int | None, project_id: int | None) -> Target:
@@ -386,6 +415,19 @@ def add_link(
     target = _target(task_id, project_id)
     link = schemas.NewLink(url=url, name=title)
     return plain(attachments.link_on(c.db, c.user, c.who, target, link))
+
+
+@tool(idempotent=True)
+def add_field_to_project(
+    project_id: ProjectId,
+    field_id: Annotated[int, Field(description="A field's id, from list_fields().")],
+) -> list[dict[str, Any]]:
+    """Show a field from your library as a project's last column (the project's editors
+    only). A field the project already shows changes nothing. Returns the project's fields in
+    column order, as list_fields(project_id) gives them."""
+    c = caller()
+    custom.add_field_to_project(c.db, c.user, c.who, project_id, field_id)
+    return plain(custom.columns_for(c.db.read, c.user, project_id))
 
 
 def _detail(c: Caller, task_id: int) -> dict[str, Any]:

@@ -23,7 +23,8 @@ src/cairn/
     ├── assets.py       the static shell and its version, for pages and the service worker
     ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
     ├── routes/         one module per area, each ending in ROUTES = [...]
-    ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token
+    ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token,
+    │                   attachments, fields (the field library and a project's columns)
     ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
     ├── templates/      layouts/, components/ (one partial per component), and views
     └── static/         cairn.css, cairn.js, vendored htmx and SortableJS; the mark (cairn.svg),
@@ -79,8 +80,8 @@ app (`cairn.web.mcp`), stateless and answering JSON, its session manager run ins
 lifespan. Every request carries the API key itself (`Bearer ck_<id>.<secret>`), checked like
 the token exchange before any MCP; wrong keys count against `/mcp`'s own limit, per address,
 as at the exchange. Each tool calls the same functions as `/api/v1` (`api.read`, `api.write`,
-`api.attachments`) as the key's owner, so visibility and `can_edit` decide and changes log
-`via_api`. `/mcp` is outside CSRF and the session auth; `docs/mcp.md` is its guide.
+`api.attachments`, `api.fields`) as the key's owner, so visibility and `can_edit` decide and
+changes log `via_api`. `/mcp` is outside CSRF and the session auth; `docs/mcp.md` is its guide.
 
 **Attachments (B22).** A file's bytes live once in `CAIRN_DATA/files/<aa>/<sha256>`
 (`cairn.files.Store`), a `blob` row each; an `attachment` names a blob or carries a link, on a

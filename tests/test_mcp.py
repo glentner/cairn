@@ -40,6 +40,8 @@ TOOLS = {
     "add_comment",
     "list_attachments",
     "add_link",
+    "list_fields",
+    "add_field_to_project",
 }
 
 
@@ -467,6 +469,9 @@ def test_refusals_carry_the_rule(client, db, people, world, browser):
         ("add_link", "stray"): bo_mcp.refusal(
             "add_link", task_id=w.stray, url="https://example.org/x"
         ),
+        ("add_field_to_project", "project"): bo_mcp.refusal(
+            "add_field_to_project", project_id=w.conference, field_id=w.venue
+        ),
     }
     assert refused == {
         ("create_task", "project"): "Only this project's editors can change its tasks.",
@@ -486,6 +491,7 @@ def test_refusals_carry_the_rule(client, db, people, world, browser):
         ),
         ("add_link", "project"): refused[("add_link", "project")],
         ("add_link", "stray"): refused[("add_link", "stray")],
+        ("add_field_to_project", "project"): "Only this project's editors can change its columns.",
     }
     assert refused[("add_link", "project")].startswith("Only this project's editors")
     assert refused[("add_link", "stray")].startswith("Only the assignee, the owning team")

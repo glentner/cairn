@@ -5,9 +5,10 @@ A program mints a bearer token from an API key (`token`), then sends it as
 API tokens don't work on pages (`cairn.auth.sessions`); CSRF doesn't apply under `/api/`.
 
 Bodies both ways are msgspec Structs (`schemas`), shaped from rows in one place (`shape`).
-Reads are in `read`, writes in `write`. Errors are JSON, `{"error": "…"}`: 400 for a body or
-a change that can't be taken, 401 for no valid token, 403 for a change the caller may not
-make (B19's rule, in words), 404 for anything missing or invisible.
+Reads are in `read`, writes in `write`, custom fields (the library, a project's columns) in
+`fields`. Errors are JSON, `{"error": "…"}`: 400 for a body or a change that can't be taken,
+401 for no valid token, 403 for a change the caller may not make (B19's rule, in words), 404
+for anything missing or invisible.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from litestar import Request, Response, Router
 from litestar.exceptions import ClientException
 
 from cairn.db.tasks import Invalid
-from cairn.web.api import attachments, read, token, write
+from cairn.web.api import attachments, fields, read, token, write
 from cairn.web.routes.attachments import upload_router
 
 PREFIX = "/api/v1"
@@ -48,7 +49,13 @@ EXCEPTIONS = {ClientException: refused, Invalid: invalid}
 
 router = Router(
     path=PREFIX,
-    route_handlers=[*token.ROUTES, *read.ROUTES, *write.ROUTES, *attachments.ROUTES],
+    route_handlers=[
+        *token.ROUTES,
+        *read.ROUTES,
+        *write.ROUTES,
+        *attachments.ROUTES,
+        *fields.ROUTES,
+    ],
     exception_handlers=EXCEPTIONS,
 )
 

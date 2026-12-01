@@ -134,8 +134,7 @@ def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) 
             if existing is None or not fields.usable(db.read, request.user.id, existing):
                 raise tasks.Invalid("Pick a field to add.")
             with db.write() as conn:
-                if fields.add_column(conn, project_id, existing):
-                    activity.project(conn, who, project_id, "column", None, {"field": existing})
+                show_field(conn, who, project_id, existing)
         else:
             kind = data.get("type", "")
             settings = fields.clean_settings(kind, data)
@@ -173,6 +172,20 @@ def _option_created(conn: sqlite3.Connection, who: Actor, option_id: int) -> Non
     option = fields.option(conn, option_id)
     made = {"label": option["label"], "colour": option["colour"]}
     activity.field(conn, who, option["field_id"], "created", None, made, option_id=option_id)
+
+
+def show_field(conn: sqlite3.Connection, who: Actor, project_id: int, field_id: int) -> bool:
+    """Show a library field as the project's last column and log it in the project's history;
+    False, with nothing logged, when the project already shows it.
+
+    The one write behind adding a column, shared by the "+" dialog and the API's
+    `add_field_to_project`. The caller has asked the rule (the project's columns) and checked
+    the field is in the person's library: each surface answers those its own way.
+    """
+    if not fields.add_column(conn, project_id, field_id):
+        return False
+    activity.project(conn, who, project_id, "column", None, {"field": field_id})
+    return True
 
 
 def _labels(text: str) -> list[str]:
