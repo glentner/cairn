@@ -676,13 +676,17 @@ def test_project_editor_rows_name_one_user_or_one_team(db, people, world):
 
 
 def test_editing_queries_use_indexes(db, people, world):
-    """The rule answers every row of a list, so its lookups must be index searches."""
+    """The rule answers every row of a list, so its lookups must be index searches. A plan names
+    a table by the alias the query gives it, so a plan may scan only what the query builds
+    itself (its `WITH` tables and `json_each`'s ids), and a scan of anything else fails."""
     _, bo, _, _ = people
     ids = json.dumps([world.owned, world.stray])
     params = {"me": bo.id, "admin": 0, "target": world.owned, "ids": ids}
     for query in (editing._EDITS_A_HOME, editing._EDITABLE_TASKS, editing._HOME_NOT_EDITED):
-        plan = " ".join(r["detail"] for r in db.read.execute(f"EXPLAIN QUERY PLAN {query}", params))
-        assert not re.search(r"\bSCAN (task|project|project_editor|task_home)\b", plan), plan
+        plan = [r["detail"] for r in db.read.execute(f"EXPLAIN QUERY PLAN {query}", params)]
+        built = {"json_each", *re.findall(r"\b(\w+)(?:\([\w\s,]*\))? AS \(", query)}
+        stray = set(re.findall(r"\bSCAN (?:TABLE )?(\w+)", "\n".join(plan))) - built
+        assert plan and not stray, f"scans {sorted(stray)}:\n" + "\n".join(plan)
     history = "SELECT * FROM activity WHERE target_kind = 'task' AND target_id = 1 ORDER BY id DESC"
     plan = " ".join(r["detail"] for r in db.read.execute(f"EXPLAIN QUERY PLAN {history}"))
     assert "activity_target" in plan and "TEMP B-TREE" not in plan

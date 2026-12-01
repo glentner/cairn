@@ -3,10 +3,10 @@ slug: rights-before-render
 title: Settle editing rights before rendering
 kind: refactor
 appetite: small
-status: in_progress
+status: in_review
 branch: refactor/rights-before-render
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -21,7 +21,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && git diff --quiet HEAD -- src && test -f tests/golden/rows/rights.json && env -u CAIRN_GOLDEN uv run pytest && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_row_html.py && sh spec/rights-before-render/remediation/C1-F2-fixtures-named.sh && git diff --quiet HEAD -- tests/golden tests/test_row_html.py && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_row_rights.py tests/test_row_html.py tests/test_editing.py && ! grep -q 'issues/rights-before-render.md' AGENTS.md && grep -q 'settle(' AGENTS.md && test -f issues/pane-rights-before-render.md && grep -q 'issues/pane-rights-before-render.md' AGENTS.md && grep -q 'issues/pane-rights-before-render.md' ROADMAP.md && uv run python -m tests.browser.smoke
 - id: P2
   name: Settle row answers in the handler
-  status: in_progress
+  status: done
   satisfies:
   - R1
   - R2
@@ -269,6 +269,27 @@ The change:
   (project 9 → 85 rights statements at N = 2 → 40, team 6 → 120, My Tasks 6 → 120), the
   settled keys (30 of 32 cases; the two empty My Tasks ask nothing) and the set form (8, no
   `can_edit_many`) red; the guard green. After: 6, 1 and 1 rights statements at both sizes.
+- **Amendment (remediation, review cycle 1, F1):** reopened, since this phase moved the index
+  gate onto the aliased set query, whose plan names `task` as `t`.
+  - [x] `test_editing_queries_use_indexes`: a plan may scan only what its query builds (its
+    `WITH` tables, read from the query text, and `json_each`); any other name after `SCAN`,
+    whatever the alias, fails, and the message names it. Fails closed on an alias it doesn't
+    know. No production change.
+  - [x] Red against E3 (the walk started from every task: `scans ['t']`), green on HEAD's
+    source; HEAD's regex passed E3.
+  - [x] Sweep (`.local/remediation1/mutants.py`, not committed; verdicts from pytest's exit
+    code and JUnit collected count): 14 mutants that scan, over the walk's start (E3, `+t.id`,
+    widened by an unindexed column), its join (`+t.id`, `CROSS JOIN`) and the filters (the
+    outer ids, dropped or `+t.id`; the home, home-to-project, team and visibility filters of
+    the set query; the editor-team filter of all three queries; both single-home queries),
+    all killed by the pin; HEAD's regex passed every one. Four pass the pin and all three
+    rights modules, recorded as equivalent: the start as a join from `ids` and the step's
+    join written the other way round (the same plan); `+pe.project_id` (SQLite turns to the
+    editor table's user and team indexes, a search by the viewer's grants); and the start
+    widened by `OR t.parent_id IS NULL`, which reads every top-level task through
+    `task_parent`: an index search, not a scan, so outside what a plan gate can see, and
+    the extra roots change no answer.
+  - [x] Gate retuned by adding the pin by its node id.
 - **Verify:** ruff over the tree; `tests/test_row_html.py` and `tests/golden/` unchanged since P1
   (`git diff --quiet HEAD -- …` on the staged tree, HEAD being P1's commit); the full suite and the
   three modules by path with `CAIRN_GOLDEN` unset; the `AGENTS.md`, seed and ROADMAP text checks;
