@@ -126,3 +126,71 @@ Each item survives the full suite (`mutants/sweep-full.log`):
   - then a second review.
 - **The gate holds until publish:** the maintainer signs off again in `REVIEW.md` after review
   cycle 2.
+
+## Review cycle 2 — changes-requested (2026-12-01)
+
+- **Reviewed commit:** 8127fe4 · **Mode:** a fresh blind pass over the full spec-excluded diff,
+  with the maintainer's ambiguous-name ruling given as contract.
+- **Cycle 1's F1–F4 are closed on their main paths.** The API and the MCP answer alike on 28
+  refusals, 17 kinds of 400, and every value shape.
+- **Verification:** `pytest` exits 0 (459 tests). Three probe worlds on real HTTP and the MCP
+  client, with four invented people. 78 mutants: 70 killed, 8 survived.
+- **The branch was rebased onto `main` `3ee2c38` after this review** (`rights-before-render`
+  landed). There were no conflicts.
+
+### [MEDIUM/CONFIRMED] F5: `add_field_to_project` over the MCP takes arguments the API refuses
+
+- **Where:** `src/cairn/web/mcp.py:507-510`. pydantic's lax `int` takes `true` as `1`.
+- **Failure scenario:** `add_field_to_project(field_id=True)` adds field 1 and logs it. The API
+  answers 400. The same class appears in `create_field(options=None)` (the MCP creates, the API
+  gives 400), and in unknown arguments and `null` name or type, which get pydantic's words instead
+  of the API's.
+- **Routing (the class):** every argument of every tool this cycle adds or changes
+  (`update_task`'s `fields`, `create_field`, `add_field_to_project`, `list_fields`) reaches the
+  API's own conversion uncoerced. Each tool accepts exactly what its route accepts, and refuses
+  in the route's words. Pin the accepted and the refused inputs on both surfaces.
+
+### [MEDIUM/CONFIRMED] F6: "only `null` clears" is false; a blank select label clears
+
+- **Where:** `docs/api.md:170`, `src/cairn/web/api/write.py:17` (the claim); `write.py:210` and
+  `:270` (the behaviour).
+- **Failure scenario:** `""` clears text, selects, dates and numbers. `"   "` as a select label
+  clears the stored option and logs the clear, though it names no live option.
+- **Routing:** ruled at the human gate (2026-12-01).
+  - An empty string clears text, date and number values, as on `main`, and the docs say so.
+  - A blank or whitespace-only select or multi-select label is refused as naming no option, with
+    nothing changed.
+  - `null` clears every type.
+  - Pin each on both surfaces.
+
+### [MEDIUM/CONFIRMED] F7: a name exactly as `field_ids` shows it can be refused
+
+- **Where:** `src/cairn/web/api/write.py:183-190` (`_field_for`).
+- **Failure scenario:** a field literally named `Stage #2` (where field 2 is also called Stage)
+  is refused as ambiguous, and the refusal suggests the key it just refused.
+- **Routing (the class):** a key that equals exactly one key the task's `field_ids` shows always
+  resolves to that field. Ambiguity applies only to a bare name that more than one field
+  carries. Every key a refusal suggests resolves. Pin both.
+
+### [LOW–MEDIUM/CONFIRMED] F8: four rules the code keeps but no test pins
+
+- **`key-sees-private-homes` (MEDIUM, guards § 1):** keys resolve only against fields in homes
+  the caller can see. Pin it with a task that has a home the caller can't see: name, id and
+  `Name #<id>` are each refused as missing, with nothing changed.
+- **`list-options-by-id` (LOW, R7):** options are listed in display order after a move.
+- **`key-unicode-digits` (LOW, R2):** a key of non-ASCII digits is a name, not an id.
+- **`shape-person-object-refused` (LOW, Q6):** a person's `{id, name}` object is still taken.
+
+### Observations (not findings)
+
+- The test expectations for types and colours read `fields.TYPES` and `COLOURS`. Replace them
+  with the contract's literal lists while in that file.
+- `{"id": "5"}` objects, bool ids, and the order of 409 against 400 are unordered by the
+  contract. No routing.
+
+## Human gate (cycle 2)
+
+- **Triggered:** F5 cites `src/cairn/web/mcp.py`.
+- **The maintainer ruled the remediation on 2026-12-01:** fix all of the above, with F6 as
+  routed. Cycle 3 is scoped to verifying these findings' remediation.
+- **Cycle 3 is the last before escalation.**
