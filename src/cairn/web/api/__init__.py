@@ -8,7 +8,8 @@ Bodies both ways are msgspec Structs (`schemas`), shaped from rows in one place 
 Reads are in `read`, writes in `write`, custom fields (the library, a project's columns) in
 `fields`. Errors are JSON, `{"error": "…"}`: 400 for a body or a change that can't be taken,
 401 for no valid token, 403 for a change the caller may not make (B19's rule, in words), 404
-for anything missing or invisible.
+for anything missing or invisible, 409 for a new field whose name is already in the caller's
+library (with that field's `field_id`).
 """
 
 from __future__ import annotations
@@ -45,7 +46,14 @@ def invalid(request: Request, exc: Invalid) -> Response:
     return Response({"error": str(exc)}, status_code=400)
 
 
-EXCEPTIONS = {ClientException: refused, Invalid: invalid}
+def taken(request: Request, exc: fields.Taken) -> Response:
+    """A new field's name already in the library: the field to add instead, by id."""
+    return Response({"error": str(exc), "field_id": exc.field_id}, status_code=409)
+
+
+# Litestar picks a handler by walking the exception's classes, so `Taken`'s wins over the
+# `Invalid` it is.
+EXCEPTIONS = {ClientException: refused, Invalid: invalid, fields.Taken: taken}
 
 router = Router(
     path=PREFIX,

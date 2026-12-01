@@ -69,6 +69,17 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `add_link(url, task_id or project_id, title?)` | Attach a link. **Cairn never fetches it.** |
 | `list_fields(project_id?)` | Your field library by name; with `project_id`, that project's fields in column order. Each has its id, name, type, a number's `precision` and `unit`, and a select's live `options` (`{id, label, colour}`). |
 | `add_field_to_project(project_id, field_id)` | Show a field from your library as the project's last column; one it already shows changes nothing. Returns the project's fields. |
+| `create_field(project_id, name, type, options?, precision?, unit?)` | Make a field on a project, as its last column. Returns the field as `list_fields` gives it. |
+
+**Custom fields.** A project shows fields from one shared library as its columns. Find them
+with `list_fields`; make one on a project with `create_field`, or show a field from your
+library on another project with `add_field_to_project`. Both are for the project's editors.
+`create_field` takes a `type` of `text`, `number`, `date`, `datetime`, `single_select`,
+`multi_select` or `person`; a number's `precision` (0 to 6) and `unit`; and a select's
+`options` in order, each a label or `{"label", "colour"}`, the colour one of `sky`, `lilac`,
+`rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand` or `slate`
+(else the next round the wheel). A name already in your library, ignoring case, is refused
+with that field's id, so you add that one instead; a blank or repeated label is refused too.
 
 `update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
 exactly as the task's `field_ids` shows it, and each value is typed as a task reads it, with a
@@ -85,10 +96,10 @@ A key carries exactly its owner's rights (B19): every tool goes through the same
   is visible. Anything else is the tool error `not found`, exactly like a task that doesn't
   exist.
 - **Changing:** a project's structure (its sections, its columns, creating tasks in it) is for
-  its editors and admins; a task's content (title, notes, dates, custom-field values, completing) for its
-  assignee, its owning team's members, its projects' editors and admins; its assignee and team
-  for its projects' editors and admins;
-  comments for anyone who sees the task. A refusal is a tool error with the rule's sentence,
+  its editors and admins; a task's content (title, notes, dates, custom-field values,
+  completing) for its assignee, its owning team's members, its projects' editors and admins;
+  its assignee and team for its projects' editors and admins; comments for anyone who sees
+  the task. A refusal is a tool error with the rule's sentence,
   the same one the web page shows ("Only the project's editors can change who this task is
   assigned to."), and changes nothing. If any part of an `update_task` is refused, none of it
   is made.

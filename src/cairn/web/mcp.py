@@ -28,7 +28,7 @@ import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 import anyio
 import msgspec
@@ -39,7 +39,7 @@ from litestar import Request, asgi
 from litestar.exceptions import NotFoundException, PermissionDeniedException
 from litestar.handlers import ASGIRouteHandler
 from litestar.types import Receive, Scope, Send
-from pydantic import Field
+from pydantic import ConfigDict, Field
 from starlette.applications import Starlette
 
 from cairn import __version__
@@ -47,10 +47,12 @@ from cairn.auth import limits
 from cairn.db import Database, api_keys, users
 from cairn.db.activity import Actor
 from cairn.db.attachments import Target
+from cairn.db.fields import TYPES
 from cairn.db.tasks import Invalid
 from cairn.db.users import User
 from cairn.web.api import attachments, read, schemas, token, write
 from cairn.web.api import fields as custom
+from cairn.web.filters import COLOURS
 from cairn.web.http import client_ip
 from cairn.web.routes.projects import project_or_404
 
@@ -82,10 +84,17 @@ exist.
 
 Changing (a refused change says who may make it, and changes nothing):
 - A project's structure (sections, creating tasks in it): its editors, and admins.
-- A task's content (title, notes, dates, completing it): its assignee, its owning team's
-  members, the editors of its projects, and admins.
+- A project's columns (creating a field there, adding one): its editors, and admins.
+- A task's content (title, notes, dates, custom-field values, completing it): its assignee,
+  its owning team's members, the editors of its projects, and admins.
 - A task's assignee and team: the editors of its projects, and admins.
 - Comments: anyone who can see the task.
+
+Custom fields: a project shows fields from a shared library as columns. list_fields finds
+them; create_field makes one on a project, add_field_to_project shows a library field on
+another. A task's values are set with update_task(fields=…), by a field's id or its name as
+the task's field_ids shows it; a select's option by id or label. Making or adding a column is
+for the project's editors, and admins; a task's values are its content.
 
 Every id is an integer from these tools. Dates are YYYY-MM-DD. Every change you make is
 recorded in the task's history as made through the API.
@@ -119,9 +128,10 @@ def caller() -> Caller:
 
 
 def _invalid(error: msgspec.ValidationError) -> str:
-    """msgspec's reason in the API's words: "due_date: Dates are YYYY-MM-DD."."""
+    """msgspec's reason in the API's words: "due_date: Dates are YYYY-MM-DD.", and inside a
+    list as the API says it too: "options[1].label: Expected `str`, got `int`"."""
     message = str(error)
-    where = re.search(r" - at `\$\.(\w+)`$", message)
+    where = re.search(r" - at `\$\.([^`]+)`$", message)
     if where:
         message = message[: where.start()]
     if "RFC3339 encoded date" in message:
@@ -175,6 +185,33 @@ ProjectId = Annotated[int, Field(description="The project's id (from list_projec
 Completed = Annotated[bool, Field(description="Include completed tasks too.")]
 Day = Annotated[str | None, Field(description="A date, YYYY-MM-DD.")]
 Clearable = Literal["section_id", "assignee_id", "team_id", "due_date", "start_date"]
+# A type or a colour is a string whose schema lists the choices; Cairn checks it, as the API
+# does, so a wrong one gets the API's sentence and a new type joins by being added to TYPES.
+Kind = Annotated[
+    str,
+    Field(
+        description="The field's type: text, number, date, datetime (wall clock),"
+        " single_select, multi_select or person.",
+        json_schema_extra={"enum": list(TYPES)},
+    ),
+]
+Colour = Annotated[
+    str,
+    Field(
+        description="One of the twelve colours; else the next one round the wheel.",
+        json_schema_extra={"enum": list(COLOURS)},
+    ),
+]
+
+
+class Option(TypedDict):
+    """An option and its colour."""
+
+    # Unknown keys are kept, not dropped, so they reach the API's body and it refuses them.
+    __pydantic_config__ = ConfigDict(extra="allow")  # type: ignore[misc]
+
+    label: str
+    colour: NotRequired[Colour]
 
 
 # Reads -----------------------------------------------------------------------------------
@@ -415,6 +452,48 @@ def add_link(
     target = _target(task_id, project_id)
     link = schemas.NewLink(url=url, name=title)
     return plain(attachments.link_on(c.db, c.user, c.who, target, link))
+
+
+@tool
+def create_field(
+    project_id: ProjectId,
+    name: Annotated[
+        str, Field(description="Its name, as its column shows it (60 characters at most).")
+    ],
+    type: Kind,
+    options: Annotated[
+        list[str | Option] | None,
+        Field(
+            description="A select's options in order, each a label or {label, colour}"
+            " (up to 100; no blank or repeated labels). Only for a select."
+        ),
+    ] = None,
+    precision: Annotated[
+        int | None, Field(description="A number's decimal places, 0 to 6 (default 0).")
+    ] = None,
+    unit: Annotated[
+        str | None, Field(description='A number\'s unit, 8 characters at most ("h", "$").')
+    ] = None,
+) -> dict[str, Any]:
+    """Make a custom field on a project (its editors only): it joins the shared library and
+    shows as the project's last column. Its name must be new to your library, ignoring case:
+    if list_fields() already has a field of that name, the refusal names its id, so add that
+    one with add_field_to_project instead. Returns the new field as list_fields gives it, with
+    its options' ids, labels and colours."""
+    c = caller()
+    new = msgspec.convert(
+        _given(
+            project_id=project_id,
+            name=name,
+            type=type,
+            options=options,
+            precision=precision,
+            unit=unit,
+        ),
+        schemas.NewField,
+    )
+    field_id = custom.create_field(c.db, c.user, c.who, new)
+    return plain(custom.one(c.db.read, field_id))
 
 
 @tool(idempotent=True)

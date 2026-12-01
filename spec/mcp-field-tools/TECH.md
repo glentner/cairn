@@ -3,10 +3,10 @@ slug: mcp-field-tools
 title: Custom fields through the MCP and /api/v1
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/mcp-field-tools
 base: main
-current_phase: P3
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -37,7 +37,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_list_fields tests/test_field_tools.py::test_add_field_to_project tests/test_field_tools.py::test_adding_a_shown_field_changes_nothing tests/test_field_tools.py::test_adding_refused tests/test_field_tools.py::test_list_and_add_describe_themselves tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'api.fields' docs/architecture.md && grep -q 'add_field_to_project' docs/mcp.md && grep -q '/projects/{id}/fields' docs/api.md
 - id: P3
   name: Creating a field, and the smoke drives the tools end to end
-  status: pending
+  status: done
   satisfies:
   - R3
   - R4
@@ -204,45 +204,49 @@ Precondition: this phase calls cycle 1's `_created`. Rebase onto `main` once
 `fix/field-library-activity` has landed (the gate's first check is its migration's file).
 
 Tests first, red on the base:
-- [ ] The six P3 tests in PLAN § 2's table. `test_the_web_still_shares_names_and_drops_blank_labels`
+- [x] The six P3 tests in PLAN § 2's table. `test_the_web_still_shares_names_and_drops_blank_labels`
   is a pin and is green on the base.
-- [ ] `tests/test_editing.py`: the body
+- [x] `tests/test_editing.py`: the body
   `("POST", f"{v1}/fields"): {"project_id": w.conference, "name": "x", "type": "text"}`, and the
   route asserted in `checked`. `tests/test_mcp.py`: `TOOLS` gains `create_field`;
   `test_refusals_carry_the_rule` gains Bo's `create_field` on Conference.
 
 The change:
-- [ ] `src/cairn/web/routes/fields.py`: extract `make_field(conn, who, project_id, *, name, kind,
+- [x] `src/cairn/web/routes/fields.py`: extract `make_field(conn, who, project_id, *, name, kind,
   settings, options, created_by) -> int` from `add_column`'s new-field branch (create, options
   in order, `_created`, `show_field`). `add_column` builds `(label, COLOURS[i % 12])` pairs from
   `_labels` and calls it. Its behaviour and cycle 1's log rows are unchanged.
-- [ ] `src/cairn/web/api/schemas.py`: `NewOption{label, colour?}`, `NewField{project_id, name,
+- [x] `src/cairn/web/api/schemas.py`: `NewOption{label, colour?}`, `NewField{project_id, name,
   type, options: list[str | NewOption] = [], precision?, unit?}`, both
   `forbid_unknown_fields`.
-- [ ] `src/cairn/web/api/fields.py`: `Taken(Invalid)` carrying `field_id`; the strict clean
+- [x] `src/cairn/web/api/fields.py`: `Taken(Invalid)` carrying `field_id`; the strict clean
   (type from `fields.TYPES`; `clean_name`; `clean_settings`, and places or unit refused off a
   number; options refused off a select, labels cleaned, repeats ignoring case, colours from
   `COLOURS` or `COLOURS[i % 12]`, more than `OPTIONS_MAX` refused before any write); the
   library check (409); `create_field` in PLAN's order; the `POST /fields` route.
   `src/cairn/web/api/__init__.py`: `taken()` answers `409 {"error", "field_id"}`; `Taken` joins
   `EXCEPTIONS`; the docstring lists 409.
-- [ ] `src/cairn/web/mcp.py`: `create_field(project_id, name, type, options=None,
+- [x] `src/cairn/web/mcp.py`: `create_field(project_id, name, type, options=None,
   precision=None, unit=None)`, a plain `@tool`. `type` and each option's `colour` are strings
   with a schema `enum` from `fields.TYPES` and `COLOURS`; `options` is `list[str | Option]`,
   `Option` a TypedDict that keeps extra keys. `_invalid` reads nested paths
   (`` " - at `\$\.([^`]+)`$" ``). `INSTRUCTIONS` gains PLAN § 2's custom-fields paragraph and
   the "Changing" line.
-- [ ] Docs in this commit: `docs/api.md` (`POST /fields`, the options' forms and colours, the
+- [x] Docs in this commit: `docs/api.md` (`POST /fields`, the options' forms and colours, the
   409 among the refusals), `docs/mcp.md` (`create_field`'s row; the custom-fields sentence).
-- [ ] `tests/browser/smoke.py` step 13: PLAN § 2 → The smoke, items 1–7, the tool count 15,
+- [x] `tests/browser/smoke.py` step 13: PLAN § 2 → The smoke, items 1–7, the tool count 15,
   screenshot `13-mcp-fields`, and the step's summary line naming what it did.
 - [ ] For a person (no gate sees these): read `list_tools()`'s output and `INSTRUCTIONS` as a
   model would; read the changed paragraphs of `docs/api.md` and `docs/mcp.md` in the docs'
   register; look at `13-mcp-fields` (the Booking and Room columns, the mint "Booked" pill).
-- [ ] Deferral ledger: walk P1–P3's bodies and commit bodies for "do not fix here", "known
+  Build read the tool list and `INSTRUCTIONS` as a model would (one fix: `Option`'s
+  docstring no longer carries a developer note into the schema) and the changed docs
+  paragraphs. Still open for a person: the `13-mcp-fields` screenshot, in the smoke's
+  output folder from the foreman's green run.
+- [x] Deferral ledger: walk P1–P3's bodies and commit bodies for "do not fix here", "known
   limitation", "left as a follow-up" and the like; each needs an `issues/{slug}.md` and a
   `ROADMAP.md` entry. This plan files none.
-- [ ] Suite time: `uv run pytest` on `main` and on this tree, back to back on one host; report
+- [x] Suite time: `uv run pytest` on `main` and on this tree, back to back on one host; report
   both, against PLAN § 5's estimate (+8–12 s), and the smoke's step 13 time.
 - **Verify:** the frontmatter's `verify:`. It is the profile's full verify (the smoke last),
   with cycle 1's file present, P3's tests and cycle 1's `tests/test_field_activity.py` by path,
@@ -252,6 +256,29 @@ The change:
 - **Touches:** `src/cairn/web/routes/fields.py`, `src/cairn/web/api/{fields,schemas,__init__}.py`,
   `src/cairn/web/mcp.py`, `docs/api.md`, `docs/mcp.md`, `tests/test_field_tools.py`,
   `tests/test_editing.py`, `tests/test_mcp.py`, `tests/browser/smoke.py`.
+
+**Amendment (2026-12-01): the gate's three reds, and the breaker override.** P3's `verify:`
+went red three times (`attempts: 3`). Lint, the suite and P3's tests were green each time, and
+every red was the browser smoke:
+1. step 13: the smoke's own `call()` helper took the tool's name as a keyword, which collided
+   with `create_field`'s `name` argument. Fixed in the run (the name is positional-only);
+2. step 13: the column headers render in small capitals, so their inner text read `BOOKING`
+   and `ROOM`. Fixed in the run (the check reads the text content);
+3. step 1: another cycle's smoke held port 8791 at the same time; nothing in this phase.
+
+The foreman then ran the smoke alone on the host, on this tree uncommitted: all 13 steps
+passed, step 13 with 15 tools, Booking made, a second Stage refused, Room added twice, values
+set by name, label and id, both lists, and Bo refused. None of the reds was in P3's design, so
+the circuit breaker was overridden rather than the phase re-shaped: approved by the human at
+the gate, 2026-12-01.
+
+**Suite time (2026-12-01).** `uv run pytest`, `main` (63cb502) and this tree alternated over
+two rounds on one host (load 5.6–7.3): `main` 224 tests in 35.35 s and 32.96 s (mean 34.2 s);
+this tree 313 tests (and 26 subtests) in 51.00 s and 49.85 s (mean 50.4 s), **+16.2 s, about
++47 %**, against PLAN § 5's +8–12 s plus cycle 1's 2–3 s. Alone, `tests/test_field_tools.py`
+is 77 items in 12.5 s and cycle 1's `tests/test_field_activity.py` 12 tests in 2.6 s. Accepted
+by the human at the gate, 2026-12-01. Step 13's own time was not measured.
+
 
 ---
 

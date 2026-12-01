@@ -139,24 +139,47 @@ def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) 
             kind = data.get("type", "")
             settings = fields.clean_settings(kind, data)
             labels = _labels(data.get("options", "")) if kind in fields.SELECTS else []
+            options = [(label, COLOURS[i % len(COLOURS)]) for i, label in enumerate(labels)]
             with db.write() as conn:
-                field_id = fields.create(
+                make_field(
                     conn,
+                    who,
+                    project_id,
                     name=data.get("name", ""),
-                    type=kind,
+                    kind=kind,
                     settings=settings,
+                    options=options,
                     created_by=request.user.id,
                 )
-                option_ids = [
-                    fields.add_option(conn, field_id, label, COLOURS[i % len(COLOURS)])
-                    for i, label in enumerate(labels)
-                ]
-                _created(conn, who, field_id, option_ids)
-                fields.add_column(conn, project_id, field_id)
-                activity.project(conn, who, project_id, "column", None, {"field": field_id})
     except tasks.Invalid as error:
         return _add_dialog(request, db.read, project, values=data, error=str(error))
     return _to_list(_list(request, db.read, project))
+
+
+def make_field(
+    conn: sqlite3.Connection,
+    who: Actor,
+    project_id: int,
+    *,
+    name: str,
+    kind: str,
+    settings: dict[str, Any],
+    options: list[tuple[str, str]],
+    created_by: int,
+) -> int:
+    """A new library field with its options in order, each `(label, colour)`, logged in the
+    library's history, then shown as the project's last column and logged there; its id.
+
+    The one write behind making a field, shared by the "+" dialog and the API's
+    `create_field`. The caller has asked the rule (the project's columns) and cleaned what it
+    was given, each surface by its own lights: the dialog drops blank and repeated labels,
+    the API refuses them.
+    """
+    field_id = fields.create(conn, name=name, type=kind, settings=settings, created_by=created_by)
+    option_ids = [fields.add_option(conn, field_id, label, colour) for label, colour in options]
+    _created(conn, who, field_id, option_ids)
+    show_field(conn, who, project_id, field_id)
+    return field_id
 
 
 def _created(conn: sqlite3.Connection, who: Actor, field_id: int, option_ids: list[int]) -> None:

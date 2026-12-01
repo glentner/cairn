@@ -816,6 +816,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         ("POST", f"{v1}/projects/{{project_id:int}}/attachments"): None,
         # Venue is already one of Conference's columns: the rule is asked before the no-op.
         ("POST", f"{v1}/projects/{{project_id:int}}/fields"): {"field_id": w.venue},
+        ("POST", f"{v1}/fields"): {"project_id": w.conference, "name": "x", "type": "text"},
     }
 
     checked = []
@@ -850,6 +851,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     assert ("PATCH", "/api/v1/tasks/{task_id:int}") in checked
     assert ("DELETE", "/api/v1/tasks/{task_id:int}/homes/{project_id:int}") in checked
     assert ("POST", "/api/v1/projects/{project_id:int}/fields") in checked
+    assert ("POST", "/api/v1/fields") in checked
     for path in ("/t/{task_id:int}/attachments", "/api/v1/tasks/{task_id:int}/attachments"):
         assert ("POST", path) in checked
     assert ("POST", "/a/{attachment_id:int}/trash") in checked

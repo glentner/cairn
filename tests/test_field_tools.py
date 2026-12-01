@@ -1,5 +1,6 @@
 """Custom fields through `/api/v1` and the MCP: a task's values by the names and labels a person
-sees, as well as by ids.
+sees as well as by ids, listing the field library and a project's fields, showing a library field
+on a project, and creating a field there.
 
 Each MCP tool is the API's action called as the key's owner, so the two surfaces must answer
 alike: the same rights, the same refusals in the same words, the same history. Every test that
@@ -22,9 +23,13 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from cairn.db import fields
+from cairn.web import mcp
+from cairn.web.filters import COLOURS
 from tests.test_editing import api_for, db, people, world  # noqa: F401
+from tests.test_field_activity import entries
+from tests.test_fields import add_field, option_ids
 from tests.test_mcp import history, session_for, unchanged
-from tests.test_projects import make_project
+from tests.test_projects import make_project, sign_in
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 VALUES_RULE = (
@@ -53,7 +58,7 @@ class Api:
         body = response.json()
         if response.is_success:
             return Answer(True, body, None, response.status_code)
-        return Answer(False, None, body.get("error"), response.status_code)
+        return Answer(False, body, body.get("error"), response.status_code)
 
     def update_task(self, task_id: int, **changes: Any) -> Answer:
         return self._answer(self.call("PATCH", f"/tasks/{task_id}", changes))
@@ -65,6 +70,9 @@ class Api:
     def add_field(self, project_id: int, field_id: int) -> Answer:
         body = {"field_id": field_id}
         return self._answer(self.call("POST", f"/projects/{project_id}/fields", body))
+
+    def create_field(self, **body: Any) -> Answer:
+        return self._answer(self.call("POST", "/fields", body))
 
 
 class Mcp:
@@ -89,6 +97,9 @@ class Mcp:
 
     def add_field(self, project_id: int, field_id: int) -> Answer:
         return self._answer("add_field_to_project", project_id=project_id, field_id=field_id)
+
+    def create_field(self, **arguments: Any) -> Answer:
+        return self._answer("create_field", **arguments)
 
 
 class Surface:
@@ -597,3 +608,295 @@ def test_list_and_add_describe_themselves(client, browser, people):
     api_doc = (DOCS / "api.md").read_text()
     for route in ("GET /fields", "GET /projects/{id}/fields", "POST /projects/{id}/fields"):
         assert route in api_doc, route
+
+
+# Creating a field ----------------------------------------------------------------------------
+
+
+def library_counts(db) -> tuple[int, ...]:
+    """How many fields, options, columns and log rows (both logs) the database holds."""
+    tables = ("field", "field_option", "project_field", "activity", "field_activity")
+    return tuple(db.read.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in tables)
+
+
+def test_create_field(db, fields_world, surface):
+    """A project's editor makes a field there: it joins the library and shows as the
+    project's last column, its options in the order given, each in the colour given or the
+    next one round the wheel. The answer is the field as a list of fields shows it."""
+    w = fields_world
+    ada = surface("ada")
+
+    phase = ada.create_field(
+        project_id=w.conference,
+        name="  Phase ",
+        type="single_select",
+        options=["Seed", {"label": "Bloom", "colour": "mint"}, {"label": "Fruit"}],
+    )
+    assert phase.ok, phase.error
+    if surface.name == "api":
+        assert phase.status == 201
+    made = phase.data
+    labels = option_ids(db, made["id"])
+    assert made == {
+        "id": made["id"],
+        "name": "Phase",
+        "type": "single_select",
+        "precision": None,
+        "unit": None,
+        "options": [
+            {"id": labels["Seed"], "label": "Seed", "colour": COLOURS[0]},
+            {"id": labels["Bloom"], "label": "Bloom", "colour": "mint"},
+            {"id": labels["Fruit"], "label": "Fruit", "colour": COLOURS[2]},
+        ],
+    }
+
+    budget = ada.create_field(
+        project_id=w.conference, name="Budget", type="number", precision=2, unit="EUR"
+    )
+    assert budget.ok, budget.error
+    assert (budget.data["precision"], budget.data["unit"], budget.data["options"]) == (
+        2,
+        "EUR",
+        [],
+    )
+    assert columns(db, w.conference)[-2:] == [made["id"], budget.data["id"]]
+    listed = {f["name"]: f for f in ada.list_fields().data}
+    assert listed["Phase"] == made and listed["Budget"] == budget.data
+
+
+def test_creating_logs_as_the_web_does(db, browser, people, fields_world, surface):
+    """A field made through the API writes the library entries the "+" dialog writes for the
+    same field (the field, then each option), and the project's history its new column, every
+    row marked as made through the API."""
+    _ada, bo, *_ = people
+    w = fields_world
+    sign_in(browser, "bo")  # Bo makes the same field in his Inbox, through the dialog
+    by_web = add_field(browser, w.inbox[bo.id], "Phase", "single_select", options="Seed\nBloom")
+    browser.client.cookies.clear()
+    ada = surface("ada")
+
+    made = ada.create_field(
+        project_id=w.conference, name="Phase", type="single_select", options=["Seed", "Bloom"]
+    )
+    assert made.ok, made.error
+    field_id = made.data["id"]
+
+    def plain(field: int) -> list[tuple]:
+        names = {v: k for k, v in option_ids(db, field).items()}
+        return [(names.get(o), what, b, a) for o, what, b, a in entries(db, field)]
+
+    assert plain(field_id) == plain(by_web)
+    assert [what for _, what, _, _ in plain(field_id)] == ["created"] * 3
+    via = db.read.execute(
+        "SELECT via_api FROM field_activity WHERE field_id = ?", (field_id,)
+    ).fetchall()
+    assert [r["via_api"] for r in via] == [1, 1, 1]
+    assert column_rows(db, w.conference)[-1] == (True, None, {"field": field_id})
+
+
+TOO_MANY = [f"Option {n}" for n in range(fields.OPTIONS_MAX + 1)]
+# (who, the arguments besides project_id, Conference or Sketches, the answer, the API's status)
+CREATING_REFUSED = {
+    "unseen-project": ("bo", {"name": "X", "type": "text"}, "sketches", "not found", 404),
+    "not-an-editor": (
+        "bo",
+        {"name": "X", "type": "text"},
+        "conference",
+        "Only this project's editors can change its columns.",
+        403,
+    ),
+    "not-an-editor-bad-body": (
+        "bo",
+        {"name": " ", "type": "nonsense"},
+        "conference",
+        "Only this project's editors can change its columns.",
+        403,
+    ),
+    "blank-name": (
+        "ada",
+        {"name": "  ", "type": "text"},
+        "conference",
+        "A field needs a name.",
+        400,
+    ),
+    "long-name": (
+        "ada",
+        {"name": "x" * 61, "type": "text"},
+        "conference",
+        "Names stop at 60 characters.",
+        400,
+    ),
+    "unknown-type": (
+        "ada",
+        {"name": "X", "type": "rating"},
+        "conference",
+        "Pick a kind of field: text, number, date, datetime, single_select, multi_select or"
+        " person.",
+        400,
+    ),
+    "options-on-text": (
+        "ada",
+        {"name": "X", "type": "text", "options": ["A"]},
+        "conference",
+        "Only a select has options.",
+        400,
+    ),
+    "unknown-colour": (
+        "ada",
+        {"name": "X", "type": "single_select", "options": [{"label": "A", "colour": "gold"}]},
+        "conference",
+        "options[0]: Pick a colour: " + ", ".join(COLOURS) + ".",
+        400,
+    ),
+    "blank-label": (
+        "ada",
+        {"name": "X", "type": "multi_select", "options": ["A", " "]},
+        "conference",
+        "options[1]: An option needs a name.",
+        400,
+    ),
+    "repeated-label": (
+        "ada",
+        {"name": "X", "type": "single_select", "options": ["Seed", {"label": " seed"}]},
+        "conference",
+        'options[1]: "seed" is already an option.',
+        400,
+    ),
+    "too-many-options": (
+        "ada",
+        {"name": "X", "type": "single_select", "options": TOO_MANY},
+        "conference",
+        f"A field holds up to {fields.OPTIONS_MAX} options.",
+        400,
+    ),
+    "unknown-option-key": (
+        "ada",
+        {"name": "X", "type": "single_select", "options": [{"label": "A", "shade": "x"}]},
+        "conference",
+        "options[0]: Object contains unknown field `shade`",
+        400,
+    ),
+    "seven-places": (
+        "ada",
+        {"name": "X", "type": "number", "precision": 7},
+        "conference",
+        "Decimal places go from 0 to 6.",
+        400,
+    ),
+    "long-unit": (
+        "ada",
+        {"name": "X", "type": "number", "unit": "kilograms"},
+        "conference",
+        "Units stop at 8 characters.",
+        400,
+    ),
+    "places-on-text": (
+        "ada",
+        {"name": "X", "type": "text", "precision": 2},
+        "conference",
+        "Only a number has decimal places.",
+        400,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(CREATING_REFUSED))
+def test_creating_refused(db, fields_world, surface, case):
+    """A project the caller can't see is "not found"; one they see but don't edit is the web's
+    sentence, whatever else is wrong with the request; a value that can't be stored is a 400
+    with the reason. In every case nothing is created, shown or logged."""
+    w = fields_world
+    who, body, where, expected, status = CREATING_REFUSED[case]
+    caller = surface(who)
+    before, counted = unchanged(db), library_counts(db)
+
+    refused = caller.create_field(project_id=getattr(w, where), **body)
+    assert not refused.ok
+    assert refused.error == expected
+    if surface.name == "api":
+        assert refused.status == status
+    assert unchanged(db) == before
+    assert library_counts(db) == counted
+
+
+def test_a_name_in_the_library_is_refused(db, people, fields_world, surface):
+    """A name a field in the caller's library already has, case and extra spaces aside, is
+    refused (409) with the existing field's id, so the caller can add that one instead.
+    Nothing is made."""
+    _ada, bo, *_ = people
+    w = fields_world
+    ada, bo_surface = surface("ada"), surface("bo")
+    before, counted = unchanged(db), library_counts(db)
+
+    stage = ada.create_field(project_id=w.conference, name="  stage ", type="text")
+    assert not stage.ok
+    assert stage.error == (
+        f'There\'s already a field named "Stage" in your library (id {w.stage}): add that one'
+        " to the project instead."
+    )
+    # Hours is shown by Conference, a project Bo sees: it's in his library.
+    hours = bo_surface.create_field(project_id=w.inbox[bo.id], name="HOURS", type="number")
+    assert not hours.ok
+    assert f"(id {w.hours})" in hours.error
+    if surface.name == "api":
+        assert (stage.status, stage.data["field_id"]) == (409, w.stage)
+        assert (hours.status, hours.data["field_id"]) == (409, w.hours)
+    assert unchanged(db) == before
+    assert library_counts(db) == counted
+
+    # Mood is in no library but Ada's, so Bo may use the name.
+    mood = bo_surface.create_field(project_id=w.inbox[bo.id], name="Mood", type="text")
+    assert mood.ok, mood.error
+
+
+def test_the_web_still_shares_names_and_drops_blank_labels(db, browser, fields_world):
+    """The "+" dialog is unchanged: it lets two fields share a name, and drops blank and
+    repeated labels without a word."""
+    w = fields_world
+    sign_in(browser, "ada")
+    form = {"name": "Stage", "type": "single_select", "options": "A\n\nA\nB"}
+    answer = browser.post(f"/p/{w.conference}/fields", form, htmx=True)
+    assert answer.status_code == 200, answer.text
+    (second,) = [f.id for f in fields.columns(db.read, w.conference) if f.id != w.stage][-1:]
+    assert fields.get(db.read, second).name == "Stage"
+    assert list(option_ids(db, second)) == ["A", "B"]
+    names = [f.name for f in fields.columns(db.read, w.conference)]
+    assert names.count("Stage") == 2
+
+
+def test_create_field_describes_itself(client, browser, people):
+    """The tool list says what create_field takes, who may call it and what it answers, with
+    the types and colours it takes as enums; it changes data but isn't destructive. The
+    server's instructions say how custom fields work, and the docs name the tool and route."""
+    session = session_for(client, browser, "ada")
+    tools = {t.name: t for t in session.run(lambda s: s.list_tools())}
+    create = tools["create_field"]
+    assert create.annotations.read_only_hint is not True
+    assert create.annotations.destructive_hint is False
+    assert create.annotations.idempotent_hint is None
+    for phrase in ("editors", "last column", "options", "list_fields", "add_field_to_project"):
+        assert phrase in create.description, phrase
+    arguments = create.input_schema["properties"]
+    assert set(create.input_schema["required"]) == {"project_id", "name", "type"}
+    for name in ("project_id", "name", "type", "options", "precision", "unit"):
+        assert arguments[name]["description"], name
+    assert arguments["type"]["enum"] == list(fields.TYPES)
+    item = next(
+        choice for choice in arguments["options"]["anyOf"] if choice.get("type") == "array"
+    )["items"]
+    option = next(choice for choice in item["anyOf"] if choice.get("type") == "object")
+    assert option["properties"]["colour"]["enum"] == list(COLOURS)
+
+    async def served(client) -> str | None:  # what a connecting client is told
+        return client.instructions
+
+    instructions = mcp.INSTRUCTIONS
+    assert session.run(served) == instructions
+    for phrase in ("list_fields", "create_field", "add_field_to_project", "update_task(fields"):
+        assert phrase in instructions, phrase
+    assert "A project's columns" in instructions
+
+    mcp_doc = (DOCS / "mcp.md").read_text()
+    assert "create_field(project_id, name, type, options?, precision?, unit?)" in mcp_doc
+    api_doc = (DOCS / "api.md").read_text()
+    assert "POST /fields" in api_doc and "409" in api_doc

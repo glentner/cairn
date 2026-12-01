@@ -78,6 +78,7 @@ as made through the API.
 | `POST /projects/{id}/sections` | Add a section at the end (201; project editors). |
 | `POST /projects/{id}/tasks` | Add a task (201; project editors). |
 | `GET /fields` | Your field library, by name: the fields you made and those a project you can see shows. |
+| `POST /fields` | Make a field on a project, as its last column (201; project editors; 409 for a name already in your library). |
 | `GET /projects/{id}/fields` | A project's fields, in column order. |
 | `POST /projects/{id}/fields` | Show a field from your library as its last column: `{field_id}`; answers with its fields (201; project editors). |
 | `GET /tasks/{id}` | One task, with subtasks, people and comments. |
@@ -114,6 +115,27 @@ order, each `{id, label, colour}`, and `[]` for every other type. A project's fi
 columns, shared from one library: adding a field to a project is for its editors, and only a
 field in your library (`GET /fields`) can be added. A project you can't see, or a field outside
 your library, is a 404; adding a field the project already shows changes nothing.
+
+`POST /fields` takes `project_id`, `name` and `type`, and optionally a number's `precision` (0
+to 6) and `unit` (8 characters at most), or a select's `options` in order. Each option is a
+label or `{"label", "colour"}`; a colour is one of `sky`, `lilac`, `rose`, `peach`, `butter`,
+`mint`, `sage`, `teal`, `lavender`, `coral`, `sand` and `slate`, and an option without one
+takes the next round the wheel, as the web's dialog does. It answers 201 with the new field:
+
+```sh
+curl -s https://cairn.example.org/api/v1/fields \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"project_id": 3, "name": "Stage", "type": "single_select",
+       "options": ["Draft", {"label": "Final", "colour": "mint"}]}'
+```
+
+A blank or over-long name, an unknown type or colour, options on a type without them, places or
+a unit on a type that isn't a number, a blank or repeated label, or more than 100 options is a
+400 with the reason (`options[1]: "draft" is already an option.`), where the web's dialog drops
+blanks and repeats. A name a field in your library already has, ignoring case and extra
+spaces, is a **409** naming that field, so you can add it instead:
+`{"error": "There's already a field named \"Stage\" in your library (id 12): add that one to
+the project instead.", "field_id": 12}`. Nothing is made unless all of it can be.
 
 ## Writing
 

@@ -73,6 +73,21 @@ class NewColumn(Struct, forbid_unknown_fields=True):
     field_id: int
 
 
+class NewOption(Struct, forbid_unknown_fields=True):
+    label: str
+    colour: str | None = None  # one of the twelve; else the next round the wheel
+
+
+class NewField(Struct, forbid_unknown_fields=True):
+    project_id: int  # every field is made on a project, as its last column
+    name: str
+    type: str
+    # A select's options in order, each a label or {label, colour}.
+    options: list[str | NewOption] = []
+    precision: int | None = None  # a number's decimal places
+    unit: str | None = None  # a number's unit
+
+
 class AttachmentChanges(Struct, forbid_unknown_fields=True):
     name: str | UnsetType = UNSET
     trashed: bool | UnsetType = UNSET
