@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from cairn.auth import doors, limits, passwords
+from cairn.auth import doors, passwords
 from cairn.db import api_keys, fields, sections, tasks, teams, users
 from tests.conftest import Browser, join
 from tests.test_auth import make_invite
@@ -250,7 +250,7 @@ def test_an_api_token_does_not_open_pages(client, bo_api):
 def test_token_exchange_counts_only_wrong_tries_per_address(client, bo_api):
     """The rule end to end from one address; `test_token_limits.py` covers two."""
     key_id, secret, _ = bo_api  # one exchange already
-    for _ in range(limits.TOKENS.attempts - 1):
+    for _ in range(19):  # nineteen of the twenty wrong tries that stop an address
         assert exchange(client, key_id, "wrong").status_code == 401
     # A right exchange costs nothing, so the address still has its last try.
     for _ in range(3):

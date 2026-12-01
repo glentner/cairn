@@ -51,6 +51,23 @@ Templates ask the editing rule per row, each a SQLite read during render. Ask on
 
 **Seed:** [`issues/rights-before-render.md`](issues/rights-before-render.md)
 
+### Pin that the token exchange has no per-key-id limit, at any size
+
+*Appetite: small*
+
+The suite rules out a per-key-id limit at the exchange only up to the number of wrong tries it
+sends; one sized above twenty would pass unnoticed.
+
+**Seed:** [`issues/token-exchange-key-id-limit-coverage.md`](issues/token-exchange-key-id-limit-coverage.md)
+
+### Drop the limiter's unused `blocked()`
+
+*Appetite: small*
+
+`RateLimit.blocked()` has no callers, and its docstring describes `/mcp` as it no longer works.
+
+**Seed:** [`issues/rate-limit-blocked-unused.md`](issues/rate-limit-blocked-unused.md)
+
 ## Part II: next
 
 Small features a team will want soon.

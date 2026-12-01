@@ -3,7 +3,7 @@ slug: token-key-id-lockout
 title: The token exchange throttles bad tries without refusing good ones
 kind: fix
 appetite: small
-status: blocked
+status: in_review
 branch: fix/token-key-id-lockout
 base: main
 current_phase: done
@@ -24,7 +24,7 @@ phases:
   hammerable: false
   hill: uphill
   attempts: 1
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && test -f tests/test_token_limits.py && ! grep -rnE 'TOKEN_KEYS|per_key_and' src tests && ! grep -nE 'and per key|exchange.s limits' docs/api.md src/cairn/web/mcp.py src/cairn/web/api/token.py && ! grep -n 'share the exchange' docs/architecture.md && grep -qi 'twenty wrong tries' docs/api.md && grep -q 'no per-key-id limit' AGENTS.md
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && test -f tests/test_token_limits.py && ! grep -rnE 'TOKEN_KEYS|per_key_and' src tests && ! grep -nE 'and per key|exchange.s limits' docs/api.md src/cairn/web/mcp.py src/cairn/web/api/token.py && ! grep -n 'share the exchange' docs/architecture.md && grep -qi 'twenty wrong tries' docs/api.md && grep -q 'no per-key-id limit' AGENTS.md && ! grep -rnE 'TOKENS\.(attempts|seconds)' tests && uv run pytest -p no:cacheprovider tests/test_token_limits.py::test_the_stop_holds_through_five_minutes_and_lifts_just_after tests/test_token_limits.py::test_spread_tries_come_back_one_at_a_time_as_each_ages_out tests/test_token_limits.py::test_a_right_exchange_gives_back_only_the_slot_it_took tests/test_token_limits.py::test_misses_at_the_exchange_dont_spend_mcp_tries tests/test_token_limits.py::test_misses_at_mcp_dont_spend_the_exchanges_tries tests/test_token_limits.py::test_a_sweep_keeps_a_key_with_a_try_still_in_the_window tests/test_token_limits.py::test_a_sweep_keeps_a_key_whose_newest_try_is_exactly_one_window_old tests/test_token_limits.py::test_a_key_whose_slot_was_handed_back_is_swept_cleanly
 review:
   last_reviewed_commit: be923f2d2869016737b81d6ab51cd43361338df5
   verdict: changes-requested
@@ -140,6 +140,40 @@ The fix:
   limitation" or "left as a follow-up"; each needs an `issues/{slug}.md` from the `ISSUE.md`
   template and a `ROADMAP.md` entry (the security lane instead for anything sensitive). The plan filed
   none, and the build found none.
+Remediation, review cycle 1 (amended 2026-12-01; `REVIEW.md` F1, F2 and the T8 observation).
+P1 reopened, because its `satisfies` covers R2 and R5 (F1) and it added the code F2 names. The
+production code is unchanged: the review found it correct, and only the suite's pins were weak.
+- [x] F1, the class: in `tests/test_token_limits.py`, `tests/test_api.py` and
+  `tests/test_mcp.py`, size every exchange loop by R2's literals (`WRONG_TRIES = 20`,
+  `WINDOW = 300`), never by `limits.TOKENS.attempts` or `.seconds`. Add a stand-in clock for
+  `cairn.auth.limits` only (the app's event loop keeps the real one) and pin the window at the
+  exchange, both edges: still refused at exactly 300 s, a try back just after, per address;
+  spread tries coming back one at a time; and a right exchange returning exactly the slot it
+  took. Pin `RateLimit`'s sweep decisions on the same clock (which keys it forgets).
+- [x] F2: pin, for one address, that misses at the exchange never spend `/mcp`'s tries and
+  misses at `/mcp` never spend the exchange's.
+- [x] Each new pin red against its mutant (the review's L1–L6) and green on HEAD; then a mutant
+  sweep over every decision in `RateLimit` (`allow`, `forgive`, `_sweep`, `blocked`) and the
+  exchange's limit path, with each survivor recorded as equivalent (and why) or seeded. Evidence
+  in the worktree's ignored `.local/remediation1/`.
+- [x] Deferral ledger for this round: the T8 observation (a per-key-id limit sized above
+  twenty passes the suite) → `issues/token-exchange-key-id-limit-coverage.md`; `blocked()` has
+  no callers and a stale docstring → `issues/rate-limit-blocked-unused.md`; both with
+  `ROADMAP.md` entries.
+- Gate retuned (adds, replaces nothing): the original `verify:`, then the class predicate as
+  text (no `TOKENS.attempts` or `TOKENS.seconds` anywhere in `tests/`), then the eight new pins
+  by node id, so deleting one turns the gate red. The full pytest run already runs them; the
+  named run is the presence check.
+- Sweep result: 46 mutants over `RateLimit` and the exchange's limit path; every one of the
+  review's L1–L6 survived the suite before and is killed after, as are the window's off-by-one
+  and 299/301 s variants and the sweep's three decision mutants. Nine survive: four that only
+  change when the sweep runs or how one aged entry is popped (each leaves every answer the
+  same: the sweep drops only keys `allow()` would have emptied, and a deque never holds more
+  than the limit's worth), `forgive` through the defaultdict (its key always exists), `forgive`
+  after mint (nothing between reads the limit), `blocked()` twice (no caller,
+  `issues/rate-limit-blocked-unused.md`), and a per-key-id limit at 21
+  (`issues/token-exchange-key-id-limit-coverage.md`).
+- Suite time against `main`, back to back on one host: 29.8 s → 31.0 s.
 - **Verify:** the frontmatter's `verify:` — ruff check and format, the full pytest run, the new
   module present, the old rule's names and wording gone from `src`, `tests`, `docs/api.md`,
   `mcp.py`, `token.py` and `docs/architecture.md`, and the two required phrases present. Stage
