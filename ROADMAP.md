@@ -18,15 +18,6 @@ and are listed under *Settled questions*).
 
 Gaps in what 0.1.0 already does.
 
-### Colours for browsers without `light-dark()`
-
-*Appetite: small*
-
-An older Safari, Chrome or Firefox drops every colour token and shows an uncoloured page. Give each
-token a light fallback.
-
-**Seed:** [`issues/light-dark-fallback.md`](issues/light-dark-fallback.md)
-
 ### Run the smoke in WebKit, and check touch and the iPhone install
 
 *Appetite: small*
@@ -132,4 +123,7 @@ FTS5 over titles and notes, filtered by the visibility rule.
 
 ## Settled questions
 
-None yet.
+- **Colours for browsers without `light-dark()`**: *declined (2026-12-01)*. Releases from before
+  early 2024 show an uncoloured page; current Chrome, Firefox and Safari are fine. Cairn doesn't
+  chase older browsers; a report from someone using one reopens it. **Seed:**
+  [`issues/light-dark-fallback.md`](issues/light-dark-fallback.md)
