@@ -63,7 +63,7 @@ NO_KEY = "Send your API key: Authorization: Bearer ck_<id>.<secret>."
 NOT_FOUND = "not found"
 
 INSTRUCTIONS = """\
-Cairn is a small task tracker for a committee. You act as the person whose API key you hold,
+Cairn is a small team's project tracker. You act as the person whose API key you hold,
 with exactly their rights: nothing you do here could not be done by them in the browser.
 
 The model:

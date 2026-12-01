@@ -9,7 +9,7 @@ this file.
 
 ## What this is
 
-Cairn is a soft, self-hosted task tracker for a small committee: Litestar and htmx over one SQLite
+Cairn is a soft, self-hosted project tracker for small teams: Litestar and htmx over one SQLite
 file, served by one Python process. `docs/architecture.md` maps `src/cairn/` module by module; read
 it before changing anything structural. `docs/api.md` is the JSON API under `/api/v1`, `docs/mcp.md`
 the MCP at `/mcp`, `docs/deploy.md` the container and its operation.
