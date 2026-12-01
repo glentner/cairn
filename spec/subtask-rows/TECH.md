@@ -1,0 +1,318 @@
+---
+slug: subtask-rows
+title: Subtasks that expand in the list
+kind: feature
+appetite: big
+status: in_progress
+branch: feature/subtask-rows
+base: main
+current_phase: P1
+last_updated: '2026-12-01'
+phases:
+- id: P1
+  name: Expanded rows in the list
+  status: pending
+  satisfies:
+  - R1
+  - R2
+  - R3
+  - R5
+  - R6
+  - R7
+  - R9
+  depends_on: []
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest
+- id: P2
+  name: Working in subtask rows
+  status: pending
+  satisfies:
+  - R3
+  - R4
+  - R10
+  depends_on:
+  - P1
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest
+- id: P3
+  name: The phone, the keyboard and the smoke
+  status: pending
+  satisfies:
+  - R2
+  - R8
+  depends_on:
+  - P2
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke
+review:
+  last_reviewed_commit: ''
+  verdict: none
+  blocked_reason: ''
+  cycle: 0
+---
+
+# TECH.md — Subtasks that expand in the list
+
+The **context engine and finite-state machine** for building this feature. The YAML
+frontmatter above is the resume ground-truth (read it from the cycle worktree with
+`uv run --no-project --with pyyaml python "$KB/bin/factory/next_phase.py" spec/subtask-rows/TECH.md`);
+the per-phase checklists below are the work. `code-build` executes the next actionable phase,
+runs its `verify:` command, updates state via
+`uv run --no-project --with pyyaml python "$KB/bin/factory/set_phase.py" …`, and makes one atomic
+code+state commit.
+
+- **Vision / requirements (locked):** [`GOAL.md`](GOAL.md) — R-IDs are the contract; Q1–Q5 are
+  ruled (every level expands; follow "Show completed"; an "Add subtask…" row; today's editing
+  rule asked per subtask, no change to `editing.py`; manual order is the pane's).
+- **Authoritative design:** [`PLAN.md`](PLAN.md).
+- **Backing research:** [`research/00-digest.md`](research/00-digest.md) + briefs 01–04.
+- **Built on:** `rights-before-render` (`http.settle`, `tests/test_row_html.py`, the goldens,
+  `tests/test_row_rights.py`), `list-sort` (`cairn.db.views`, `cairn.db.ordering`,
+  `routes/views.py`), `section-groups` (the lane loop). The build starts after a rebase onto
+  them; where one landed in another form than its PLAN, follow what landed and keep this
+  cycle's rules (one store read, one walk, one settle per request; the rows loop draws
+  branches).
+
+## Frontmatter field reference
+
+- `status` (top): `planned | in_progress | blocked | in_review | done` (`done` is stamped by
+  `code-publish` after confirmation, just before landing — the terminal state of the retained record)
+- `appetite`: `small | big` — caps phase count and build-iteration budget (circuit breaker).
+- `branch`, `base`: the cycle's branch (prefix per GOAL `kind`, from the profile's `branches`) and the
+  profile's `base`.
+- phase `status`: `pending | in_progress | done | blocked`
+- `satisfies`: GOAL R-IDs this phase delivers (traceability anchor for `code-review`).
+  **Artifact-deliverable R-IDs.** Some requirements are met by a *committed document* — a research
+  audit, a protocol doc, an assessment — not by CLI-observable behaviour. Attach such an R-ID to the
+  phase that produces and commits the artifact, and give that phase a content `verify:`
+  (`test -f …`, a `grep -q` for the sections that must exist) rather than forcing a CLI drive.
+  **Say so in the phase body**, because it changes who can grade it: `code-review` blinds its reviewer
+  to all of `spec/`, so an R-ID whose evidence lives there is graded by the *orchestrator*, not the
+  blind reviewer. Naming it in `TECH.md` is what lets the review skill route it correctly instead of
+  reporting an unverifiable requirement.
+- `depends_on`: phase ids that must be `done` first (a phase is actionable only when met).
+- `parallel`: `true` only for genuinely independent, non-coupled work (docs, tests, isolated leaf
+  modules). Any phase touching the profile's `coupled core` is always `false`.
+- `hammerable`: `false` marks a correctness/security phase that scope-hammering must **never** cut.
+- `hill`: `uphill` (still figuring it out) → `crest` (unknowns resolved) → `downhill` (just
+  executing). A phase stuck `uphill` across builds is a raised hand → escalate to the human.
+- `attempts`: durable failed-verify counter (absent = 0), bumped by `set_phase.py --phase P<n>
+  --record-attempt` on every red verify gate; `next_phase.py` warns at ≥3 — the circuit breaker
+  runs on this file, not on session memory.
+- `verify`: the exact command that proves the phase (prefer driving the real CLI, not just tests —
+  wrap CLI drives in the profile's `throwaway environment` helper, `<helper> sh -c "…"`, so they hit
+  a disposable instance, never the developer's real data). A gate carrying `$( )` or quoting the
+  calling shell would mangle is set with `set_phase.py --verify-file PATH`, not `--verify`.
+- `review.cycle`: completed review passes, auto-incremented by every `set_phase.py --verdict …`;
+  REVIEW.md's "Cycle {n}" mirrors it and the ≤3-cycle bound is graded against it. `--verdict approved`
+  also clears `review.blocked_reason` unless one is passed explicitly.
+
+## Conventions (apply to every phase)
+
+- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
+  is the constitution. Walk the sections of its § Invariants that this change touches; that is the
+  curated footgun checklist.
+- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
+  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
+  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
+  `landing`. Trailers follow the profile's `branch commits`.
+- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8),
+  and every item the previous cycle's last phase carried for a project-level obligation (mpsearch's
+  `## Times` quote, taken as `code-build` Step 4 says). A plan that drops one says why in `PLAN.md`.
+- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
+  harness, model, and variant.
+- A CLI/feature change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the
+  help text, docs, or generated files it names change **in the same commit**.
+- **The goldens gate.** Every phase runs `uv run python -I spec/subtask-rows/verify/goldens.py
+  --expanded` (frozen with the plan; never edit it; its docstring lists its checks). It grades
+  the index against `git merge-base HEAD origin/main` (or `GATE_BASE`), so stage per code-build's
+  staging rule (Step 6, by path) before running the verify. It prints `ok base <sha>`,
+  `ok frozen`, `ok kept`, `ok same-rows`, `ok harness`, `ok reach`, `ok expanded`; any `FAIL`
+  is red. What it holds, and what the build must therefore draw:
+  - the base is an ancestor of HEAD and origin/main and holds `tests/golden/rows/rights.json`,
+    `src/cairn/db/views.py` and `components/lane_value.html`: **P1 starts only after the branch
+    is rebased onto main with rights-before-render, team-field, list-sort and section-groups
+    landed**; never set `GATE_BASE` to make it pass;
+  - `src/cairn/db/editing.py`, `rights.json`, every `conftest.py`, `pytest.ini`, `tox.ini`,
+    `setup.cfg`, pytest's settings in `pyproject.toml`, and every `mine*`, `team*`, `*-mine.*`
+    golden the base has, byte-identical;
+  - every golden the base has still there and, with this cycle's three additions taken out, the
+    same tree: every project `.task-row`'s second element is its lead cell (exactly
+    `<span class="task-row__lead" aria-hidden="true"></span>`, or the chevron
+    `<button class="task-row__lead task-row__chev" …>` holding only its `<svg>`, with only
+    `id`, `type`, `title`, `name`, `value`, `hx-*`, `aria-*`, `data-*` attributes);
+    `.list__head`'s second element is `<span class="list__lead"></span>`; a
+    `<div class="task-branch" id="branch-N" data-task-id="N">` holds exactly row N (it may carry
+    `hx-swap-oob`). Out-of-band pieces keep today's order;
+  - every base definition in `tests/test_row_html.py` unchanged except `CASES`, which only adds;
+    every base definition in `tests/test_row_rights.py` unchanged except
+    `ROW = ("components/task_row.html", "components/task_branch.html")` and `is_the_panes`'s
+    `not on(ROW)` → `not any(on(name) for name in ROW)`;
+  - no other changed test file imports those two modules whole (`from tests.test_row_html import
+    matrix` is fine), assigns or `setattr`s on them, or names `CAIRN_GOLDEN`, `sys.modules` or
+    `importlib`;
+  - at least one golden draws `class="task-kids"`.
+
+  A golden that must differ otherwise is a finding to escalate, never a rewrite past the gate.
+- Goldens are rewritten on purpose with `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`,
+  in the phase commit that changes the HTML; the commit body lists what changed in them.
+
+---
+
+## Phase P1 — Expanded rows in the list
+**Satisfies:** R1, R2, R3, R5, R6, R7, R9 · **Depends on:** —
+**Goal:** a person opens a task's chevron and its subtasks draw beneath it, to any depth, with
+the project's columns, per-subtask controls, the view's order, the toggle, and the open rows kept
+for that person; one walk and one settle per page and per expansion.
+
+- [ ] Precondition: the branch is rebased onto main with the four earlier cycles landed (the
+      goldens gate refuses any other base).
+- [ ] `src/cairn/db/views.py`: `expanded(view) -> frozenset[int]`; the write goes through
+      section-groups' `views.mark` with `expanded`'s own prune (live tasks homed in the
+      project) and no cap (`mark` takes prune and cap per key; folds keep theirs). Not in
+      `VIEW_KEYS`; "Reset" leaves it. The module docstring names the key.
+- [ ] `src/cairn/db/tasks.py`: `beneath(conn, project_id, roots, expanded, *, completed)` (the
+      recursive walk of PLAN § 2, `WHERE t.id IN (SELECT id FROM kid)`, skipped with no roots) and
+      `ancestors(conn, task_id)` (used in P2). Comments say why the `IN` form.
+- [ ] `src/cairn/web/routes/projects.py`: `list_context` reads the view once, walks, reads values
+      once over every drawn id, orders all subtask rows in one `ordering.ordered` call (id order
+      first), groups by parent, and builds `branches` (each top-level row's steps) with
+      `branch_steps(task, kids, opened)` (an explicit stack, `Step(kind, task, depth, shown)`);
+      `project_page`'s `settle` gets every drawn subtask id.
+- [ ] Templates: `components/task_branch.html` (new; one loop over steps; rows with `oob=False`;
+      the "Add subtask…" form is P2's, so `close` only closes here), `components/task_row.html`
+      (lead cell in a project's list; grip test starts with `not task.parent_id`; docstring
+      updated), `components/section.html` (rows loop includes the branch: the meeting point with
+      section-groups' lane loop, PLAN § 2), `projects/list.html` (head `.list__lead`;
+      `"completed": "1"` in `.list`'s `hx-vals` only while the toggle is on). The lead cell's
+      markup is exactly PLAN § 2's, second in every project row from every answer.
+- [ ] `routes/tasks.py::add_task` answers with the new task's branch.
+- [ ] `src/cairn/web/routes/views.py`: `POST /p/{project_id:int}/view/expanded/{task_id:int}`:
+      the three 404s in PLAN's order before any write; `views.mark` in one `db.write()`; the
+      branch answer with "Show completed" from the request's `completed`, the person's sort,
+      columns, values and one `settle`.
+- [ ] `src/cairn/web/static/css/cairn.css`: the desktop lead column under
+      `.list:not(.list--mine):has(.task-row__chev)` (and the container-query `--cols`), lead
+      cells hidden otherwise, the chevron styled like `.section__toggle` and rotated while open,
+      `.task-kids` indent levels, `.list--fields` minimum width while the column shows.
+      `static/js/cairn.js`: `n` and the quick-add button skip `[data-add-subtask]`;
+      section-groups' `recount` counts a lane's `:scope > .task-branch`.
+- [ ] `tests/test_editing.py`: the route in `ALLOWED` ("your own view of a project"); the
+      `edit_controls` post exemption `/p/\d+/view(?:/reset|/expanded/\d+)?"`; the view-only
+      page test opens a subtask for its view-only person and still finds no edit control.
+- [ ] `tests/test_projects.py`: an EXPLAIN check on `beneath` (no `SCAN` of `task`,
+      `task_home`, `user` or `team` under any alias; `SCAN kid` and `SCAN json_each` allowed;
+      the parent index used; no temp B-tree).
+- [ ] `tests/test_row_rights.py`: `ROW` widened to the branch partial, `is_the_panes` reading
+      it (the only change the gate allows there).
+- [ ] `tests/test_subtask_rows.py` (new): the R1, R2, R3 (marks, no grip, the refusal pin), R5,
+      R6, R7 and R9 tests of PLAN § 6; R9's asserts the drawn row count, and R7's 404s sit
+      beside a positive control, so both are red on the base. `tests/test_row_html.py`: `Case`s `project-list-expanded.{tom,ivy,oz}` and
+      `expand.tom` (a `prepare` that stores `expanded`); goldens rewritten (Conventions).
+- [ ] `docs/architecture.md`: where it describes the list and rows, the branch partial, the
+      steps and the `expanded` key, in this commit.
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest`
+- **Touches:** `src/cairn/db/views.py`, `src/cairn/db/tasks.py`, `src/cairn/web/routes/projects.py`,
+  `src/cairn/web/routes/views.py`, `src/cairn/web/routes/tasks.py`, the four templates,
+  `static/css/cairn.css`, `static/js/cairn.js`, `tests/`, `docs/architecture.md`.
+
+## Phase P2 — Working in subtask rows
+**Satisfies:** R3, R4, R10 · **Depends on:** P1
+**Goal:** a change to a subtask, from its row, its pane or its parent's pane, shows in the list
+and the pane without a reload; an open row ends with "Add subtask…" for those who may change
+the parent.
+
+- [ ] `routes/tasks.py`: `_around(conn, request, data, task, event)` (PLAN § 2, Out-of-band):
+      drawn via `p` kept by `row_context` and `tasks.ancestors` against `expanded`, or `mine`;
+      the task's row, the parent's row or (count crossing 0 ↔ 1, with `p` only) branch,
+      `beforeend:#kids-P`,
+      `#subtask-N` / `beforeend:#subtasks-P`, `delete:#branch-N,#task-N`. Used by `_changed`,
+      `add_subtask`, `trash_task`, `restore_task`, `restore_value`, `remove_home`, and
+      `routes/attachments.py::_answer`'s row rule. `row_context` adds `expanded` from the one
+      store read. Each handler's `settle` gets the ids it now draws.
+- [ ] `templates/tasks/oob.html` (new) draws the pieces; `tasks/changed.html` and the foot of
+      `components/task_detail.html` include it instead of their own out-of-band lines.
+- [ ] `components/task_branch.html`: the `close` step draws, under `can_edit(N, "task")`, the
+      "Add subtask…" form (`data-add-subtask`, class `add-task add-task--sub`, never
+      `task-row`; posts `/t/N/subtasks` with `from=branch`, `hx-target="#kids-N"`,
+      `hx-swap="beforeend"`, resets on success). `add_subtask` answers `from=branch` with the new
+      branch, the parent's row and the pane's line.
+- [ ] CSS for the add row's place under the kids' checkboxes.
+- [ ] `tests/test_subtask_rows.py`: R3's answer half and R4's matrix (event × origin, nested,
+      a collapsed grandparent, the 0 ↔ 1 branch, the pane's line), R10's presence by person and
+      its answer. `tests/test_row_html.py`: `Case`s for a subtask completed from its row, the
+      list's add row, a subtask's field cell, a subtask completed from the parent's pane and
+      renamed from its own pane with the parent open, a trash, the 0 → 1 crossing from a project
+      pane and from a My Tasks pane (a row there, never a branch), and a pane add with the parent
+      open; goldens rewritten (Conventions).
+- [ ] `docs/architecture.md`: the pane's out-of-band paragraph names `_around` and `tasks/oob.html`.
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest`
+- **Touches:** `src/cairn/web/routes/tasks.py`, `src/cairn/web/routes/attachments.py`, the
+  templates above, `static/css/cairn.css`, `tests/`, `docs/architecture.md`.
+
+## Phase P3 — The phone, the keyboard and the smoke
+**Satisfies:** R2, R8 · **Depends on:** P2
+**Goal:** subtask rows work in a real browser at desktop and phone widths, and the PR's
+screenshots exist.
+
+- [ ] `cairn.css`: the phone grid with the lead column (placements moved by one) under
+      `:has(.task-row__chev)`; the 44 px lead column and the chevron's ring under a coarse
+      pointer or below 720 px; 16 px indent steps capped at 32 px below 720 px.
+- [ ] `tests/browser/subtasks.py` (new): smoke step 16 on 127.0.0.1:8796 with its own data
+      directory seeded through `cairn.db` like step 10 (an editor and a view-only person; a
+      public project with two sections, a text and a select column, a grouping and a due sort
+      in the store when section-groups' key exists; a parent with three subtasks and a
+      sub-subtask; a six-level chain; plain rows). Checks, named in its output:
+      - desktop 1280 × 900: `checkboxes-line-up` (the same left edge for `.tick` on top-level
+        rows with and without a chevron, a fresh added row included), `expand` (`aria-expanded`, rows with `fv-row` cells), `expand-nested`,
+        `jk-walks-drawn-order` (`j`/`k` select the shown `.task-row`s in document order, never
+        the add row), `edit-in-place` (a subtask's title by Enter and its text cell),
+        `count-moves` (ticking a subtask updates the parent's count, no reload), `add-subtask`
+        (from the add row; the section's row still adds a top-level task), `kept-on-reload`
+        (and in a second context of the same person), `view-only` (rows start closed; the
+        chevron works; inside `.task-kids` no `input.task-row__title`, `button.tick`, `.grip` or
+        `[data-add-subtask]`, and at least one `.tick--still` and `.task-row__title--text`),
+        `indent-caps` (indent grows to level 4, level 5 equals 4), `lanes-kept` (in the grouped
+        list, after an expand and a tick, every lane keeps its count and stays shown),
+        `no-sideways`, no page errors;
+      - phone 375 × 812, touch: `phone-chevron` (`elementFromPoint` 21 px each way from the
+        chevron's centre lands on it), `phone-checkboxes-line-up`, `phone-indent` (step smaller
+        than desktop's, level 3 equals level 2), `phone-no-sideways` with the deepest
+        level open, expand and collapse by tap, `phone-view-only`.
+- [ ] `tests/browser/smoke.py` runs it as step 16 (docstring, step count and ports);
+      `AGENTS.md` § Commands says the new last step and port, in the same commit. If the queue
+      left another step or port free, take the next free pair and say so in the commit body.
+- [ ] `--shots`: `subtasks-desk-light`, `subtasks-desk-dark`, `subtasks-phone-light`,
+      `subtasks-phone-dark` (a sectioned, grouped, sorted list with one task open) and
+      `subtasks-phone-viewonly-light`, for the PR's question.
+- [ ] `README.md`: how subtasks open in the list, kept per person.
+- [ ] Human checklist (no gate sees these): the screenshots read well in both themes (the
+      chevron beside the checkbox, the indent steps, the add row's place); the chevron is
+      comfortable with a thumb; the README paragraph reads plainly.
+- [ ] Deferral ledger: walk P1–P3's bodies and the commit bodies after the plan's last commit for
+      "do not fix here", "known limitation", "left as a follow-up" and the like (entries, not
+      headings); each has an `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md`
+      entry. None is planned.
+- **Verify:** `grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke`
+  (the profile's full verify, with the goldens gate).
+- **Touches:** `static/css/cairn.css`, `tests/browser/subtasks.py`, `tests/browser/smoke.py`,
+  `AGENTS.md`, `README.md`.
+
+---
+
+## How `code-build` drives this
+
+1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
+   `current_phase` pointer is reconciled against them).
+2. Pre-flight: the cycle worktree is clean, on `branch`, and `base` is reachable.
+3. Execute every `[ ]` in the phase (consult `PLAN.md` / `research/` for detail).
+4. Run the phase's `verify:` command — never advance on a checkbox alone.
+5. Amend this file freely if reality diverges (regenerate frontmatter with `set_phase.py`; note the
+   amendment in the commit body). STOP and escalate only on a **`GOAL.md` contradiction**.
+6. Mark the phase `done`, advance `current_phase`, `--touch`; one `[feature]` commit; stop and report.
