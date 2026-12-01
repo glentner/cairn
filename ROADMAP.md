@@ -95,6 +95,14 @@ ambiguous. Key them all as `Name #<id>`.
 
 **Seed:** [`issues/field-ids-shared-names.md`](issues/field-ids-shared-names.md)
 
+### A custom field that holds a team
+
+*Appetite: big*
+
+A field type `team` beside `person`: one team, shown as its pill, apart from the owning team.
+
+**Seed:** [`issues/team-field.md`](issues/team-field.md) · *status: adopted:team-field*
+
 ## Part II: next
 
 Small features a team will want soon.
