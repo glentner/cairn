@@ -59,6 +59,14 @@ sends; one sized above twenty would pass unnoticed.
 
 **Seed:** [`issues/rate-limit-blocked-unused.md`](issues/rate-limit-blocked-unused.md)
 
+### Let a number field's unit be cleared
+
+*Appetite: small*
+
+Emptying a number field's unit in its dialog saves nothing: the old unit stays, with no error.
+
+**Seed:** [`issues/field-unit-clear.md`](issues/field-unit-clear.md)
+
 ## Part II: next
 
 Small features a team will want soon.
