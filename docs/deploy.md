@@ -1,8 +1,8 @@
 # Deploying Cairn
 
-Cairn is one container: one Python process that owns one SQLite file. These steps put it at
-`https://cairn.lentner.io` with Coolify on a VPS and Cloudflare in front; any host that runs a
-Dockerfile with a persistent volume works the same way.
+Cairn is one container: one Python process that owns one SQLite file. Any host that runs a
+Dockerfile with a persistent volume will do. These steps use one worked setup, Coolify on a VPS
+with Cloudflare in front, at `https://cairn.example.org`; put your own domain wherever it appears.
 
 ## What the image is
 
@@ -16,11 +16,11 @@ Dockerfile with a persistent volume works the same way.
 - On start the app applies any new migrations; if the database already holds data it writes
   a backup first.
 
-## 1. Make the app in Coolify
+## 1. Make the app (in Coolify)
 
-1. **New resource → Application** from the `glentner/cairn` repository, branch `main`.
+1. **New resource → Application** from your copy of this repository, branch `main`.
 2. **Build pack:** Dockerfile (the one at the repo root).
-3. **Port:** `8000`. **Domain:** `https://cairn.lentner.io`.
+3. **Port:** `8000`. **Domain:** `https://cairn.example.org`.
 4. **Persistent storage:** add a volume mounted at `/var/lib/cairn`. A named volume is
    easiest: Docker gives it the image's ownership (`cairn`) on first use. If you use a bind
    mount instead, `chown 10001:10001` the host directory first.
@@ -36,7 +36,7 @@ Dockerfile with a persistent volume works the same way.
 | Variable | Set it to | What it does |
 |---|---|---|
 | `CAIRN_SECRET` | a long random string (`python -c "import secrets; print(secrets.token_urlsafe(48))"`) | Signs session cookies, API tokens and door passes. **Required**: the app refuses to start without it. Changing it signs everyone out. Keep it in Coolify's secrets, never in the repo. |
-| `CAIRN_BASE_URL` | `https://cairn.lentner.io` | The start of every door link Cairn shows. |
+| `CAIRN_BASE_URL` | `https://cairn.example.org` | The start of every door link Cairn shows. |
 | `CAIRN_TRUSTED_PROXIES` | `*`, or the proxy's Docker network CIDR | The peers whose forwarded headers Cairn believes: addresses or CIDRs, comma-separated, or `*` for any. From anyone else, the peer's own address is the client's. See **The client's address**, below. |
 | `CAIRN_CLIENT_IP_HEADER` | `CF-Connecting-IP` | The header holding the visitor's real address behind Cloudflare, used for rate limits; believed only from a trusted proxy. |
 | `CAIRN_BACKUP_INTERVAL` | `6h` (default) | How often the scheduler backs up (`30m`, `6h`, `1d`; `0` turns it off). |
@@ -48,8 +48,8 @@ Already set by the image, leave alone: `CAIRN_DATA=/var/lib/cairn`, `CAIRN_SERVE
 
 ## 3. Cloudflare
 
-Proxy the `cairn` record (orange cloud) and use SSL mode **Full (strict)**, as for the other
-lentner.io apps. Nothing in Cairn needs caching; Cloudflare's defaults leave HTML alone.
+Proxy the `cairn` record (orange cloud) and use SSL mode **Full (strict)**. Nothing in Cairn
+needs caching; Cloudflare's defaults leave HTML alone.
 
 ### The client's address
 
@@ -64,14 +64,13 @@ Cloudflare.** Either the proxy or the host firewall allows only
 **Authenticated Origin Pulls** (mTLS) is on and the proxy requires it. A Cloudflare Origin
 Certificate on its own is not enough: it only encrypts the Cloudflare-to-origin hop and does
 not stop anyone connecting to the server's address directly and sending their own
-`CF-Connecting-IP`. The live server already restricts its proxy to Cloudflare; nothing to
-change there.
+`CF-Connecting-IP`.
 
 **How to check:** from a machine outside the server (not through Cloudflare), ask the server
 directly for the site; this must fail or be refused:
 
 ```sh
-curl -sk --resolve cairn.lentner.io:443:<server IP> https://cairn.lentner.io/healthz
+curl -sk --resolve cairn.example.org:443:<server IP> https://cairn.example.org/healthz
 ```
 
 If it answers `{"status": "ok", …}`, the origin is open.
@@ -165,13 +164,10 @@ sets the current database aside (with its `-wal` and `-shm` files) as
    `/var/lib/cairn/cairn.db`, and says whether every file the backup names is in `files/`.
 4. Start the app and point DNS at it.
 
-## What wasn't checked before the first deploy
+## What CI checks, and what only a deploy can
 
-The image was first built by Coolify: the machine Cairn was written on has no Docker. Checked
-locally instead: the wheel builds and carries the templates, static files and migrations;
-installed into a fresh environment it runs `cairn init` and `cairn serve` in production mode
-and answers `/healthz`, `/login` and `/static/`. Not checked: the image build itself, the
-non-root user's access to a freshly created volume, the `HEALTHCHECK` command, and the
-forwarded-address settings behind the real proxy and Cloudflare (check **Admin → System**
-loads and sign-in works through `https://cairn.lentner.io`, and run the origin check under
-**The client's address**).
+CI builds the image on every pull request, so a broken `Dockerfile` never reaches `main`. What
+only a real deploy shows: that the volume is writable by `cairn` (uid 10001), that the
+`HEALTHCHECK` passes behind your proxy, and that the client's address arrives as expected. After
+a first deploy, check that **Admin → System** loads and shows a backup, that sign-in works through
+your domain, and run the origin check under **The client's address**.

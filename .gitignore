@@ -13,3 +13,5 @@ cairn.toml
 *.db-shm
 .DS_Store
 /screenshots/
+.security/
+.local/
