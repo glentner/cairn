@@ -51,7 +51,6 @@ def _fresh_rate_limits():
         limits.ACCOUNT,
         limits.DOORS,
         limits.TOKENS,
-        limits.TOKEN_KEYS,
         limits.MCP,
     ):
         limit.reset()

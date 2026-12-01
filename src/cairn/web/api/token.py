@@ -1,8 +1,9 @@
 """`POST /api/v1/auth/token`: trade an API key's id and secret for a bearer token.
 
 Every refusal (unknown key, wrong secret, revoked key, disabled person) is the same 401, so
-an answer never says which part was wrong. Tries are limited per client address and per key
-id, the way sign-in is limited per address and per account.
+an answer never says which part was wrong. Only wrong tries count, per client address, the
+way `/mcp` counts wrong keys: a right exchange costs nothing, and there is no per-key-id
+limit, so knowing a key's id can't hold up its owner.
 """
 
 from __future__ import annotations
@@ -24,11 +25,13 @@ SLOW_DOWN = "Too many tries. Wait a few minutes, then try again."
 def token(
     request: Request, db: DB, config: Config, data: JSONBody[schemas.TokenRequest]
 ) -> schemas.Token | Response:
-    if not (limits.TOKENS.allow(client_ip(request)) and limits.TOKEN_KEYS.allow(data.key_id)):
+    address = client_ip(request)
+    if not limits.TOKENS.allow(address):  # reserve a slot first, so a burst can't slip past
         return Response(schemas.Error(SLOW_DOWN), status_code=429)
     key = api_keys.verify(db.read, data.key_id, data.secret)
     if key is None:
-        return Response(schemas.Error(NO_MATCH), status_code=401)
+        return Response(schemas.Error(NO_MATCH), status_code=401)  # the slot stays spent
+    limits.TOKENS.forgive(address)  # the right key: hand the slot back
     with db.write() as conn:
         api_keys.touch(conn, key["key_id"])
     access, seconds = api_token(config, users.get(db.read, key["user_id"]), key["key_id"])

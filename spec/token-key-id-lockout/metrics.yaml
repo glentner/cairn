@@ -1,0 +1,27 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: token-key-id-lockout
+escaped_from: pre-factory
+planned: {date: '2026-12-01', phases: 1}
+landed: {date: '2026-12-01', phases: 1, failed_verifies: 1}
+open: null
+runs:
+- {step: feature, start: '2026-12-01T08:23:23-05:00', stop: '2026-12-01T08:25:43-05:00', seconds: 140, end: gate, agent: claude-opus-5-5}
+- {step: plan, start: '2026-12-01T08:26:23-05:00', stop: '2026-12-01T08:31:20-05:00', seconds: 297, end: question, agent: claude-opus-5-5}
+- {step: plan, start: '2026-12-01T08:31:52-05:00', stop: '2026-12-01T08:34:37-05:00', seconds: 165, end: gate, agent: claude-opus-5-5}
+- {step: 'build:P1', start: '2026-12-01T08:34:42-05:00', stop: '2026-12-01T08:40:19-05:00', seconds: 337, end: question, agent: claude-opus-5-5}
+- {step: 'build:P1', start: '2026-12-01T08:40:19-05:00', stop: '2026-12-01T08:41:26-05:00', seconds: 67, end: gate, agent: claude-opus-5-5}
+- {step: review, start: '2026-12-01T08:42:44-05:00', stop: '2026-12-01T08:52:41-05:00', seconds: 597, end: gate, agent: claude-opus-5-5}
+- {step: 'build:remediation-1', start: '2026-12-01T08:52:46-05:00', stop: '2026-12-01T09:19:26-05:00', seconds: 1600, end: gate, agent: claude-opus-5-5}
+- {step: review, start: '2026-12-01T09:21:18-05:00', stop: '2026-12-01T09:33:18-05:00', seconds: 720, end: question, agent: claude-opus-5-5}
+- {step: publish, start: '2026-12-01T10:34:11-05:00', stop: '2026-12-01T10:35:49-05:00', seconds: 98, end: done, agent: claude-opus-5-5}
+reviews:
+- cycle: 1
+  date: '2026-12-01'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 1, low: 1}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-01'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 1

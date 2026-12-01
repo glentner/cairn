@@ -9,9 +9,9 @@ database, and nothing new is deployed.
 checked before any MCP processing the way `POST /api/v1/auth/token` checks it
 (`api_keys.verify`: hashed, constant time; a revoked key or a disabled person is refused the
 same as a wrong secret) and stamping the key's `last_used_at`. A refusal is a 401 with
-`{"error": …}`. Failed tries count against the token exchange's limits, per address and per
-key id, and once either is spent every request is a 429 until the window passes; a request
-with the right key isn't counted, since a standing connection sends the key on every call.
+`{"error": …}`. Wrong keys count against `/mcp`'s own limit, per address, and once it is spent
+every request from that address is a 429 until the window passes; a right key costs nothing,
+since a standing connection sends the key on every call.
 
 **Rights.** A tool acts as the key's owner, exactly: the same functions as `/api/v1`
 (`cairn.web.api.read`, `.write`, `.attachments`), so visibility (`cairn.db.visibility`) and

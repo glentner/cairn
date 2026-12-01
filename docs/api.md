@@ -20,9 +20,11 @@ curl -s https://cairn.example.org/api/v1/auth/token \
 3. Send it on every other call: `Authorization: Bearer eyJ…`. When it expires (401), trade the
    key again.
 
-A wrong, unknown or revoked key, or a disabled account, gets the same 401. Tries are limited
-per address and per key id (429 when exceeded). Revoking a key ends its tokens at once, and
-a new password ends every token. A browser's session cookie doesn't work here, and a token
+A wrong, unknown or revoked key, or a disabled account, gets the same 401. Twenty wrong tries
+from one address within five minutes get that address a 429, whatever key it sends, until the
+oldest of them are five minutes old. Only wrong tries count: a right exchange costs nothing,
+and wrong tries from elsewhere never hold up a right key, so nothing anyone sends can lock a key
+out. Revoking a key ends its tokens at once, and a new password ends every token. A browser's session cookie doesn't work here, and a token
 doesn't work on the web pages.
 
 ## What you can see

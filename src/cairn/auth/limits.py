@@ -70,13 +70,15 @@ class RateLimit:
             self._seen.clear()
 
 
-# Ten tries every five minutes from one address, for each form that takes a secret.
+# Ten tries every five minutes from one address, for each form that takes a password or a
+# door code.
 SIGN_IN = RateLimit(attempts=10, seconds=300)
 ACCOUNT = RateLimit(attempts=10, seconds=300)  # per person signed in as (else name typed), anywhere
 DOORS = RateLimit(attempts=10, seconds=300)
+# Wrong API keys, per address: TOKENS at the token exchange, MCP at /mcp, apart so a miss at one
+# never spends the other's tries. Only misses count (a right key costs nothing, and a standing
+# /mcp connection sends its key on every request), and there's no per-key-id limit: a key's
+# secret is 256 random bits, so such a limit would protect nothing and would let anyone who
+# knows an id lock the real key out.
 TOKENS = RateLimit(attempts=20, seconds=300)
-TOKEN_KEYS = RateLimit(attempts=10, seconds=300)  # per API key id, from anywhere
-# Wrong keys at /mcp, per address. Only misses count (a standing connection sends its key on
-# every request), and there's no per-key-id limit: a key's secret is 256 random bits, so such
-# a limit would protect nothing and would let anyone who knows an id lock the real key out.
 MCP = RateLimit(attempts=20, seconds=300)
