@@ -70,6 +70,11 @@ so the two ways in with an API key follow one rule, and the API docs say what th
   key and gives it back on a right one. The window is one key check long, and a retry gets
   through. Read this way, both ways in with an API key keep one rule; serialising exchanges under
   a lock to meet R5 strictly (option B) was not taken.
+  - *Sub-note (2026-12-01, Geoffrey's triage of review cycle 2's F-1):* the readings agree on the
+    mechanism; the bound is stated exactly. The slots free to right exchanges in flight from one
+    address are 20 less the wrong tries that address has in the window, so with 19 wrong tries two
+    right exchanges at the same instant can see one 429, which a retry gets past. This is the same
+    behaviour as `/mcp`, and it is accepted.
 
 ## Related materials
 
