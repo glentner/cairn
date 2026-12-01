@@ -3,7 +3,7 @@ slug: field-library-activity
 title: Changes to the shared field library are logged
 kind: fix
 appetite: small
-status: blocked
+status: in_review
 branch: fix/field-library-activity
 base: main
 current_phase: done
@@ -37,7 +37,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_activity.py::test_upgrading_keeps_every_row_and_the_task_history tests/test_field_activity.py::test_an_entry_belongs_to_its_field_not_a_project tests/test_field_activity.py::test_field_entries_are_read_by_index tests/test_field_activity.py::test_an_entry_records_who_when_what_and_how tests/test_field_activity.py::test_creating_a_field_logs_it_and_its_options tests/test_field_activity.py::test_renaming_and_number_settings_log_each_change tests/test_field_activity.py::test_option_changes_are_logged tests/test_field_activity.py::test_moving_an_option_logs_the_order tests/test_field_activity.py::test_a_refused_or_empty_change_logs_nothing tests/test_field_activity.py::test_library_changes_leave_task_history_as_it_was tests/test_field_activity.py::test_library_changes_write_no_project_or_task_rows tests/test_field_activity.py::test_entries_are_found_from_the_field_whichever_project_showed_it tests/test_editing.py::test_every_write_route_asks_can_edit && grep -q 'shared field library writes activity rows' AGENTS.md && ! grep -q 'library aren' AGENTS.md && grep -q 'field_activity' docs/architecture.md
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_activity.py::test_upgrading_keeps_every_row_and_the_task_history tests/test_field_activity.py::test_an_entry_belongs_to_its_field_not_a_project tests/test_field_activity.py::test_field_entries_are_read_by_index tests/test_field_activity.py::test_an_entry_records_who_when_what_and_how tests/test_field_activity.py::test_creating_a_field_logs_it_and_its_options tests/test_field_activity.py::test_renaming_and_number_settings_log_each_change tests/test_field_activity.py::test_option_changes_are_logged tests/test_field_activity.py::test_moving_an_option_logs_the_order tests/test_field_activity.py::test_a_refused_or_empty_change_logs_nothing tests/test_field_activity.py::test_library_changes_leave_task_history_as_it_was tests/test_field_activity.py::test_library_changes_write_no_project_or_task_rows tests/test_field_activity.py::test_entries_are_found_from_the_field_whichever_project_showed_it tests/test_field_activity.py::test_every_library_change_is_logged_as_its_maker tests/test_field_activity.py::test_a_library_change_and_its_entries_commit_together tests/test_editing.py::test_every_write_route_asks_can_edit && grep -q 'shared field library writes activity rows' AGENTS.md && ! grep -q 'library aren' AGENTS.md && grep -q 'field_activity' docs/architecture.md
 review:
   last_reviewed_commit: '3128611'
   verdict: changes-requested
@@ -216,6 +216,31 @@ The change (`src/cairn/web/routes/fields.py`, the route table in PLAN § 2):
   template and a `ROADMAP.md` entry (the security lane instead for anything sensitive). The plan
   filed one: `issues/field-unit-clear.md`, with its entry, committed with the plan.
   *Walked:* P1 and P2 defer nothing else; the build's notes add no deferral.
+
+*Amended at review cycle 1's remediation* (REVIEW.md F-1, LOW, and coverage observation FT,
+routed with it). P2 reopened. The production code was correct at the reviewed commit and is
+not changed: both fixes are tests, each a class over every library route.
+- [x] `test_every_library_change_is_logged_as_its_maker`: one table of every library route
+  (create with its options, rename, places and unit, option add, rename, recolour, archive,
+  restore, move), each a subtest over one world. Bo, an editor of the project who neither owns
+  it nor made its fields, makes each change; each route's entries are exactly its `what`s, with
+  Bo as the actor and `via_api` 0 (no library route is under `/api/v1`).
+- [x] `test_a_library_change_and_its_entries_commit_together`: over the same table, every write
+  a change makes (the library's, the project's column, each entry) fails in turn after it has
+  written, and the whole database is then as it was; the first attempt past the last write is
+  the change, whole. It fails a change that commits its entries apart, before or after it.
+- [x] Fail-once: each pin red against its mutants and green on the reviewed code. The sweep
+  plants the API mark per route and per call (the reviewer's four survivors among them), the
+  wrong actor per route (the field's maker, the project's owner), and a second transaction per
+  route (the reviewer's among them, and one that logs before the change).
+  Of 28 mutants, 25 survived the whole suite before the pins (the rename route's two API marks
+  and the option add's wrong actor were already killed); the two pins alone kill all 28, each by its
+  own assertion. The evidence is in the worktree's ignored `.local/remediation1/`.
+- [x] The gate is P2's own plus the two new tests by node id (retune adds). P1's gate is
+  unchanged; its steps are a subset of P2's.
+- [x] Suite time against `main`, back to back on one host (load 6 to 7 on 10 cores):
+  `main` 38.78 s and 37.43 s, this branch 39.72 s and 40.78 s. The two pins add about a
+  second (18 subtests over two worlds), well inside the CI budget.
 - **Verify:** the frontmatter's `verify:`. It runs:
   - ruff check and format, and the full pytest run;
   - every new test by node id, and the unsafe-route walk;

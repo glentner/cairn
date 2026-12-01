@@ -3,7 +3,8 @@
 A field is defined once and shown by every project that adds it as a column, so its changes
 can't belong to any one project: each entry belongs to its field (and option). These tests pin
 that, the upgrade that adds the table to a database already holding data, and that a task's
-history reads exactly as it did.
+history reads exactly as it did. Every library route's entries name the person who made the
+change and how, and commit with the change or not at all (AGENTS.md § Invariants § 2).
 """
 
 # The made-up people and world of tests/test_editing.py are its fixtures, used here by name.
@@ -26,9 +27,9 @@ from cairn.db.activity import Actor
 from cairn.web import history
 from cairn.web.filters import COLOURS
 from tests.conftest import Browser, make_settings
-from tests.test_editing import db, people, world  # noqa: F401
+from tests.test_editing import db, people, snapshot, world  # noqa: F401
 from tests.test_fields import add_field, option_ids
-from tests.test_projects import HTMX, PASSWORD, make_project, sign_in
+from tests.test_projects import HTMX, PASSWORD, make_editor, make_project, sign_in
 
 # What version 6 adds to the schema, and nothing else.
 NEW_SCHEMA = {
@@ -437,6 +438,100 @@ def test_a_refused_or_empty_change_logs_nothing(db, people, world, library, brow
             if answer == 200 and where.endswith("/fields"):
                 assert "hx-retarget" not in response.headers  # the dialog, with its error
             assert counts(db) == before
+
+
+# Every library route, in an order that changes something each time: (where, what is posted,
+# the entries it writes, in order).
+LIBRARY_CHANGES = [
+    ("/p/{conference}/fields", {"name": "Sown", "type": "single_select", "options": "Seed\nBloom"},
+     ["created", "created", "created"]),
+    ("/f/{stage}", {"name": "Phase"}, ["name"]),
+    ("/f/{hours}", {"name": "Hours", "precision": "1", "unit": "min"}, ["precision", "unit"]),
+    ("/f/{stage}/options", {"label": "Held"}, ["created"]),
+    ("/o/{draft}", {"label": "Sketch"}, ["label"]),
+    ("/o/{draft}", {"colour": "coral"}, ["colour"]),
+    ("/o/{draft}/archive", {}, ["archived"]),
+    ("/o/{draft}/archive", {"restore": "1"}, ["archived"]),
+    ("/o/{draft}/move", {"to": "down"}, ["order"]),
+]  # fmt: skip
+
+
+def test_every_library_change_is_logged_as_its_maker(db, people, world, library, browser, subtests):
+    # Bo edits the conference but owns it and made none of its fields, so an entry credited to
+    # the project's owner or a field's maker shows. No library route is under `/api/v1`, so
+    # every entry is marked as made in the pages.
+    bo = people[1]
+    make_editor(db, world.conference, bo)
+    sign_in(browser, "bo")
+    ids = {**vars(world), **vars(library)}
+    for url, form, logged in LIBRARY_CHANGES:
+        where = url.format(**ids)
+        with subtests.test(url=where, form=form):
+            last = db.read.execute("SELECT coalesce(max(id), 0) FROM field_activity").fetchone()[0]
+            response = browser.post(where, form, htmx=True)
+            assert response.is_success, response.text
+            made = db.read.execute(
+                "SELECT what, actor_id, via_api FROM field_activity WHERE id > ? ORDER BY id",
+                (last,),
+            )
+            assert [tuple(r) for r in made] == [(what, bo.id, 0) for what in logged]
+
+
+class Fault(RuntimeError):
+    """A write that fails after it has written, planted in a library change."""
+
+
+# The writes a library change makes: to the library, the project's columns, and the log.
+STEPS = [
+    (fields, "create"),
+    (fields, "add_option"),
+    (fields, "add_column"),
+    (fields, "update"),
+    (fields, "update_option"),
+    (fields, "archive_option"),
+    (fields, "move_option"),
+    (activity, "field"),
+    (activity, "project"),
+]
+
+
+def test_a_library_change_and_its_entries_commit_together(
+    db, people, world, library, browser, subtests, monkeypatch
+):
+    # Each write a change makes fails in turn, after it has written: the change, its entries
+    # and the rest are then all absent, so none of them was committed on its own. The first
+    # attempt past the last write is the change itself, whole.
+    sign_in(browser, "ada")
+    ids = {**vars(world), **vars(library)}
+    fault = SimpleNamespace(at=0, count=0)
+
+    def failing(real):
+        def write(*args, **kwargs):
+            done = real(*args, **kwargs)
+            fault.count += 1
+            if fault.count == fault.at:
+                raise Fault(f"{real.__name__} failed after it wrote")
+            return done
+
+        return write
+
+    for module, name in STEPS:
+        monkeypatch.setattr(module, name, failing(getattr(module, name)))
+    for url, form, logged in LIBRARY_CHANGES:
+        where = url.format(**ids)
+        with subtests.test(url=where, form=form):
+            before = snapshot(db)
+            fault.at = 0
+            while True:
+                fault.at, fault.count = fault.at + 1, 0
+                response = browser.post(where, form, htmx=True)
+                if fault.count < fault.at:
+                    break  # no write failed
+                assert response.status_code == 500
+                assert snapshot(db) == before, f"write {fault.at} failed, part of it was kept"
+            assert response.is_success, response.text
+            assert fault.count == fault.at - 1 > len(logged)  # the change, then each entry
+            assert snapshot(db) != before
 
 
 def test_library_changes_leave_task_history_as_it_was(db, people, world, browser):
