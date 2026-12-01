@@ -130,7 +130,8 @@ uv sync
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
 uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
-uv run python -m tests.browser.smoke [--shots DIR]    # §5 steps 1-13, PASS or FAIL per step
+uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list, in Chromium
+uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-14, PASS or FAIL per step
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
 ```

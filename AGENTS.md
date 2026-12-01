@@ -25,13 +25,14 @@ uv run ruff check . && uv run ruff format --check .     # lint
 uv run pytest                                           # the suite (~30 s)
 CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py # rewrite the goldens (§ Invariants 9)
 uv run playwright install --only-shell chromium         # once, for the smoke
-uv run python -m tests.browser.smoke [--shots DIR]      # §5 steps 1-13 in headless Chromium
+uv run python -m tests.browser.smoke [--shots DIR]      # steps 1-14 in headless Chromium
 uv run python -m tests.browser.step10 [--shots DIR]     # §5 step 10 alone, at a phone viewport
+uv run python -m tests.browser.sorting [--shots DIR]    # step 14 alone, sorting a list
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8793. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8794. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory

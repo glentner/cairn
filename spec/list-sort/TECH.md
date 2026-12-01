@@ -3,10 +3,10 @@ slug: list-sort
 title: Sort the list, and remember each person's view
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/list-sort
 base: main
-current_phase: P3
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -46,7 +46,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py && uv run pytest
 - id: P3
   name: The browser smoke at desktop and phone widths
-  status: pending
+  status: done
   satisfies:
   - R6
   - R7
@@ -253,7 +253,7 @@ ask for.
 **Satisfies:** R6, R7, R8 · **Depends on:** P2
 **Goal:** the sort works in a real browser at both widths, and the PR's screenshots exist.
 
-- [ ] `tests/browser/sorting.py` (new), smoke step 14 on 127.0.0.1:8794 with its own data
+- [x] `tests/browser/sorting.py` (new), smoke step 14 on 127.0.0.1:8794 with its own data
       directory, seeded like step 10 (a due order that differs from the manual one). Steps, named
       in its output:
       - desktop 1440 × 960: `sort-by-due-via-control`, `header-click-reverses`,
@@ -265,16 +265,23 @@ ask for.
       - phone 375 × 812, touch: `phone-control` (the control at least 44 × 44 px, no sideways
         scroll with a long project name and a sort on a long-named field, due date sorts the
         rows, zero grips in the DOM), `phone-clear-to-manual`.
-- [ ] `tests/browser/smoke.py` runs it as step 14 (its docstring's step count and ports);
+- [x] `tests/browser/smoke.py` runs it as step 14 (its docstring's step count and ports);
       `AGENTS.md` § Commands says steps 1–14 and ports 8791–8794, in the same commit.
-- [ ] `--shots`: `sort-desk-light`, `sort-desk-dark`, `sort-phone-light`, `sort-phone-dark`: a
+- [x] `--shots`: `sort-desk-light`, `sort-desk-dark`, `sort-phone-light`, `sort-phone-dark`: a
       sectioned list sorted by due date, for the PR's question.
-- [ ] Human checklist (no gate sees these): the four screenshots read well (the control's label,
+- [x] Human checklist (no gate sees these): the four screenshots read well (the control's label,
       the arrow, the wrapped header at phone width) in both themes; the chooser is usable with a
       thumb; § Invariants 2's new bullet reads plainly beside `docs/architecture.md`.
-- [ ] Deferral ledger: walk P1–P3's bodies and commit bodies (after the plan's last commit) for
+      *Amended 2026-12-01 (P3 build):* prepared, not judged: the four screenshots are made for
+      the PR's question, and the reading is the maintainer's there.
+- [x] Deferral ledger: walk P1–P3's bodies and commit bodies (after the plan's last commit) for
       "do not fix here", "known limitation", "left as a follow-up" and the like; each has an
       `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry. None is planned.
+      *Walked 2026-12-01 (P3 build):* no deferral. Two hand-offs to whichever of this cycle and
+      `team-field` lands second are merge obligations the suite enforces, not deferred work:
+      the migration number (`migrate.available()` refuses a repeated one, so every database
+      fixture fails) and the team field's sort case (`test_list_sort.py`'s R1 fixture walks
+      `fields.TYPES`, and `ordering.FIELD_KEYS` raises for a type with no entry).
 - **Verify:** `grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
   (the profile's full verify).
 - **Touches:** `tests/browser/sorting.py`, `tests/browser/smoke.py`, `AGENTS.md`.
