@@ -196,8 +196,11 @@ to edit, and rendering asks the rule no more than ungrouped.
       otherwise, with `data-lane`, the lane's `.rows` id `rows-<sid|loose>-<value id|none>`, its
       add row); `components/lane_value.html` (new); `components/view_control.html` (label, Group
       by, "Reset" while `sort` or `group` is own); `projects/list.html` (the renamed `sections`).
-- [ ] `static/css/cairn.css`: `.lane…` per PLAN § 2 → CSS, the 44 px toggle under coarse pointers
-      and narrow screens.
+- [ ] `static/css/cairn.css`: the lane rules exactly as PLAN § 2 → CSS lists them (the approved
+      subheads design: 20 px inset, hairline under the header, no hover fill, 12 px chevron,
+      13 px pill at `2px 10px`, 12 px tabular count, 34 px tall, `var(--s2)` above each lane,
+      rows not indented, the outlined "No value" pill, the −90° folded chevron; at phone width
+      44 px tall, 12 px inset, pills at most 240 px). Tokens only, so dark needs no rule.
 - [ ] `tests/test_editing.py`: the walk's form gains `"group": "assignee"`; `/view/default` still
       walked; the B19 pin (PLAN deviation row 1): for every person in the rights matrix,
       `can_edit(P, PROJECT)` equals `can_edit(t, ASSIGN)` and `can_edit(t, TASK)` for a task just
@@ -276,10 +279,18 @@ the PR's screenshots exist.
 - [ ] `tests/browser/smoke.py` runs it as step 15 (its docstring's step count and ports);
       `AGENTS.md` § Commands says steps 1–15 and ports 8791–8795, same commit.
 - [ ] `--shots`: `group-desk-light`, `group-desk-dark`, `group-phone-light`, `group-phone-dark`:
-      a sectioned, grouped, sorted list, for the PR's question.
-- [ ] Human checklist (no gate sees these): the four screenshots read well in both themes at both
-      widths (lane headers, pills and avatars, counts, the control's label); folding and dragging
-      work with a thumb; § Invariants 2's amended bullet reads plainly.
+      a scene shaped like the approved mockup (two sections; a single select with three coloured
+      options and a "No value" lane; one lane folded; sorted by due date), for the PR's question
+      and the comparison below.
+- [ ] Human checklist, design match (no gate sees it): the four screenshots, set beside the
+      approved subheads mockup (PLAN § 2 → Visual design; the foreman supplies the mockup, which
+      is kept outside the repo), match it at desktop and phone widths, light and dark: the
+      header's inset, hairline and no hover fill; the 12 px chevron; the 13 px pill; the count;
+      the outlined "No value" pill; the folded chevron; rows not indented; the add row under the
+      rows. A mismatch is fixed in the CSS before the phase is done.
+- [ ] Human checklist (no gate sees these): the screenshots read well (pills and avatars,
+      counts, the control's label); folding and dragging work with a thumb; § Invariants 2's
+      amended bullet reads plainly.
 - [ ] Deferral ledger: walk P1–P4's bodies and commit bodies (after the plan's last commit) for
       "do not fix here", "known limitation", "left as a follow-up" and the like; each has an
       `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry. None is planned.

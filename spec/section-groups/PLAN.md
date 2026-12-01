@@ -237,11 +237,53 @@ reads.
     row gets its lane and nothing else can follow it in;
   - on every `htmx:afterSwap` inside `#view`, and after a drop, `recount` sets each lane's count
     from its rows and hides a lane that has none (R1: a lane shows only while it holds a task).
-- **CSS** (`static/css/cairn.css`): `.lane`, `.lane__head`, `.lane__toggle` (one flex line,
-  `min-width: 0`, nowrap), `.lane__value` (truncates; its pill `inline-block`, `max-width:
-  100%`), `.lane__count` and the chevron `flex: none`, `.lane.is-folded .lane__body { display:
-  none }`; under `(pointer: coarse), (max-width: 719.98px)` the toggle is full width and at least
-  44 px tall (R13). `assets.VERSION` hashes `static/`.
+- **CSS** (`static/css/cairn.css`), the approved subheads design below, written with the
+  stylesheet's own tokens so dark mode follows with no rule of its own:
+  - `.lane { margin-top: var(--s2) }`; `.lane__head { margin: 0; font: inherit }` (the `h3`
+    adds no size or spacing of its own);
+  - `.lane__toggle { display: flex; align-items: center; gap: var(--s2); width: 100%;
+    min-width: 0; min-height: 34px; margin: 0; padding: 4px 8px 4px 20px; border: 0;
+    border-bottom: 1px solid var(--hairline); border-radius: 0; background: none;
+    color: var(--ink); font: inherit; text-align: left; white-space: nowrap }`, with no hover
+    fill or rounding;
+  - `.lane__chev { flex: none; width: 12px; height: 12px; color: var(--ink-3) }` and
+    `.lane.is-folded .lane__chev { transform: rotate(-90deg) }`;
+  - `.lane__value { display: flex; min-width: 0; overflow: hidden }`; its pill
+    `{ font-size: 13px; padding: 2px 10px; max-width: 100%; overflow: hidden; text-overflow:
+    ellipsis }` (the codebase's `inline-block` fallback where `inline-flex` won't ellipsize); the
+    "No value" pill `.pill--none { background: transparent; box-shadow: inset 0 0 0 1px
+    var(--hairline); color: var(--ink-2) }`; a person's chip at its usual size;
+  - `.lane__count { flex: none; font-size: 12px; color: var(--ink-3); font-variant-numeric:
+    tabular-nums }`;
+  - `.lane.is-folded .lane__body { display: none }`; rows inside a lane keep the list's grid and
+    margins (no indent), and the lane's add row is today's `.add-task`;
+  - under `(pointer: coarse), (max-width: 719.98px)`: `.lane__toggle { min-height: 44px;
+    padding-left: 12px }` and the lane's pill `max-width: 240px` (R13).
+
+  `assets.VERSION` hashes `static/`, so nothing is bumped by hand.
+
+#### Visual design (approved 2026-12-01)
+
+The maintainer compared three mockups of the grouped list, each built from Cairn's own tokens,
+and picked option A, **subheads**. The mockup is kept outside the repo; the rules above are its
+lane rules, and the build matches them.
+
+- **Header.** Each lane header is one full-width button, inset one step from the section
+  (`padding-left: 20px`), with a hairline under it and no rounded hover. It holds a 12 px chevron
+  in `--ink-3`, the value's pill at 13 px with `2px 10px` padding, and the count at 12 px in
+  `--ink-3` with tabular numerals.
+- **Size.** `min-height: 34px` on desktop, 44 px on the phone (where the inset is 12 px and a
+  pill is at most 240 px wide).
+- **Spacing.** `var(--s2)` above each lane.
+- **Rows.** Not indented: they keep the section's grid, and the lane's add row sits under them as
+  today's add row does.
+- **No value.** An outlined pill: transparent fill, a hairline ring, `--ink-2` text.
+- **Folded.** The chevron turns −90°.
+- **Dark.** The same rules, through the tokens.
+- **Not taken:** option B, tinted bands (the header filled with the value's colour), and option C,
+  indented lanes (the lane and its rows set in from the section).
+- The mockup also draws a count beside each section's name. This plan adds no section count
+  (§ 2, "Counts"); that difference is raised with this record rather than decided here.
 
 ### `/api/v1` and the MCP (R10, R11; § Invariants 7)
 
@@ -540,11 +582,17 @@ rows, no grips. Phone (375 × 812, touch): for an option, a team and a person la
 names, the toggle is at least 44 px tall, the value, name and count rectangles overlap vertically
 (one line), the name truncates (`scrollWidth > clientWidth`), and the page doesn't scroll
 sideways (R13). `--shots`: `group-desk-light`, `group-desk-dark`, `group-phone-light`,
-`group-phone-dark`. The full verify runs at P4's end.
+`group-phone-dark`, a scene shaped like the approved mockup so the two compare like for like: two
+sections, grouped by a single select with three coloured options and a "No value" lane, one lane
+folded, sorted by due date, at 1440 px and 375 px wide, light and dark. The full verify runs at
+P4's end.
 
-What no gate sees, for a human (a checklist item in P4): the screenshots read well in both themes
-at both widths (lane headers, pills and avatars, counts, the control's label); folding and
-dragging feel right with a thumb; § Invariants 2's amended bullet reads plainly.
+What no gate sees, for a human (a checklist item in P4): the four screenshots set beside the
+approved subheads mockup (§ 2, Visual design) at both widths and in both themes match it: the
+header's inset, hairline and no hover fill, the 12 px chevron, the 13 px pill, the count, the
+outlined "No value" pill, the folded chevron, rows not indented, the add row under the rows; and
+they read well (pills and avatars, counts, the control's label); folding and dragging feel right
+with a thumb; § Invariants 2's amended bullet reads plainly.
 
 ---
 
