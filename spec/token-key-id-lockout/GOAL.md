@@ -40,8 +40,8 @@ so the two ways in with an API key follow one rule, and the API docs say what th
 - **R4** — IF a try fails, THEN the exchange SHALL answer exactly as today: the same 401 and
   message for an unknown key, a wrong secret, a revoked key and a disabled account, never
   saying which part was wrong.
-- **R5** — [NEEDS CLARIFICATION: Q1 below] WHEN one client address sends more than 20 right
-  exchanges within five minutes, each SHALL return a token (200).
+- **R5** — WHEN one client address sends more than 20 right exchanges within five minutes,
+  each SHALL return a token (200).
 - **R6** — `docs/api.md` SHALL describe the exchange's limit as it behaves after this change.
 
 ## Non-goals (no-gos)
@@ -59,15 +59,10 @@ so the two ways in with an API key follow one rule, and the API docs say what th
 - **Q (2026-12-01):** The seed arrived `unshaped`; its draft R-IDs were input, not a contract.
   R1–R4 and R6 restate its two drafts as observable behaviour and add the 401-sameness and
   docs lines the profile already requires. Shaped here, pending sign-off.
-- **Q1 (open):** [NEEDS CLARIFICATION: Do right exchanges count against the per-address limit?
-  Today every try counts, right or wrong, so a client that legitimately trades its key more
-  than 20 times in five minutes from one address gets 429. `/mcp` counts only wrong keys
-  (§ Invariants 7: "a right key costs nothing").
-  (A) **Recommended:** only wrong tries count; a right exchange never uses up the limit. Keeps
-  R5. Matches `/mcp` and the seed's outcome, and costs no guessing resistance, since a right
-  secret ends the guessing.
-  (B) Every try still counts, right or wrong; drop R5. Smaller change, but a busy legitimate
-  client can still be refused by its own exchanges.]
+- **Q1 (2026-12-01, foreman's ruling at GOAL sign-off):** Right exchanges do not count against
+  the per-address limit: only wrong tries (a wrong secret or an unknown key id) use it up, as at
+  `/mcp` (§ Invariants 7, "a right key costs nothing"). R5 stands. A right secret ends guessing,
+  so this costs no resistance to it. Option (B), every try counting, was not taken.
 
 ## Related materials
 
