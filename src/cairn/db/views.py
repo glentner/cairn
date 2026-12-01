@@ -6,9 +6,10 @@ on its own and a setting with no row of the person's follows the project's. Valu
 
 There are two kinds of key:
 
-- **View settings** (`VIEW_KEYS`) have a project default. Editors set the default, with an
-  activity row named after the key; a person overrides it with a row of their own; "Reset to the
-  project's view" drops the person's rows for exactly these keys.
+- **View settings** (`VIEW_KEYS`: `sort`, `cairn.db.ordering`'s, and `group`,
+  `cairn.db.grouping`'s) have a project default. Editors set the default, with an activity row
+  named after the key; a person overrides it with a row of their own; "Reset to the project's
+  view" drops the person's rows for exactly these keys.
 - **List state** (a person's folded sections, say) is personal only: it is never in
   `view_default`, has no default, and a reset leaves it alone.
 
@@ -31,7 +32,7 @@ from typing import Any
 
 from cairn.db import now
 
-VIEW_KEYS = ("sort",)
+VIEW_KEYS = ("sort", "group")
 
 
 @dataclass(frozen=True)

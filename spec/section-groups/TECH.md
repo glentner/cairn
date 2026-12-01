@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/section-groups
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: The grouping model and the API pair
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -22,8 +22,8 @@ phases:
   depends_on: []
   parallel: false
   hammerable: false
-  hill: uphill
-  verify: git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest
+  hill: downhill
+  verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest
 - id: P2
   name: The grouped list, its control and the lane add rows
   status: pending
@@ -41,7 +41,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest
+  verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest
 - id: P3
   name: Folds on the server, and drag within lanes
   status: pending
@@ -54,7 +54,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest
+  verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest
 - id: P4
   name: The browser smoke at desktop and phone widths
   status: pending
@@ -70,7 +70,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: grep -q 'grouping' tests/browser/smoke.py && git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
+  verify: grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: ''
   verdict: none
@@ -132,11 +132,32 @@ checklists below are the work. `code-build` executes the next actionable phase, 
   `list-sort`). Read what landed where PLAN § 2 "What this cycle needs from the earlier ones" and
   § 5 name queue drift. If one of them landed without what that list needs, stop and ask.
 - **No migration.** Every `verify:` checks that nothing under `src/cairn/db/migrations/` differs
-  from `origin/main`. If the build finds it needs one, it stops and asks; it would be `009`. The
-  check reads tracked and staged files only (an untracked new file passes it, probed), so stage
-  per code-build's staging rule (Step 6) before running `verify:`.
+  from the branch this one stacks on, `feature/list-sort` (amendment 1 below). If the build finds
+  it needs one, it stops and asks; it would be `008`. The check reads tracked and staged files
+  only (an untracked new file passes it, probed), so stage per code-build's staging rule (Step 6)
+  before running `verify:`.
 - Each new test says in its docstring what it pins, and fails on the base (the rebased tree before
   P1) by its assertion, or by importing a module the base lacks, unless PLAN § 6 marks it a pin.
+
+## Amendments
+
+1. **(2026-12-01, P1) The migrations gate's reference.** The branch is stacked on
+   `feature/list-sort` (built, in review), not rebased onto a `main` that holds it, so `main`
+   lacks list-sort's `007_view_settings.sql` and `git diff --quiet origin/main --
+   src/cairn/db/migrations/` was red on the base (exit 1) before any of this cycle's work. Every
+   phase's gate now diffs against `feature/list-sort`, which asks exactly what the gate meant:
+   this branch adds no migration. When this branch is rebased onto a `main` that holds list-sort,
+   the reference goes back to `origin/main` in the same step. list-sort's migration is `007`, not
+   PLAN's `008`, so a migration this cycle needed would be `008`.
+2. **(2026-12-01, P1) No team field type on this tree.** `team-field` has not landed, and the
+   stacked tree has no `team` type. The groupable field types are one table,
+   `grouping.FIELD_LANES` (type → how a value names its lane and where the lane sorts), in the
+   shape of `ordering.FIELD_KEYS`, instead of `fields.GROUPABLE`: its keys are the groupable
+   types (`single_select`, `person`), and `fields.py` is not changed. `tests/test_list_groups.py`
+   fails when a field type is neither in that table nor named not groupable, as list-sort's R1
+   fixture does for `VALUES_BY_TYPE`, so the `team` type cannot land unclassified. Grouping by a
+   team field (its table entry, its lane look, its tests) moves to whichever of this cycle and
+   `team-field` lands second; no team type is faked here.
 
 ---
 
@@ -146,31 +167,32 @@ checklists below are the work. `code-build` executes the next actionable phase, 
 `/api/v1` and `list_tasks` take `group` and return each task's group. Observable through the API
 and the MCP before any page changes.
 
-- [ ] `src/cairn/db/fields.py`: `GROUPABLE = ("single_select", "person", "team")` beside `PICKED`
-      (the team type's name as `team-field` landed it).
-- [ ] `src/cairn/db/grouping.py` (new): `Group`, `choices`, `parse` (the regex for `field:<id>`;
+- [x] The groupable field types, in one place: `grouping.FIELD_LANES` (`single_select`,
+      `person`; the `team` type moves to whichever of this cycle and `team-field` lands second,
+      amendment 2), not `fields.GROUPABLE`.
+- [x] `src/cairn/db/grouping.py` (new): `Group`, `choices`, `parse` (the regex for `field:<id>`;
       `tasks.Invalid('group: "<as sent>" isn\'t one of this list\'s groupings.')`), `resolve`,
       `current` (the own grouping if it resolves, else the default if it resolves, else none;
       `own` true while an own row exists, stale or not; PLAN § 2), `Lane`, `split` (place: option index with archived options; casefold
       name, then id; "No value" last; only lanes with rows), per PLAN § 2 → The model. Module
       docstring: what a grouping is, and that the page and the API share it.
-- [ ] `src/cairn/db/views.py`: `VIEW_KEYS = ("sort", "group")`; the module docstring's key list
+- [x] `src/cairn/db/views.py`: `VIEW_KEYS = ("sort", "group")`; the module docstring's key list
       names `group`.
-- [ ] `src/cairn/web/api/read.py`: `project_tasks` takes `group: FromQuery[str | None] = None`;
+- [x] `src/cairn/web/api/read.py`: `project_tasks` takes `group: FromQuery[str | None] = None`;
       `tasks_of_project(…, group=None)` parses a given group after `project_or_404` and the
       sort, else `grouping.current`; orders by section rank, lane, sort; never stores it.
       `ROUTES` untouched.
-- [ ] `src/cairn/web/api/schemas.py`: `Group(key, id, name)`; `Task.group: Group | None |
+- [x] `src/cairn/web/api/schemas.py`: `Group(key, id, name)`; `Task.group: Group | None |
       UnsetType = UNSET`. `src/cairn/web/api/shape.py`: `task_list` fills it only when grouped.
-- [ ] `src/cairn/web/mcp.py`: `list_tasks` gains `group` (inline `Annotated` with a description
+- [x] `src/cairn/web/mcp.py`: `list_tasks` gains `group` (inline `Annotated` with a description
       of the forms, the default and `none`), one docstring sentence, the pass-through. Nothing
       else in the file; still `read_only=True`.
-- [ ] Docs, same commit: `docs/api.md` (the `GET /projects/{id}/tasks` row; a paragraph after the
+- [x] Docs, same commit: `docs/api.md` (the `GET /projects/{id}/tasks` row; a paragraph after the
       sort's: forms, default, order, the `group` member, the 400); `docs/mcp.md` (the `list_tasks`
       row); `docs/architecture.md`'s map gains `grouping.py`.
-- [ ] `tests/test_list_groups.py`: PLAN § 6 P1 (R1, R2, R4, R9 with a stale own grouping
+- [x] `tests/test_list_groups.py`: PLAN § 6 P1 (R1, R2, R4, R9 with a stale own grouping
       falling back to a usable default and a stale default falling to none, R10, R11).
-- **Verify:** `git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest`.
+- **Verify:** `git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest`.
 - **Touches:** `src/cairn/db/fields.py`, `src/cairn/db/grouping.py`, `src/cairn/db/views.py`,
   `src/cairn/web/api/{read,schemas,shape}.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
   `docs/mcp.md`, `docs/architecture.md`, `tests/test_list_groups.py`.
@@ -215,7 +237,7 @@ to edit, and rendering asks the rule no more than ungrouped.
       say in the commit body that it is confined to the view control's menu. A change in a
       section or a row is a finding: stop and fix it, never rewrite past it.
 - [ ] `README.md`'s list paragraph names grouping by a field, same commit.
-- **Verify:** `git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest`.
+- **Verify:** `git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest`.
 - **Touches:** `src/cairn/web/routes/{projects,views,tasks}.py`,
   `src/cairn/web/templates/components/{section,lane_value,view_control}.html`,
   `src/cairn/web/templates/projects/list.html`, `src/cairn/web/static/css/cairn.css`,
@@ -258,7 +280,7 @@ for view-only people too; drag stays within lanes of one value.
       person).
 - [ ] `AGENTS.md` § Invariants 2: `list-sort`'s bullet on a person's own view names folds too;
       `docs/architecture.md`'s matching line, same commit.
-- **Verify:** `git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest`.
+- **Verify:** `git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest`.
 - **Touches:** `src/cairn/db/views.py`, `src/cairn/web/routes/{views,projects}.py`,
   `src/cairn/web/templates/components/section.html`, `src/cairn/web/static/js/cairn.js`,
   `tests/test_editing.py`, `tests/test_group_folds.py`, `AGENTS.md`, `docs/architecture.md`.
@@ -299,7 +321,7 @@ the PR's screenshots exist.
 - [ ] Deferral ledger: walk P1–P4's bodies and commit bodies (after the plan's last commit) for
       "do not fix here", "known limitation", "left as a follow-up" and the like; each has an
       `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry. None is planned.
-- **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet origin/main -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
+- **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
   (the profile's full verify).
 - **Touches:** `tests/browser/grouping.py`, `tests/browser/smoke.py`, `AGENTS.md`.
 

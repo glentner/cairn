@@ -12,6 +12,7 @@ src/cairn/
 │   ├── visibility.py   who sees what (B8); editing.py, who changes what (B19)
 │   ├── activity.py     the activity log: one row per field changed
 │   ├── views.py        view settings, per project and person; ordering.py, a list's sort
+│   │                   and grouping.py, its lanes inside each section
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
 │   └── migrations/     001_initial.sql holds the whole schema and its conventions
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits

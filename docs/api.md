@@ -74,7 +74,7 @@ as made through the API.
 | `GET /teams` | Teams, with their members' ids. |
 | `GET /projects` | Your projects (public, then your private ones), each with its sections. |
 | `GET /projects/{id}` | One project, with its sections. |
-| `GET /projects/{id}/tasks` | Its top-level tasks in list order; `?completed=true` adds done ones, `?sort=` orders them (below). |
+| `GET /projects/{id}/tasks` | Its top-level tasks in list order; `?completed=true` adds done ones, `?sort=` orders them and `?group=` puts them in lanes (below). |
 | `PATCH /projects/{id}` | Rename, restyle, archive it, or make it public or private (403 unless allowed). |
 | `POST /projects/{id}/sections` | Add a section at the end (201; project editors). |
 | `POST /projects/{id}/tasks` | Add a task (201; project editors). |
@@ -150,6 +150,17 @@ before untimed ones), `title`, `assignee`, `team`, `start`, `created`, `complete
 Names sort ignoring case, and selects in their options' order. Tasks with no value for the sort
 come last both ways, and tasks with equal values keep the manual order. Any other value is a
 400 that names it: `sort: "field:99" isn't one of this list's sorts.`
+
+Inside each section the list may be grouped into lanes, and the answer follows it: your own
+grouping if you've picked one, else the project's default, else none. `?group=` asks for one
+grouping for this answer only, and saves nothing: `none`, `team` (the owning team),
+`assignee`, or `field:<id>` for one of the project's single-select or person columns. Grouped,
+each section's tasks run lane by lane, each lane in the sort's order: a single select's lanes
+in its options' order, the rest by name ignoring case, and "No value" last. Each task then
+carries `group`, its lane: `{key, id, name}` (the option's, team's or person's id and name), or
+null for "No value". An ungrouped answer has no `group` member at all. Any other value is a 400
+that names it: `group: "field:99" isn't one of this list's groupings.` A grouping you saved on a
+column the project no longer shows falls back to the project's default, and then to none.
 
 ## Writing
 

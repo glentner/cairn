@@ -124,6 +124,14 @@ class Ref(Struct):
     name: str
 
 
+class Group(Struct):
+    """The lane a task is in: the grouping's key, and its value's id and name."""
+
+    key: str
+    id: int
+    name: str
+
+
 class Team(Struct):
     id: int
     name: str
@@ -180,6 +188,9 @@ class Task(Struct):
     # In a project's list, the task's section there; elsewhere None.
     section_id: int | None = None
     section: str | None = None
+    # In a grouped project's list, the task's lane there (None for "No value"); absent when
+    # the answer is ungrouped, and everywhere else.
+    group: Group | UnsetType | None = UNSET
 
 
 class Subtask(Struct):

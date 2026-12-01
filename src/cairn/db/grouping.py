@@ -1,0 +1,240 @@
+"""How a project's list splits each section into lanes: its grouping.
+
+A grouping is one string everywhere: `none`, `team` (the owning team), `assignee`, or
+`field:<id>` for one of the project's columns of a groupable type (`FIELD_LANES`). The store
+(`cairn.db.views`, key `group`), the activity log, the view control, `/api/v1` and the MCP all
+use that canonical form.
+
+Grouping splits; it never orders tasks. The rows come in the view's sort (`cairn.db.ordering`),
+are bucketed by section, and each section's rows are split into one lane per value present,
+stably, so each lane keeps the sort's order (under the manual order, the section's). Lanes run
+in a single select's option order, archived options in their place, and by name ignoring case
+for everything else; "No value" is last. A lane is its value's id, never its name, so two teams
+of one name are two lanes.
+
+Which grouping a person sees is `current`'s answer, and lanes come only from `splitter`, so the
+page and the API can't disagree.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any, ClassVar
+
+from cairn.db import fields, views
+from cairn.db.fields import Field, Value
+from cairn.db.tasks import Invalid
+
+NONE = "none"
+# The groupings every list has, with what the list calls them.
+LABELS = {NONE: "None", "team": "Owning team", "assignee": "Assignee"}
+_FIELD = re.compile(r"field:([0-9]+)")  # ASCII digits only: `isdigit` takes "٣" too
+
+
+@dataclass(frozen=True)
+class Group:
+    key: str  # "none", "team", "assignee" or "field:<id>"
+    field: Field | None = None
+
+    NONE: ClassVar[Group]
+
+    def __str__(self) -> str:
+        return self.key
+
+    @property
+    def grouped(self) -> bool:
+        return self.key != NONE
+
+
+Group.NONE = Group(NONE)
+
+
+@dataclass(frozen=True)
+class Tag:
+    """The value a lane holds, as its header draws it: an option's or a team's colour pill,
+    or a person's avatar."""
+
+    id: int
+    name: str
+    colour: str
+    kind: str  # "option", "team" or "person"
+
+
+@dataclass
+class Lane:
+    """One value's tasks in one section; `tag` is None for "No value"."""
+
+    key: str
+    tag: Tag | None
+    rows: list[sqlite3.Row] = field(default_factory=list)
+
+    @property
+    def value_id(self) -> int | None:
+        return self.tag.id if self.tag else None
+
+    @property
+    def label(self) -> str | None:
+        return self.tag.name if self.tag else None
+
+
+# A lane's value and its place among the lanes; None for a task with no value.
+Placed = tuple[Tag, tuple[Any, ...]] | None
+
+
+def _named(tag: Tag) -> tuple[Tag, tuple[Any, ...]]:
+    return tag, (tag.name.casefold(), tag.id)
+
+
+def _option(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Placed]:
+    """An option's lane runs at the option's place in the field's order, archived or not."""
+    place = {o["id"]: i for i, o in enumerate(fields.options(conn, fld.id, archived=True))}
+
+    def placed(v: Value | None) -> Placed:
+        if not v or not v.option:
+            return None
+        o = v.option
+        return Tag(o["id"], o["label"], o["colour"], "option"), (place.get(o["id"], -1), o["id"])
+
+    return placed
+
+
+def _person(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Placed]:
+    def placed(v: Value | None) -> Placed:
+        if not v or not v.person:
+            return None
+        p = v.person
+        return _named(Tag(p["id"], p["display_name"], p["colour"], "person"))
+
+    return placed
+
+
+# The field types a list groups by, and how a value of each names its lane: each entry makes,
+# for one field, the function from a task's value to its lane's tag and place. A new field type
+# that holds one value of a set (the team field's) needs an entry here to be groupable;
+# `tests/test_list_groups.py` fails until every type is either here or named not groupable.
+FIELD_LANES: dict[str, Callable[[sqlite3.Connection, Field], Callable[[Value | None], Placed]]] = {
+    "single_select": _option,
+    "person": _person,
+}
+
+
+def choices(columns: Sequence[Field]) -> list[tuple[str, str]]:
+    """Every grouping this list offers, with its name: none, owning team, assignee, then each
+    groupable column in column order (a second of one name gets ` #<id>`, as the API's field
+    names do)."""
+    out = list(LABELS.items())
+    taken = set(LABELS.values())
+    for f in columns:
+        if f.type in FIELD_LANES:
+            name = f.name if f.name not in taken else f"{f.name} #{f.id}"
+            taken.add(name)
+            out.append((f"field:{f.id}", name))
+    return out
+
+
+def _read(text: Any, columns: Sequence[Field]) -> Group | None:
+    if not isinstance(text, str):
+        return None
+    if text in LABELS:
+        return Group.NONE if text == NONE else Group(text)
+    found = _FIELD.fullmatch(text)
+    if found is None:
+        return None
+    field_id = int(found[1])
+    fld = next((f for f in columns if f.id == field_id and f.type in FIELD_LANES), None)
+    return Group(f"field:{field_id}", fld) if fld else None
+
+
+def parse(text: str, columns: Sequence[Field]) -> Group:
+    """A requested grouping, or a refusal whose words come from the request alone, so a field
+    elsewhere (another project's, a private one's, an archived one, a multi select) reads like
+    one that never existed."""
+    group = _read(text, columns)
+    if group is None:
+        raise Invalid(f"group: \"{text}\" isn't one of this list's groupings.")
+    return group
+
+
+def resolve(stored: Any, columns: Sequence[Field]) -> Group | None:
+    """A stored grouping, or None when it is no longer one of the list's (its field is no
+    longer a groupable column). Nothing is written: the row stays, and showing the column again
+    brings the grouping back."""
+    return _read(stored, columns)
+
+
+def current(
+    conn: sqlite3.Connection,
+    project_id: int,
+    user_id: int,
+    columns: Sequence[Field],
+    *,
+    view: views.View | None = None,
+) -> tuple[Group, bool]:
+    """The grouping a person sees, and whether they have a grouping setting of their own.
+
+    Their own grouping if the list can still use it, else the project's default if it can,
+    else none, as `ordering.current` falls through for a sort. A person's own `none` is a
+    grouping the list can use, so it overrides a grouped default. `view` is the person's
+    `views.effective` when the caller has read it already.
+    """
+    if view is None:
+        view = views.effective(conn, project_id, user_id)
+    own = "group" in view.own
+    group = resolve(view.values.get("group"), columns)
+    if group is None and own:
+        group = resolve(views.default(conn, project_id, "group"), columns)
+    return group or Group.NONE, own
+
+
+def splitter(
+    conn: sqlite3.Connection, group: Group, values: dict[int, dict[int, Value]]
+) -> Callable[[Sequence[sqlite3.Row]], list[Lane]]:
+    """A function from one section's rows, in order, to its lanes in order, only those with
+    rows. `values` are the rows' field values (`fields.values_of`), read for a field grouping.
+
+    It reads the field's options once, for a single select, however many sections it splits.
+    """
+    if not group.grouped:
+        raise ValueError("an ungrouped list has no lanes")
+    placed = _placer(conn, group, values)
+
+    def split(rows: Sequence[sqlite3.Row]) -> list[Lane]:
+        lanes: dict[int | None, tuple[tuple[Any, ...], Lane]] = {}
+        for row in rows:
+            got = placed(row)
+            tag, place = got if got else (None, None)
+            key = tag.id if tag else None
+            if key not in lanes:
+                lanes[key] = ((0, place) if tag else (1,), Lane(group.key, tag))
+            lanes[key][1].rows.append(row)
+        return [lane for _, lane in sorted(lanes.values(), key=lambda pair: pair[0])]
+
+    return split
+
+
+def _placer(
+    conn: sqlite3.Connection, group: Group, values: dict[int, dict[int, Value]]
+) -> Callable[[sqlite3.Row], Placed]:
+    """A row's lane tag and place under this grouping; owning team and assignee come from the
+    row itself, a field's from its value."""
+    match group.key:
+        case "team":
+            return lambda r: (
+                _named(Tag(r["team_id"], r["team_name"], r["team_colour"], "team"))
+                if r["team_id"] is not None
+                else None
+            )
+        case "assignee":
+            return lambda r: (
+                _named(Tag(r["assignee_id"], r["assignee_name"], r["assignee_colour"], "person"))
+                if r["assignee_id"] is not None
+                else None
+            )
+    fld = group.field
+    if fld is None or fld.type not in FIELD_LANES:
+        raise ValueError(f"no lanes for {group.key}")
+    of_value = FIELD_LANES[fld.type](conn, fld)
+    return lambda r: of_value(values.get(r["id"], {}).get(fld.id))
