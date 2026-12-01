@@ -3,10 +3,10 @@ slug: rights-before-render
 title: Settle editing rights before rendering
 kind: refactor
 appetite: small
-status: blocked
+status: in_progress
 branch: refactor/rights-before-render
 base: main
-current_phase: done
+current_phase: P2
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -18,10 +18,10 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && git diff --quiet HEAD -- src && test -f tests/golden/rows/rights.json && env -u CAIRN_GOLDEN uv run pytest && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_row_html.py
+  verify: uv run ruff check . && uv run ruff format --check . && git diff --quiet HEAD -- src && test -f tests/golden/rows/rights.json && env -u CAIRN_GOLDEN uv run pytest && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_row_html.py && sh spec/rights-before-render/remediation/C1-F2-fixtures-named.sh && git diff --quiet HEAD -- tests/golden tests/test_row_html.py && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_row_rights.py tests/test_row_html.py tests/test_editing.py && ! grep -q 'issues/rights-before-render.md' AGENTS.md && grep -q 'settle(' AGENTS.md && test -f issues/pane-rights-before-render.md && grep -q 'issues/pane-rights-before-render.md' AGENTS.md && grep -q 'issues/pane-rights-before-render.md' ROADMAP.md && uv run python -m tests.browser.smoke
 - id: P2
   name: Settle row answers in the handler
-  status: done
+  status: in_progress
   satisfies:
   - R1
   - R2
@@ -34,7 +34,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && git diff --quiet HEAD -- tests/golden tests/test_row_html.py && env -u CAIRN_GOLDEN uv run pytest && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_row_rights.py tests/test_row_html.py tests/test_editing.py && ! grep -q 'issues/rights-before-render.md' AGENTS.md && grep -q 'settle(' AGENTS.md && test -f issues/pane-rights-before-render.md && grep -q 'issues/pane-rights-before-render.md' AGENTS.md && grep -q 'issues/pane-rights-before-render.md' ROADMAP.md && uv run python -m tests.browser.smoke
+  verify: uv run ruff check . && uv run ruff format --check . && git diff --quiet HEAD -- tests/golden tests/test_row_html.py && env -u CAIRN_GOLDEN uv run pytest && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_row_rights.py tests/test_row_html.py tests/test_editing.py && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_editing.py::test_editing_queries_use_indexes && ! grep -q 'issues/rights-before-render.md' AGENTS.md && grep -q 'settle(' AGENTS.md && test -f issues/pane-rights-before-render.md && grep -q 'issues/pane-rights-before-render.md' AGENTS.md && grep -q 'issues/pane-rights-before-render.md' ROADMAP.md && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: e401c3a
   verdict: changes-requested
@@ -169,6 +169,21 @@ against itself (PLAN § 6, P1).
   run, then deterministic over three runs. The goldens are stored one tag per line for reading;
   the comparison removes those line breaks, so what is compared is the normalised string. My
   Tasks is pinned for two more viewers (an assignee, and a subtask's assignee) than the minimum.
+- **Amendment (remediation, review cycle 1, F2):** reopened, since the goldens are this phase's
+  and their regeneration rule lived only in the module's docstring.
+  - [x] `AGENTS.md` names them: the regeneration command in § Commands, and in § Invariants 9
+    what `tests/golden/rows/` holds, the command, and that a rewrite is a commit of its own.
+    `git ls-files tests` and `git grep` for a fixture written on an environment variable find
+    no other fixture a command writes, so § 9 says these are the only ones.
+  - [x] Class checker `remediation/C1-F2-fixtures-named.sh`: every directory under `tests/`
+    holding a non-Python file is named in § 9, and every test that writes on `<VAR> == "write"`
+    has its `<VAR>=write uv run pytest <file>` in § Commands and § 9, with the commit rule.
+    Red on HEAD's `AGENTS.md`, green after (`.local/remediation1/`, not committed).
+  - [x] Gate retuned by adding: P1's own steps, then the checker, then P2's added steps
+    (the goldens unchanged, the three modules, the text checks, the browser smoke). The gate
+    ran once on the combined tree with P2's remediation, and the commits are apart (disjoint
+    files): P2's gate run stood in for every step the two share; P1's own extras (`src`
+    unchanged, `rights.json`, the pin module alone, the checker) ran once beside it.
 - **Verify:** ruff over the tree; `src` unchanged; `rights.json` exists; the full suite and the
   pin module by path, with `CAIRN_GOLDEN` unset so a leaked variable can't rewrite and pass.
 - **Touches:** `tests/test_row_html.py`, `tests/golden/rows/`.

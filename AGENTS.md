@@ -23,6 +23,7 @@ and the backup scheduler all assume exactly one worker on one host.
 uv sync --locked                                        # setup
 uv run ruff check . && uv run ruff format --check .     # lint
 uv run pytest                                           # the suite (~30 s)
+CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py # rewrite the goldens (§ Invariants 9)
 uv run playwright install --only-shell chromium         # once, for the smoke
 uv run python -m tests.browser.smoke [--shots DIR]      # §5 steps 1-13 in headless Chromium
 uv run python -m tests.browser.step10 [--shots DIR]     # §5 step 10 alone, at a phone viewport
@@ -285,6 +286,10 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `bin/throwaway.sh` does the same for anything else.
 - The smoke and every server a test starts bind 127.0.0.1 only, and nothing follows a link off it.
 - **Made-up people only:** fixtures, tests and docs use invented names at `example.org`.
+- **Goldens:** `tests/golden/rows/` holds the lists' HTML and the editing rule's answers that
+  `tests/test_row_html.py` compares against. A change that alters them on purpose rewrites them
+  with `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in a commit of its own, so the
+  change shows as a diff of the goldens alone. They are the only fixtures a command writes.
 
 ### Conventions (same-commit rules)
 
