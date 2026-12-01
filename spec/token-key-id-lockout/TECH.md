@@ -3,15 +3,15 @@ slug: token-key-id-lockout
 title: The token exchange throttles bad tries without refusing good ones
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/token-key-id-lockout
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: Only wrong tries count, per address
-  status: in_progress
+  status: done
   satisfies:
   - R1
   - R2

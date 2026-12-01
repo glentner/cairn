@@ -48,20 +48,29 @@ Read-only findings for the plan step. Line numbers are on the cycle's base.
   A = {"x-forwarded-for": "192.0.2.10"}
   B = {"x-forwarded-for": "198.51.100.20"}
 
+
   @pytest.fixture
   def settings(tmp_path):  # overrides conftest's: believe X-Forwarded-For from the test peer
       return make_settings(tmp_path / "data", trusted_proxies="*")
 
+
   @pytest.fixture
   def key(client):  # a person and a key, made straight in the database
       with client.app.state.db.write() as conn:
-          uid = users.create(conn, username="bo", display_name="Bo",
-                             email="bo@example.org", password_hash=passwords.hash_password(PASSWORD))
+          uid = users.create(
+              conn,
+              username="bo",
+              display_name="Bo",
+              email="bo@example.org",
+              password_hash=passwords.hash_password(PASSWORD),
+          )
           return api_keys.mint(conn, uid, "Laptop")  # NewKey(key_id, secret, ...)
 
+
   def exchange(client, key_id, secret, address):
-      return client.post("/api/v1/auth/token",
-                         json={"key_id": key_id, "secret": secret}, headers=address)
+      return client.post(
+          "/api/v1/auth/token", json={"key_id": key_id, "secret": secret}, headers=address
+      )
   ```
 
   Monkeypatching `cairn.web.api.token.client_ip` would also work, but it skips the real
