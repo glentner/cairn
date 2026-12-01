@@ -167,6 +167,15 @@ cycles, and the second of them adds it.
 
 **Seed:** [`issues/group-by-team-field.md`](issues/group-by-team-field.md)
 
+### Subtasks that expand in the list
+
+*Appetite: big*
+
+A task's subtasks can be seen and changed only one at a time in the pane; expand them in place as
+full, editable rows.
+
+**Seed:** [`issues/subtask-rows.md`](issues/subtask-rows.md)
+
 ## Part II: next
 
 Small features a team will want soon.
