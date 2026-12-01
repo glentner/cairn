@@ -3,7 +3,7 @@ slug: token-key-id-lockout
 title: The token exchange throttles bad tries without refusing good ones
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/token-key-id-lockout
 base: main
 current_phase: done
