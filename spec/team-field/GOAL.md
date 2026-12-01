@@ -86,11 +86,11 @@ one My Tasks and the editing rule read. "The three surfaces" are the web, `/api/
 - **R5** — Through `/api/v1` and the MCP, a task's reads (`GET` a task or a list; `get_task`,
   `list_tasks`) SHALL return a team field's value in the shape a person field's takes, `{id,
   name}`, or `null` when unset. Writing (`PATCH` `fields`; `update_task`'s `fields` once
-  `mcp-field-tools` gives it them) SHALL take a team's id or that `{id, …}` object, and `null` to
-  clear. [NEEDS CLARIFICATION: C2, whether a team's name is also taken.]
-- **R6** — IF a write names a team that doesn't exist, or gives a team field a value of the wrong
-  kind, THEN the request SHALL be refused with a message saying so, and nothing in that request
-  SHALL change, on all three surfaces.
+  `mcp-field-tools` gives it them) SHALL take a team's id, that `{id, …}` object, or a name that
+  exactly one team has, ignoring case (C2), and `null` to clear.
+- **R6** — IF a write names a team that doesn't exist, or a name that two or more teams share, or
+  gives a team field a value of the wrong kind, THEN the request SHALL be refused with a message
+  saying so, and nothing in that request SHALL change, on all three surfaces.
 - **R7** — Setting or clearing a team field's value SHALL be allowed exactly where the task's other
   custom-field values may be changed, and refused exactly as they are where not, on all three
   surfaces. It SHALL NOT change the task's owning team, whose My Tasks the task is in, or who may
@@ -116,28 +116,21 @@ one My Tasks and the editing rule read. "The three surfaces" are the web, `/api/
 - **Converting an existing single select whose options copy team names** into a team field. A
   project that wants one makes a new team field and sets its values.
 - **`create_field`, `list_fields` and `update_task`'s `fields` themselves.** They are
-  `mcp-field-tools`'s; this cycle makes them accept the team type (R2, R5).
+  `mcp-field-tools`'s; this cycle makes them accept the team type- **C1 — Q:** What does an archived or deleted team show in a team field? Teams can't be
+  archived or deleted on `main`, and with foreign keys on, the database already refuses to delete
+  a team a value still names. — **A:** Nothing new is settled here: this cycle adds neither
+  archiving nor deleting teams. A value names its team by reference (R3); the cycle that adds team
+  archiving or deleting states the rule, following the archived-option precedent: a task holding
+  the team keeps showing it, and the picker stops offering it. (Option (a) of three; the others
+  were a muted "Removed team" now, or team archiving in this cycle.) (resolved 2026-12-01)
+- **C2 — Q:** Through `/api/v1` and the MCP, may a team field's value name a team by its name?
+  `mcp-field-tools` takes select options by label; team names aren't unique (slugs are). —
+  **A:** Yes: an id, the `{id, …}` object, or a name that exactly one team has, ignoring case. A
+  name two or more teams share, or that no team has, is refused with a message naming the problem
+  (R5, R6). (Option (a) of three; the others were ids and the object only, or the slug as well.)
+  (resolved 2026-12-01)
 
-## Clarifications
-
-- **C1** — [NEEDS CLARIFICATION: what does an archived or deleted team show in a team field?]
-  Teams can't be archived or deleted on `main`, and with foreign keys on, the database already
-  refuses to delete a team a value still names.
-  - **(a) Recommended:** settle nothing new here. This cycle adds neither; the GOAL records that a
-    value names the team by reference (R3) and that the cycle which adds team archiving or
-    deleting states the rule, following the archived-option precedent: a task holding it keeps
-    showing it, and the picker stops offering it.
-  - (b) Settle the display now for a team that is gone: the value shows a muted "Removed team" and
-    the history says "a removed team", though nothing can reach that state yet.
-  - (c) Add team archiving in this cycle, with that precedent. Widens scope past one type.
-- **C2** — [NEEDS CLARIFICATION: through `/api/v1` and the MCP, may a team field's value name a
-  team by its name?] `mcp-field-tools` takes select options by label; team names aren't unique
-  (slugs are).
-  - **(a) Recommended:** yes, matching how that cycle takes option labels: an id, the `{id, …}`
-    object, or a name that exactly one team has (ignoring case); a name two teams share, or none
-    has, is refused naming the problem (R6).
-  - (b) Ids and the `{id, …}` object only, as a person field takes today.
-  - (c) Ids, the object, or the team's slug.
+e object, or the team's slug.
 
 ## Related materials
 
