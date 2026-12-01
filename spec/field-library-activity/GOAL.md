@@ -69,7 +69,7 @@ already logged and stay as they are. "Entry" means what the activity log holds f
   either end of the list), THEN the activity log SHALL gain no entry for it.
 - **R7** — A task's history in its pane SHALL show exactly the lines it shows today; no library
   entry appears in it. Changes to projects, columns, tasks and values SHALL be logged as before.
-- **R8** — [NEEDS CLARIFICATION: Q1] A library entry SHALL belong to the field it is about, not
+- **R8** — A library entry SHALL belong to the field it is about, not
   to any one project, so it can be found from that field whichever projects show it, now or later.
 
 ## Non-goals (no-gos)
@@ -90,8 +90,9 @@ already logged and stay as they are. "Entry" means what the activity log holds f
 
 ## Clarifications
 
-- **Q1:** [NEEDS CLARIFICATION: How does a library entry sit in a log built around projects and
-  tasks?] A field belongs to no single project. Today the log's target is a project or a task, and
+- **Q1 (2026-12-01, resolved: a):** How does a library entry sit in a log built around projects
+  and tasks? **Ruled (a), at the human gate: about the field.** R8 stands as written; the schema
+  changes, and the plan meets the human gate. A field belongs to no single project. Today the log's target is a project or a task, and
   the schema enforces that (`003_editing.sql`), so the answer decides whether this fix changes
   the schema, a human-gate path (`src/cairn/db/migrations/`, beside `cairn.db.activity`).
   - **(a) Recommended. About the field.** One entry per change, tied to the field (and option)
