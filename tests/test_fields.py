@@ -1,4 +1,4 @@
-"""Slice 6: custom fields (B11), all seven types, through the app."""
+"""Slice 6: custom fields (B11), every type, through the app."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import re
 import pytest
 
 from cairn.auth import passwords
-from cairn.db import fields, tasks, users
+from cairn.db import fields, tasks, teams, users
 from tests.test_projects import PASSWORD, make_project, make_task, oob, plan, sign_in
 
 
@@ -64,7 +64,7 @@ def set_value(browser, task_id: int, field_id: int, value: str, *, where="row", 
 
 def stored_rows(db, task_id: int) -> list[tuple]:
     rows = db.read.execute(
-        "SELECT field_id, value_text, value_number, option_id, user_id FROM task_value"
+        "SELECT field_id, value_text, value_number, option_id, user_id, team_id FROM task_value"
         " WHERE task_id = ? ORDER BY field_id",
         (task_id,),
     )
@@ -82,6 +82,9 @@ def test_spike_step_4_every_type_edited_in_the_list(db, people, browser):
     ada, bo, cy = people
     club = make_project(db, ada, "Garden club")
     task = make_task(db, ada, club, "Plan the spring beds")
+    with db.write() as conn:
+        diggers = teams.create(conn, name="Diggers", colour="sand")
+        planters = teams.create(conn, name="Planters", colour="mint")
     sign_in(browser, "ada")
 
     # The "+" opens the dialog: every kind on offer, and the library so far (none).
@@ -100,10 +103,11 @@ def test_spike_step_4_every_type_edited_in_the_list(db, people, browser):
     )
     tags = add_field(browser, club, "Tags", "multi_select", options="Shade\nSun\nWater")
     lead = add_field(browser, club, "Lead", "person")
+    crew = add_field(browser, club, "Crew", "team")
 
     shown = fields.columns(db.read, club)
     assert [f.name for f in shown] == [
-        "Notes", "Estimate", "Sow by", "Meet at", "Stage", "Tags", "Lead",
+        "Notes", "Estimate", "Sow by", "Meet at", "Stage", "Tags", "Lead", "Crew",
     ]  # fmt: skip
     assert {f.type for f in shown} == set(fields.TYPES)
     assert fields.get(db.read, hours).settings == {"precision": 1, "unit": "h"}
@@ -113,9 +117,9 @@ def test_spike_step_4_every_type_edited_in_the_list(db, people, browser):
 
     # The list names each column in its sticky header, and every row has a cell for each.
     page = browser.get(f"/p/{club}").text
-    for name in ("Notes", "Estimate", "Sow by", "Meet at", "Stage", "Tags", "Lead"):
+    for name in ("Notes", "Estimate", "Sow by", "Meet at", "Stage", "Tags", "Lead", "Crew"):
         assert f'<span class="list__col-name">{name}</span>' in page
-    for field_id in (notes, hours, sow, meet, stage, tags, lead):
+    for field_id in (notes, hours, sow, meet, stage, tags, lead, crew):
         assert f'id="fv-row-{task}-{field_id}"' in page
     assert "--field-cols:" in page
 
@@ -128,6 +132,7 @@ def test_spike_step_4_every_type_edited_in_the_list(db, people, browser):
         (stage, str(stages["Seed"]), str(stages["Bloom"])),
         (tags, f"{tag['Shade']},{tag['Sun']}", str(tag["Water"])),
         (lead, str(bo.id), str(cy.id)),
+        (crew, str(diggers), str(planters)),
     ]
     for field_id, first, second in edits:
         for value in (first, second):
@@ -142,14 +147,16 @@ def test_spike_step_4_every_type_edited_in_the_list(db, people, browser):
     assert value_of(db, task, stage).option["id"] == stages["Bloom"]
     assert [o["id"] for o in value_of(db, task, tags).options] == [tag["Water"]]
     assert value_of(db, task, lead).person["id"] == cy.id
+    assert value_of(db, task, crew).team["id"] == planters
 
     # One row per value, each in its type's column; the multi select in its own table.
-    by_field = {r[0]: r for r in stored_rows(db, task) if len(r) == 5}
-    assert by_field[notes][1:] == ("Compost and mulch", None, None, None)
-    assert by_field[hours][1:] == (None, 1234.5, None, None)
-    assert by_field[sow][1:] == ("2030-03-15", None, None, None)
-    assert by_field[stage][1:] == (None, None, stages["Bloom"], None)
-    assert by_field[lead][1:] == (None, None, None, cy.id)
+    by_field = {r[0]: r for r in stored_rows(db, task) if len(r) == 6}
+    assert by_field[notes][1:] == ("Compost and mulch", None, None, None, None)
+    assert by_field[hours][1:] == (None, 1234.5, None, None, None)
+    assert by_field[sow][1:] == ("2030-03-15", None, None, None, None)
+    assert by_field[stage][1:] == (None, None, stages["Bloom"], None, None)
+    assert by_field[lead][1:] == (None, None, None, cy.id, None)
+    assert by_field[crew][1:] == (None, None, None, None, planters)
     assert tags not in by_field
 
     # The list shows them: the number at its precision with its unit, pills, the person.
@@ -159,7 +166,7 @@ def test_spike_step_4_every_type_edited_in_the_list(db, people, browser):
     assert "Cy" in page and "14:05" in page
 
     # Clearing deletes the row(s).
-    for field_id in (notes, hours, sow, meet, stage, tags, lead):
+    for field_id in (notes, hours, sow, meet, stage, tags, lead, crew):
         assert set_value(browser, task, field_id, "", p=club).status_code == 200
     assert stored_rows(db, task) == []
 
@@ -411,16 +418,22 @@ def test_a_list_loads_its_values_in_set_queries(db, people):
             tasks.create(conn, title=f"Task {i}", created_by=ada.id, project_id=club)
             for i in range(40)
         ]
-        kinds = ("text", "single_select", "multi_select", "person")
+        kinds = ("text", "single_select", "multi_select", "person", "team")
         field_ids = [fields.create(conn, name=k, type=k, created_by=ada.id) for k in kinds]
         for field_id in field_ids:
             fields.add_column(conn, club, field_id)
+        # Two teams at least: after ANALYZE, SQLite scans a LEFT JOIN target of one row.
+        for name in ("Program committee", "Volunteers"):
+            teams.create(conn, name=name, colour="lilac")
         conn.execute("ANALYZE")
     params = {"tasks": str(made), "fields": str(field_ids)}
     for query in (fields.VALUES_QUERY, fields.CHOSEN_QUERY):
         steps = plan(db.read, query, params)
         scans = [s for s in steps if s.startswith("SCAN") and "json_each" not in s]
         assert not scans, f"a full scan loading values: {steps}"
+    # A team value's name and colour come from the same read, by the team's primary key.
+    steps = plan(db.read, fields.VALUES_QUERY, params)
+    assert any(re.match(r"SEARCH (tm|team) USING INTEGER PRIMARY KEY", s) for s in steps), steps
 
 
 def test_a_forged_list_parameter_never_renders_a_private_project_s_columns(db, people, browser):

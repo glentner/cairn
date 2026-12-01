@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/team-field
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: Migration 007 and the team value in the store, the log and the history
-  status: pending
+  status: done
   satisfies:
   - R6
   - R7
@@ -21,6 +21,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: test -f src/cairn/db/migrations/006_field_activity.sql && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_upgrading_to_7_keeps_every_row tests/test_team_field.py::test_the_migration_fails_whole_when_the_check_doesnt_match tests/test_fields.py::test_a_list_loads_its_values_in_set_queries tests/test_team_field.py::test_team_values_cost_the_same_reads_for_2_and_40_tasks tests/test_team_field.py::test_the_web_refuses_a_team_that_isnt_there tests/test_team_field.py::test_a_team_value_is_not_the_owning_team tests/test_team_field.py::test_a_team_value_is_logged_and_restored tests/test_fixtures.py && grep -q 'Additive only' src/cairn/db/migrations/007_team_field.sql && grep -q 'writable_schema' AGENTS.md
 - id: P2
   name: The team field on the web
@@ -147,7 +148,7 @@ one by id, so the rights split, the refusal and the history are proven on the we
 template yet.
 
 Tests first, red on the base (PLAN § 6 has each one's assertions):
-- [ ] `test_upgrading_to_7_keeps_every_row`: monkeypatch `migrate.available` to
+- [x] `test_upgrading_to_7_keeps_every_row`: monkeypatch `migrate.available` to
   `available()[:6]`, migrate a fresh `Database` in `tmp_path`, undo the patch. Fill it through
   `cairn.db` with real rows of every kind (PLAN § 6), including a restore and `field_activity`
   rows through `activity.field`. Snapshot `sqlite_schema` and, per table, its pre-migration
@@ -159,38 +160,38 @@ Tests first, red on the base (PLAN § 6 has each one's assertions):
   entry); `foreign_key_check` empty, `integrity_check` "ok"; the writer and the early connection
   both accept a `team` field and refuse a bogus type; a value naming a missing team id is
   refused by the foreign key.
-- [ ] `test_the_migration_fails_whole_when_the_check_doesnt_match`: a v6 database whose stored
+- [x] `test_the_migration_fails_whole_when_the_check_doesnt_match`: a v6 database whose stored
   `field` text is altered under `writable_schema` in the test so the replace can't match but the
   text still parses (`'person' ))`); `migrate()` raises with `CHECK constraint failed: matched =
   1`, `user_version` stays 6, and the schema is as it was.
-- [ ] Extend `tests/test_fields.py::test_a_list_loads_its_values_in_set_queries`: add `"team"`
+- [x] Extend `tests/test_fields.py::test_a_list_loads_its_values_in_set_queries`: add `"team"`
   to its kinds, make **at least two** teams before `ANALYZE` (one row makes SQLite scan a LEFT
   JOIN target), and assert a `SEARCH` step on the team table by its integer primary key besides
   the existing no-scan check.
-- [ ] `test_team_values_cost_the_same_reads_for_2_and_40_tasks`: count statements on **every**
+- [x] `test_team_values_cost_the_same_reads_for_2_and_40_tasks`: count statements on **every**
   connection (monkeypatch `cairn.db.connect` before the app opens its readers and add a trace
   callback there; handlers and templates run on worker threads with their own readers, so a
   trace on the test's `db.read` sees nothing), warm up with one request, give every task a team
   value, and for an editor and a view-only viewer assert the column's cost (page with the team
   column minus without) is at least 2 and equal at N = 2 and N = 40.
-- [ ] `test_the_web_refuses_a_team_that_isnt_there`, `test_a_team_value_is_not_the_owning_team`,
+- [x] `test_the_web_refuses_a_team_that_isnt_there`, `test_a_team_value_is_not_the_owning_team`,
   `test_a_team_value_is_logged_and_restored`, as PLAN § 6 says (R6's inputs include `"0"`, `"²"`
   and `"9223372036854775808"`, each a 400, never a 500; R8 asserts the logged values are integer
   ids). The web posts to `POST /t/{id}/fields/{fid}` with `value=<team id>` (no
   template change is needed for that).
 
 Then the code:
-- [ ] `src/cairn/db/migrations/007_team_field.sql`, exactly PLAN § 2's text (header,
+- [x] `src/cairn/db/migrations/007_team_field.sql`, exactly PLAN § 2's text (header,
   `writable_schema` edit, guard, `ADD COLUMN`, index). Never ship the edit without the `ALTER`
   in the same file: the `ALTER` is what bumps the schema cookie.
-- [ ] `src/cairn/db/fields.py`: `TYPES`, `PICKED`, `WIDTHS`, `Value.team`, `VALUES_QUERY` and
+- [x] `src/cairn/db/fields.py`: `TYPES`, `PICKED`, `WIDTHS`, `Value.team`, `VALUES_QUERY` and
   `values_of` (`_team` beside `_person`), `_clean`'s `team` case ("That team isn't here."),
   `set_value`'s `team_id`; the module docstring says eight types and names `team_id`. The team
   arm takes an id only when `raw.isascii() and raw.isdigit()` and it is below 2**63.
-- [ ] `src/cairn/db/activity.py::raw` and `src/cairn/web/history.py::_value`: the team cases.
-- [ ] `src/cairn/cli/fixtures.py`: a team field ("Reviewed by") shown by the symposium, with a
+- [x] `src/cairn/db/activity.py::raw` and `src/cairn/web/history.py::_value`: the team cases.
+- [x] `src/cairn/cli/fixtures.py`: a team field ("Reviewed by") shown by the symposium, with a
   value, so `tests/test_fixtures.py` stays green now that `TYPES` has eight entries.
-- [ ] `AGENTS.md` § Invariants § 3: one line under "Migrations are additive" (PLAN § 2 → "What
+- [x] `AGENTS.md` § Invariants § 3: one line under "Migrations are additive" (PLAN § 2 → "What
   changes in the database"), pointing at `007_team_field.sql`; it must contain the word
   `writable_schema`. A design change, so it lands in this commit.
 - **Verify:** the frontmatter's P1 line: the 006 precondition, lint, the whole suite, the tests
@@ -198,6 +199,21 @@ Then the code:
 - **Touches:** `src/cairn/db/migrations/007_team_field.sql`, `src/cairn/db/fields.py`,
   `src/cairn/db/activity.py`, `src/cairn/web/history.py`, `src/cairn/cli/fixtures.py`,
   `tests/test_team_field.py`, `tests/test_fields.py`, `AGENTS.md`.
+- **Amendment (build, 2026-12-01).** Three things the plan didn't foresee, each forced by P1's
+  own change:
+  - The store's writer and its set read now name `task_value.team_id`, so neither runs on a
+    database older than version 7. The upgrade test therefore writes its version-6 values as
+    version 6 wrote them (plain `INSERT`s, one per value column, each logged as `activity.raw`
+    logs it) and writes the value restore as `history.put_back` does; the rest of the fill goes
+    through `cairn.db` as planned.
+  - The same breaks `tests/test_field_activity.py::test_upgrading_keeps_every_row_and_the_task_history`
+    (the stacked cycle's 5→6 upgrade): its fill now writes values as version 5 wrote them, and
+    its upgrade is pinned to `available()[:6]`, since with 007 shipped an unpatched `migrate`
+    applies 006 and 007. Touches widen to that file. The gate's first run was red on it
+    (attempt 1); it was fixed here and the gate re-run from the start.
+  - `tests/test_fields.py::test_spike_step_4_every_type_edited_in_the_list` asserts the list
+    shows every type in `fields.TYPES`, so it gains a team column ("Crew"), set and changed by
+    id through the value route and cleared; `stored_rows` reads `team_id`. P2 adds the pill.
 
 ## Phase P2 — The team field on the web
 **Satisfies:** R1, R3, R4 · **Depends on:** P1

@@ -149,6 +149,8 @@ def raw(fld: Field, value: Value | None) -> Any:
             return value.option["id"] if value.option else None
         case "person":
             return value.person["id"] if value.person else None
+        case "team":
+            return value.team["id"] if value.team else None
         case "multi_select":
             return sorted(o["id"] for o in value.options) or None
     return value.text
