@@ -131,12 +131,12 @@ finding. The plan's human sign-off on the schema change stands (2026-12-01).
 ### Human gate
 
 F-2's decision sits in `src/cairn/db/migrations/`, which is on the high-blast-radius list.
-Geoffrey ruled on 2026-12-01: pin it, and verify the remediation in a scoped cycle 3 (the
+The maintainer ruled on 2026-12-01: pin it, and verify the remediation in a scoped cycle 3 (the
 reviewer re-runs F-2's mutants and the suite) instead of a third full pass.
 
 ## Review cycle 3 — approved (2026-12-01)
 
-- **Reviewed commit:** 08578e6 · **Mode:** scoped to F-2's remediation, as Geoffrey ruled at the
+- **Reviewed commit:** 08578e6 · **Mode:** scoped to F-2's remediation, as the maintainer ruled at the
   human gate. The diff since 21b78dd changes only `tests/test_field_activity.py`.
 - **F-2 is closed.** `test_every_library_entry_is_dated_at_its_change_in_utc` brackets each of the
   nine library changes between two readings of `cairn.db.now()`, with the process clock set 12 h
@@ -145,6 +145,6 @@ reviewer re-runs F-2's mutants and the suite) instead of a third full pass.
   vacuously: it asserts an entry count per change and that the clock shift took effect.
 - **Gate:** `ruff check`, `ruff format --check` and `pytest` exit 0, with 239 passed and 53
   subtests. No new issue.
-- **Human gate:** F-2's path (`src/cairn/db/migrations/`) went to Geoffrey, who ruled the
+- **Human gate:** F-2's path (`src/cairn/db/migrations/`) went to the maintainer, who ruled the
   remediation and this scoped check; nothing in the migration changed. The plan's schema sign-off
   stands. Nothing remains open for publish.
