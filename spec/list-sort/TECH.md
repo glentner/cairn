@@ -1,0 +1,256 @@
+---
+slug: list-sort
+title: Sort the list, and remember each person's view
+kind: feature
+appetite: big
+status: in_progress
+branch: feature/list-sort
+base: main
+current_phase: P1
+last_updated: '2026-12-01'
+phases:
+- id: P1
+  name: The store, the order and the API pair
+  status: pending
+  satisfies:
+  - R1
+  - R2
+  - R3
+  - R4
+  - R5
+  - R12
+  - R13
+  depends_on: []
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py && uv run pytest
+- id: P2
+  name: The list page, its control and its routes
+  status: pending
+  satisfies:
+  - R5
+  - R6
+  - R7
+  - R8
+  - R9
+  - R10
+  - R11
+  - R14
+  depends_on:
+  - P1
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py && uv run pytest
+- id: P3
+  name: The browser smoke at desktop and phone widths
+  status: pending
+  satisfies:
+  - R6
+  - R7
+  - R8
+  depends_on:
+  - P2
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
+review:
+  last_reviewed_commit: ''
+  verdict: none
+  blocked_reason: ''
+  cycle: 0
+---
+
+# TECH.md — Sort the list, and remember each person's view
+
+The **context engine and finite-state machine** for building this feature. The YAML
+frontmatter above is the resume ground-truth (read it from the cycle worktree with
+`uv run --no-project --with pyyaml python "$KB/bin/factory/next_phase.py" spec/list-sort/TECH.md`); the per-phase
+checklists below are the work. `code-build` executes the next actionable phase, runs its
+`verify:` command, updates state via
+`uv run --no-project --with pyyaml python "$KB/bin/factory/set_phase.py" …`, and makes one atomic code+state commit.
+
+- **Vision / requirements (locked):** [`GOAL.md`](GOAL.md) — R-IDs are the contract.
+- **Authoritative design:** [`PLAN.md`](PLAN.md).
+- **Backing research:** [`research/00-digest.md`](research/00-digest.md) + briefs.
+
+## Frontmatter field reference
+
+- `status` (top): `planned | in_progress | blocked | in_review | done` (`done` is stamped by
+  `code-publish` after confirmation, just before landing — the terminal state of the retained record)
+- `appetite`: `small | big` — caps phase count and build-iteration budget (circuit breaker).
+- `branch`, `base`: the cycle's branch (prefix per GOAL `kind`, from the profile's `branches`) and the
+  profile's `base`.
+- phase `status`: `pending | in_progress | done | blocked`
+- `satisfies`: GOAL R-IDs this phase delivers (traceability anchor for `code-review`).
+- `depends_on`: phase ids that must be `done` first (a phase is actionable only when met).
+- `parallel`: `true` only for genuinely independent, non-coupled work. Any phase touching the
+  profile's `coupled core` is always `false`.
+- `hammerable`: `false` marks a correctness/security phase that scope-hammering must **never** cut.
+- `hill`: `uphill` (still figuring it out) → `crest` (unknowns resolved) → `downhill` (just
+  executing). A phase stuck `uphill` across builds is a raised hand → escalate to the human.
+- `attempts`: durable failed-verify counter (absent = 0), bumped by `set_phase.py --phase P<n>
+  --record-attempt` on every red verify gate; `next_phase.py` warns at ≥3.
+- `verify`: the exact command that proves the phase. A gate carrying `$( )` or quoting the
+  calling shell would mangle is set with `set_phase.py --verify-file PATH`, not `--verify`.
+- `review.cycle`: completed review passes, auto-incremented by every `set_phase.py --verdict …`.
+
+## Conventions (apply to every phase)
+
+- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
+  is the constitution. Walk the sections of its § Invariants that this change touches (1, 2, 3, 7,
+  8, 9 and § Conventions; PLAN § 3); that is the curated footgun checklist.
+- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
+  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
+  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
+  `landing`. Trailers follow the profile's `branch commits`.
+- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8).
+  The previous cycle on `main` carried no other project-level last-phase item.
+- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
+  harness, model, and variant.
+- A CLI/feature change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the
+  help text, docs, or generated files it names change **in the same commit**.
+- **Before P1:** the branch is rebased onto the cycles that landed before it (`field-library-activity`,
+  `mcp-field-tools`, `rights-before-render`, `team-field`). Read what landed where PLAN § 5 names
+  queue drift: `http.settle`'s final form, the team field's value attribute, `list_tasks` as
+  `mcp-field-tools` left it, and the next free migration number.
+- Each new test says in its docstring what it pins, and fails on the base by its assertion (or by
+  importing a module the base lacks) unless PLAN § 6 marks it a pin.
+
+---
+
+## Phase P1 — The store, the order and the API pair
+**Satisfies:** R1, R2, R3, R4, R5, R12, R13 · **Depends on:** —
+**Goal:** the view-settings store exists and the upgrade moves nothing; one ordering function
+sorts a project's tasks by every R1 key; `/api/v1` and `list_tasks` take `sort` and default to
+the caller's view. Observable through the API and the MCP before any page changes.
+
+- [ ] `src/cairn/db/migrations/008_view_settings.sql` exactly as PLAN § 2 gives it (the next free
+      number if the queue left a gap; the file name ends `_view_settings.sql`). Additive only.
+- [ ] `src/cairn/db/views.py`: `VIEW_KEYS`, `View`, `effective`, `set_own`, `drop_own`, `reset`,
+      `default`, `set_default` (PLAN § 2 → The store). Module docstring says the two kinds of key
+      and points to the extension rule.
+- [ ] `src/cairn/db/ordering.py`: `Sort` (`MANUAL`, canonical `str`), `parse`, `resolve`,
+      `current` (the one helper that turns stored values into the sort a person sees: own, else
+      default, else manual, a stale value falling through; PLAN deviation row 3) and `ordered`,
+      with the per-key comparison of PLAN § 2's table, the team field case as `team-field`
+      landed it, empty values last both ways, ties in incoming (manual) order both ways.
+- [ ] `src/cairn/db/tasks.py`: `t.start_date, t.created_at` join `_ROW_COLUMNS`. `LIST_QUERY`'s
+      order and `tests/test_projects.py`'s EXPLAIN check unchanged.
+- [ ] `src/cairn/web/api/read.py`: `project_tasks` takes `sort: FromQuery[str | None] = None`;
+      `tasks_of_project(…, sort=None)` parses a given sort after `project_or_404` (the
+      `tasks.Invalid` sentence `sort: "<as sent>" isn't one of this list's sorts.`), else takes
+      `ordering.current` for the caller; never stores a given sort; orders, then keeps its
+      section-rank sort. Nothing else in the file; `ROUTES` untouched.
+- [ ] `src/cairn/web/mcp.py`: `list_tasks` gains `sort` (inline `Annotated` with a description
+      listing every form and the default), passed on. Only that tool's signature, docstring and
+      call; `INSTRUCTIONS` and the aliases untouched; still `read_only=True`.
+- [ ] Docs, same commit: `docs/api.md` (the `GET /projects/{id}/tasks` row and one paragraph after
+      the task shape: the forms, the default, ties in manual order within sections, the 400);
+      `docs/mcp.md` (the `list_tasks` row, pointing to `docs/api.md`); `docs/architecture.md`'s
+      map gains `views.py` and `ordering.py`.
+- [ ] `tests/test_list_sort.py`: the P1 tests of PLAN § 6 (R1–R5, the Q2 ties, R12, R13, R14's
+      API half), fixtures with a manual order that differs from every sort and, for ties, from id
+      and creation order.
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py && uv run pytest`.
+- **Touches:** `src/cairn/db/migrations/`, `src/cairn/db/views.py`, `src/cairn/db/ordering.py`,
+  `src/cairn/db/tasks.py`, `src/cairn/web/api/read.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
+  `docs/mcp.md`, `docs/architecture.md`, `tests/test_list_sort.py`.
+
+## Phase P2 — The list page, its control and its routes
+**Satisfies:** R5, R6, R7, R8, R9, R10, R11, R14 · **Depends on:** P1
+**Goal:** the list reads each person's view and sorts; the header control, the column buttons,
+drag off while sorted, and the three view routes, with the rights and the activity row R9–R11
+ask for.
+
+- [ ] `routes/projects.py`: `list_context` takes `ordering.current`, orders (values read first),
+      groups; adds `sort`, `sort_own`, `list_sorted` and the chooser's entries.
+- [ ] `routes/views.py` (new, added to the routes package's `ROUTES`): `current_list`, moved from
+      `fields._list` (`fields.py` imports it), and `POST /p/{id}/view`, `/p/{id}/view/reset`,
+      `/p/{id}/view/default` per PLAN § 2 → The list page: `project_or_404` first;
+      `/view/default` asks `editing.require(…, Action.PROJECT, "its default view")` before
+      reading its body, then one write with `views.set_default`, `activity.project(…, "sort",
+      before, after)` and the acting editor's `views.drop_own(…, ["sort"])`, scoped to that
+      editor's user id.
+- [ ] `routes/tasks.py`: `row_context` and `add_task` pass `list_sorted` from `ordering.current`
+      for the row's project, so every path that draws a project row alone (PLAN § 2 → Redrawn
+      rows) draws no grip while sorted.
+- [ ] Templates: `components/view_control.html` (new); `projects/list.html` (the control after
+      the pills, `data-sorted` on `.list`, the head's `.list__sort` buttons with the arrow, the
+      field chevron as its own `popovertarget="col-<id>"` button, `<span class="list__col-name">`
+      kept as it is); `components/section.html` (no `data-sortable-tasks` while sorted);
+      `components/task_row.html` (`may_move` gains `and not list_sorted`). The chooser: keys post
+      `<key>:asc`; "Ascending", "Descending", "Clear sort" only while sorted; "Reset" while the
+      person has an own sort; "Make this the project's view" for every editor, always, and for
+      no one else. Rights only from the page's settled answers (PLAN § 2: no new target, no read
+      during render).
+- [ ] `static/css/cairn.css`: the control, the wrapping header below 720 px, the head's sort
+      buttons and arrow, 44 px targets for the head's sort buttons and chevrons under
+      `(pointer: coarse)`, the grip fallback (`visibility: hidden`, never `display: none`).
+- [ ] `tests/test_editing.py`: `ALLOWED` gains the two personal routes, its comment gains "your
+      own view of a project"; the walk's form gains `"sort": "due:asc"`; an assertion that
+      `("POST", "/p/{project_id:int}/view/default")` is in `checked`; `edit_controls`' `hx-post`
+      exemption widens to exactly `hx-post="/p/\d+/view(/reset)?"`, anchored at the closing
+      quote so `/view/default` still counts (PLAN deviation row 5);
+      `test_a_non_editor_reads_plain_text` gives its view-only person an own sort first.
+- [ ] `tests/test_list_view.py`: the P2 tests of PLAN § 6 (R5 pin, R6–R11, R14).
+- [ ] `rights-before-render`'s HTML pins: rewrite them with the pin's own switch, read the diff,
+      and say in the commit body which changes are expected (the header's control, the column
+      buttons). A change anywhere else is a finding: stop and fix it, never rewrite past it.
+- [ ] `AGENTS.md` § Invariants 2 gains one bullet: a person's own view of a project needs only
+      visibility, writes no activity, and its routes are in the walk's allow-list for that
+      reason; a project's default view is a project change. `docs/architecture.md`'s Editing or
+      Activity paragraph points to it, and `README.md`'s feature paragraph names sorting a list,
+      remembered per person, in the same commit.
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py && uv run pytest`.
+- **Touches:** `src/cairn/web/routes/projects.py`, `src/cairn/web/routes/views.py`,
+  `src/cairn/web/routes/__init__.py`, `src/cairn/web/routes/fields.py`,
+  `src/cairn/web/routes/tasks.py`, `src/cairn/web/templates/projects/list.html`,
+  `src/cairn/web/templates/components/{view_control,section,task_row}.html`,
+  `src/cairn/web/static/css/cairn.css`, `tests/test_editing.py`, `tests/test_list_view.py`, the
+  HTML pins, `AGENTS.md`, `docs/architecture.md`, `README.md`.
+
+## Phase P3 — The browser smoke at desktop and phone widths
+**Satisfies:** R6, R7, R8 · **Depends on:** P2
+**Goal:** the sort works in a real browser at both widths, and the PR's screenshots exist.
+
+- [ ] `tests/browser/sorting.py` (new), smoke step 14 on 127.0.0.1:8794 with its own data
+      directory, seeded like step 10 (a due order that differs from the manual one). Steps, named
+      in its output:
+      - desktop 1440 × 960: `sort-by-due-via-control`, `header-click-reverses`,
+        `drag-off-while-sorted` (a DOM count of zero `.task-row__grip`, `Sortable.get` null on
+        every `.rows`, section grips kept, a completed row redrawn without a grip),
+        `column-menu-still-opens` (an editor's chevron opens the field's menu; a click on its
+        name sorts), `per-person`, `clear-to-manual` (the order from before, grips back),
+        `make-default` and `reset`;
+      - phone 375 × 812, touch: `phone-control` (the control at least 44 × 44 px, no sideways
+        scroll with a long project name and a sort on a long-named field, due date sorts the
+        rows, zero grips in the DOM), `phone-clear-to-manual`.
+- [ ] `tests/browser/smoke.py` runs it as step 14 (its docstring's step count and ports);
+      `AGENTS.md` § Commands says steps 1–14 and ports 8791–8794, in the same commit.
+- [ ] `--shots`: `sort-desk-light`, `sort-desk-dark`, `sort-phone-light`, `sort-phone-dark`: a
+      sectioned list sorted by due date, for the PR's question.
+- [ ] Human checklist (no gate sees these): the four screenshots read well (the control's label,
+      the arrow, the wrapped header at phone width) in both themes; the chooser is usable with a
+      thumb; § Invariants 2's new bullet reads plainly beside `docs/architecture.md`.
+- [ ] Deferral ledger: walk P1–P3's bodies and commit bodies (after the plan's last commit) for
+      "do not fix here", "known limitation", "left as a follow-up" and the like; each has an
+      `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry. None is planned.
+- **Verify:** `grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
+  (the profile's full verify).
+- **Touches:** `tests/browser/sorting.py`, `tests/browser/smoke.py`, `AGENTS.md`.
+
+---
+
+## How `code-build` drives this
+
+1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
+   `current_phase` pointer is reconciled against them).
+2. Pre-flight: the cycle worktree is clean, on `branch`, and `base` is reachable.
+3. Execute every `[ ]` in the phase (consult `PLAN.md` / `research/` for detail).
+4. Run the phase's `verify:` command — never advance on a checkbox alone.
+5. Amend this file freely if reality diverges (regenerate frontmatter with `set_phase.py`; note the
+   amendment in the commit body). STOP and escalate only on a **`GOAL.md` contradiction**.
+6. Mark the phase `done`, advance `current_phase`, `--touch`; one `[feature]` commit; stop and report.
