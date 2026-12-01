@@ -66,3 +66,44 @@ The GOAL's Outcome says guessing is throttled "after the same number of tries". 
 ## Optional completeness sub-pass
 
 Not run.
+
+## Review cycle 2 — approved (2026-12-01)
+
+- **Reviewed commit:** f9ac6ab  ·  **Mode:** a fresh blind pass over the full spec-excluded diff (the default), by a new reviewer with the same curated inputs.
+- **Prior findings, re-verified by the orchestrator:** the cycle-1 mutation harness (`.local/review1/mutate.py`) re-run against f9ac6ab kills L1–L6 and T1–T7, T9; T8 survives and is seeded. The cycle-1 window probe passes (4/4).
+
+### Verification run
+
+Evidence in `.local/review2/`.
+
+- `uv run ruff check . && uv run ruff format --check . && uv run pytest` → exit 0; 224 passed (`verify.log`). Browser smoke (orchestrator, same HEAD) → 13/13.
+- Real HTTP through `bin/throwaway.sh` (`http_probe.py`, `http-probe.log`, `http-window.log`): R1–R5 as in the matrix below, including the window on the real clock (still 429 at ~290 s, 200 at ~302 s).
+- The new tests against `origin/main`'s source: 10 of 16 fail (`develop-control.log`), so they are not hollow.
+- A mutant sweep on a copy of the tree (`mutants.py`, `mutants.log`): size 19/21, window 299/301, the edge comparison, check-then-record, no limit, the slot return dropped, doubled, keyed by key id or made before the check, a shared exchange and `/mcp` limit in either direction, and the address taken from the peer are all killed. One survivor, below.
+
+### Requirement → evidence matrix
+
+| R-ID | Verified how | Status |
+|------|--------------|--------|
+| R1 | HTTP: 55 wrong tries for one key id from 17 addresses, then 200 from a fresh address; `test_wrong_tries_from_elsewhere_dont_stop_the_right_key` | ✅ |
+| R2 | HTTP: 20 mixed wrong tries then 429 for any key; 19 leave the address open; 100 concurrent wrong tries → 20×401, 80×429; window on the real clock and on the stand-in clock; size, window and edge mutants killed | ✅ |
+| R3 | HTTP: the same key from another address → 200 while one address is refused; `test_a_stopped_address_doesnt_stop_the_key_elsewhere` | ✅ |
+| R4 | HTTP: four failure causes from fresh and spent addresses, 8 answers identical byte for byte | ✅ |
+| R5 | HTTP: 30 sequential and 5 bursts of 20 concurrent right exchanges → all 200; slot-return mutants killed; the in-flight bound per Q2 and its sub-note | ✅ |
+| R6 | `docs/api.md` read against the observed behaviour | ✅ |
+
+Invariants § 4, § 7, § 9 and § Conventions hold. Unmapped changes: none blocking (the stale `/mcp` restatements, a comment, and the two seeds with their ROADMAP entries).
+
+### Findings
+
+- **F-1 · PLAUSIBLE · LOW · dropped by Geoffrey's triage (2026-12-01).** With 19 wrong tries in the window, two right exchanges in flight at once can see one 429 until a retry, because each holds a slot while its key is checked; `/mcp` behaves the same. Q2 accepts the mechanism but stated its bound as "not more than 20 in flight". Ruling: not a defect; Q2 gained a sub-note stating the exact bound (d5a565e). No code or docs change.
+- **Survivor, graded a coverage observation:** a per-key-id limit sized 21 that counts wrong tries only passes the suite. Its neighbours (the old limit at 10, size 20 misses-only, size 21 every-try) are killed, so it is a deeper layer of a pinned class; the code has no per-key-id limit (checked over HTTP). Seeded: [`issues/token-exchange-key-id-limit-coverage.md`](../../issues/token-exchange-key-id-limit-coverage.md).
+- No CONFIRMED findings.
+
+### Human-gate triggers
+
+- Cycle 1's trigger (F1's mutants in `src/cairn/auth/limits.py`, on § Invariants' high-blast-radius list) holds until publish. **Signed off by Geoffrey, 2026-12-01**, in the foreman's session, after cycle 2's clean pass.
+
+### Suite time
+
+29.8 s on `main`, 31.0 s on this branch, back to back on one host (+4%). Judged acceptable by Geoffrey, 2026-12-01.

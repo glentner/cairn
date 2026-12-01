@@ -26,10 +26,10 @@ phases:
   attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && test -f tests/test_token_limits.py && ! grep -rnE 'TOKEN_KEYS|per_key_and' src tests && ! grep -nE 'and per key|exchange.s limits' docs/api.md src/cairn/web/mcp.py src/cairn/web/api/token.py && ! grep -n 'share the exchange' docs/architecture.md && grep -qi 'twenty wrong tries' docs/api.md && grep -q 'no per-key-id limit' AGENTS.md && ! grep -rnE 'TOKENS\.(attempts|seconds)' tests && uv run pytest -p no:cacheprovider tests/test_token_limits.py::test_the_stop_holds_through_five_minutes_and_lifts_just_after tests/test_token_limits.py::test_spread_tries_come_back_one_at_a_time_as_each_ages_out tests/test_token_limits.py::test_a_right_exchange_gives_back_only_the_slot_it_took tests/test_token_limits.py::test_misses_at_the_exchange_dont_spend_mcp_tries tests/test_token_limits.py::test_misses_at_mcp_dont_spend_the_exchanges_tries tests/test_token_limits.py::test_a_sweep_keeps_a_key_with_a_try_still_in_the_window tests/test_token_limits.py::test_a_sweep_keeps_a_key_whose_newest_try_is_exactly_one_window_old tests/test_token_limits.py::test_a_key_whose_slot_was_handed_back_is_swept_cleanly
 review:
-  last_reviewed_commit: be923f2d2869016737b81d6ab51cd43361338df5
-  verdict: changes-requested
-  blocked_reason: 'F1: R2''s numbers and window unpinned by the suite; F2: separate exchange and /mcp limits unpinned'
-  cycle: 1
+  last_reviewed_commit: f9ac6ab0510824565e0f09d80f224485acc25dc2
+  verdict: approved
+  blocked_reason: ''
+  cycle: 2
 ---
 
 # TECH.md — The token exchange throttles bad tries without refusing good ones
