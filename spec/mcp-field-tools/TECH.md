@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/mcp-field-tools
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: Values by id or name, options by id or label, on both surfaces
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -125,27 +125,27 @@ select's option by id or label. `update_task` takes the same map. A refusal name
 changes and logs nothing. Nothing in this phase needs cycle 1's code.
 
 Tests first, red on the base:
-- [ ] Add `tests/test_field_tools.py` (module docstring: what it covers and why both surfaces).
+- [x] Add `tests/test_field_tools.py` (module docstring: what it covers and why both surfaces).
   Import `db`, `people` and `world` from `tests.test_editing`, as cycle 1's test file does, and
   `Session`/`session_for`/`unchanged`/`history` from `tests.test_mcp`. Build the `surface`
   fixture (params `"api"`, `"mcp"`) and `fields_world` as PLAN § 2 → Tests says. Made-up people
   at `example.org` only.
-- [ ] The seven P1 tests in PLAN § 2's table, by those names. `test_ids_keep_working_as_before`
+- [x] The seven P1 tests in PLAN § 2's table, by those names. `test_ids_keep_working_as_before`
   is a pin and is green on the base; run the rest on the base and see each go red for PLAN's
   reason.
 
 The change:
-- [ ] `src/cairn/web/api/schemas.py`: `TaskChanges.fields: dict[str, Any] | UnsetType`, its
+- [x] `src/cairn/web/api/schemas.py`: `TaskChanges.fields: dict[str, Any] | UnsetType`, its
   comment saying keys are ids or names and select values ids or labels.
-- [ ] `src/cairn/web/api/write.py`: in `_set_values`, the key lookup (a digit key naming a shown
+- [x] `src/cairn/web/api/write.py`: in `_set_values`, the key lookup (a digit key naming a shown
   field's id first, then `shape.field_map(shown, {})`'s names, else today's sentence) and the
   option lookup for both select types (PLAN § 2 → Values). Re-raise a value's `Invalid` as
   `fields: <key>: <reason>`. Keep the rule first and everything in `change_task`'s one write.
   Update the module and function docstrings.
-- [ ] `src/cairn/web/mcp.py`: `update_task` gains `fields: dict[str, Any] | None`, with a
+- [x] `src/cairn/web/mcp.py`: `update_task` gains `fields: dict[str, Any] | None`, with a
   description naming ids, names, labels, lists for a multi select and `null`; pass it through
   `_given` into `schemas.TaskChanges`. Its docstring mentions values. Keep `destructive=True`.
-- [ ] `docs/api.md` (Writing: `fields` by id or name, labels, the refusal naming the key) and
+- [x] `docs/api.md` (Writing: `fields` by id or name, labels, the refusal naming the key) and
   `docs/mcp.md` (`update_task`'s row and a sentence on values), in this phase's commit.
 - **Verify:** the frontmatter's `verify:` (lint, the suite, P1's tests by node id, the route walk).
 - **Touches:** `src/cairn/web/api/schemas.py`, `src/cairn/web/api/write.py`,

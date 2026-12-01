@@ -62,11 +62,17 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `list_teams()` | Teams, with their members' ids. |
 | `list_people()` | Active people; your own entry carries `"you": true`. |
 | `create_task(project_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?)` | Add a task to a project. |
-| `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, clear?)` | Change what you give; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`). |
+| `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, clear?, fields?)` | Change what you give; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `fields` sets custom-field values. |
 | `complete_task(task_id, completed=True)` | Complete a task, or reopen it with `completed=false`. |
 | `add_comment(task_id, body)` | Comment on a task. |
 | `list_attachments(task_id or project_id)` | A task's or a project's files and links. |
 | `add_link(url, task_id or project_id, title?)` | Attach a link. **Cairn never fetches it.** |
+
+`update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
+exactly as the task's `field_ids` shows it, and each value is typed as a task reads it, with a
+select's option given by an option's id or its label (a list of them for a multi select, which
+replaces the set) and `null` to clear: `{"Venue": "Hall B", "Stage": "Review"}`. It takes what
+`PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).
 
 ## Rights
 
@@ -77,14 +83,15 @@ A key carries exactly its owner's rights (B19): every tool goes through the same
   is visible. Anything else is the tool error `not found`, exactly like a task that doesn't
   exist.
 - **Changing:** a project's structure (its sections, creating tasks in it) is for its editors
-  and admins; a task's content (title, notes, dates, completing) for its assignee, its owning
-  team's members, its projects' editors and admins; its assignee and team for its projects'
-  editors and admins;
+  and admins; a task's content (title, notes, dates, custom-field values, completing) for its
+  assignee, its owning team's members, its projects' editors and admins; its assignee and team
+  for its projects' editors and admins;
   comments for anyone who sees the task. A refusal is a tool error with the rule's sentence,
   the same one the web page shows ("Only the project's editors can change who this task is
   assigned to."), and changes nothing. If any part of an `update_task` is refused, none of it
   is made.
 - **Validation:** a change that can't be stored is a tool error with the reason, in the API's
-  words ("due_date: Dates are YYYY-MM-DD.", "That section isn't in this project.").
+  words ("due_date: Dates are YYYY-MM-DD.", "That section isn't in this project."); a refused
+  custom-field value names its key (`fields: Stage: no option is labelled "Bloom".`).
 - **History:** every change is in the task's (or project's) history under your name, marked
   **via API**.

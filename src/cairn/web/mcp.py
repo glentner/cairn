@@ -306,11 +306,25 @@ def update_task(
         list[Clearable] | None,
         Field(description='Fields to empty (set to none), e.g. ["due_date", "assignee_id"].'),
     ] = None,
+    fields: Annotated[
+        dict[str, Any] | None,
+        Field(
+            description=(
+                "Custom-field values to set, {key: value}. A key is a field's id or its name,"
+                " exactly as the task's field_ids shows it. A value is text, a number, a date"
+                " (YYYY-MM-DD), a select's option by id or label (for a multi select, a list"
+                " of them, which replaces the set), a person's id, or null to clear it."
+            )
+        ),
+    ] = None,
 ) -> dict[str, Any]:
     """Change a task: only the arguments you give change; to empty a field, name it in clear.
-    Its content (title, notes, dates, completing) is for its assignee, its team's members and
-    its projects' editors; its assignee and team for its projects' editors only. If any part
-    is refused, nothing changes. Returns the task as get_task does."""
+    Its custom-field values are set through fields, by the names the task's field_ids shows
+    and the labels a select's options have, or by ids. Its content (title, notes, dates,
+    custom-field values, completing) is for its assignee, its team's members and its projects'
+    editors; its assignee and team for its projects' editors only. If any part is refused,
+    nothing changes, and the refusal names the field it refused. Returns the task as get_task
+    does."""
     c = caller()
     changes = _given(
         title=title,
@@ -322,6 +336,7 @@ def update_task(
         due_date=due_date,
         start_date=start_date,
         completed=completed,
+        fields=fields,
     )
     for name in clear or ():
         if name in changes:

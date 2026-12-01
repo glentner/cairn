@@ -120,11 +120,18 @@ curl -s -X PATCH https://cairn.example.org/api/v1/tasks/41 \
 
 `POST` takes `title` (required), `notes`, `section_id`, `assignee_id`, `team_id`, `start_date`
 and `due_date`. `PATCH` takes the same, all optional, plus `completed` and `fields`; a key left
-out is left alone and `null` clears it. `fields` sets custom-field values by field id (see a
-task's `field_ids`), typed as a task reads them: text, a number, `YYYY-MM-DD`, an option's or a
-person's id (or the `{id, …}` object), a list of option ids for a multi select, `null` to
-clear: `{"fields": {"12": "Hall B", "13": 7}}`. `PATCH /projects/{id}` takes `name`, `icon`,
-`colour`, `visibility` and `archived`. `section_id` moves the task to the end of that section (in one of
+out is left alone and `null` clears it. `fields` sets custom-field values, each keyed by a
+field's id or its name exactly as the task's own `field_ids` shows it (`GET /tasks/{id}`, and
+this PATCH's answer): a second field of one name is `Name #<id>`, and digits that are one of the
+task's fields' ids name that field. Values are typed as a task reads them: text, a number,
+`YYYY-MM-DD`, a person's id, an option's id or its label (case and extra spaces aside; or the
+`{id, …}` object), a list of them for a multi select (which replaces the set), `null` to clear:
+`{"fields": {"Venue": "Hall B", "13": 7, "Stage": "Review", "Tags": ["Catering", 31]}}`. A key
+that names none of the task's fields, a label that names none of the field's live options or
+more than one, an archived option, or a value of the wrong type is a 400 naming the key
+(`fields: Stage: no option is labelled "Bloom".`), and nothing in the request is changed.
+`PATCH /projects/{id}` takes `name`, `icon`, `colour`, `visibility` and `archived`.
+`section_id` moves the task to the end of that section (in one of
 the task's projects); `"section_id": null` with `"project_id"` takes it out of its section
 there. Unknown keys, wrong types, dates not `YYYY-MM-DD`, and people, teams or sections that
 aren't there get a 400 with the reason, and nothing is changed.

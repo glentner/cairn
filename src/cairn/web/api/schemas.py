@@ -41,8 +41,10 @@ class TaskChanges(Struct, forbid_unknown_fields=True):
     due_date: date | UnsetType | None = UNSET
     start_date: date | UnsetType | None = UNSET
     completed: bool | UnsetType = UNSET
-    # Custom-field values by field id, typed as a task's `fields` reads them; `null` clears.
-    fields: dict[int, Any] | UnsetType = UNSET
+    # Custom-field values, typed as a task's `fields` reads them; `null` clears. A key is a
+    # field's id or its name as the task's `field_ids` shows it, and a select's value an
+    # option's id or its label. Keys are strings, as JSON's are, so a name can be one.
+    fields: dict[str, Any] | UnsetType = UNSET
 
 
 class ProjectChanges(Struct, forbid_unknown_fields=True):

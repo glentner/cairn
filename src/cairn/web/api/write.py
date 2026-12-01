@@ -10,6 +10,10 @@ answered 404 for anything the caller can't see; the action asks B19's rule
 `403 {"error": …}` with the same sentence a page shows. An API key carries exactly its
 owner's rights. Every change records itself in `cairn.db.activity` with `via_api`.
 
+A task's custom-field values are keyed by a field's id or by its name as the task's
+`field_ids` shows it, and a select's option is given by its id or its label, so a program or a
+model can use the names a person sees; ids mean exactly what they always have.
+
 A change that can't be stored raises `tasks.Invalid`, which rolls the write back and answers
 400 with its message (`cairn.web.api`).
 """
@@ -37,6 +41,7 @@ from cairn.db import (
 )
 from cairn.db.activity import Actor
 from cairn.db.editing import Action
+from cairn.db.fields import Field
 from cairn.db.users import User
 from cairn.web.api import read, schemas, shape
 from cairn.web.api.read import live_task_or_404
@@ -143,19 +148,79 @@ def _move(
 
 
 def _set_values(
-    conn: sqlite3.Connection, me: User, who: Actor, task_id: int, values: dict[int, Any]
+    conn: sqlite3.Connection, me: User, who: Actor, task_id: int, values: dict[str, Any]
 ) -> None:
-    """Custom-field values by field id, each typed as the task's `fields` reads it."""
+    """Custom-field values, each typed as the task's `fields` reads it, keyed by a field's id
+    or its name as the task's `field_ids` shows it; a select's options by id or label.
+
+    Labels become ids before `fields.set_value`, so the type checks, a multi select's
+    replacing and the history rows are the ones an edit in the browser writes. A refusal names
+    the key as it was sent, and rolls back the whole request with the write it is in.
+    """
     editing.require(conn, me, task_id, Action.TASK, VALUES)
-    shown = {f.id: f for f in fields.of_task(conn, me.id, task_id)}
-    for field_id, value in values.items():
-        fld = shown.get(field_id)
-        if fld is None:
-            raise Invalid(f"fields: {field_id} isn't one of this task's fields.")
+    shown = fields.of_task(conn, me.id, task_id)
+    by_id = {f.id: f for f in shown}
+    by_name = {name: by_id[field_id] for name, field_id in shape.field_map(shown, {})[1].items()}
+    for key, value in values.items():
+        fld = _field_for(key, by_id, by_name)
         before = activity.raw(fld, fields.value(conn, task_id, fld.id))
-        fields.set_value(conn, task_id, fld, _raw(value))
+        try:
+            fields.set_value(conn, task_id, fld, _raw(_by_id(conn, fld, value)))
+        except Invalid as error:
+            raise Invalid(f"fields: {key}: {error}") from None
         after = activity.raw(fld, fields.value(conn, task_id, fld.id))
         activity.task(conn, who, task_id, f"field:{fld.id}", before, after)
+
+
+def _field_for(key: str, by_id: dict[int, Field], by_name: dict[str, Field]) -> Field:
+    """The task's field a key names. Digits that are one of its fields' ids name that field
+    first, so every request that worked with ids alone means what it did; then a name, exactly
+    as `field_ids` shows it (`Name #<id>` for a second field of one name)."""
+    if _digits(key) and int(key) in by_id:
+        return by_id[int(key)]
+    if key in by_name:
+        return by_name[key]
+    raise Invalid(f"fields: {key} isn't one of this task's fields.")
+
+
+def _by_id(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
+    """A select's value with each label turned into its option's id; any other value, and a
+    multi select's text (ids comma-joined, as before), as it came."""
+    if fld.type == "single_select":
+        return _option_for(conn, fld, value)
+    if fld.type == "multi_select" and isinstance(value, list):
+        return [_option_for(conn, fld, item) for item in value]
+    return value
+
+
+def _option_for(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
+    """One option of a select. An id stays as it came: a number, the `{id, …}` object a task
+    reads back, or digits that are one of this field's options' ids (archived ones too, so
+    `set_value` refuses those as before). Other text is a label, matched against the live
+    options with case and extra spaces ignored; it must name exactly one."""
+    if not isinstance(value, str) or not value.strip():
+        return value
+    label = " ".join(value.split())
+    every = fields.options(conn, fld.id, archived=True)
+    if _digits(label) and int(label) in {o["id"] for o in every}:
+        return value
+    named = [o for o in every if _folded(o["label"]) == _folded(label)]
+    live = [o["id"] for o in named if not o["archived_at"]]
+    if len(live) == 1:
+        return live[0]
+    if live:
+        raise Invalid(f'more than one option is labelled "{label}"; give its id.')
+    if named:
+        raise Invalid(f'"{label}" is archived.')
+    raise Invalid(f'no option is labelled "{label}".')
+
+
+def _digits(text: str) -> bool:
+    return text.isascii() and text.isdigit()
+
+
+def _folded(text: str) -> str:
+    return " ".join(text.split()).casefold()
 
 
 def _raw(value: Any) -> str:
@@ -168,7 +233,7 @@ def _raw(value: Any) -> str:
     if isinstance(value, list):
         return ",".join(_raw(v) for v in value)
     if isinstance(value, bool):
-        raise Invalid("fields: a value can't be true or false.")
+        raise Invalid("A value can't be true or false.")
     return str(value)
 
 
