@@ -717,10 +717,12 @@ input.section__name:hover { background: var(--hover); }
 .task-row.is-fresh { animation: fade-in var(--mid) var(--spring); }
 
 .task-row__name { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+/* Titles a step above the body's 14px: they are what a list is read for. */
 input.task-row__title {
   width: auto; min-width: 2ch; max-width: 100%;
   field-sizing: content;
   padding: 3px var(--s1); margin-left: calc(-1 * var(--s1));
+  font-size: 15px;
   background: transparent; border-color: transparent;
   text-overflow: ellipsis;
 }
@@ -771,6 +773,7 @@ input.task-row__title:focus { background: var(--surface); }
   padding: 6px var(--s2);
   background: transparent; border-color: transparent;
 }
+.add-task input { font-size: 15px; }  /* a new task reads at its row's size */
 .add-section input { font-size: 15px; font-weight: 600; }
 .add-task input:hover, .add-section input:hover { background: var(--hover); }
 .add-task input:focus, .add-section input:focus { background: var(--surface); }
@@ -1318,6 +1321,7 @@ input.option-row__label:hover { background: var(--hover); }
 .done-btn--still:active { transform: none; }
 .task-row__title--text {
   min-width: 0; padding: 3px 0;
+  font-size: 15px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .detail__title--text {
