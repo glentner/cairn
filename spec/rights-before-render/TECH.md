@@ -3,7 +3,7 @@ slug: rights-before-render
 title: Settle editing rights before rendering
 kind: refactor
 appetite: small
-status: in_review
+status: blocked
 branch: refactor/rights-before-render
 base: main
 current_phase: done
@@ -36,10 +36,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && git diff --quiet HEAD -- tests/golden tests/test_row_html.py && env -u CAIRN_GOLDEN uv run pytest && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_row_rights.py tests/test_row_html.py tests/test_editing.py && ! grep -q 'issues/rights-before-render.md' AGENTS.md && grep -q 'settle(' AGENTS.md && test -f issues/pane-rights-before-render.md && grep -q 'issues/pane-rights-before-render.md' AGENTS.md && grep -q 'issues/pane-rights-before-render.md' ROADMAP.md && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: none
-  blocked_reason: ''
-  cycle: 0
+  last_reviewed_commit: e401c3a
+  verdict: changes-requested
+  blocked_reason: 'F2: golden regeneration rule not in AGENTS.md; F1: index gate blind to an aliased scan'
+  cycle: 1
 ---
 
 # TECH.md — Settle editing rights before rendering
