@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/list-sort
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: The store, the order and the API pair
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -23,12 +23,13 @@ phases:
   depends_on: []
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py && uv run pytest
 - id: P2
   name: The list page, its control and its routes
   status: pending
   satisfies:
+  - R2
   - R5
   - R6
   - R7
@@ -116,6 +117,9 @@ checklists below are the work. `code-build` executes the next actionable phase, 
   `mcp-field-tools`, `rights-before-render`, `team-field`). Read what landed where PLAN § 5 names
   queue drift: `http.settle`'s final form, the team field's value attribute, `list_tasks` as
   `mcp-field-tools` left it, and the next free migration number.
+  - *Amended 2026-12-01 (P1 build):* by the cycle's order of work, P1 is built on the plan's base and
+    the rebase comes before P2 instead, once `refactor/rights-before-render` and
+    `feature/mcp-field-tools` have landed. What P1 can't do before it moves to P2 (below).
 - Each new test says in its docstring what it pins, and fails on the base by its assertion (or by
   importing a module the base lacks) unless PLAN § 6 marks it a pin.
 
@@ -127,33 +131,40 @@ checklists below are the work. `code-build` executes the next actionable phase, 
 sorts a project's tasks by every R1 key; `/api/v1` and `list_tasks` take `sort` and default to
 the caller's view. Observable through the API and the MCP before any page changes.
 
-- [ ] `src/cairn/db/migrations/008_view_settings.sql` exactly as PLAN § 2 gives it (the next free
+- [x] `src/cairn/db/migrations/008_view_settings.sql` exactly as PLAN § 2 gives it (the next free
       number if the queue left a gap; the file name ends `_view_settings.sql`). Additive only.
-- [ ] `src/cairn/db/views.py`: `VIEW_KEYS`, `View`, `effective`, `set_own`, `drop_own`, `reset`,
+      *Amended 2026-12-01:* built as `006_view_settings.sql` (header "version 6"), the next free
+      number on the un-rebased tree: `migrate.available()` refuses a gap, so `008` on a tree that
+      ends at `005` fails every database fixture. The rebase renames it (P2's first item).
+- [x] `src/cairn/db/views.py`: `VIEW_KEYS`, `View`, `effective`, `set_own`, `drop_own`, `reset`,
       `default`, `set_default` (PLAN § 2 → The store). Module docstring says the two kinds of key
       and points to the extension rule.
-- [ ] `src/cairn/db/ordering.py`: `Sort` (`MANUAL`, canonical `str`), `parse`, `resolve`,
+- [x] `src/cairn/db/ordering.py`: `Sort` (`MANUAL`, canonical `str`), `parse`, `resolve`,
       `current` (the one helper that turns stored values into the sort a person sees: own, else
       default, else manual, a stale value falling through; PLAN deviation row 3) and `ordered`,
       with the per-key comparison of PLAN § 2's table, the team field case as `team-field`
       landed it, empty values last both ways, ties in incoming (manual) order both ways.
-- [ ] `src/cairn/db/tasks.py`: `t.start_date, t.created_at` join `_ROW_COLUMNS`. `LIST_QUERY`'s
+      *Amended 2026-12-01:* every case but the team field's, which hasn't landed on this tree;
+      it moves to P2, after the rebase. An unknown field type raises rather than sorting as
+      empty, and the R1 fixture's `VALUES_BY_TYPE` walks `fields.TYPES`, so a type with no case
+      fails the suite.
+- [x] `src/cairn/db/tasks.py`: `t.start_date, t.created_at` join `_ROW_COLUMNS`. `LIST_QUERY`'s
       order and `tests/test_projects.py`'s EXPLAIN check unchanged.
-- [ ] `src/cairn/web/api/read.py`: `project_tasks` takes `sort: FromQuery[str | None] = None`;
+- [x] `src/cairn/web/api/read.py`: `project_tasks` takes `sort: FromQuery[str | None] = None`;
       `tasks_of_project(…, sort=None)` parses a given sort after `project_or_404` (the
       `tasks.Invalid` sentence `sort: "<as sent>" isn't one of this list's sorts.`), else takes
       `ordering.current` for the caller; never stores a given sort; orders, then keeps its
       section-rank sort. Nothing else in the file; `ROUTES` untouched.
-- [ ] `src/cairn/web/mcp.py`: `list_tasks` gains `sort` (inline `Annotated` with a description
+- [x] `src/cairn/web/mcp.py`: `list_tasks` gains `sort` (inline `Annotated` with a description
       listing every form and the default), passed on. Only that tool's signature, docstring and
       call; `INSTRUCTIONS` and the aliases untouched; still `read_only=True`.
-- [ ] Docs, same commit: `docs/api.md` (the `GET /projects/{id}/tasks` row and one paragraph after
+- [x] Docs, same commit: `docs/api.md` (the `GET /projects/{id}/tasks` row and one paragraph after
       the task shape: the forms, the default, ties in manual order within sections, the 400);
       `docs/mcp.md` (the `list_tasks` row, pointing to `docs/api.md`); `docs/architecture.md`'s
       map gains `views.py` and `ordering.py`.
-- [ ] `tests/test_list_sort.py`: the P1 tests of PLAN § 6 (R1–R5, the Q2 ties, R12, R13, R14's
+- [x] `tests/test_list_sort.py`: the P1 tests of PLAN § 6 (R1–R5, the Q2 ties, R12, R13, R14's
       API half), fixtures with a manual order that differs from every sort and, for ties, from id
-      and creation order.
+      and creation order. (The team field's R2 case moves to P2 with its code.)
 - **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py && uv run pytest`.
 - **Touches:** `src/cairn/db/migrations/`, `src/cairn/db/views.py`, `src/cairn/db/ordering.py`,
   `src/cairn/db/tasks.py`, `src/cairn/web/api/read.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
@@ -165,6 +176,14 @@ the caller's view. Observable through the API and the MCP before any page change
 drag off while sorted, and the three view routes, with the rights and the activity row R9–R11
 ask for.
 
+- [ ] *Added 2026-12-01 (P1 build), first, on the rebased tree:* rename
+      `src/cairn/db/migrations/006_view_settings.sql` to the number after the migrations that
+      landed (`008` if `006_field_activity` and `007` from `team-field` did) and its header's
+      "version" with it; the upgrade test finds it by name. `ordering._field_key` gains the team
+      field case (by the team's name, `casefold()`, from the value attribute `team-field`
+      landed), `VALUES_BY_TYPE` in `tests/test_list_sort.py` gains its values, and the R2 names
+      test (`test_names_ignore_letter_case`) a team-field case. Until then the suite fails on
+      the new type (`KeyError` in the R1 fixture), by design.
 - [ ] `routes/projects.py`: `list_context` takes `ordering.current`, orders (values read first),
       groups; adds `sort`, `sort_own`, `list_sorted` and the chooser's entries.
 - [ ] `routes/views.py` (new, added to the routes package's `ROUTES`): `current_list`, moved from

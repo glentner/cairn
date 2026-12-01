@@ -29,9 +29,11 @@ from cairn.db.visibility import TASK_VISIBLE
 
 TITLE_MAX = 500
 
-# What a list row shows; the subtask counts use the `task_parent` index.
+# What a list row shows, and what it sorts by (`cairn.db.ordering`); the subtask counts use the
+# `task_parent` index.
 _ROW_COLUMNS = """
 SELECT t.id, t.title, t.assignee_id, t.due_date, t.due_time, t.completed_at, t.parent_id,
+       t.start_date, t.created_at,
        u.display_name AS assignee_name, u.colour AS assignee_colour,
        t.team_id, tm.name AS team_name, tm.colour AS team_colour,
        (SELECT count(*) FROM task s WHERE s.parent_id = t.id AND s.deleted_at IS NULL)

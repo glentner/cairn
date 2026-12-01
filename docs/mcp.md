@@ -58,7 +58,7 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | --- | --- |
 | `my_tasks(include_completed=False)` | Tasks assigned to you or your teams, soonest due first. |
 | `list_projects()` | Your projects (public, then your private ones), each with its sections. |
-| `list_tasks(project_id, include_completed=False)` | A project's top-level tasks in list order. |
+| `list_tasks(project_id, include_completed=False, sort?)` | A project's top-level tasks in list order; `sort` as `GET /api/v1/projects/{id}/tasks` takes it (`docs/api.md` → Routes). |
 | `get_task(task_id)` | One task with subtasks, people, fields, comments, attachments, its visible homes. |
 | `list_teams()` | Teams, with their members' ids. |
 | `list_people()` | Active people; your own entry carries `"you": true`. |

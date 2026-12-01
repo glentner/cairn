@@ -74,7 +74,7 @@ as made through the API.
 | `GET /teams` | Teams, with their members' ids. |
 | `GET /projects` | Your projects (public, then your private ones), each with its sections. |
 | `GET /projects/{id}` | One project, with its sections. |
-| `GET /projects/{id}/tasks` | Its top-level tasks in list order; `?completed=true` adds done ones. |
+| `GET /projects/{id}/tasks` | Its top-level tasks in list order; `?completed=true` adds done ones, `?sort=` orders them (below). |
 | `PATCH /projects/{id}` | Rename, restyle, archive it, or make it public or private (403 unless allowed). |
 | `POST /projects/{id}/sections` | Add a section at the end (201; project editors). |
 | `POST /projects/{id}/tasks` | Add a task (201; project editors). |
@@ -139,6 +139,17 @@ blanks and repeats. A name a field in your library already has, ignoring case an
 spaces, is a **409** naming that field, so you can add it instead:
 `{"error": "There's already a field named \"Stage\" in your library (id 12): add that one to
 the project instead.", "field_id": 12}`. Nothing is made unless all of it can be.
+
+A project's tasks come in your own view of its list: the tasks in no section, then each
+section's in turn, each section's tasks in your sort if you've picked one, else the project's
+default view, else the manual order (the order people dragged them into). `?sort=` asks for one
+order for this answer only, and saves nothing: `manual`, or a key with an optional direction,
+`due`, `due:asc` or `due:desc`. The keys are `due` (by date; on one date, timed tasks by time
+before untimed ones), `title`, `assignee`, `team`, `start`, `created`, `completed`, and
+`field:<id>` for one of the project's custom-field columns (ids from a task's `field_ids`).
+Names sort ignoring case, and selects in their options' order. Tasks with no value for the sort
+come last both ways, and tasks with equal values keep the manual order. Any other value is a
+400 that names it: `sort: "field:99" isn't one of this list's sorts.`
 
 ## Writing
 
