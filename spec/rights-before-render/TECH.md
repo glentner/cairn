@@ -3,7 +3,7 @@ slug: rights-before-render
 title: Settle editing rights before rendering
 kind: refactor
 appetite: small
-status: in_review
+status: done
 branch: refactor/rights-before-render
 base: main
 current_phase: done
