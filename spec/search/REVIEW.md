@@ -3,9 +3,41 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** 082882f  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
-- **Verdict:** approved, by ruling, after a LOW-only spot fix
-- **Cycle:** 6, a scoped quick check after the last cycle (cycles 5, 4, 3, 2 and 1 below)
+- **Reviewed commit:** 1334ea3  ·  **Base:** main (05c8bf1)  ·  **Date:** 2026-12-02
+- **Verdict:** approved, with the maintainer's human-gate sign-off
+- **Cycle:** 7, a scoped quick check of the fit to main (cycles 6, 5, 4, 3, 2 and 1 below)
+
+## Review cycle 7 (a scoped quick check of the fit to main) — approved (2026-12-02)
+
+After the rebase onto main (05c8bf1), the publish gate found two clashes, fixed in 1334ea3:
+search's results struct shared the name `schemas.Group` with group-by's lane (renamed
+`KindResults`), and group-by's tests move team ids, which the index's update triggers didn't
+follow (the triggers now fire on any update and re-index when a searched column or the id
+changes). Scoped to `git diff 64d2e32..1334ea3`; independent of the builder. The evidence is in
+the worktree's gitignored `.local/review7/`.
+
+- **Triggers:** each `WHEN` matches the columns its index holds. On a database built by the app's
+  migrations, 69 of 69 probes pass: no re-index when nothing searched changed (the index's data
+  hash unchanged, `SET id = id` included), a re-index for each searched column, the index follows
+  an id or rowid move both ways, and inserts and deletes are unaffected. A negative control with
+  the old team trigger reproduces the corruption.
+- **Mutants:** four on the `WHEN` clauses, all killed; one shows an UPDATE that spells `rowid`
+  doesn't fire an `UPDATE OF id` trigger.
+- **The rename:** over HTTP and the MCP on a throwaway, lanes still carry `group: {key, id, name}`
+  and search's groups are exactly `{results, more}`; the MCP answers equal the API's (11 of 11).
+- **Editing 009 in place is safe:** main holds migrations 001–008 only, no remote branch or tag
+  carries 009, and the version is 0.1.0.
+- **Cost:** a save that changes no searched column now evaluates the trigger's condition: about
+  6.1 µs against 5.1 µs per update.
+- **Gate:** ruff passes; the search, upkeep, group-view and API tests pass (153). The builder's
+  full gate on this head: 756 tests with 4,096 subtests, the bench's worst 126.7 ms, the smoke 15
+  of 15.
+- **Findings:** none.
+
+### Human gate
+
+`src/cairn/db/migrations/` is on the high-blast-radius list. **Signed off by the maintainer,
+2026-12-02:** the trigger change in `009_search.sql` and its per-save cost.
 
 ## Review cycle 6 (a scoped quick check) — approved by ruling (2026-12-02)
 

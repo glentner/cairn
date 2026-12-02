@@ -63,10 +63,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: f91d7ba
+  last_reviewed_commit: 1334ea3
   verdict: approved
   blocked_reason: ''
-  cycle: 6
+  cycle: 7
 ---
 
 # TECH.md — Search everything: the index, `/api/v1` and the MCP
