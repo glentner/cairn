@@ -53,7 +53,7 @@ phases:
   hill: uphill
   verify: grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: 0b4507c
+  last_reviewed_commit: 3c0aecf
   verdict: approved
   blocked_reason: ''
   cycle: 4
