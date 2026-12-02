@@ -3,7 +3,7 @@ slug: deploy-systemd
 title: 'Run Cairn without a container: an example systemd unit'
 kind: docs
 appetite: small
-status: in_review
+status: blocked
 branch: feature/deploy-systemd
 base: main
 current_phase: done
@@ -25,10 +25,10 @@ phases:
   attempts: 2
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -rs && test -f deploy/cairn.service && grep -q '^## Without a container$' docs/deploy.md && ! git grep -nIP '\.(com|net|org|edu|gov|io)\b' -- deploy | grep -v 'example\.org' && ! git grep -nIP '\b[RPQ][0-9]+\b' -- tests/test_deploy_unit.py
 review:
-  last_reviewed_commit: ''
-  verdict: none
-  blocked_reason: ''
-  cycle: 0
+  last_reviewed_commit: ffb62b0da796dd572387a71e6285c8ff10972026
+  verdict: changes-requested
+  blocked_reason: 'Review 1: two LOW doc lines in docs/deploy.md (F1 cairn() in POSIX sh, F2 install recipe); spot fix proposed'
+  cycle: 1
 ---
 
 # TECH.md — Run Cairn without a container: an example systemd unit
