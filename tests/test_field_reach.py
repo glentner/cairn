@@ -243,7 +243,8 @@ DRAG_KEYS = {"project", "section", "above", "below"}
 
 def _form_keys() -> set[str]:
     """The keys the templates name: each `input`, `select`, `textarea` and `button` `name`,
-    and each key of an `hx-vals`. The CSRF token is left out: the walk sends it as a header."""
+    and each key written literally in a single-quoted `hx-vals`. The CSRF token is left out: the
+    walk sends it as a header."""
     keys = set()
     for page in WEB.glob("templates/**/*.html"):
         text = page.read_text()
@@ -283,7 +284,8 @@ EVERY_FORM = {
     **DIALOG_FORM,
 }
 # The ways the walk asks: with every key above and with none, and accepting whatever comes, a
-# page, or JSON (`Accept` absent, `text/html`, `application/json`).
+# page, or JSON (the test client's default `*/*`, `text/html`, `application/json`). No request
+# goes without an `Accept` header.
 FORMS = {"every key": EVERY_FORM, "no keys": {}}
 ACCEPTS = (None, "text/html", "application/json")
 
