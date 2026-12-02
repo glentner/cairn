@@ -3,15 +3,15 @@ slug: mcp-limit-literal-coverage
 title: The suite holds /mcp's limit to the numbers its docs state
 kind: test
 appetite: small
-status: in_progress
+status: in_review
 branch: test/mcp-limit-literal-coverage
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: /mcp's limit tests by the documented numbers
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -63,19 +63,19 @@ code+state commit.
 **Goal:** `/mcp`'s limit is tested with twenty and five minutes written out and two real
 addresses, in `tests/test_token_limits.py`, and no test reads `limits.MCP`.
 
-- [ ] `tests/test_token_limits.py`: module docstring covers `/mcp` and `limits.MCP`; add
+- [x] `tests/test_token_limits.py`: module docstring covers `/mcp` and `limits.MCP`; add
       `mcp_miss` and `mcp_stopped` and the three tests of PLAN § 2 (R1, R2, R3) in a section
       before the cross tests.
-- [ ] Move the burst test from `tests/test_mcp.py`, counting against `WRONG_TRIES`; replace the
+- [x] Move the burst test from `tests/test_mcp.py`, counting against `WRONG_TRIES`; replace the
       cross tests' `limits.MCP.attempts` with `WRONG_TRIES`.
-- [ ] `tests/test_mcp.py`: remove `test_failed_keys_are_rate_limited_per_address_only`, the
+- [x] `tests/test_mcp.py`: remove `test_failed_keys_are_rate_limited_per_address_only`, the
       burst test and the unused `limits` import.
-- [ ] R5 plants, each alone, each shown red with `uv run pytest -q tests/test_token_limits.py`,
+- [x] R5 plants, each alone, each shown red with `uv run pytest -q tests/test_token_limits.py`,
       reverted and confirmed with `cmp` against a saved copy: `MCP` attempts 21; `MCP` window
       600; `/mcp`'s limit keyed on the key id; on the whole credential; on one constant. Record
       the failing test names in the build report.
-- [ ] Full `uv run pytest` once; the browser smoke once under the foreman's lock.
-- [ ] Deferral ledger: walk this phase for "deferred", "follow-up", "known limitation"; each has
+- [x] Full `uv run pytest` once; the browser smoke once under the foreman's lock.
+- [x] Deferral ledger: walk this phase for "deferred", "follow-up", "known limitation"; each has
       an `issues/` file and a `ROADMAP.md` entry, or there are none.
 - **Verify:** the `verify:` above: lint, the two test files, no `limits.MCP` read in them, and no
   change under `src/` committed or in the working tree. Stage by path (code-build Step 6).

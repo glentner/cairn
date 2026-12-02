@@ -18,7 +18,6 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.exceptions import ToolError
 
-from cairn.auth import limits
 from cairn.db import activity, api_keys, attachments, comments, tasks
 from cairn.web import mcp
 from tests import test_editing
@@ -214,61 +213,6 @@ def test_a_request_needs_a_live_key(client, db, people, browser):
     with db.write() as conn:
         conn.execute("UPDATE user SET disabled = 1 WHERE id = ?", (bo.id,))
     assert initialize(client, {"Authorization": f"Bearer {key_id}.{secret}"}).status_code == 401
-
-
-def test_failed_keys_are_rate_limited_per_address_only(client, db, people, browser):
-    """Only wrong keys count, per address; no one can lock a key out by knowing its id."""
-    key_id, secret = key_for(client, browser, "bo")
-    good = {"Authorization": f"Bearer {key_id}.{secret}"}
-    # The right key isn't counted: a standing connection sends it on every request.
-    for _ in range(limits.MCP.attempts + 5):
-        assert initialize(client, good).status_code == 200
-    # Successful token exchanges don't spend /mcp's tries either.
-    for _ in range(25):  # more than the exchange's twenty
-        assert (
-            client.post("/api/v1/auth/token", json={"key_id": key_id, "secret": secret}).status_code
-            == 200
-        )
-    assert initialize(client, good).status_code == 200
-    # Wrong secrets run out the address's tries, after which even the right key waits there.
-    for _ in range(limits.MCP.attempts):
-        assert initialize(client, {"Authorization": f"Bearer {key_id}.wrong"}).status_code == 401
-    slowed = initialize(client, good)
-    assert slowed.status_code == 429
-    assert slowed.json() == {"error": "Too many tries. Wait a few minutes, then try again."}
-    # From another address the real key still works: wrong tries for its id locked nothing.
-    limits.MCP.reset()
-    assert initialize(client, good).status_code == 200
-
-
-def test_a_burst_of_wrong_keys_cant_slip_past_the_limit(client, db, people, browser):
-    """Review finding: check, verify and record were separate steps, so concurrent requests
-    got past the limit. A slot is now reserved before the key is checked."""
-    from concurrent.futures import ThreadPoolExecutor
-
-    from cairn.web.mcp import authenticate
-
-    key_id, _ = key_for(client, browser, "bo")
-
-    from litestar import Request
-
-    def attempt(_):
-        scope = {
-            "type": "http",
-            "app": client.app,
-            "method": "POST",
-            "path": "/mcp",
-            "headers": [(b"authorization", f"Bearer {key_id}.wrong".encode())],
-            "client": ("198.51.100.7", 1),
-            "query_string": b"",
-            "litestar_app": client.app,
-        }
-        return authenticate(Request(scope))[0]
-
-    with ThreadPoolExecutor(max_workers=32) as pool:
-        statuses = list(pool.map(attempt, range(100)))
-    assert statuses.count(401) == limits.MCP.attempts
-    assert statuses.count(429) == 100 - limits.MCP.attempts
 
 
 def test_mcp_is_outside_csrf_and_sessions(client, people, browser):
