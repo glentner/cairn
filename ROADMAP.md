@@ -221,13 +221,22 @@ Backups share the database's disk. Send each good one, with its attachment bytes
 
 **Seed:** [`issues/off-server-backups.md`](issues/off-server-backups.md)
 
-### Search tasks
+### Search everything: the index, `/api/v1` and the MCP
 
 *Appetite: big*
 
 FTS5 over titles and notes, filtered by the visibility rule.
 
 **Seed:** [`issues/search.md`](issues/search.md)
+
+### A search palette, and a page for each person
+
+*Appetite: big*
+
+Cmd+K (Ctrl+K), and a control on the phone, open one box over the search; a person result opens
+a new page for that person.
+
+**Seed:** [`issues/search-palette.md`](issues/search-palette.md)
 
 ## Settled questions
 

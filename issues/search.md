@@ -5,7 +5,7 @@ appetite: big
 lane: public
 ---
 
-# Search tasks
+# Search everything: the index, `/api/v1` and the MCP
 
 > **Candidate, not a contract.** `code cairn feature` promotes it into `spec/{slug}/GOAL.md`,
 > where appetite, non-goals and R-IDs are negotiated. Body sections mirror the GOAL template so
