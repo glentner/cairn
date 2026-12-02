@@ -3,7 +3,7 @@ slug: list-sort
 title: Sort the list, and remember each person's view
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/list-sort
 base: main
 current_phase: done
@@ -43,7 +43,8 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py && uv run pytest
+  attempts: 1
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''sorting'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P3
   name: The browser smoke at desktop and phone widths
   status: done
@@ -56,7 +57,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''sorting'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
   last_reviewed_commit: a43a9c6
   verdict: changes-requested
@@ -241,7 +242,22 @@ ask for.
       reason; a project's default view is a project change. `docs/architecture.md`'s Editing or
       Activity paragraph points to it, and `README.md`'s feature paragraph names sorting a list,
       remembered per person, in the same commit.
-- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py && uv run pytest`.
+- [x] *Added 2026-12-01 (review cycle 1 remediation, F1–F4; P2 and P3 reopened):*
+      - F1: no R, P or Q id in `src/` or `tests/`. `tests/test_list_view.py`'s section headers
+        name the behaviour they cover; the gate now greps for any such id
+        (`! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests`), red on `a43a9c6` (8 hits), green on
+        `main`.
+      - F2 (R8, the foreman's ruling): from the manual order the chooser offers each key both
+        ways, a row with an ↑ and a ↓ button posting `<key>:asc` and `<key>:desc` to the same
+        route, 44 × 44 px under a coarse pointer or below 720 px; while sorted it keeps the key
+        items and "Ascending", "Descending" and "Clear sort". Rights unchanged. The five goldens
+        change in the chooser alone and are rewritten in a commit of their own.
+      - F3, F4: pins on the page. Reset drops only that person's sort on that project (another
+        person's on it, theirs on another project, kept); the page keeps tied and empty rows in
+        their dragged order, both ways, in a section and in the loose block.
+      - Gate retuned, adding: this phase's own steps plus P3's (the smoke) and the id grep. One
+        run of P2's gate on the final tree stands in for P3's, whose steps it contains.
+- **Verify:** `! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke`.
 - **Touches:** `src/cairn/web/routes/projects.py`, `src/cairn/web/routes/views.py`,
   `src/cairn/web/routes/__init__.py`, `src/cairn/web/routes/fields.py`,
   `src/cairn/web/routes/tasks.py`, `src/cairn/web/templates/projects/list.html`,
@@ -282,7 +298,15 @@ ask for.
       the migration number (`migrate.available()` refuses a repeated one, so every database
       fixture fails) and the team field's sort case (`test_list_sort.py`'s R1 fixture walks
       `fields.TYPES`, and `ordering.FIELD_KEYS` raises for a type with no entry).
-- **Verify:** `grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
+- [x] *Added 2026-12-01 (review cycle 1 remediation, F2):* step 14 picks a sort from the
+      manual order by its direction button; the phone check taps "Due date, descending" straight
+      from the manual order, after measuring every direction button at 44 × 44 px
+      (`phone-descending-from-manual`). The gate gains F1's id grep. The first gate run was
+      red on that new check alone: it measured the menu while it was still growing in from 98 %
+      (44 × 0.98 = 43.1 px). Recorded as an attempt; the check now waits for the menu's
+      animation, and the gate was re-run from the start, green. Without the rule that sizes the
+      buttons, the check is red at 32 px.
+- **Verify:** `! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
   (the profile's full verify).
 - **Touches:** `tests/browser/sorting.py`, `tests/browser/smoke.py`, `AGENTS.md`.
 

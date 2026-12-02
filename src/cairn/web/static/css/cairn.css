@@ -1260,6 +1260,18 @@ input.fval__input { min-width: 0; text-overflow: ellipsis; }
   transform: rotate(-45deg);
 }
 .picker__foot { margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--hairline); }
+/* A sort offered from the manual order: its name, then a button for each direction. */
+.picker__row { display: flex; align-items: center; gap: 2px; min-height: 32px; padding-left: var(--s2); }
+.picker__row .picker__label { flex: 1; }
+.picker__dir {
+  flex: none; display: inline-grid; place-items: center;
+  width: 32px; height: 32px;
+  font: inherit; line-height: 1; color: var(--ink-2);
+  background: none; border: 0; border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.picker__dir:hover, .picker__dir:focus-visible { background: var(--hover); color: var(--ink); }
 .picker__none { margin: 0; padding: var(--s2); color: var(--ink-3); }
 
 /* The add-a-field dialog. */
@@ -1996,6 +2008,8 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .tab { display: inline-flex; align-items: center; justify-content: center; }
   .icon-btn, .btn.icon-btn, .option-row .icon-btn { width: 44px; height: 44px; min-height: 44px; }
   .picker__item, .kind, .option-row, .subtask, .segmented span { min-height: 44px; }
+  .picker__row { min-height: 44px; }
+  .picker__dir { width: 44px; height: 44px; }
   .fields--custom .fval__pick, .fields--custom .fval__btn, select.chip-add, .chip { min-height: 36px; }
   .add-task input, .add-section input { min-height: 44px; }
   .swatch { width: 34px; height: 34px; }

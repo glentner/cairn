@@ -50,6 +50,7 @@ LONG_PROJECT = "The Northern Regional Workshop on Collaborative Methods for Fiel
 LONG_FIELD = "Estimated travel budget for every invited speaker"
 LONG_MANUAL = ["Charter the coaches", "Reserve the guest rooms", "Print the field guides"]
 LONG_DUE = ["Print the field guides", "Charter the coaches", "Reserve the guest rooms"]
+LONG_DUE_DESC = LONG_DUE[::-1]
 
 
 def seed(data: Path) -> SimpleNamespace:
@@ -109,12 +110,15 @@ def control(page: Page):
     return page.locator(".view__header .view-sort")
 
 
-def choose(page: Page, item: str, tap: bool = False) -> None:
-    """Open the sort control and pick one of its items by its words."""
+def choose(page: Page, item: str, tap: bool = False, look=None) -> None:
+    """Open the sort control and pick one of its items by its words (from the manual order, a
+    key's direction button, as "Due date, descending"); `look` sees the open menu first."""
     opener = control(page)
     opener.tap() if tap else opener.click()
     menu = page.locator(".pop:popover-open")
     expect(menu).to_have_count(1)
+    if look is not None:
+        look(menu)
     button = menu.get_by_role("button", name=item, exact=True)
     with page.expect_response(lambda r: "/view" in r.url and r.request.method == "POST") as got:
         button.tap() if tap else button.click()
@@ -184,7 +188,7 @@ def sorting(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     expect(control(ada)).to_contain_text("Manual order")
     assert grips(ada) == rows and not no_sortable_rows(ada), "the manual list doesn't drag"
 
-    choose(ada, "Due date")
+    choose(ada, "Due date, ascending")
     assert titles(ada, "Program") == PROGRAM_DUE, titles(ada, "Program")
     assert arrows(ada) == [["Due date", "↑"]], arrows(ada)
     expect(control(ada)).to_contain_text("Due date")
@@ -251,7 +255,7 @@ def sorting(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     expect(control(ada)).to_contain_text("Manual order")
     ok("clear-to-manual", "the order from before the sort, grips back")
 
-    choose(ada, "Due date")
+    choose(ada, "Due date, ascending")
     choose(ada, "Make this the project's view")
     expect(ada.locator(".pop .picker__item", has_text="Reset to the project")).to_have_count(0)
     bo.reload()
@@ -289,6 +293,23 @@ def sorting(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     box = control(page).bounding_box()
     assert box and box["width"] >= 44 and box["height"] >= 44, box
     step10.no_sideways(page, "the long project, manual")
+
+    def thumb_sized(menu) -> None:
+        # Measured once the menu has finished opening: it grows in from 98 %.
+        menu.evaluate("(e) => Promise.all(e.getAnimations().map((a) => a.finished))")
+        sizes = menu.locator(".picker__dir").evaluate_all(
+            "els => els.map((e) => [e.getBoundingClientRect().width,"
+            " e.getBoundingClientRect().height])"
+        )
+        assert len(sizes) == 2 * 8, sizes  # seven built-in sorts and the long field
+        assert all(w >= 44 and h >= 44 for w, h in sizes), sizes
+
+    choose(page, "Due date, descending", tap=True, look=thumb_sized)
+    assert titles(page) == LONG_DUE_DESC, titles(page)
+    expect(control(page)).to_contain_text("Due date")
+    expect(control(page).locator(".view-sort__arrow")).to_have_text("↓")
+    ok("phone-descending-from-manual", "one tap on a 44 px ↓ sorts by due date, descending")
+
     choose(page, "Due date", tap=True)
     assert titles(page) == LONG_DUE, titles(page)
     assert grips(page) == 0 and no_sortable_rows(page), "grips on a sorted phone list"

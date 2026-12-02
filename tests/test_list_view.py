@@ -157,7 +157,7 @@ def activity_rows(db) -> int:
     return db.read.execute("SELECT count(*) FROM activity").fetchone()[0]
 
 
-# R5: the manual order, as today ------------------------------------------------------------
+# The manual order, as today ------------------------------------------------------------------
 
 
 def test_the_manual_order_drags_as_today(db, people, shop, browser):
@@ -186,7 +186,7 @@ def test_the_manual_order_drags_as_today(db, people, shop, browser):
     ]
 
 
-# R6: no drag while sorted -------------------------------------------------------------------
+# No drag while sorted ------------------------------------------------------------------------
 
 
 def test_a_sorted_list_draws_no_task_grip_and_keeps_the_dragged_order(db, people, shop, browser):
@@ -318,7 +318,48 @@ def test_a_stale_sort_redraws_a_row_with_its_grip(db, people, shop, browser):
     assert grips(answer.text) == 1
 
 
-# R7: the column names -----------------------------------------------------------------------
+# Ties and empty values, on the page ----------------------------------------------------------
+
+
+def test_the_page_keeps_ties_and_empty_values_in_the_manual_order(db, people, shop, browser):
+    """Under a sort, the page draws tasks with equal values, and then those with no value, in
+    their dragged order, both ways, in the loose block and in a section alike. The loose block
+    is dragged in creation (id) order and the section against it, so ties broken by id, or by
+    id reversed, fail one of the two; an early task dragged into the middle shows the sort ran."""
+    ada = people[0]
+    fair = make_project(db, ada, "Fair")
+    with db.write() as conn:
+        stalls = sections.create(conn, fair, "Stalls")
+    ids: dict[str, int] = {}
+    for block, section in (("loose", None), ("stall", stalls)):
+        for name in ("early", "tie 1", "tie 2", "none 1", "none 2"):
+            ids[f"{block} {name}"] = make_task(db, ada, fair, f"{block} {name}", section)
+    with db.write() as conn:
+        for title, task in ids.items():
+            if "none" not in title:
+                tasks.update(
+                    conn, task, {"due_date": "2026-12-01" if "early" in title else "2026-12-10"}
+                )
+    loose = ["loose tie 1", "loose none 1", "loose early", "loose tie 2", "loose none 2"]
+    stall = ["stall none 2", "stall tie 2", "stall early", "stall none 1", "stall tie 1"]
+    with db.write() as conn:
+        for titles, section in ((loose, None), (stall, stalls)):
+            for title in titles:
+                tasks.move_to_end(conn, ids[title], project_id=fair, section_id=section)
+    sign_in(browser, "cy")
+    assert order(listing(browser, fair), ids) == loose + stall
+    assert order(choose(browser, fair, "due:asc"), ids) == [
+        *("loose early", "loose tie 1", "loose tie 2", "loose none 1", "loose none 2"),
+        *("stall early", "stall tie 2", "stall tie 1", "stall none 2", "stall none 1"),
+    ]
+    assert order(choose(browser, fair, "due:desc"), ids) == [
+        *("loose tie 1", "loose tie 2", "loose early", "loose none 1", "loose none 2"),
+        *("stall tie 2", "stall tie 1", "stall early", "stall none 2", "stall none 1"),
+    ]
+    assert order(choose(browser, fair, "manual"), ids) == loose + stall
+
+
+# The column names ----------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("viewer", ["bo", "cy"])
@@ -371,43 +412,68 @@ def test_an_editor_still_opens_a_fields_column_menu(db, people, shop, browser):
     assert '<span class="list__col-name">Room</span>' in page
 
 
-# R8: the control ----------------------------------------------------------------------------
+# The control ---------------------------------------------------------------------------------
+
+
+CHOICES = [
+    "Due date",
+    "Task name",
+    "Assignee",
+    "Owning team",
+    "Start date",
+    "Created",
+    "Completed",
+    "Room",
+]
+
+
+def key_rows(html: str) -> list[tuple[str, list[tuple[str, str | None, str]], list[str]]]:
+    """The chooser's sorts as the manual order offers them: each row's name, its buttons that
+    post, and their accessible names."""
+    return [
+        (name, buttons(inner), re.findall(r'aria-label="([^"]+)"', inner))
+        for name, inner in re.findall(
+            r'<div class="picker__row" role="group" aria-label="([^"]+)">(.*?)</div>',
+            html,
+            flags=re.S,
+        )
+    ]
 
 
 @pytest.mark.parametrize("viewer", ["bo", "cy"])
 def test_the_control_names_the_order_and_offers_every_sort(db, people, shop, browser, viewer):
     """Every viewer sees the control beside the pills: "Manual order", or the sort and its
-    direction; its menu lists every key, posting it ascending, and the directions and "Clear
-    sort" only while sorted."""
+    direction. From the manual order its menu offers every key both ways, an ascending and a
+    descending button on each key's row, so one pick sorts either way; while sorted it lists
+    every key, posting it ascending, then the directions and "Clear sort"."""
     sign_in(browser, viewer)
     top = header(listing(browser, shop.workshop))
     assert "Manual order" in top and f'popovertarget="view-{shop.workshop}"' in top
     view = f"/p/{shop.workshop}/view"
     keys = [*BUILT_IN, f"field:{shop.room}"]
+    rows = key_rows(top)
+    assert [name for name, _, _ in rows] == CHOICES
+    for (name, posts, labels), key in zip(rows, keys, strict=True):
+        assert posts == [(view, f"{key}:asc", "↑"), (view, f"{key}:desc", "↓")], name
+        assert labels == [f"{name}, ascending", f"{name}, descending"]
     picks = [(sort, words) for url, sort, words in buttons(top) if url == view]
-    assert [sort for sort, _ in picks] == [f"{k}:asc" for k in keys]
-    assert [words for _, words in picks] == [
-        "Due date",
-        "Task name",
-        "Assignee",
-        "Owning team",
-        "Start date",
-        "Created",
-        "Completed",
-        "Room",
-    ]
+    assert picks == [(post[1], post[2]) for _, posts, _ in rows for post in posts]
     assert "Clear sort" not in top and "Ascending" not in top and "Descending" not in top
+    page = choose(browser, shop.workshop, rows[0][1][1][1])  # due date, descending, from manual
+    assert order(page, shop.ids) == DUE_DESC
 
-    top = header(choose(browser, shop.workshop, "due:desc"))
+    top = header(page)
     assert re.search(r'view-sort__label">Due date</span><span class="view-sort__arrow">↓', top)
-    assert "descending" in top
-    extra = [(sort, words) for url, sort, words in buttons(top) if url == view][len(keys) :]
+    assert "descending" in top and key_rows(top) == []
+    picks = [(sort, words) for url, sort, words in buttons(top) if url == view]
+    assert picks[: len(keys)] == [(f"{k}:asc", name) for k, name in zip(keys, CHOICES, strict=True)]
+    extra = picks[len(keys) :]
     assert extra == [("due:asc", "Ascending"), ("due:desc", "Descending"), ("manual", "Clear sort")]
     top = header(choose(browser, shop.workshop, "title:asc"))
     assert re.search(r'view-sort__label">Task name</span><span class="view-sort__arrow">↑', top)
 
 
-# R9: your own view, kept on the server ------------------------------------------------------
+# Your own view, kept on the server -----------------------------------------------------------
 
 
 def test_a_view_only_person_sorts_their_own_list(db, people, shop, browser):
@@ -435,7 +501,7 @@ def test_a_sort_that_isnt_the_lists_is_refused(db, people, shop, browser):
     assert db.read.execute("SELECT count(*) FROM view_personal").fetchone()[0] == 0
 
 
-# R10: back to the project's view ------------------------------------------------------------
+# Back to the project's view ------------------------------------------------------------------
 
 
 def test_reset_returns_to_the_projects_view_and_follows_it(db, people, shop, browser):
@@ -449,6 +515,29 @@ def test_reset_returns_to_the_projects_view_and_follows_it(db, people, shop, bro
     with db.write() as conn:
         views.set_default(conn, shop.workshop, "sort", "due:desc", "manual")
     assert order(listing(browser, shop.workshop), shop.ids) == DUE_DESC
+
+
+def test_reset_drops_only_your_own_sort_on_this_project(db, people, shop, browser):
+    """Cy's reset on the workshop drops her sort there and nothing else: Di's sort on the
+    workshop and Cy's sort on another project are kept, in the store and on their pages."""
+    ada, _, cy, di = people
+    garage = make_project(db, ada, "Garage")
+    sign_in(browser, "di")
+    choose(browser, shop.workshop, "title:desc")
+    sign_in(browser, "cy")
+    choose(browser, garage, "created:desc")
+    choose(browser, shop.workshop, "due:asc")
+    page = browser.post(f"/p/{shop.workshop}/view/reset", htmx=True).text
+    assert order(page, shop.ids) == MANUAL
+    kept = db.read.execute(
+        "SELECT project_id, user_id, key, value FROM view_personal ORDER BY project_id, user_id"
+    ).fetchall()
+    assert sorted(tuple(r) for r in kept) == sorted(
+        [(shop.workshop, di.id, "sort", '"title:desc"'), (garage, cy.id, "sort", '"created:desc"')]
+    )
+    assert re.search(r'view-sort__label">Created</span>', header(listing(browser, garage)))
+    sign_in(browser, "di")
+    assert re.search(r'view-sort__label">Task name</span>', header(listing(browser, shop.workshop)))
 
 
 def test_clearing_under_a_sorted_default_is_your_own(db, people, shop, browser):
@@ -469,7 +558,7 @@ def test_clearing_under_a_sorted_default_is_your_own(db, people, shop, browser):
     assert order(page, shop.ids) == DUE_ASC
 
 
-# R11: the project's default view ------------------------------------------------------------
+# The project's default view ------------------------------------------------------------------
 
 
 def test_an_editor_makes_the_projects_view(client, db, people, shop, browser):
@@ -541,7 +630,7 @@ def test_only_an_editor_makes_the_projects_view(db, people, shop, browser):
     assert list(db.read.iterdump()) == before
 
 
-# R14: a project you can't see ---------------------------------------------------------------
+# A project you can't see ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("route", ["", "/reset", "/default"])

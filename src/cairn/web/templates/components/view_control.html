@@ -1,10 +1,12 @@
 {# The list's order, in the project's header, for every viewer: one button naming it ("Manual
-   order", or the sort and an arrow) that opens a menu of every sort (`sort_choices`, each
-   posting its key ascending), the two directions and "Clear sort" while sorted, "Reset to the
-   project's view" while the viewer has a sort of their own (`sort_own`), and, for the
-   project's editors only (`may_change`), "Make this the project's view", which makes the order
-   they see the project's default. A person's own sort needs no right (routes/views.py); the
-   rest of the context comes from `list_context`, settled before rendering. #}
+   order", or the sort and an arrow) that opens a menu of every sort (`sort_choices`). In
+   manual order each sort is a row with an ↑ and a ↓ button, so one pick sorts either way;
+   while sorted each is one item posting its key ascending, under which come the two
+   directions and "Clear sort". "Reset to the project's view" shows while the viewer has a sort
+   of their own (`sort_own`), and, for the project's editors only (`may_change`), "Make this
+   the project's view", which makes the order they see the project's default. A person's own
+   sort needs no right (routes/views.py); the rest of the context comes from `list_context`,
+   settled before rendering. #}
 {% set view_url = "/p/%d/view" % project.id %}
 {% set direction = "ascending" if sort.direction == "asc" else "descending" %}
 <button class="btn btn--small btn--quiet view-sort{% if list_sorted %} is-sorted{% endif %}" type="button" popovertarget="view-{{ project.id }}"
@@ -19,10 +21,19 @@
 <div class="pop pop--menu" popover id="view-{{ project.id }}" aria-label="Sort the list">
   <div class="picker">
     {% for key, name in sort_choices %}
+    {% if list_sorted %}
     <button class="picker__item{% if sort.key == key %} is-on{% endif %}" type="button" hx-post="{{ view_url }}" hx-vals='{"sort": "{{ key }}:asc"}'
             hx-target="#view" hx-swap="innerHTML"><span class="picker__label">{{ name }}</span>
       <svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>
     </button>
+    {% else %}
+    <div class="picker__row" role="group" aria-label="{{ name }}"><span class="picker__label">{{ name }}</span>
+      {% for value, arrow, word in (("asc", "↑", "ascending"), ("desc", "↓", "descending")) %}
+      <button class="picker__dir" type="button" hx-post="{{ view_url }}" hx-vals='{"sort": "{{ key }}:{{ value }}"}'
+              hx-target="#view" hx-swap="innerHTML" aria-label="{{ name }}, {{ word }}" title="{{ name }}, {{ word }}">{{ arrow }}</button>
+      {% endfor %}
+    </div>
+    {% endif %}
     {% endfor %}
     {% if list_sorted %}
     <div class="picker__foot picker">
