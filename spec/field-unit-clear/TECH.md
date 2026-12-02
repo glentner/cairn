@@ -27,10 +27,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && sh spec/field-unit-clear/verify/no-spec-ids.sh && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: b88bae9
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — A number field's unit can be cleared
