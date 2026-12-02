@@ -1,0 +1,320 @@
+---
+slug: search
+title: Search everything — the index, /api/v1 and the MCP
+kind: feature
+appetite: big
+status: in_progress
+branch: feature/search
+base: main
+current_phase: P1
+last_updated: '2026-12-01'
+phases:
+- id: P1
+  name: The index and the grouped search through /api/v1
+  status: pending
+  satisfies:
+  - R1
+  - R2
+  - R3
+  - R4
+  - R5
+  - R8
+  - R10
+  depends_on: []
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_long_queries_keep_to_their_first_words tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md
+- id: P2
+  name: Keeping the index current, upgrades and restores
+  status: pending
+  satisfies:
+  - R6
+  - R7
+  depends_on:
+  - P1
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search_upkeep.py tests/test_search.py && grep -qF 'integrity-check' tests/conftest.py
+- id: P3
+  name: One kind with paging, and the MCP tool
+  status: pending
+  satisfies:
+  - R3
+  - R8
+  - R10
+  - R11
+  depends_on:
+  - P2
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_hidden_matches_change_no_page tests/test_search.py::test_a_blank_query_keeps_its_shape tests/test_search.py::test_one_kind_pages_with_a_cursor tests/test_search.py::test_bad_arguments_name_the_parameter tests/test_search.py::test_the_tool_answers_as_the_route_does tests/test_search.py::test_search_describes_itself tests/test_mcp.py && grep -qF 'search(query, kind?, limit?, cursor?)' docs/mcp.md && grep -qF 'page token' docs/api.md && grep -qF '== 16' tests/browser/smoke.py && uv run python -m tests.browser.smoke
+- id: P4
+  name: The 200 ms bench, the save cost, and the full verify
+  status: pending
+  satisfies:
+  - R9
+  depends_on:
+  - P3
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
+review:
+  last_reviewed_commit: ''
+  verdict: none
+  blocked_reason: ''
+  cycle: 0
+---
+
+# TECH.md — Search everything: the index, `/api/v1` and the MCP
+
+The **context engine and finite-state machine** for building this feature. The YAML frontmatter
+above is the resume ground-truth (read it from the cycle worktree with
+`uv run --no-project --with pyyaml python "$KB/bin/factory/next_phase.py" spec/search/TECH.md`);
+the per-phase checklists below are the work. `code-build` executes the next actionable phase,
+runs its `verify:` command, updates state via
+`uv run --no-project --with pyyaml python "$KB/bin/factory/set_phase.py" …`, and makes one atomic
+code+state commit.
+
+- **Vision / requirements (locked):** [`GOAL.md`](GOAL.md) — R-IDs are the contract; every
+  Clarification (Q1–Q9) was ruled (a).
+- **Authoritative design:** [`PLAN.md`](PLAN.md), § 2 above all: the migration, the tier table,
+  the no-hint rules, the answer's shape, the refusals, and § 6's test table.
+- **Backing research:** [`research/00-digest.md`](research/00-digest.md) + briefs 01–04.
+
+## Frontmatter field reference
+
+- `status` (top): `planned | in_progress | blocked | in_review | done` (`done` is stamped by
+  `code-publish` after confirmation, just before landing — the terminal state of the retained record)
+- `appetite`: `small | big` — caps phase count and build-iteration budget (circuit breaker).
+- `branch`, `base`: the cycle's branch (prefix per GOAL `kind`, from the profile's `branches`) and the
+  profile's `base`.
+- phase `status`: `pending | in_progress | done | blocked`
+- `satisfies`: GOAL R-IDs this phase delivers (traceability anchor for `code-review`).
+- `depends_on`: phase ids that must be `done` first (a phase is actionable only when met).
+- `parallel`: `true` only for genuinely independent, non-coupled work. Any phase touching the
+  profile's `coupled core` is always `false`.
+- `hammerable`: `false` marks a correctness/security phase that scope-hammering must **never** cut.
+- `hill`: `uphill` → `crest` → `downhill`. A phase stuck `uphill` across builds is a raised hand.
+- `attempts`: durable failed-verify counter (absent = 0), bumped by `set_phase.py --phase P<n>
+  --record-attempt` on every red verify gate; `next_phase.py` warns at ≥3.
+- `verify`: the exact command that proves the phase. A gate carrying `$( )` or quoting the calling
+  shell would mangle is set with `set_phase.py --verify-file PATH`, not `--verify`.
+- `review.cycle`: completed review passes, auto-incremented by every `set_phase.py --verdict …`.
+
+## Conventions (apply to every phase)
+
+- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
+  is the constitution. Walk the sections of its § Invariants that this change touches; that is the
+  curated footgun checklist.
+- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
+  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
+  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
+  `landing`. Trailers follow the profile's `branch commits`. Staging follows code-build Step 6 (by
+  path).
+- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8),
+  and the suite-time report the previous cycle's last phase carried.
+- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
+  harness, model, and variant.
+- A CLI/feature change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the
+  docs it names change **in the same commit**.
+- **Cycle rules.** Every gate runs `! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests`: no spec ids
+  in source or tests; tests are named by behaviour. The migration is found by its suffix,
+  `_search.sql`, in tests and gates, never by its number: `team-field` and `list-sort` also add a
+  `007`, and whichever lands second renumbers at rebase. No list HTML changes, so the goldens
+  (`tests/golden/rows/`) are not rewritten; a golden diff in this cycle is a bug.
+
+---
+
+## Phase P1 — The index and the grouped search through `/api/v1`
+**Satisfies:** R1, R2, R3, R4, R5, R8, R10 (the result's fields) · **Depends on:** —
+**Goal:** the migration, its triggers and backfill; `cairn.db.search`; `GET /api/v1/search`
+without `kind` (five groups, five each, `more`), with every result's fields. A program can
+search everything it can see, and nothing else.
+
+Tests first, red on `main` (no route there: 404):
+- [ ] `tests/test_search.py`, PLAN § 6's P1 rows: a module-scoped `found` world built through
+  the real writers (`cairn.db.*` in `db.write()`, so the triggers fill the index), with Ada
+  (admin), Bo and Di at `example.org`; a public and a private project, an Inbox, an archived
+  project, a task homed in a private and a public project, a subtask, a trashed task with a
+  subtask and comments, a deleted comment, a disabled person, a completed task, "Budget review",
+  "Résumé notes", "report", teams with a name match and a description match, a user named
+  `ada.lovelace`. Tests drive `GET /api/v1/search` through the test client with a bearer token
+  (`test_editing.api_for`). `test_nothing_hidden_is_found_or_hinted` compares the whole JSON of
+  a hidden-only query with a no-match query; `test_hidden_matches_change_nothing` is the
+  differential (PLAN § 6: record Bo's answers, add more than six newer hidden matches of every
+  kind as Ada, compare byte for byte), on its own world, not the module one. Setting up a
+  subtask under a hidden or trashed parent may use SQL (PLAN § 2 → No hint).
+- [ ] Adjust: `tests/test_foundation.py::test_pragmas_and_schema` checks STRICT for
+  `pragma_table_list.type = 'table'` only; `tests/test_field_activity.py`'s upgrade test pins
+  its second migrate to `available()[:6]` (today's `main` already does, from `team-field`; after
+  the rebase there is nothing to do); `tests/test_field_tools.py` line 35's comment loses the
+  GOAL's ids (the spec-id check is red on `main` because of it).
+
+The change:
+- [ ] `src/cairn/db/migrations/007_search.sql`: PLAN § 2 → What changes in the database: five
+  tables, fifteen triggers (insert; `UPDATE OF` the searched columns with the `WHEN … IS NOT …`
+  guard; delete), five `'rebuild'`s; a header in the house style saying it is additive and that
+  FTS5 tables can't be STRICT. Only FTS5 features SQLite 3.46 has (the container's).
+- [ ] `src/cairn/db/search.py`: `words` (scrub, split, drop wordless, drop repeats and implied
+  prefixes, `WORDS_MAX = 8`, 64 characters a word), the MATCH builders (`all`, `any`, column
+  sets), the per-kind tier statements of PLAN § 2's tier table (six for tasks, three for teams
+  and an admin's people; ordered by `f.rowid DESC`; every filter in the limiting statement;
+  `visibility.TASK_VISIBLE` and `project_visible` spliced as written, never rewritten), the
+  batched parent query on alias `t`, `excerpt` (locate in one folded pass, clean the window
+  only, no backtracking regular expression). A module docstring saying what it is for and why
+  the index lives in triggers.
+- [ ] `src/cairn/web/api/schemas.py`: the hit Structs tagged by `kind`, `TaskRef`, `Group`,
+  `Found` (`Page` and `SearchArgs` may wait for P3).
+- [ ] `src/cairn/web/api/search.py`: `search_for(conn, me, q)` for the grouped shape (P3 adds
+  `kind`, `limit`, `cursor`), every statement in one read transaction (PLAN § 2 → One
+  snapshot), `visible_homes_of` for the page's homes, the urls (a person's `null`);
+  `GET /search` over `db.read`; `ROUTES`. `src/cairn/web/api/__init__.py` joins it and
+  names it in its docstring.
+- [ ] Docs in this commit: `docs/api.md` a `GET /search` row and a Search section (the five
+  groups, each kind's fields, the order with its title-before-open precedence and newest-first
+  tie, word starts and the folding's limits from research 01 § 1 (and `ad.lov` not finding
+  `ada.lovelace`), the eight-word limit, timing as a known limit, the person's `url`); `docs/architecture.md`'s map (`db/search.py`,
+  `api/search.py`; the index in the migrations line) and a short **Search** paragraph under
+  Conventions; `AGENTS.md` § Invariants 3 gains the index's rules: kept by triggers in the
+  write's transaction; never `INSERT OR REPLACE` into `task`, `project`, `user`, `team` or
+  `comment`; a migration that rebuilds one recreates its triggers and `'rebuild'`s its index; a
+  searched column or content table is never renamed without recreating its index.
+- **Verify:** the frontmatter's `verify:` (lint, the spec-id check, the migration by suffix, the
+  whole suite, P1's tests by path with the two adjusted files, and `GET /search`, `search.py`,
+  `INSERT OR REPLACE` in the docs).
+- **Touches:** `src/cairn/db/migrations/007_search.sql`, `src/cairn/db/search.py`,
+  `src/cairn/web/api/{search,schemas,__init__}.py`, `docs/api.md`, `docs/architecture.md`,
+  `AGENTS.md`, `tests/test_search.py`, `tests/test_foundation.py`, `tests/test_field_activity.py`,
+  `tests/test_field_tools.py`.
+
+## Phase P2 — Keeping the index current, upgrades and restores
+**Satisfies:** R6, R7 · **Depends on:** P1
+**Goal:** prove that every change search matches on shows in the next search, through the door
+that makes it, and that an upgraded or restored database answers without any further step.
+
+Tests first (red on `main`: no route):
+- [ ] `tests/test_search_upkeep.py::test_search_follows_every_change[case]`: one case per row of
+  research 02 § 5's table, each on its own small world, each `(act, query, before, after)`:
+  title and notes edits through the web, the API and the MCP's `update_task`; a task and a
+  subtask created (API, MCP, web); a title put back from history (web); a project renamed (web,
+  API), made private (Bo loses its task, project and comment hits), archived (found, marked); a
+  person disabled and re-enabled (web admin); a team renamed and its description changed (web
+  admin); a comment added (API, MCP, web), edited (API, web), deleted (API, web); a task trashed
+  (it, its subtasks and every comment on them vanish) and restored (web); a home added to a
+  private project and removed (API), seen by the owner and by Bo; a private project made public
+  (Bo now finds it, its tasks and their comments); a task completed (MCP: found, marked). Searches go through `GET /api/v1/search` (the MCP's parity is P3's).
+- [ ] `test_a_renamed_person_is_found_by_the_new_name`: names changed by SQL in `db.write()`
+  (no door renames a person; the trigger is what's proved), and a person who joins is found.
+- [ ] `test_upgrading_indexes_what_is_there` and `test_a_restored_backup_answers_alike`: PLAN
+  § 6. The upgrade test finds the search migration by suffix and migrates first to the ones
+  before it; it compares `iterdump()` with the index's lines filtered (`*_fts` tables, their
+  shadow tables, `writable_schema` lines), as `test_field_activity.py`'s `_new` does.
+- [ ] `tests/conftest.py`: `assert_index_in_step(conn)` and the tripwire on the `db` and
+  `client` fixtures' teardown (PLAN § 6): `integrity-check` with `rank = 1` on each `*_fts`
+  table, and all five required once `user_version` has reached the search migration (found by
+  suffix). `test_search.py`'s module world and the R7 tests call it too.
+
+The change: none expected in `src/`. A red case here is a trigger or filter gap: fix it in P1's
+files, in this phase's commit, and say so in the commit body.
+- **Verify:** the frontmatter's `verify:` (the whole suite with the tripwire, both search test
+  files by path, the tripwire present in `conftest.py`).
+- **Touches:** `tests/test_search_upkeep.py`, `tests/conftest.py`; P1's files only for a gap.
+
+## Phase P3 — One kind with paging, and the MCP tool
+**Satisfies:** R3 (pages), R8 (with `kind`), R10, R11 · **Depends on:** P2
+**Goal:** `kind`, `limit` and `cursor` on the route; the `search` tool answering exactly what
+the route does; both described well enough to use without the docs.
+
+Tests first, red on `main`:
+- [ ] `tests/test_search.py`, PLAN § 6's P3 rows (`test_hidden_matches_change_no_page`: the
+  differential for each kind at `limit` 1, 2 and 5 and full cursor walks), with `test_field_tools.py`'s `surface`, `Api`
+  and `Mcp` each gaining `search(**args)` (the API sends `q`, the MCP `query`).
+  `test_the_tool_answers_as_the_route_does` compares the route's JSON with the tool's
+  `structured_content` for Ada, Bo and Di, grouped, each kind, and a cursor walk to `next: null`.
+  `test_bad_arguments_name_the_parameter` checks the API's 400 and that both doors' sentence
+  starts with the parameter and is the same. `test_the_tool_answers_as_the_route_does` compares
+  `json.dumps` of both, unsorted, so key order counts.
+- [ ] `tests/test_mcp.py`: `TOOLS` gains `search` (16).
+
+The change:
+- [ ] `src/cairn/web/api/search.py`: `kind`, `limit` (5 unless given, 1 to 50), `cursor`
+  (PLAN § 2 → Arguments, paging and refusals: the format, its version, `qkey`, the five stale
+  cases, one sentence), checked before the blank answer; one kind runs its tiers from the
+  cursor's. `src/cairn/web/api/schemas.py`: `Page`, `SearchArgs`.
+- [ ] `src/cairn/web/mcp.py`: the `search` tool (PLAN § 2 → The MCP tool): `read_only`,
+  `kind`/`limit`/`cursor` as sent through `SearchArgs`, `kind`'s schema `enum`, each argument
+  described, the docstring's contents as PLAN lists them; `INSTRUCTIONS` gains search; the
+  module docstring names `api.search`.
+- [ ] `tests/browser/smoke.py` step 13: the tool count becomes 16, and `work` calls
+  `search(query=<the badges task's first word>)` and checks the task it made comes back in
+  `tasks`; the step's summary line says so. Its screenshot keeps its `13-mcp…` name.
+- [ ] Docs in this commit: `docs/api.md` (`kind`, `limit`, `cursor`, `next`, the three 400s and
+  their sentences, a `curl` example); `docs/mcp.md` (a row `search(query, kind?, limit?,
+  cursor?)` and a paragraph pointing to `docs/api.md` → Search for the shape);
+  `docs/architecture.md`'s MCP paragraph names `api.search`.
+- [ ] For a person (no gate sees these): read `list_tools()`'s `search` entry and
+  `INSTRUCTIONS` as a model would, and the new docs paragraphs in the docs' register.
+- **Verify:** the frontmatter's `verify:`: the whole suite, P3's tests and `tests/test_mcp.py` by
+  path, the tool's signature in `docs/mcp.md`, the cursor's refusal (`page token`) in `docs/api.md`,
+  the smoke's count (`== 16`), and the smoke. The
+  smoke binds 127.0.0.1:8791–8793; if another cycle holds a port or the sandbox refuses the
+  bind, say so and run it alone, never work around it.
+- **Touches:** `src/cairn/web/api/{search,schemas}.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
+  `docs/mcp.md`, `docs/architecture.md`, `tests/test_search.py`, `tests/test_field_tools.py`,
+  `tests/test_mcp.py`, `tests/browser/smoke.py`.
+
+## Phase P4 — The 200 ms bench, the save cost, and the full verify
+**Satisfies:** R9 · **Depends on:** P3
+**Goal:** R9 measured on its own dataset by a bench the gate runs, with the cost of a task save
+reported for the maintainer (Q6); the plan shape that keeps search fast held by pytest.
+
+Tests first, red on `main`:
+- [ ] `tests/test_search.py::test_search_streams_without_sorting`: `EXPLAIN QUERY PLAN` of each
+  kind's tier statements (the same SQL `cairn.db.search` runs, taken from it, not copied) shows
+  the FTS table scanned and no `TEMP B-TREE`.
+- [ ] `tests/bench/__init__.py`, `tests/bench/search.py`: PLAN § 6 → The bench. Seeded
+  generator, syllable vocabulary (no system dictionary), long and Markdown-heavy notes among
+  them, the real migrations, a temporary directory; `GET /api/v1/search` through the app
+  in-process with a bearer token, and the MCP tool once per shape; three searchers; the query
+  and shape matrix, the eight-word and repeated-letter rows included; p50 and max of twenty
+  runs printed; `WARN` at 100 ms; exit 1 when any max reaches 200 ms; the save-cost table with
+  and without the triggers. Its header states the footprint (one process, ~100 MB on disk,
+  under a minute). pytest doesn't collect it (no `test_` name).
+
+The change:
+- [ ] Only what the bench shows is needed. If a max is over 100 ms on this host, report it
+  with PLAN § 5's measured lever (`TASK_VISIBLE` in the `IN (VISIBLE_PROJECT_IDS)` form) and
+  its numbers, for the maintainer to decide; don't edit `visibility.py` in this cycle without
+  that ruling.
+- [ ] `AGENTS.md` Commands and `docs/architecture.md` → Working on it: the bench line.
+- [ ] Record in this file, under P4, the bench's table from the gate's run (p50 and max per
+  query and shape) and the save cost (title, notes, completion: median and p95 µs, with and
+  without the triggers), naming the run that measured them.
+- [ ] Suite time: `uv run pytest --junitxml` on `main` and on this tree, back to back on one
+  host; report `tests=` and `time=` for both against PLAN § 6's estimate (+8 to +11 s, 12–16 %).
+- [ ] Deferral ledger: walk P1–P4's bodies and commit bodies for "do not fix here", "known
+  limitation", "left as a follow-up" and the like; each needs an `issues/{slug}.md` and a
+  `ROADMAP.md` entry. This plan files none.
+- [ ] For a person: the bench's numbers on the maintainer's server, which is not this host.
+- **Verify:** the frontmatter's `verify:`: the profile's full verify (lint, format, the suite,
+  the smoke last) with the spec-id check, the migration by suffix, the plan-shape test, the
+  bench command in `AGENTS.md`, and the bench itself.
+- **Touches:** `tests/bench/`, `tests/test_search.py`, `AGENTS.md`, `docs/architecture.md`,
+  `spec/search/TECH.md`.
+
+---
+
+## How `code-build` drives this
+
+1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
+   `current_phase` pointer is reconciled against them).
+2. Pre-flight: the cycle worktree is clean, on `branch`, and `base` is reachable.
+3. Execute every `[ ]` in the phase (consult `PLAN.md` / `research/` for detail).
+4. Run the phase's `verify:` command — never advance on a checkbox alone.
+5. Amend this file freely if reality diverges (regenerate frontmatter with `set_phase.py`; note the
+   amendment in the commit body). STOP and escalate only on a **`GOAL.md` contradiction**.
+6. Mark the phase `done`, advance `current_phase`, `--touch`; one `[{category}]` commit; stop and report.
