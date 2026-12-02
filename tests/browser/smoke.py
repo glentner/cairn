@@ -1338,6 +1338,7 @@ class Smoke:
                 due_date="2026-12-18",
             )
             seen["mine"] = await call("my_tasks")
+            seen["found"] = await call("search", query=BADGES.split()[0])
             seen["done"] = await call("complete_task", task_id=seen["made"]["id"])
             seen["after"] = await call("my_tasks")
             missing = await session.call_tool("get_task", {"task_id": 999999}, raise_on_error=False)
@@ -1386,7 +1387,7 @@ class Smoke:
             return refused.is_error, refused.content[0].text
 
         seen = self.mcp(f"{key_id}.{secret}", work)
-        check(len(seen["tools"]) == 15, f"the tools: {sorted(seen['tools'])}")
+        check(len(seen["tools"]) == 16, f"the tools: {sorted(seen['tools'])}")
         made = seen["made"]
         check(made["title"] == BADGES and made["due_date"] == "2026-12-18", f"made: {made}")
         check(made["assignee"] == {"id": me, "name": ADMIN["name"]}, f"its assignee: {made}")
@@ -1395,6 +1396,8 @@ class Smoke:
             and BADGES in [t["title"] for t in seen["mine"]],
             "the new task isn't in My Tasks",
         )
+        found = [t["id"] for t in seen["found"]["tasks"]["results"]]
+        check(made["id"] in found, f"search didn't find the new task: {seen['found']}")
         check(seen["done"]["completed"] is True, "complete_task didn't complete it")
         check(BADGES not in [t["title"] for t in seen["after"]], "a done task stays in My Tasks")
         check(seen["missing"] == (True, "not found"), f"a missing task: {seen['missing']}")
@@ -1483,6 +1486,7 @@ class Smoke:
         return (
             f"key minted in settings; FastMCP's client over HTTP lists {len(seen['tools'])} "
             f"tools and My Tasks ({len(seen['before'])}), creates '{BADGES}' (in My Tasks), "
+            f"finds it by searching '{BADGES.split()[0]}', "
             "completes it (gone from My Tasks); a wrong secret is a 401, a missing task "
             f"'not found'; its history shows {len(lines)} lines by {first}, all via API; "
             "on Speaker travel it makes Booking (sky, mint), is refused a second Stage, adds "

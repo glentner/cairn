@@ -269,5 +269,83 @@ class Attachment(Struct):
     download: str | None = None
 
 
+# Search: each result is tagged by its `kind`, which is written first. Every result has an
+# `id`, a `title` (a task's title, a project's or team's name, a person's display name, a
+# comment's task's title), a plain-text `excerpt` around the match, and its page's `url`.
+
+
+class TaskRef(Struct):
+    id: int
+    title: str
+
+
+class Hit(Struct, tag_field="kind"):
+    id: int
+    title: str
+    excerpt: str
+    url: str | None  # root-relative; None for a person, who has no page yet
+
+
+class TaskHit(Hit, tag="task"):
+    homes: list[Home]
+    completed: bool
+    parent: TaskRef | None  # None for a parent the caller can't see, or one in the trash
+
+
+class ProjectHit(Hit, tag="project"):
+    archived: bool
+    visibility: str
+
+
+class PersonHit(Hit, tag="person"):
+    username: str
+    email: str | UnsetType = UNSET  # only for an admin asking
+
+
+class TeamHit(Hit, tag="team"):
+    pass
+
+
+class CommentHit(Hit, tag="comment"):
+    task: TaskRef
+    author: Ref
+
+
+AnyHit = TaskHit | ProjectHit | PersonHit | TeamHit | CommentHit
+
+
+class KindResults(Struct):
+    """One kind's results, and whether more match than it holds."""
+
+    results: list[AnyHit]
+    more: bool
+
+
+class Found(Struct):
+    """A search's results, grouped by kind in the order they rank."""
+
+    tasks: KindResults
+    projects: KindResults
+    people: KindResults
+    teams: KindResults
+    comments: KindResults
+
+
+class Page(Struct):
+    """One kind's results, a page at a time: `next` is what to send as `cursor` for the next
+    page, null on the last."""
+
+    results: list[AnyHit]
+    next: str | None
+
+
+class SearchArgs(Struct, forbid_unknown_fields=True):
+    """The search tool's arguments besides its query, converted as the route's query string."""
+
+    kind: str | None = None
+    limit: int | None = None
+    cursor: str | None = None
+
+
 class Error(Struct):
     error: str

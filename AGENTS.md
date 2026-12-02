@@ -30,6 +30,7 @@ uv run python -m tests.browser.step10 [--shots DIR]     # §5 step 10 alone, at 
 uv run python -m tests.browser.sorting [--shots DIR]    # step 14 alone, sorting a list
 uv run python -m tests.browser.grouping [--shots DIR]   # step 15 alone, grouping a list
 uv run python -m tests.browser.subtasks [--shots DIR]   # step 16 alone, subtasks in a list
+uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
@@ -233,6 +234,16 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `sqlite_schema` under `PRAGMA writable_schema`, guarded so the migration fails unless the edit
   landed, and followed in the same file by DDL that re-parses the schema and bumps its cookie:
   `007_team_field.sql` is the example, and says why.
+- **The search index is kept by triggers** (`009_search.sql`), in the write's own transaction,
+  never from Python. Nothing may write the indexed tables around them: never `INSERT OR REPLACE`
+  (or `REPLACE`) into `task`, `project`, `user`, `team` or `comment` (`recursive_triggers` is off,
+  so REPLACE's delete fires no trigger and the index drifts); a migration that rebuilds one of
+  those tables recreates its triggers and `'rebuild'`s its index; and a searched column or one
+  of those tables is never renamed without a migration that recreates its index (FTS5 reads its
+  content by name). `PRAGMA quick_check` can't see an index out of step; only FTS5's
+  `integrity-check` (with `rank = 1`) can. A query's words are read by the index's own
+  tokenizer (`cairn.db.search.TOKENIZER`), so a migration that changes the tokenizer changes
+  that constant too; `tests/test_search.py` holds the two together.
 - **Schema conventions** are stated once, in `001_initial.sql`'s header: `STRICT` tables,
   `INTEGER PRIMARY KEY`, instants as UTC text `YYYY-MM-DDTHH:MM:SSZ` (`cairn.db.now()`), dates
   `YYYY-MM-DD`. One representation per kind of value.

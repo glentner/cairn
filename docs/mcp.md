@@ -71,6 +71,16 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `list_fields(project_id?)` | Your field library by name; with `project_id`, that project's fields in column order. Each has its id, name, type, a number's `precision` and `unit`, and a select's live `options` (`{id, label, colour}`). |
 | `add_field_to_project(project_id, field_id)` | Show a field from your library as the project's last column; one it already shows changes nothing. Returns the project's fields. |
 | `create_field(project_id, name, type, options?, precision?, unit?)` | Make a field on a project, as its last column. Returns the field as `list_fields` gives it. |
+| `search(query, kind?, limit?, cursor?)` | Find the tasks, projects, people, teams and comments you can see by the words they start with; grouped by kind, or one `kind` a page at a time. |
+
+**Search.** `search` answers exactly what `GET /api/v1/search` answers for you, in the same
+shape and order (`docs/api.md` → Search): without `kind`, five groups (`tasks`, `projects`,
+`people`, `teams`, `comments`), up to `limit` results each with `more`; with `kind` (`task`,
+`project`, `person`, `team` or `comment`), one page and its `next`, which goes back as
+`cursor` with the same `query` and `kind`. `kind`, `limit` and `cursor` are taken as the
+route's query string takes them, and a bad one is refused in the route's words, the
+parameter first (`limit: Give a number from 1 to 50.`). Search first, then `get_task` for a
+task in full.
 
 **Custom fields.** A project shows fields from one shared library as its columns. Find them
 with `list_fields`; make one on a project with `create_field`, or show a field from your
@@ -97,7 +107,8 @@ naming a key for each that works (`Name #<id>`, or the id). A blank label, or a 
 shape its field doesn't take, is refused too, and changes nothing. It takes what
 `PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).
 
-`list_fields`, `add_field_to_project`, `create_field` and `update_task`'s `fields` take their
+`list_fields`, `add_field_to_project`, `create_field`, `update_task`'s `fields` and `search`'s
+`kind`, `limit` and `cursor` take their
 arguments exactly as their routes do, and refuse the rest in the routes' words: a body's
 values are converted as the API converts its body (digits are a number, `true` is not, `null`
 is null, an unknown argument is refused), and a project's id as its route's path takes it

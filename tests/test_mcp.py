@@ -43,6 +43,7 @@ TOOLS = {
     "list_fields",
     "add_field_to_project",
     "create_field",
+    "search",
 }
 
 

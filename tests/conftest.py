@@ -1,7 +1,13 @@
-"""Shared fixtures: a settings object on a temporary data directory, the database, the app."""
+"""Shared fixtures: a settings object on a temporary data directory, the database, the app.
+
+Every test that made a database through `db` or `client` ends by checking the search index
+agrees with what it indexes (`assert_index_in_step`), so a write that slips past the index's
+triggers fails whichever test made it.
+"""
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -10,7 +16,7 @@ from litestar.testing import TestClient
 
 from cairn.config import DEFAULTS, Settings
 from cairn.db import Database
-from cairn.db.migrate import migrate
+from cairn.db.migrate import available, migrate
 
 
 def make_settings(data: Path, **overrides) -> Settings:
@@ -27,11 +33,39 @@ def settings(tmp_path: Path) -> Settings:
     return make_settings(tmp_path / "data")
 
 
+SEARCH_TABLES = {"task_fts", "project_fts", "user_fts", "team_fts", "comment_fts"}
+
+
+def assert_index_in_step(conn: sqlite3.Connection) -> None:
+    """The search index agrees with what it indexes: FTS5's own check, row by row, on every
+    index (`PRAGMA quick_check` passes an index out of step). From the search migration on,
+    all five must be there, so a missing one can't pass as nothing to check."""
+    names = {
+        r[0]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL%'"
+        )
+    }
+    search = next((m.version for m in available() if m.name.endswith("_search.sql")), None)
+    if search is not None and conn.execute("PRAGMA user_version").fetchone()[0] >= search:
+        assert names >= SEARCH_TABLES, f"missing: {SEARCH_TABLES - names}"
+    for name in sorted(names & SEARCH_TABLES):
+        conn.execute(f"INSERT INTO {name} ({name}, rank) VALUES ('integrity-check', 1)")
+
+
+def index_in_step(database: Database) -> None:
+    """`assert_index_in_step` on an open database, on its writer: the check is an INSERT, which
+    a read-only connection refuses."""
+    with database.write() as conn:
+        assert_index_in_step(conn)
+
+
 @pytest.fixture
 def db(settings: Settings) -> Iterator[Database]:
     with Database(settings.database) as database:
         migrate(database, settings.backups)
         yield database
+        index_in_step(database)
 
 
 @pytest.fixture
@@ -40,6 +74,7 @@ def client(settings: Settings) -> Iterator[TestClient]:
 
     with TestClient(app=create_app(settings), base_url="http://127.0.0.1:8000") as test_client:
         yield test_client
+        index_in_step(test_client.app.state.db)
 
 
 @pytest.fixture(autouse=True)

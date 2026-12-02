@@ -51,11 +51,13 @@ def test_pragmas_and_schema(db: Database):
     assert db.version == len(available())
     tables = {r[0] for r in read.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
     assert {"user", "door", "project", "task", "task_home", "field", "comment"} <= tables
+    # Every real table; a virtual table (the search index) and its shadow tables can't be.
     for table in tables:
         info = read.execute(
-            "SELECT strict FROM pragma_table_list WHERE name = ?", (table,)
+            "SELECT type, strict FROM pragma_table_list WHERE name = ?", (table,)
         ).fetchone()
-        assert info["strict"] == 1, f"{table} is not STRICT"
+        if info["type"] == "table":
+            assert info["strict"] == 1, f"{table} is not STRICT"
 
 
 def test_reads_are_read_only(db: Database):

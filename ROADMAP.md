@@ -196,6 +196,15 @@ task in several places.
 
 **Seed:** [`issues/list-region-refresh.md`](issues/list-region-refresh.md)
 
+### A time budget for every search
+
+*Appetite: small*
+
+A few queries of common words still pass search's 200 ms bound, and each review has found a new
+one. A search past its budget stops and answers what it has, marked incomplete.
+
+**Seed:** [`issues/search-time-budget.md`](issues/search-time-budget.md)
+
 ## Part II: next
 
 Small features a team will want soon.
@@ -250,13 +259,49 @@ Backups share the database's disk. Send each good one, with its attachment bytes
 
 **Seed:** [`issues/off-server-backups.md`](issues/off-server-backups.md)
 
-### Search tasks
+### Search everything: the index, `/api/v1` and the MCP
 
 *Appetite: big*
 
 FTS5 over titles and notes, filtered by the visibility rule.
 
 **Seed:** [`issues/search.md`](issues/search.md)
+
+### A search palette, and a page for each person
+
+*Appetite: big*
+
+Cmd+K (Ctrl+K), and a control on the phone, open one box over the search; a person result opens
+a new page for that person.
+
+**Seed:** [`issues/search-palette.md`](issues/search-palette.md)
+
+### Search time that doesn't grow with hidden matches
+
+*Appetite: big*
+
+A word with thousands of hidden matches answers measurably slower; the maintainer decides
+whether that matters.
+
+**Seed:** [`issues/search-timing.md`](issues/search-timing.md)
+
+### Search's excerpts fold words as the index does
+
+*Appetite: small*
+
+An excerpt finds the matching word by a fold of its own, which reads `ß` as `ss` and drops Greek
+accents where the index doesn't, so it can show the wrong window of text.
+
+**Seed:** [`issues/search-excerpt-fold.md`](issues/search-excerpt-fold.md)
+
+### Search ignores the accents of every script
+
+*Appetite: big*
+
+Search ignores only the accents of Latin script, the ones its index folds: `σισ` doesn't find
+"Σίσυφος". Folding every script's marks needs a different tokenizer and a rebuilt index.
+
+**Seed:** [`issues/search-non-latin-accents.md`](issues/search-non-latin-accents.md)
 
 ## Settled questions
 

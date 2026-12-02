@@ -90,6 +90,7 @@ as made through the API.
 | `PATCH /comments/{id}` | Change a comment's words: `{body}` (its author, or an admin). |
 | `DELETE /comments/{id}` | Delete a comment; answers with its task (its author, or an admin). |
 | `GET /my-tasks` | Assigned to you or your teams; `?completed=true` adds done ones. |
+| `GET /search` | Tasks, projects, people, teams and comments you can see, by the words they start with: `?q=` (see Search). |
 | `GET /tasks/{id}/attachments` | A task's attachments, oldest first (trashed ones left out). |
 | `GET /projects/{id}/attachments` | A project's attachments. |
 | `POST /tasks/{id}/attachments` | Upload a file: multipart, `file` and an optional `name` (201; who may change the task). |
@@ -161,6 +162,122 @@ carries `group`, its lane: `{key, id, name}` (the option's, team's or person's i
 null for "No value". An ungrouped answer has no `group` member at all. Any other value is a 400
 that names it: `group: "field:99" isn't one of this list's groupings.` A grouping you saved on a
 column the project no longer shows falls back to the project's default, and then to none.
+
+## Search
+
+`GET /search?q=bud rev` finds what you can see, of five kinds, by the words it starts with:
+
+- **tasks** by their title or notes (subtasks too);
+- **projects** by their name;
+- **people** by their display name or username (an admin also by their email);
+- **teams** by their name or description;
+- **comments** by their words.
+
+Every word of `q` has to start a word of the result, in any case and with or without accents:
+`bud rev` finds "Budget review", `resume` finds "Résumé notes", and `port` doesn't find
+"report". Words are split where the text has anything but letters and digits, so `pembry`
+starts a word of `ada.pembry`, and a word you type with such a mark in it is those words in
+that order, the last one a start: `ada.pem` finds `ada.pembry`, but `ad.pem` doesn't. The
+accents ignored are the ones the index folds, the diacritics of Latin script (`é`, `ö`, `ở`);
+other scripts' marks are kept, so `σισ` doesn't find "Σίσυφος", whose Greek accent counts.
+`ß` is not `ss`, and a run of Chinese or Japanese is one word, found only by its start. Every
+character is text: quotes, `*`, `-`, `:`, `^`, brackets and the words `AND`, `OR`, `NOT` and
+`NEAR` are searched for as they are, never as operators. A blank `q`, or one with no letter
+or digit in it, finds nothing.
+
+A long `q` is searched by its start, and never refused for its length. Only its first 1,024
+characters are read. Of those, it is searched by its first eight tokens, the words as the
+index reads them, so `ada.pem` is two: its words are taken in order, each cut to 64
+characters, until eight tokens are taken. A word that would pass the eighth is cut to the
+tokens that fit, still those tokens in that order, and nothing after it is searched. A repeat
+isn't counted: a word the index reads as an earlier one, in another case or with other Latin
+accents (`BUD` after `bud`, `cafe` after `café`, but not `ss` after `ß`). So a query of plain
+words is searched by its first eight different words. A word that another starts is kept
+(`b` in `b bud`): it finds nothing more, but it counts toward the order below, so a result
+with `b` in its title ranks above one with both words only in its notes.
+
+Search finds only what you could find by clicking around: a task when you can see one of its
+projects, a project you can see, a comment when you can see its task, and never anything in
+the trash, a deleted comment or a disabled person. Completed tasks and archived projects are
+found, and marked. A search whose matches you can't see answers exactly as one that matches
+nothing; it may take a little longer.
+
+The answer has five groups, always all five and in this order, each with up to five results
+and whether more match:
+
+```json
+{"tasks": {"results": [{"kind": "task", "id": 41, "title": "Budget review",
+                        "excerpt": "Budget review", "url": "/t/41",
+                        "homes": [{"project_id": 3, "project": "Conference",
+                                   "section_id": 7, "section": "Program"}],
+                        "completed": false, "parent": null}],
+           "more": false},
+ "projects": {"results": [], "more": false},
+ "people": {"results": [], "more": false},
+ "teams": {"results": [], "more": false},
+ "comments": {"results": [], "more": false}}
+```
+
+Every result carries `kind` (`task`, `project`, `person`, `team` or `comment`), `id`, `title`,
+`excerpt` and `url`. `title` is a task's title, a project's or a team's name, a person's
+display name, or a comment's task's title. `excerpt` is plain text around the first word
+that matched (Markdown's marks left out, `…` where it was cut), or the title itself when the
+match is there. `url` is the result's page, from the site's root: `/t/41`, `/p/3`,
+`/teams/2`, `/t/41#comment-9`; a person has no page yet, so theirs is null. Besides those:
+
+- a **task**: `homes` (the projects you can see it in, as a task's `homes`), `completed`, and
+  `parent` (`{id, title}`, or null for a top-level task, and for a parent you can't see or in
+  the trash);
+- a **project**: `archived`, and `visibility` (`public` or `private`);
+- a **person**: `username`, and `email` for an admin only (as `GET /users`);
+- a **comment**: `task` (`{id, title}`) and `author` (`{id, name}`);
+- a **team**: nothing more.
+
+Within a group, results come in this order:
+
+- **tasks**: every word in the title, then some of them in the title, then none (the rest in
+  the notes); within each, open before completed. A completed task that matches in its title
+  comes before an open one that matches only in its notes;
+- **projects**: live, then archived;
+- **people**: every word in their names (for an admin, then some, then those found only by
+  their email);
+- **teams**: every word in the name, then some, then those found only by their description;
+- **comments**: one group;
+
+and ties newest first (the higher `id` first).
+
+### One kind, page by page
+
+`?kind=` (`task`, `project`, `person`, `team` or `comment`) answers that kind alone, a page
+at a time, in the same order: `{"results": […], "next": "…"}`. `next` is a page token: send it
+back as `cursor`, with the same `q` and `kind`, for the page after; it is null on the last.
+`limit` is how many results: of each kind without `kind`, the page's size with it; 5 unless
+given, from 1 to 50. A page answers what you can see when you ask for it, and keeps its place
+while things are added; a row that has gone out of your sight since the last page only means
+the next one starts below it.
+
+```sh
+curl -s -G https://cairn.example.org/api/v1/search -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode 'q=bud rev' -d kind=task -d limit=20
+# {"results": [{"kind": "task", "id": 41, …}, …], "next": "WzEsInRhc2siLCI…"}
+curl -s -G https://cairn.example.org/api/v1/search -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode 'q=bud rev' -d kind=task -d limit=20 -d cursor=WzEsInRhc2siLCI…
+```
+
+An empty `kind=` or `cursor=` is the same as none, and a blank `q` answers the empty shape
+(`{"results": [], "next": null}` with `kind`). Anything else wrong is a **400** naming the
+parameter, and nothing is searched:
+
+```json
+{"error": "kind: Pick one of task, project, person, team or comment."}
+{"error": "limit: Give a number from 1 to 50."}
+{"error": "limit: Expected `int | null`, got `str`"}
+{"error": "cursor: This page token doesn't fit this search; search again without it."}
+```
+
+A page token doesn't fit when it is not one Cairn made, or was made for another `q` or
+`kind`, for another person's search (an admin's, past the people found by name), or is sent
+without `kind`.
 
 ## Writing
 

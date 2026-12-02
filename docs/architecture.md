@@ -14,7 +14,9 @@ src/cairn/
 │   ├── views.py        view settings, per project and person; ordering.py, a list's sort
 │   │                   and grouping.py, its lanes inside each section
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
-│   └── migrations/     001_initial.sql holds the whole schema and its conventions
+│   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts
+│   └── migrations/     001_initial.sql holds the whole schema and its conventions; 009 the search
+│                       index (FTS5) and the triggers that keep it current
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
 ├── backup.py           VACUUM INTO, quick_check, the blob check, retention, the scheduler
 ├── files.py            attachments' bytes: the content-addressed store, type detection, links
@@ -27,7 +29,8 @@ src/cairn/
     ├── routes/         one module per area, each ending in ROUTES = [...]; views.py, how
     │                   each person sees a list, and the list redrawn as the page shows it
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token,
-    │                   attachments, fields (the field library and a project's columns)
+    │                   attachments, fields (the field library and a project's columns),
+    │                   search (one function for the route and the MCP tool)
     ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
     ├── templates/      layouts/, components/ (one partial per component), and views
     └── static/         cairn.css, cairn.js, vendored htmx and SortableJS; the mark (cairn.svg),
@@ -67,6 +70,15 @@ field library writes `activity.field(...)` rows, in `field_activity`: they belon
 (and option), not to a project, so a field's history is found from the field whichever projects
 show it.
 
+**Search.** Five FTS5 tables (`009_search.sql`), one per kind, index the text search matches
+on: tasks' titles and notes, projects' names, people's names and emails, teams' names and
+descriptions, comments' bodies. Triggers on those tables keep the index current inside each
+write's own transaction, so no writer calls anything for it; AGENTS.md § Invariants 3 lists
+what would bypass them. Everything that decides whether a row may be shown (visibility, the
+trash, deleted comments, disabled people) is read from the base tables when searching, in the
+statement that applies the limit (`cairn.db.search`), so a project going private needs no
+reindex. `api.search.search_for` shapes the answer for `GET /api/v1/search`.
+
 **Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
 thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values
 as `FromPath[int]`. `request.user` is the signed-in `User`.
@@ -100,9 +112,9 @@ lifespan. Every request carries the API key itself (`Bearer ck_<id>.<secret>`), 
 the token exchange before any MCP; only wrong keys count against `/mcp`'s own limit, per address,
 as at the exchange: a right key costs nothing, and a burst of wrong keys meets the same limit as
 keys sent one at a time (`docs/mcp.md` says how). Each tool calls the same functions as
-`/api/v1` (`api.read`, `api.write`, `api.attachments`, `api.fields`) as the key's owner, so
-visibility and `can_edit` decide and changes log `via_api`. `/mcp` is outside CSRF and the
-session auth; `docs/mcp.md` is its guide.
+`/api/v1` (`api.read`, `api.write`, `api.attachments`, `api.fields`, `api.search`) as the key's
+owner, so visibility and `can_edit` decide and changes log `via_api`. `/mcp` is outside CSRF
+and the session auth; `docs/mcp.md` is its guide.
 
 **Attachments (B22).** A file's bytes live once in `CAIRN_DATA/files/<aa>/<sha256>`
 (`cairn.files.Store`), a `blob` row each; an `attachment` names a blob or carries a link, on a
@@ -149,10 +161,14 @@ uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list,
 uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
 uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
 uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-16, PASS or FAIL per step
+uv run python -m tests.bench.search                   # search's timings on a full-size database
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
 ```
 
 The browser smokes under `tests/browser/` drive a real headless Chromium through Playwright
 (a dev dependency; `uv run playwright install --only-shell chromium` once). pytest doesn't collect
-them. `AGENTS.md` holds the rules for changing any of this.
+them. The search bench (`tests/bench/search.py`) builds a database of the size search is held
+to (25,000 tasks, 100,000 comments) in a temporary directory, times searches through the app
+for three kinds of searcher, and fails at 200 ms; it also prints what the index costs a task
+save. pytest doesn't collect it either. `AGENTS.md` holds the rules for changing any of this.

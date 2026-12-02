@@ -1,0 +1,72 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: search
+escaped_from: null
+planned: {date: '2026-12-01', phases: 4}
+landed:
+  date: '2026-12-02'
+  phases: 4
+  failed_verifies: 0
+  lines:
+    base: 05c8bf1dd09e
+    production: [1012, 6]
+    tests: [2335, 6]
+    spec_docs: [3204, 12]
+open: null
+runs:
+- {step: feature, start: '2026-12-01T20:07:11-05:00', stop: '2026-12-01T20:13:08-05:00', seconds: 357, end: question, agent: claude-opus-5-5}
+- {step: plan, start: '2026-12-01T23:14:39-05:00', stop: '2026-12-01T23:48:36-05:00', seconds: 2037, end: gate, agent: claude-opus-5-5}
+- {step: 'build:P1', start: '2026-12-02T00:07:32-05:00', stop: '2026-12-02T00:58:33-05:00', seconds: 3061, end: done, agent: claude-opus-5-5}
+- {step: review, start: '2026-12-02T00:58:33-05:00', stop: '2026-12-02T01:20:22-05:00', seconds: 1309, end: gate, agent: claude-opus-5-5}
+- {step: 'build:remediation-1', start: '2026-12-02T01:20:34-05:00', stop: null, seconds: null, end: lost, agent: claude-opus-5-5}
+- {step: review, start: '2026-12-02T10:18:38-05:00', stop: '2026-12-02T10:36:43-05:00', seconds: 1085, end: done, agent: null}
+- {step: 'build:remediation-2', start: '2026-12-02T10:37:19-05:00', stop: '2026-12-02T11:11:36-05:00', seconds: 2057, end: gate, agent: null}
+- {step: review, start: '2026-12-02T11:11:36-05:00', stop: '2026-12-02T11:43:57-05:00', seconds: 1941, end: done, agent: null}
+- {step: 'build:remediation-3', start: '2026-12-02T11:44:14-05:00', stop: '2026-12-02T12:09:49-05:00', seconds: 1535, end: gate, agent: null}
+- {step: review, start: '2026-12-02T12:09:49-05:00', stop: '2026-12-02T12:34:38-05:00', seconds: 1489, end: done, agent: null}
+- {step: 'build:remediation-4', start: '2026-12-02T12:34:53-05:00', stop: '2026-12-02T12:57:05-05:00', seconds: 1332, end: gate, agent: null}
+- {step: review, start: '2026-12-02T12:57:05-05:00', stop: '2026-12-02T13:34:10-05:00', seconds: 2225, end: gate, agent: null}
+- {step: 'build:remediation-5', start: '2026-12-02T13:34:16-05:00', stop: '2026-12-02T13:44:01-05:00', seconds: 585, end: gate, agent: null}
+- {step: review, start: '2026-12-02T13:44:01-05:00', stop: '2026-12-02T14:03:48-05:00', seconds: 1187, end: gate, agent: null}
+- {step: review, start: '2026-12-02T14:21:43-05:00', stop: '2026-12-02T14:57:32-05:00', seconds: 2149, end: gate, agent: null}
+- {step: publish, start: '2026-12-02T14:57:38-05:00', stop: '2026-12-02T14:57:38-05:00', seconds: 0, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-02'
+  verdict: changes-requested
+  confirmed: {critical: 1, high: 0, medium: 4, low: 0}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-02'
+  verdict: changes-requested
+  confirmed: {critical: 1, high: 0, medium: 3, low: 1}
+  plausible: 0
+- cycle: 3
+  date: '2026-12-02'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 4, low: 1}
+  plausible: 0
+- cycle: 4
+  date: '2026-12-02'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 1, medium: 0, low: 1}
+  plausible: 0
+- cycle: 5
+  date: '2026-12-02'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 1, medium: 1, low: 0}
+  plausible: 0
+- cycle: 6
+  date: '2026-12-02'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 0, low: 1}
+  plausible: 0
+- cycle: 7
+  date: '2026-12-02'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0
+- cycle: 8
+  date: '2026-12-02'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0
