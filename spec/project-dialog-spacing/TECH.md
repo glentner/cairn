@@ -3,7 +3,7 @@ slug: project-dialog-spacing
 title: The project dialog's labels sit clear of their controls
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/project-dialog-spacing
 base: main
 current_phase: done
