@@ -177,15 +177,24 @@ Every word of `q` has to start a word of the result, in any case and with or wit
 `bud rev` finds "Budget review", `resume` finds "Résumé notes", and `port` doesn't find
 "report". Words are split where the text has anything but letters and digits, so `pembry`
 starts a word of `ada.pembry`, and a word you type with such a mark in it is those words in
-that order, the last one a start: `ada.pem` finds `ada.pembry`, but `ad.pem` doesn't. Only
-Latin accents are ignored (`σισ` doesn't find "σίσυφος"), `ß` is not `ss`, and a run of
-Chinese or Japanese is one word, found only by its start. Every character is text: quotes,
-`*`, `-`, `:`, `^`, brackets and the words `AND`, `OR`, `NOT` and `NEAR` are searched for as
-they are, never as operators. A blank `q`, or one with no letter or digit in it, finds
-nothing. Only the first eight different words are searched, each up to 64 characters, and
-the words after them aren't searched at all. A repeat isn't counted: a word that is an earlier
-one in another case or with other Latin accents (`BUD` after `bud`, `cafe` after `café`, but
-not `ss` after `ß`).
+that order, the last one a start: `ada.pem` finds `ada.pembry`, but `ad.pem` doesn't. The
+accents ignored are the ones the index folds, the diacritics of Latin script (`é`, `ö`, `ở`);
+other scripts' marks are kept, so `σισ` doesn't find "Σίσυφος", whose Greek accent counts.
+`ß` is not `ss`, and a run of Chinese or Japanese is one word, found only by its start. Every
+character is text: quotes, `*`, `-`, `:`, `^`, brackets and the words `AND`, `OR`, `NOT` and
+`NEAR` are searched for as they are, never as operators. A blank `q`, or one with no letter
+or digit in it, finds nothing.
+
+A long `q` is searched by its start, and never refused for its length. Only its first 1,024
+characters are read. Of those, it is searched by its first eight tokens, the words as the
+index reads them, so `ada.pem` is two: its words are taken in order, each cut to 64
+characters, until eight tokens are taken. A word that would pass the eighth is cut to the
+tokens that fit, still those tokens in that order, and nothing after it is searched. A repeat
+isn't counted: a word the index reads as an earlier one, in another case or with other Latin
+accents (`BUD` after `bud`, `cafe` after `café`, but not `ss` after `ß`). So a query of plain
+words is searched by its first eight different words. A word that another starts is kept
+(`b` in `b bud`): it finds nothing more, but it counts toward the order below, so a result
+with `b` in its title ranks above one with both words only in its notes.
 
 Search finds only what you could find by clicking around: a task when you can see one of its
 projects, a project you can see, a comment when you can see its task, and never anything in

@@ -3,7 +3,7 @@ slug: search
 title: Search everything — the index, /api/v1 and the MCP
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/search
 base: main
 current_phase: done
@@ -24,7 +24,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_accents_fold_in_every_kind tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_a_query_is_searched_by_its_first_eight_distinct_words tests/test_search.py::test_each_word_is_searched_by_its_first_64_characters tests/test_search.py::test_the_first_eight_distinct_words_are_chosen_before_any_is_dropped tests/test_search.py::test_words_are_the_same_only_when_the_index_reads_them_so tests/test_search.py::test_query_words_are_read_by_the_index_tokenizer tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_an_email_never_reaches_who_isnt_an_admin tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_one_search_reads_one_snapshot tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_accents_fold_in_every_kind tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_a_query_is_searched_by_its_first_eight_distinct_words tests/test_search.py::test_each_word_is_searched_by_its_first_64_characters tests/test_search.py::test_a_word_another_starts_is_kept tests/test_search.py::test_a_query_is_read_to_its_first_1024_characters tests/test_search.py::test_a_query_is_searched_by_its_first_eight_tokens tests/test_search.py::test_words_are_read_alike_under_concurrent_requests tests/test_search.py::test_words_are_the_same_only_when_the_index_reads_them_so tests/test_search.py::test_query_words_are_read_by_the_index_tokenizer tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_an_email_never_reaches_who_isnt_an_admin tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_one_search_reads_one_snapshot tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md && grep -qF 'first 1,024' docs/api.md && grep -qF 'search-non-latin-accents' ROADMAP.md && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
 - id: P2
   name: Keeping the index current, upgrades and restores
   status: done
@@ -80,7 +80,7 @@ runs its `verify:` command, updates state via
 code+state commit.
 
 - **Vision / requirements (locked):** [`GOAL.md`](GOAL.md) — R-IDs are the contract; every
-  Clarification (Q1–Q9) was ruled (a).
+  Clarification (Q1–Q13) was ruled (a).
 - **Authoritative design:** [`PLAN.md`](PLAN.md), § 2 above all: the migration, the tier table,
   the no-hint rules, the answer's shape, the refusals, and § 6's test table.
 - **Backing research:** [`research/00-digest.md`](research/00-digest.md) + briefs 01–04.
@@ -229,11 +229,51 @@ Remediation, review cycle 2 (`REVIEW.md` G1, G2, G5 and the routed accent item; 
 - [x] Accent level 2 in every kind: `test_accents_fold_in_every_kind` adds "Phở" (two accents
   on one letter) in a task, a comment, a project, a person and a team, found by `pho`, `PHO`
   and `phở`. Kills each kind's `*-diacritics-1`.
+Remediation, review cycle 3 (`REVIEW.md` H1, H2, H3, H5; GOAL Q12 and Q13; reopened
+2026-12-02 with P4). Evidence in `.local/remediation3/`.
+- [x] H1 (Q12's bound): `words()` reads only a query's first 1,024 characters (`QUERY_MAX`).
+  `test_a_query_is_read_to_its_first_1024_characters`: the 1,024th character is read and the
+  1,025th isn't (`" " * 1021 + "budzzz"` searches `bud`), a word past the bound isn't searched,
+  and about 600 KB of case variants of one accented word, each new to the reading cache, sent
+  to the MCP answers in under 200 ms (best of three; 0.84 s on the reviewed commit) with at
+  most 61 words read by the tokenizer.
+- [x] H2 (Q12's token cap): the cap counts the index's tokens, eight in all (`TOKENS_MAX`).
+  Words are taken in order, each cut to 64 characters, skipping one whose reading repeats an
+  earlier one's or is empty, until eight tokens are taken; a word that would pass eight is
+  cut to the tokens that fit, a phrase of the index's own tokens in their order.
+  `test_a_query_is_searched_by_its_first_eight_tokens` pins the cut and the phrase through the
+  route (`b c d e f g harbor.light.zzz` finds "… harbor light" and not "… light harbor"), and
+  the reviewer's shapes through the function (eight 11-token words are one phrase of eight
+  tokens; eight words of eight tokens are the first word). Q10's pins
+  (`test_a_query_is_searched_by_its_first_eight_distinct_words`,
+  `test_each_word_is_searched_by_its_first_64_characters`) are kept and green: a plain query of
+  single-token words is searched as Q10 says.
+- [x] H3 (Q12, implied words kept): the implied-word rule is gone.
+  `test_the_first_eight_distinct_words_are_chosen_before_any_is_dropped` becomes
+  `test_a_word_another_starts_is_kept`: `words("b bud") == ["b", "bud"]` replaces the pin of
+  the old rule, and the reviewer's pair (X "Revenue forecast", notes "Needs a review"; Y,
+  newer, "Quarterly numbers", notes "revenue review") ranks X first for `rev review` with
+  `kind=task` through the route and the MCP; teams the same way.
+- [x] H5: `words("café.bar bar.café")` keeps both, in order, and `reading("café.café.bar")`
+  keeps the repeat; a page token made for `ada.pem` is a 400 for `ada pem` (and still fits
+  `ada.pem`); `test_words_are_read_alike_under_concurrent_requests` reads 16 × 300 new
+  non-ASCII words on 16 threads at once and gets one thread's readings.
+- [x] A word the index reads as nothing (U+19B0) is skipped, as the old implied rule happened
+  to do: `words("ᦰ bud") == ["bud"]`, and `ᦰ bud rev` finds "Budget review".
+- [x] Q13: `docs/api.md` says the accents ignored are the ones the index folds, Latin script's
+  diacritics, and that other scripts' marks are kept (`σισ` and "Σίσυφος"); the MCP tool's
+  description says "case and Latin accents". Seed `issues/search-non-latin-accents.md` with its
+  `ROADMAP.md` entry beside `search-excerpt-fold`'s. The `σισ` pin in
+  `test_words_are_the_same_only_when_the_index_reads_them_so` stays as Q13's pin.
+- [x] Docs: `docs/api.md` → Search states Q12: the 1,024-character bound, the eight-token cap
+  with the cut, repeats, and that a word another starts is kept, with why.
 - **Verify:** the frontmatter's `verify:` (lint, the spec-id check, the migration by suffix,
   the whole suite, P1's tests by path with the two adjusted files, and
   `GET /search`, `search.py`, `INSERT OR REPLACE` in the docs), then, retuned at remediation 1,
   what P4's gate adds: the plan-shape test, the bench line in `AGENTS.md`, the bench and the
-  smoke.
+  smoke. Retuned at remediation 3: the renamed test's node id is replaced by the four new
+  tests' (`test_a_word_another_starts_is_kept` and the three above), and the gate adds `first
+  1,024` in `docs/api.md` and the new seed's `ROADMAP.md` entry.
 - **Touches:** `src/cairn/db/migrations/007_search.sql`, `src/cairn/db/search.py`,
   `src/cairn/web/api/{search,schemas,__init__}.py`, `docs/api.md`, `docs/architecture.md`,
   `AGENTS.md`, `tests/test_search.py`, `tests/test_foundation.py`, `tests/test_field_activity.py`,
@@ -355,6 +395,12 @@ The change:
   `ROADMAP.md` entry. This plan files none.
 - [x] For a person: the bench's numbers on the maintainer's server, which is not this host
   (handed over: `uv run python -m tests.bench.search`, in `AGENTS.md` → Commands).
+Remediation, review cycle 3 (`REVIEW.md` H1 and H2 are R9's; reopened 2026-12-02 with P1):
+- [x] The bench's query list gains "eight 11-token words" (the two commonest tokens
+  alternating, eleven to a word, eight words): the reviewer's slowest shape, now one phrase of
+  eight tokens, held to 200 ms with every other row. The reviewer's token probes, re-run on
+  this tree: `.local/remediation3/probe-bench-tokens*.log`.
+- [x] Deferral ledger, on this remediation's amendment and commit body.
 - **Verify:** the frontmatter's `verify:`: the profile's full verify (lint, format, the suite,
   the smoke last) with the spec-id check, the migration by suffix, the plan-shape test, the
   bench command in `AGENTS.md`, and the bench itself.
@@ -588,6 +634,13 @@ Judgment calls inside the plan's bounds, made at build (the cycle's gates were p
 | Review 2 | Excerpts, and the choice of which text a result's excerpt comes from (`holds`), keep Python's fold. Seed: `issues/search-excerpt-fold.md` | They choose which window of text is shown, never what matches or for whom. Where the folds differ (`ß`, Greek accents) the window can centre on a word the index didn't match. Making them faithful means a per-character reading of long notes, its own change |
 | Review 2 | The reviewer's `repeats-counted` mutant no longer applies (its line is gone); `repeats-counted-2` is its port on the new code. `no-ascii-shortcut` survives as an equivalent: the ASCII path is held equal to the tokenizer | `.local/remediation2/mutants2.log` |
 | Review 2 | The gate, on this tree with every change staged: P1's `verify:` up to the smoke in one run (lint, format, the spec-id and suffix checks, the suite: 689 passed with 173 subtests; P1's named tests: 68 with 53 subtests; the plan-shape test; the bench, worst max 126.3 ms against 200 ms, three WARN rows for the searcher who sees nothing), then the smoke alone under the shared lock: 14 steps passed. Suite time against `main` (`e2b054b`), back to back on one host, load about 5: 764 tests in 104.0 s on `main`, 862 in 109.2 s here (+5 %). The reviewer's sweep, re-run: 81 killed; `trg-team-description-unwatched` and `cut-before-implied` survive as before, both noted by the review | `.local/remediation2/gate.log`, `smoke.log`, `suite-*.xml`, `review2-mutants.log` |
+| Review 3 | Review cycle 3 reopens P1 (H3 and H5 are R2's, R5's and R10's, in P1's code) and P4 (H1 and H2 are R9's; the bench gains a row). One run of P1's gate stands in for P4's, which it holds step for step in the same order; the smoke runs last, alone, under the shared lock. P1's `verify:` replaces the renamed test's node id (`test_the_first_eight_distinct_words_are_chosen_before_any_is_dropped`, now `test_a_word_another_starts_is_kept`) with the four tests this remediation adds, and adds two greps (`first 1,024` in `docs/api.md`, the new seed in `ROADMAP.md`) | A reopened phase gates as the last done one does; a renamed test's old node id would not collect |
+| Review 3 | A word cut to the tokens that fit is searched as those tokens as the index read them, joined by spaces (`wejo fegefa …`), not as a cut of the typed text | The tokenizer reports a token's position, not its characters; a phrase of its own folded tokens matches exactly what the typed word's first tokens would, since the query is folded again |
+| Review 3 | Q12's order, as written: a word is cut to 64 characters before it is read, so two words alike in their first 64 are one (the old code read them whole, counted both, then dropped one). A word read as nothing (U+19B0) is skipped, as the implied rule used to do by accident. A word cut to the tokens that fit that reads as an earlier word ends the taking, adding nothing | The cap's unit is the index's token; a repeated phrase or an empty one changes no match but would change the page token's key, or empty the search |
+| Review 3 | `WORDS_MAX` becomes `TOKENS_MAX` (8), beside a new `QUERY_MAX` (1,024); the MCP tool's description says "case and Latin accents" (Q13), a docstring change on a high-blast-radius path | The constant counts tokens now; R11's description must not claim more than R2 does |
+| Review 3 | The gate, on this tree with every change staged: P1's `verify:` up to the smoke in one run (lint, format, the spec-id and suffix checks, the suite: 692 passed with 173 subtests; P1's named tests: 71 with 53 subtests; the plan-shape test; the bench, worst max 134.4 ms against 200 ms, five WARN rows: the new "eight 11-token words" row at 99.4 to 106.2 ms max for each searcher, and three for the searcher who sees nothing), then the smoke alone under the shared lock: 14 steps passed. The reviewer's token probes on this tree: worst max 131.0 and 130.3 ms (were 786.2 and 1,276.4); the slowest many-token shape is now eight of the commonest token as one phrase, 113 to 127 ms max. Suite time against `main` (`e2b054b`), back to back on one host, load 2.7 to 4: 764 tests in 100.0 s on `main`, 865 in 107.6 s here (+8 %) | `.local/remediation3/gate.log`, `smoke.log`, `suite-*.xml`, `probe-bench-tokens*.log` |
+| Review 3 | The reviewer's sweep, re-run once (its own list, logs under `.local/remediation3/review3-run/`): 90 killed. All of review 3's kills hold but seven whose text this remediation rewrote (`words-max-7`, `words-max-9`, `repeats-counted-2`, `cap-dropped`, `cut-alike-kept`, `implied-off`, `implied-over-every-word`: BAD-MUTANT, the line is gone); `cut-before-implied` is gone too. `implied-off`, `implied-over-every-word` and `cut-before-implied` lose their meaning: there is no implied rule. The other five are ported in `.local/remediation3/mutants3.py` (`tokens-max-7`, `tokens-max-9`, `repeats-counted-3`, `token-cap-dropped`, `distinct-before-the-cut`; also `cap-before-dedupe-3`, since the old one now dies of a NameError), with eight of the new code's own (the bound at 1,023, 1,025 and none; words counted, not tokens; no cut; the last tokens kept; a cut repeat kept; a wordless word kept): all 14 killed. Review 3's four H5 survivors are killed, each by its own pin alone (`h5-scoped.log`), and so is `qkey-raw-words`, by a pin added after the sweep (a page token for `fuss` fits `FUSS`). Survivors: `trg-team-description-unwatched` (equivalent, as before) and `distinct-after-the-cut` (now equivalent: the word is cut before it is read) | `.local/remediation3/review3-mutants.log`, `mutants3.log`, `h5-scoped.log` |
+| Review 3 | Deferral ledger, on this amendment and the commit body: the one deferral is Q13's other scripts' accents, seeded as `issues/search-non-latin-accents.md` with its `ROADMAP.md` entry | Q13 (a) |
 
 ---
 

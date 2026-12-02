@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -234,6 +236,7 @@ def test_words_match_word_starts_in_any_case_and_accent(found):
     assert w.search("bo", "port")["tasks"]["results"] == []  # not "report"
     assert ids(w.search("bo", "repo")["tasks"]) == [w.report]
     assert w.search("bo", "bud zzz") == EMPTY  # every word, or nothing
+    assert ids(w.search("bo", "ᦰ bud rev")["tasks"]) == [w.budget]  # a word the index reads as none
     assert ids(w.search("bo", "ada.pem")["people"]) == [w.augusta]
     assert w.search("bo", "ad.pem")["people"]["results"] == []  # only the last part is a start
 
@@ -295,23 +298,119 @@ def test_a_query_is_searched_by_its_first_eight_distinct_words(found):
     assert w.search("bo", many) == EMPTY
 
 
-def test_the_first_eight_distinct_words_are_chosen_before_any_is_dropped(client):
+def test_a_word_another_starts_is_kept(client):
     db = client.app.state.db
     with db.write() as conn:
         bo = person(conn, "bo", "Bo Birch", "bo@example.org")
         harbor = projects.create(conn, name="Harbor", owner_id=bo, visibility="public")
         plain = task(conn, bo, harbor, "Bx Cx Dx Ex Fx Gx Hx Ix")
         budge = task(conn, bo, harbor, "Bx Cx Dx Ex Fx Gx Hx Ix", "Budge the crates")
+        # Every word of `rev review` is in the first's title or notes; only `rev` is in its
+        # title. The second, newer, has both words in its notes and neither in its title.
+        forecast = task(conn, bo, harbor, "Revenue forecast", "Needs a review")
+        task(conn, bo, harbor, "Quarterly numbers", "revenue review")
+        desk = teams.create(conn, name="Revenue desk", colour="sky", description="Needs a review")
+        teams.create(conn, name="Quarterly group", colour="sky", description="revenue review")
     auth = token(client, db, bo)
-    # The ninth distinct word isn't searched, even when it starts with one of the first eight.
+    # The ninth word isn't searched, even when it starts with one of the first eight.
     q = quote("b c d e f g h i budge")
     found = answer(client.get(f"/api/v1/search?q={q}", headers=auth))
     assert sorted(ids(found["tasks"])) == sorted([plain, budge])
     assert index.words("b c d e f g h i budge") == list("bcdefghi")
     assert index.words("b c d e f g h i budge zzz") == list("bcdefghi")
-    # Among the eight, a word another one starts changes nothing that matches, so it goes.
-    assert index.words("b bud") == ["bud"]
-    assert index.words("bud B c") == ["bud", "c"]
+    # A word another one starts is searched as it is: it changes nothing that matches, but
+    # a row with it in its title ranks above one with it only in its notes.
+    assert index.words("b bud") == ["b", "bud"]
+    assert index.words("bud B c") == ["bud", "B", "c"]
+    assert index.words("rev review") == ["rev", "review"]
+    for through in DOORS:
+        door_ = door(client, db, through, bo)
+        tasks_ = door_.search("rev review", kind="task").data["results"]
+        assert [hit["id"] for hit in tasks_][:1] == [forecast], through
+        assert len(tasks_) == 2, through
+        teams_ = door_.search("rev review", kind="team").data["results"]
+        assert [hit["id"] for hit in teams_][:1] == [desk], through
+        assert len(teams_) == 2, through
+
+
+def test_a_query_is_read_to_its_first_1024_characters(client):
+    db = client.app.state.db
+    word = "résuméplanningés"
+    with db.write() as conn:
+        bo = person(conn, "bo", "Bo Birch", "bo@example.org")
+        harbor = projects.create(conn, name="Harbor", owner_id=bo, visibility="public")
+        budget = task(conn, bo, harbor, "Budget review")
+        draft = task(conn, bo, harbor, word.capitalize() + " draft")
+    auth = token(client, db, bo)
+
+    def tasks_for(q: str) -> list[int]:
+        return ids(answer(client.get(f"/api/v1/search?q={quote(q)}", headers=auth))["tasks"])
+
+    # The 1,024th character is read, the 1,025th isn't: `bud` is searched, not `budz`.
+    assert tasks_for(" " * 1021 + "budzzz") == [budget]
+    assert tasks_for(" " * 1020 + "budzzz") == []
+    # A word past them isn't searched at all.
+    assert tasks_for("bud " * 256 + "zzzzz") == [budget]
+    assert tasks_for("bud " * 255 + "zzzzz") == []
+
+    # About 600 KB of words the index reads alike, each one new, sent to the MCP: only the
+    # first 1,024 characters are read, so it answers as fast as a short query does.
+    letters = [i for i, c in enumerate(word) if c.isalpha()]
+    variants = []
+    for bits in range(2 ** len(letters)):
+        chars = list(word)
+        for n, at in enumerate(letters):
+            if bits >> n & 1:
+                chars[at] = chars[at].upper()
+        variants.append("".join(chars))
+    query = " ".join(variants[: 600_000 // (len(word) + 1)])
+    assert len(query) > 590_000
+    mcp = door(client, db, "mcp", bo)
+    took = []
+    for _ in range(3):
+        index.reading.cache_clear()
+        started = time.perf_counter()
+        found = mcp.search(query, kind="task").data
+        took.append(time.perf_counter() - started)
+        assert ids(found) == [draft]
+    assert min(took) < 0.2, took
+    read = []
+    real = index.tokenize
+    index.reading.cache_clear()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(index, "tokenize", lambda w: read.append(w) or real(w))
+        # The first word, and the start of the one the 1,024th character is in.
+        assert index.words(query) == [variants[0], query[1020:1024]]
+    assert 0 < len(read) <= 1024 // (len(word) + 1) + 1
+
+
+def test_a_query_is_searched_by_its_first_eight_tokens(client):
+    db = client.app.state.db
+    with db.write() as conn:
+        bo = person(conn, "bo", "Bo Birch", "bo@example.org")
+        harbor = projects.create(conn, name="Harbor", owner_id=bo, visibility="public")
+        light = task(conn, bo, harbor, "Bx Cx Dx Ex Fx Gx Hx harbor light")
+        backwards = task(conn, bo, harbor, "Bx Cx Dx Ex Fx Gx Hx light harbor")
+    auth = token(client, db, bo)
+
+    def tasks_for(q: str) -> list[int]:
+        return ids(answer(client.get(f"/api/v1/search?q={quote(q)}", headers=auth))["tasks"])
+
+    # A word of several tokens counts each: the eighth word here would be the ninth token,
+    # so it is cut to the tokens that fit, and stays a phrase of those, in their order.
+    assert index.words("b c d e f g harbor.light.zzz") == [*"bcdefg", "harbor light"]
+    assert tasks_for("b c d e f g harbor.light.zzz") == [light]
+    assert index.words("b c d e f g h harbor.zzz") == [*"bcdefgh", "harbor"]
+    assert sorted(tasks_for("b c d e f g h harbor.zzz")) == sorted([light, backwards])
+    assert tasks_for("b c d e f g h.zzz") == []  # the eighth token is searched
+    # A word cut to tokens an earlier word already is adds nothing.
+    assert index.words("b c d e f g h b.zzz i") == list("bcdefgh")
+    # Eight words of eleven tokens each: the first word's first eight, one phrase.
+    eleven = [".".join(["wéjo", "fegefa"] * 5) + f".x{n}" for n in range(8)]
+    assert index.words(" ".join(eleven)) == [" ".join(["wejo", "fegefa"] * 4)]
+    # Eight words of eight tokens each: the first word, as it was typed.
+    eights = [".".join(f"{t}{n}" for t in "pqrstuvw") for n in range(8)]
+    assert index.words(" ".join(eights)) == [eights[0]]
 
 
 # A Greek word with an accent, and its first three letters without it (ruff would flag them
@@ -331,6 +430,7 @@ def test_words_are_the_same_only_when_the_index_reads_them_so(client):
         rock = task(conn, bo, harbor, WORD.capitalize() + " boulder")
         for n in (1, 2):
             task(conn, bo, harbor, f"Fuss {n}")
+            task(conn, bo, harbor, f"Ada pembry list {n}")
     auth = token(client, db, bo)
 
     def search(q: str, more: str = "") -> dict:
@@ -346,6 +446,15 @@ def test_words_are_the_same_only_when_the_index_reads_them_so(client):
     cursor = search("fuss", "&kind=task&limit=1")["next"]
     stale = client.get(f"/api/v1/search?q=fu%C3%9F&kind=task&cursor={cursor}", headers=auth)
     assert (stale.status_code, stale.json()["error"]) == (400, STALE)
+    assert search("FUSS", f"&kind=task&limit=1&cursor={cursor}")["results"]  # read alike
+    # A word of two tokens is one search, two words of those tokens another.
+    cursor = search("ada.pem", "&kind=task&limit=1")["next"]
+    stale = client.get(f"/api/v1/search?q=ada%20pem&kind=task&cursor={cursor}", headers=auth)
+    assert (stale.status_code, stale.json()["error"]) == (400, STALE)
+    assert search("ada.pem", f"&kind=task&limit=1&cursor={cursor}")["results"]
+    # A word's tokens keep their order and their repeats.
+    assert index.words("café.bar bar.café") == ["café.bar", "bar.café"]
+    assert index.reading("café.café.bar") == "cafe cafe bar"
     assert index.words("ss ß") == ["ss", "ß"]
     assert index.words("strass straße") == ["strass", "straße"]
     assert index.words(f"{STEM} {WORD}") == [STEM, WORD]
@@ -370,6 +479,25 @@ def test_query_words_are_read_by_the_index_tokenizer(db):
     assert index.reading("Ada.Pembry-2") == "ada pembry 2"
     assert index.reading("Straße") == "straße"
     assert index.reading("ᦰ") == ""
+    # A word the index reads as nothing is no word: it neither filters nor empties a search.
+    assert index.words("ᦰ bud") == ["bud"]
+    assert index.words("ᦰ") == []
+
+
+def test_words_are_read_alike_under_concurrent_requests():
+    # Sixteen requests at once share the index's tokenizer; each reads its own words.
+    def mine(n: int) -> list[str]:
+        return [f"é{n}x{k}.ü{k}" for k in range(300)]
+
+    def read(n: int) -> list[str]:
+        return [index.reading(word) for word in mine(n)]
+
+    expected = {n: [f"e{n}x{k} u{k}" for k in range(300)] for n in range(16)}
+    index.reading.cache_clear()
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        got = dict(zip(range(16), pool.map(read, range(16)), strict=True))
+    assert got == expected
+    assert read(0) == expected[0]
 
 
 def test_each_word_is_searched_by_its_first_64_characters(client):

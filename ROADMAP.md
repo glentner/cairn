@@ -256,6 +256,15 @@ accents where the index doesn't, so it can show the wrong window of text.
 
 **Seed:** [`issues/search-excerpt-fold.md`](issues/search-excerpt-fold.md)
 
+### Search ignores the accents of every script
+
+*Appetite: big*
+
+Search ignores only the accents of Latin script, the ones its index folds: `σισ` doesn't find
+"Σίσυφος". Folding every script's marks needs a different tokenizer and a rebuilt index.
+
+**Seed:** [`issues/search-non-latin-accents.md`](issues/search-non-latin-accents.md)
+
 ## Settled questions
 
 - **Colours for browsers without `light-dark()`**: *declined (2026-12-01)*. Releases from before

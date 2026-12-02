@@ -450,10 +450,10 @@ def search(
     """Find the tasks, projects, people, teams and comments you can see, by their words: a
     task by its title or notes, a project by its name, a person by their display name or
     username (an admin also by email), a team by its name or description, a comment by its
-    words. Every word must start a word of the result; case and accents are ignored; every
-    character is plain text (no operators). Only what you can see is found, never anything in
-    the trash, a deleted comment or a disabled person; completed tasks and archived projects are
-    found, and marked.
+    words. Every word must start a word of the result; case and Latin accents are ignored;
+    every character is plain text (no operators). Only what you can see is found, never
+    anything in the trash, a deleted comment or a disabled person; completed tasks and archived
+    projects are found, and marked.
 
     Without kind: {"tasks", "projects", "people", "teams", "comments"}, each {"results": [...],
     "more": bool}, up to limit results each (5 unless given); more is true when there are more,

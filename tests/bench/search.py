@@ -246,6 +246,10 @@ def timed(fn: Callable[[], object], runs: int = RUNS) -> tuple[float, float]:
 
 
 def queries(made: dict) -> list[tuple[str, str]]:
+    # Eight words of eleven tokens each, the two commonest alternating: a query is searched by
+    # its first eight tokens, so this is one phrase of eight common tokens.
+    pair = f"{made['common']}.{made['second']}"
+    eleven = [".".join([pair] * 5 + [made["eight"][k]]) for k in range(8)]
     return [
         ("one letter", "s"),
         ("two letters", "ba"),
@@ -257,6 +261,7 @@ def queries(made: dict) -> list[tuple[str, str]]:
         ("eight short words", " ".join(made["eight"])),
         ("200 of one letter", "s" * 200),
         ("100 one-letter words", " ".join(["s"] * 100)),
+        ("eight 11-token words", " ".join(eleven)),
     ]
 
 

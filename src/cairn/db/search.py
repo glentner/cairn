@@ -17,9 +17,9 @@ its limit, so a search never sorts every match. Ties within a tier are newest fi
 
 A query is words, never syntax: each is quoted and handed to the index's own tokenizer as a
 prefix, so case, accents and separators fold exactly as the stored text did, and FTS5's
-operators (`AND`, `NOT`, `*`, `:`, quotes, brackets) are just characters. Which words are
-repeats, or implied by another, is decided by that same tokenizer (`reading`), never by a
-fold of our own, so no word is dropped that the index would have read differently.
+operators (`AND`, `NOT`, `*`, `:`, quotes, brackets) are just characters. How many tokens a
+word is, and which words are repeats, is decided by that same tokenizer (`reading`), never by
+a fold of our own, so no word is dropped or cut that the index would have read differently.
 """
 
 from __future__ import annotations
@@ -38,9 +38,11 @@ from functools import cache, lru_cache
 from cairn.db import connect
 from cairn.db.visibility import TASK_VISIBLE, project_visible
 
-# A query is searched by its first eight distinct words, each cut to 64 characters, so a long
-# query can't cost more than a short one; the words after those aren't searched.
-WORDS_MAX = 8
+# A query is read to its first 1,024 characters, and searched by its first eight tokens (as
+# the index reads its words), each word cut to 64 characters first, so a long query, or a word
+# of many tokens, can't cost more than a short one; what is past those isn't searched.
+QUERY_MAX = 1024
+TOKENS_MAX = 8
 WORD_MAX = 64
 
 # The index's tokenizer, as the search migration declares it for every table (a test holds the
@@ -99,29 +101,33 @@ def reading(word: str) -> str:
 def words(query: str | None) -> list[str]:
     """The words a query is searched by; none for a blank one.
 
-    Split on whitespace; a word with no letter or digit is dropped. Then the first `WORDS_MAX`
-    distinct words, each cut to `WORD_MAX`: a word the index reads as an earlier one (in
-    another case, or with Latin accents) is a repeat and isn't counted. Of those eight, one
-    that another starts (`b` in `b bud`) is dropped too: every word is required, so it changes
-    nothing that matches. Same and starts are the index's (`reading`).
+    Only the first `QUERY_MAX` characters are read, split on whitespace; a word with no letter
+    or digit is dropped. Words are taken in order, each cut to `WORD_MAX` and read as the index
+    reads it (`reading`): a word of several tokens (`ada.pem`) is a phrase of them. One the
+    index reads as an earlier one (in another case, or with Latin accents) is a repeat, and one
+    it reads as nothing is no word: both are skipped. Taking stops at `TOKENS_MAX` tokens, and
+    a word that would pass it is cut to the tokens that fit, still a phrase of those. A word
+    that another starts (`b` in `b bud`) is kept: it changes nothing that matches, but it
+    changes where a row ranks.
     """
-    found = [w for w in _SCRUB.sub(" ", query or "").split() if any(c.isalnum() for c in w)]
-    first, seen = [], set()
+    text = _SCRUB.sub(" ", (query or "")[:QUERY_MAX])
+    found = [w for w in text.split() if any(c.isalnum() for c in w)]
+    chosen, seen, room = [], set(), TOKENS_MAX
     for word in found:
+        word = word[:WORD_MAX]
         key = reading(word)
-        if key not in seen:
+        if key and key not in seen:
             seen.add(key)
-            first.append(word[:WORD_MAX])
-            if len(first) == WORDS_MAX:
+            tokens = key.split()
+            if len(tokens) > room:
+                word = " ".join(tokens[:room])  # still a phrase: the first tokens, in order
+                if word in seen:  # cut to an earlier word: nothing more to search
+                    break
+            chosen.append(word)
+            room -= len(tokens)
+            if room <= 0:
                 break
-    folded = [reading(word) for word in first]
-    keys = sorted(set(folded))
-    implied = {key for key, after in itertools.pairwise(keys) if after.startswith(key)}
-    return [
-        word
-        for at, (word, key) in enumerate(zip(first, folded, strict=True))
-        if key not in implied and key not in folded[:at]  # two cut alike are one word
-    ]
+    return chosen
 
 
 # MATCH strings ------------------------------------------------------------------------------
