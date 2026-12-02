@@ -1,0 +1,71 @@
+# REVIEW — Groups inside sections, as collapsible swim lanes
+
+> Adversarial QA by `code-review`, run in an isolated, clean context (a subagent). The correctness
+> pass grades the branch diff against [`GOAL.md`](GOAL.md) and the repo's `AGENTS.md` § Invariants
+> **only**. It does not see `PLAN.md` or `TECH.md`. Every finding cites an **executed** command, not
+> an assertion.
+
+- **Reviewed commit:** e83f2ef  ·  **Base:** `feature/list-sort` (7066d17), stacked  ·  **Date:** 2026-12-01
+- **Verdict:** changes-requested
+- **Cycle:** 1 of ≤3. Mirrors `review.cycle` in `TECH.md`.
+
+## Verification run
+
+The evidence is in the worktree's gitignored `.local/review1/`.
+
+- `uv run ruff check . && uv run ruff format --check . && uv run pytest` exits 0 (473 tests).
+- The browser smoke, run by the builder on this HEAD, passed all 15 steps.
+- `probe_http.py`, driving `cairn serve` through `bin/throwaway.sh`: 198 of 198 PASS. The cast was
+  an editor, view-only people, an outsider to a private project, a disabled person, duplicate team
+  names and a lower-case name.
+- `probe_look.py` in Chromium checked the approved lane look point by point, for an editor and a
+  reader at 1440 and 375 px. All points pass.
+- A mutation sweep: 60 Python and template mutants plus 2 JS mutants. Every one was restored.
+  Survivors: v05 (F1); t03 (equivalent); s09 (a coverage note). The JS mutants j01 and j02 are
+  killed by smoke step 15.
+
+## Requirement → evidence matrix
+
+| R-ID | Verified how | Status |
+|------|--------------|--------|
+| R1 | Every task lands once, in its section; loose tasks are grouped; no empty lane | ✅ |
+| R2 | The choices are exactly None, Owning team, Assignee, and the single-select and person columns | ✅ |
+| R3 | Pill, avatar and "No value" headers; the count equals the rows, even while folded | ✅ |
+| R4 | Option order (with archived), names ignoring case, "No value" last; rows follow the sort | ✅ |
+| R5 | Folds kept per person and per section, through a fresh client and a reload; Reset keeps them | ✅ · ❌ unpinned on section delete (F1) |
+| R6 | 37 lane adds; history; no add row for archived or disabled values; refusals leave nothing | ✅ |
+| R7 | Drag within a lane, or into the same value's lane elsewhere; cross-value drops refused | ✅ |
+| R8 | Control label; Reset; default by editors only | ✅ |
+| R9 | A stale own grouping falls back to the default; a stale default renders ungrouped | ✅ |
+| R10 | API order = page order = contract; `group` member; MCP = API | ✅ |
+| R11 | Eight bad groups get the same sentence; no private id leaks | ✅ |
+| R12 | View-only: headers, counts and folds; no add rows, no grips | ✅ |
+| R13 | 44 px toggle at 375 px; one line; truncation; no sideways scroll | ✅ |
+| R14 | Grouped asks ≤ ungrouped; mutants p03 and s10 killed | ✅ (s09 a coverage note) |
+| Ruling: lane look | Measured on every point for both viewers | ✅ |
+| Ruling: team deferral | `issues/group-by-team-field.md` and its ROADMAP entry | ✅ |
+
+**Invariants:** § 2, § 7, § 9 and § Conventions hold.
+
+## Findings
+
+### [MEDIUM/CONFIRMED] F1: deleting a section can drop another section's folds, and no test sees it
+
+- **Where:** `src/cairn/db/views.py:196` (`"prefix": f"{section_id}/"` in `forget_section`);
+  `tests/test_group_folds.py:197` deletes section 9 with 19 kept, ids that don't share a prefix.
+- **Failure scenario:** mutant v05 drops the `/`. With 12 sections, a fold in section 10 is
+  forgotten when section 1 is deleted (`probe_v05.py`: PASS at HEAD, FAIL under the mutant).
+- **Routing (the class):** deleting a section forgets only that section's folds. Pin it where a
+  deleted section's id is a digit prefix of another folded section's id (1 with 10–19 folded), and
+  likewise for lane folds. Show v05 red.
+
+### Coverage notes (not findings)
+
+- **t03 (equivalent):** the lane add's `Action.TASK` check is implied by PROJECT on the task's only
+  home. There is no test of the TASK refusal; add one if it's cheap.
+- **s09:** a template ask keyed by a lane's value id survives, because the fixture's value ids fall
+  inside the settled task ids. Widen the R14 fixture so value ids fall outside them, if it's cheap.
+
+## Human-gate triggers
+
+None. F1 cites `src/cairn/db/views.py` and a test, and neither is on the high-blast-radius list.
