@@ -82,8 +82,7 @@ No CONFIRMED or PLAUSIBLE findings.
 - **Deletes:** `_marker` (7 lines), the route's `sqlite3`, `threading`, `cache` and `connect`
   imports, and one concept (a second shared in-memory database and its lock).
 - **Never changes the verdict:** for the foreman's ruling with the maintainer, fix in this cycle
-  or seed a refactor (seed drafted: `issues/palette-marker-shares-tokenizer.md`, pending the
-  ruling).
+  or seed a refactor. Ruled fix now: **fixed in R1** (`db.search.highlight`); no seed is filed.
 
 ## Observations (out of Scope)
 
@@ -91,13 +90,14 @@ No CONFIRMED or PLAUSIBLE findings.
   a Cmd/Ctrl/Shift/middle click on an option returns before the busy check, so the browser opens
   the earlier text's result in a new tab. R5 names Enter, which holds; plain click and tap hold
   too. Out of Scope by reach: it needs a modified click inside the debounce-plus-round-trip window
-  after one's own keystroke, and loses nothing. From reading; not driven. Seed:
-  `issues/palette-busy-modified-click.md` (drafted).
+  after one's own keystroke, and loses nothing. From reading; not driven. **Fixed in R1:** busy
+  results are inert to every click, modified and middle included; no seed is filed.
 - **O2 — no palette on a signed-in person's 403/404 page.** `errors/not_found.html` and
   `errors/forbidden.html` extend `layouts/bare.html`, and `palette.js:17` stands down on bare
   pages by design. Reached only by a full load of a stale link; in-app htmx 404s keep the shell.
   Not graded against R1/R2: the bare error pages are not the app's signed-in pages as the code
-  and GOAL use the term. Seed: `issues/palette-on-error-pages.md` (drafted).
+  and GOAL use the term. Seed: [`issues/palette-on-error-pages.md`](../../issues/palette-on-error-pages.md),
+  filed in R1 with its `ROADMAP.md` entry.
 - **O3 — coverage note.** The browser check "results match search" compares against
   `search_for` directly, not `/api/v1/search`; sound because one function serves every door,
   and the API side is pinned by `test_palette.py` and `test_search.py`. No seed.

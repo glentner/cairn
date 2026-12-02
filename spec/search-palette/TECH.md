@@ -594,6 +594,11 @@ end, with a way back; and the cycle's standing last-phase items.
   `tests/browser/palette.py`, `tests/test_palette.py`, `README.md`, and any `issues/` +
   `ROADMAP.md` pair the ledger finds.
 
+**Remediation, review cycle 1 (2026-12-02, R1): O2's seed.** The ledger's "no issue is filed"
+above was true at P6; R1 files one: [`issues/palette-on-error-pages.md`](../../issues/palette-on-error-pages.md),
+with its `ROADMAP.md` entry under Part III, from review cycle 1's O2 (the palette on a
+signed-in person's bare 403/404 pages).
+
 ---
 
 ## How `code-build` drives this

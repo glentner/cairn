@@ -278,6 +278,15 @@ Search ignores only the accents of Latin script, the ones its index folds: `σι
 
 **Seed:** [`issues/search-non-latin-accents.md`](issues/search-non-latin-accents.md)
 
+### The palette on a signed-in person's error pages
+
+*Appetite: small*
+
+A stale link loaded directly lands a signed-in person on a bare 403 or 404 page, with no Search
+control and no Cmd+K (Ctrl+K); decide whether that page offers the palette or stays bare.
+
+**Seed:** [`issues/palette-on-error-pages.md`](issues/palette-on-error-pages.md)
+
 ## Part IV: not scheduled
 
 Views and tools the maintainer named on 2026-12-02, to build once the work above has landed.
