@@ -34,6 +34,7 @@ uv run python -m tests.browser.subtasks [--shots DIR]   # step 16 alone, subtask
 uv run python -m tests.browser.palette [--shots DIR]    # the search palette's step alone
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
+uv run bin/site-icons.py                                # redraw icons/<colour>/ after an icon changes
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
@@ -60,7 +61,7 @@ The method and the skills live in the operator's KB (`method/agentic-engineering
 | setup | `uv sync --locked` |
 | verify | `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`. Red is a non-zero exit from any of the four; ruff findings are red, pytest warnings are not. No baseline file |
 | throwaway environment | `bin/throwaway.sh <cmd…>` (contract below) |
-| coupled core | `src/cairn/db/visibility.py` with `src/cairn/db/editing.py` and the templates' `can_edit(…)` calls; `src/cairn/web/api/` with `src/cairn/web/mcp.py`, `docs/api.md` and `docs/mcp.md`; `src/cairn/db/migrations/` with the `src/cairn/db/` modules that read the columns a migration adds; `src/cairn/web/static/` with `src/cairn/web/assets.py` (`SHELL`, `VERSION`) and the service worker (`/sw.js` in `routes/system.py`) |
+| coupled core | `src/cairn/db/visibility.py` with `src/cairn/db/editing.py` and the templates' `can_edit(…)` calls; `src/cairn/web/api/` with `src/cairn/web/mcp.py`, `docs/api.md` and `docs/mcp.md`; `src/cairn/db/migrations/` with the `src/cairn/db/` modules that read the columns a migration adds; `src/cairn/web/static/` with `src/cairn/web/assets.py` (`shell()`, `icons()`, `VERSION`) and the service worker (`/sw.js` in `routes/system.py`) |
 | same-commit rules | see § Conventions |
 | high-blast-radius paths | see § Invariants |
 | security lane | on: undisclosed security findings go to gitignored `.security/`, never `issues/` |
@@ -300,7 +301,7 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **Built for every width from the start** (B18): one set of templates; touch targets at least 44
   px, form inputs at 16 px or more, nothing reachable only by hover or a key, safe-area insets at
   every edge.
-- **The service worker precaches only `assets.SHELL`, by `assets.VERSION`,** and never a page, a
+- **The service worker precaches only `assets.shell(…)`, by `assets.VERSION`,** and never a page, a
   fragment or an API answer. `/a/` (attachments) is left to the network.
 - **The search palette reads the search only through `/palette`** (`routes/palette.py`), which
   calls the same `search_for` as `/api/v1/search` and the MCP tool and adds nothing of its own

@@ -51,6 +51,7 @@ class Settings:
     door_tries: int
     max_upload: int = 25 * 2**20  # bytes
     site_name: str = "Cairn"  # what the installed app, page titles and the sidebar call it
+    site_colour: str = ""  # one of the twelve colours, for the icons' capstone; "" is today's
 
     @property
     def development(self) -> bool:
@@ -110,6 +111,7 @@ class Settings:
             door_tries=int(config.door.tries),
             max_upload=parse_size(str(config.max.upload)),
             site_name=str(config.site.name or "").strip() or "Cairn",
+            site_colour=site_colour(str(config.site.colour or "").strip()),
         )
 
 
@@ -136,6 +138,16 @@ def parse_size(text: str) -> int:
     if not match or int(match[1]) <= 0:
         raise ConfigError(f"not a size: {text!r} (try 25MB, 500KB, 1GB)")
     return int(match[1]) * _BYTES[match[2]]
+
+
+def site_colour(name: str) -> str:
+    """`""` (today's icons) or one of the twelve colours projects and teams use."""
+    # Imported here: cairn.web imports this module as it loads.
+    from cairn.web.filters import COLOURS
+
+    if name and name not in COLOURS:
+        raise ConfigError(f"CAIRN_SITE_COLOUR must be one of {', '.join(COLOURS)}, not {name!r}")
+    return name
 
 
 @cache

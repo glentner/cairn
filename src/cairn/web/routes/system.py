@@ -16,6 +16,7 @@ from cairn.web.http import DB, Config, get
 
 def manifest_for(config: Settings) -> dict:
     """The web app manifest: what an installed copy of this site is called and looks like."""
+    icons = assets.icons(config.site_colour)
     return {
         "id": "/",
         "name": config.site_name,
@@ -35,10 +36,10 @@ def manifest_for(config: Settings) -> dict:
             }
         },
         "icons": [
-            {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
-            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": f"{icons}icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": f"{icons}icon-512.png", "sizes": "512x512", "type": "image/png"},
             {
-                "src": "/static/icons/icon-maskable-512.png",
+                "src": f"{icons}icon-maskable-512.png",
                 "sizes": "512x512",
                 "type": "image/png",
                 "purpose": "maskable",
@@ -67,12 +68,15 @@ def manifest(config: Config) -> Response:
 
 
 @get("/sw.js", **PUBLIC)
-def service_worker() -> Template:
+def service_worker(config: Config) -> Template:
     """The worker, rendered with this deploy's version and shell. Browsers check it for
     updates on every navigation, so it is never cached; its scope is the whole site."""
     return Template(
         "sw.js",
-        context={"cache": f"cairn-shell-{assets.VERSION}", "shell": assets.SHELL},
+        context={
+            "cache": f"cairn-shell-{assets.VERSION}",
+            "shell": assets.shell(config.site_colour),
+        },
         media_type="text/javascript",
         headers={"Cache-Control": "no-cache, max-age=0", "Service-Worker-Allowed": "/"},
     )

@@ -50,6 +50,7 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 | `CAIRN_CLIENT_IP_HEADER` | — | A header with the visitor's address (`CF-Connecting-IP` behind Cloudflare) |
 | `CAIRN_MAX_UPLOAD` | `25MB` | The largest attachment Cairn stores |
 | `CAIRN_SITE_NAME` | `Cairn` | This site's name, as given: the installed app's name, the end of every page title, the sidebar's header |
+| `CAIRN_SITE_COLOUR` | — | The app icon's capstone: one of `sky`, `lilac`, `rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand`, `slate`; anything else stops the server at start |
 
 ## Commands
 
