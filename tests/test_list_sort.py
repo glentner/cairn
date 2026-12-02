@@ -182,6 +182,122 @@ def test_empty_values_come_last_both_ways(client, ranked):
         assert listed(client, auth, project, f"{key}:desc", completed=True) == every[::-1], key
 
 
+# Five tasks, by when each was made (so by id): each key's ascending order of them, by place in
+# that list. No two keys give the same order either way, and none gives the order they were
+# made or dragged in, so a sort by another key, or by id, fails. The second and third were made
+# in the same second, and the first made was the last finished.
+SPREAD_MANUAL = (3, 0, 4, 2, 1)
+SPREAD = {
+    "due": (4, 1, 3, 0, 2),
+    "title": (2, 0, 4, 1, 3),
+    "assignee": (3, 2, 4, 1, 0),
+    "team": (1, 4, 2, 0, 3),
+    "start": (1, 3, 0, 4, 2),
+    "created": (0, 2, 1, 3, 4),  # the tied pair in their dragged order, both ways
+    "completed": (2, 4, 1, 3, 0),
+    "text": (3, 0, 2, 1, 4),
+    "number": (1, 3, 0, 2, 4),
+    "date": (1, 0, 4, 2, 3),
+    "datetime": (0, 4, 2, 3, 1),
+    "single_select": (3, 0, 1, 4, 2),
+    "multi_select": (0, 3, 4, 1, 2),
+    "person": (3, 4, 0, 2, 1),
+}
+SPREAD_CREATED_DESC = (4, 3, 2, 1, 0)
+MADE_AT = ("09:00:00", "09:00:07", "09:00:07", "09:01:00", "09:02:00")
+# Five names, values or labels for each kind of key, ascending.
+SPREAD_TITLES = ("Anchor", "beacon", "Compass", "drift", "Ember")
+SPREAD_PEOPLE = ("Ari", "bea", "Cal", "dee", "Eve")
+SPREAD_TEAMS = ("Aurora", "birch", "Cedar", "delta", "Elm")
+SPREAD_VALUES = {
+    "text": ["apple", "Banana", "cherry", "Damson", "elder"],
+    "number": ["9", "10", "100", "250", "1000"],
+    "date": ["2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05"],
+    "datetime": [
+        "2026-05-01T09:00",
+        "2026-05-01T10:00",
+        "2026-05-02T08:00",
+        "2026-05-02T09:30",
+        "2026-05-03T07:00",
+    ],
+    "single_select": [["V"], ["W"], ["X"], ["Y"], ["Z"]],
+    "multi_select": [["V"], ["V", "W"], ["W"], ["W", "X"], ["Y"]],
+    "person": list(SPREAD_PEOPLE),
+}
+
+
+@pytest.fixture
+def spread(client, db, people, bo_api):
+    """Ada's project of five completed tasks that each key puts in its own order (`SPREAD`),
+    dragged into `SPREAD_MANUAL`. Answers (project, Bo's auth, each key's sort, the titles in
+    the order the tasks were made)."""
+    ada, _ = people
+    project = make_project(db, ada, "Retreat")
+
+    def rank(key: str, task: int) -> int:
+        return SPREAD[key].index(task)
+
+    names = [SPREAD_TITLES[rank("title", i)] for i in range(5)]
+    made = [make_task(db, ada, project, name) for name in names]
+    with db.write() as conn:
+        folk = [person(conn, name.lower(), name) for name in SPREAD_PEOPLE]
+        squads = [teams.create(conn, name=n, colour="lilac") for n in SPREAD_TEAMS]
+        sorts = {key: key for key in BUILT_IN}
+        for kind in fields.TYPES:
+            values = SPREAD_VALUES[kind]  # a new field type needs five values here, and an order
+            field_id = fields.create(conn, name=f"F {kind}", type=kind, created_by=ada.id)
+            fields.add_column(conn, project, field_id)
+            fld = fields.get(conn, field_id)
+            options = {}
+            if kind in fields.SELECTS:
+                options = {x: fields.add_option(conn, field_id, x, "mint") for x in "VWXYZ"}
+            for i, task in enumerate(made):
+                value = values[rank(kind, i)]
+                if kind in fields.SELECTS:
+                    value = ",".join(str(options[x]) for x in value)
+                elif kind == "person":
+                    value = str(folk[SPREAD_PEOPLE.index(value)])
+                fields.set_value(conn, task, fld, value)
+            sorts[kind] = f"field:{field_id}"
+        for i, task in enumerate(made):
+            tasks.update(
+                conn,
+                task,
+                {
+                    "due_date": f"2026-03-0{rank('due', i) + 1}",
+                    "start_date": f"2026-02-0{rank('start', i) + 1}",
+                    "assignee_id": folk[rank("assignee", i)],
+                    "team_id": squads[rank("team", i)],
+                },
+            )
+            tasks.set_done(conn, task, True)
+    for i, task in enumerate(made):
+        done = f"2026-04-0{rank('completed', i) + 1}T12:00:00Z"
+        stamp(db, task, created_at=f"2026-01-05T{MADE_AT[i]}Z", completed_at=done)
+    drag(db, project, [made[i] for i in SPREAD_MANUAL])
+    _, _, auth = bo_api
+    return project, auth, sorts, names
+
+
+def test_every_key_sorts_by_itself(client, spread):
+    """Each sort, both ways, orders by its own key and by no other: every key ranks the five
+    tasks differently from every other key, either way, and from the order they were made in
+    and dragged into. Created keeps the two made in the same second in their dragged order
+    both ways, and completed puts the first made, finished last, last."""
+    project, auth, sorts, names = spread
+    orders = {key: [names[i] for i in order] for key, order in SPREAD.items()}
+    downs = {key: order[::-1] for key, order in orders.items()}
+    downs["created"] = [names[i] for i in SPREAD_CREATED_DESC]
+    every = [*orders.values(), *downs.values(), names, [names[i] for i in SPREAD_MANUAL]]
+    assert len({tuple(order) for order in every}) == len(every)  # the fixture is as it says
+    assert orders["completed"][-1] == names[0]
+    assert orders["created"][1:3] == [names[2], names[1]]  # tied, in the dragged order
+    assert listed(client, auth, project, completed=True) == [names[i] for i in SPREAD_MANUAL]
+    for key, sort in sorts.items():
+        assert listed(client, auth, project, f"{sort}:asc", completed=True) == orders[key], key
+        assert listed(client, auth, project, f"{sort}:desc", completed=True) == downs[key], key
+
+
 def test_due_orders_by_date_then_time_as_my_tasks_does(client, db, people, bo_api):
     """Due date by date; on one date, timed tasks by time before the untimed ones."""
     ada, _ = people

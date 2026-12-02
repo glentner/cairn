@@ -3,7 +3,7 @@ slug: list-sort
 title: Sort the list, and remember each person's view
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/list-sort
 base: main
 current_phase: done
@@ -24,7 +24,7 @@ phases:
   parallel: false
   hammerable: false
   hill: downhill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py && uv run pytest
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''sorting'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P2
   name: The list page, its control and its routes
   status: done
@@ -166,7 +166,17 @@ the caller's view. Observable through the API and the MCP before any page change
 - [x] `tests/test_list_sort.py`: the P1 tests of PLAN § 6 (R1–R5, the Q2 ties, R12, R13, R14's
       API half), fixtures with a manual order that differs from every sort and, for ties, from id
       and creation order. (The team field's R2 case moves to P2 with its code.)
-- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py && uv run pytest`.
+- [x] *Added 2026-12-01 (review cycle 2 remediation, F7; P1, P2 and P3 reopened):* a fixture
+      of five completed tasks in which every key ranks them differently, both ways, and
+      differently from the order they were made and dragged in (`SPREAD`; the test checks the
+      fixture says so). Two were made in the same second and keep their dragged order both
+      ways; the first made was finished last. Each key's sort, both ways, gives its own order.
+      The three surviving mutants (start sorted by due, completed by created, created by id)
+      are red under it; each survived the whole suite on `7066d17`.
+      Gate retuned, adding P3's steps (the id grep, the smoke) to this phase's own. One run on
+      the final tree of P3's gate as TECH states it, plus `uv run pytest tests/test_list_sort.py
+      tests/test_list_view.py tests/test_editing.py`, stands in for P1's, P2's and P3's gates.
+- **Verify:** `! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py && uv run pytest && uv run python -m tests.browser.smoke`.
 - **Touches:** `src/cairn/db/migrations/`, `src/cairn/db/views.py`, `src/cairn/db/ordering.py`,
   `src/cairn/db/tasks.py`, `src/cairn/web/api/read.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
   `docs/mcp.md`, `docs/architecture.md`, `tests/test_list_sort.py`.
@@ -257,6 +267,23 @@ ask for.
         their dragged order, both ways, in a section and in the loose block.
       - Gate retuned, adding: this phase's own steps plus P3's (the smoke) and the id grep. One
         run of P2's gate on the final tree stands in for P3's, whose steps it contains.
+- [x] *Added 2026-12-01 (review cycle 2 remediation, F5, F6, F8; P1, P2 and P3 reopened):*
+      - F5 (R7): every column name in the head takes clicks only within its own column's track,
+        for every viewer, at every width, with names up to a field name's 60 characters. A
+        number column's name no longer shrink-wraps at the end of its track
+        (`justify-self: end`, which let a long name grow leftwards over the earlier columns);
+        its column fills the track and draws the name at its end, cut short by an ellipsis like
+        every other. Under a coarse pointer, where the head's buttons get a 44 px ring, a sort
+        button is at least 44 px wide and a chevron wide enough that its ring ends in the gap:
+        a long text field's chevron ring had reached 6 px into the add-field column.
+      - F6 (R8): every chooser row keeps both direction buttons inside the visible menu. A
+        picker is one column as wide as its menu (`minmax(0, 1fr)`, not an `auto` track sized
+        to its longest name), so a long name ends in an ellipsis and never pushes the buttons
+        out. Every picker takes the rule; none had a reason to scroll sideways.
+      - F8 (R11): a non-editor posting a valid sort, one that isn't a sort, or none at all to
+        `/view/default` gets the same 403 naming the rule, and nothing changes. The mutant
+        that reads the sort before asking the rule is red under it.
+      - The templates don't change, so the goldens don't.
 - **Verify:** `! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke`.
 - **Touches:** `src/cairn/web/routes/projects.py`, `src/cairn/web/routes/views.py`,
   `src/cairn/web/routes/__init__.py`, `src/cairn/web/routes/fields.py`,
@@ -306,6 +333,20 @@ ask for.
       (44 × 0.98 = 43.1 px). Recorded as an attempt; the check now waits for the menu's
       animation, and the gate was re-run from the start, green. Without the rule that sizes the
       buttons, the check is red at 32 px.
+- [x] *Added 2026-12-01 (review cycle 2 remediation, F5, F6):* the long-named project has two
+      fields with 60-character names, a number right after the due date and a text after it.
+      For Ada and for Bo, step 14 checks the head at 1440 and 800 px with a mouse and at
+      1024 px with touch: a real click at the centre of each column name posts that column's
+      sort; no head button's box enters another column's track; no point of a column's track,
+      at five heights a pixel apart, reaches another column's button (rings included); and the
+      long names are cut short. It checks the sort menu at 1440, 393 and 375 px: every ↑ and ↓
+      lies inside the menu's visible box and is what `elementFromPoint` at its centre returns,
+      read as the menu opens with no scrolling, then for a row below the menu's fold after
+      scrolling the menu down only; the menu never scrolls sideways; the long names are cut
+      short. Each person signs in once and every later context reuses the session, since
+      sign-in allows ten tries in five minutes. On `7066d17`'s stylesheet all 18 checks are
+      red; with the fix but without the coarse-pointer rule, the touch head check alone is red.
+      Step 14 now takes about 30 s, up from about 11 s; the smoke stays inside CI's timeout.
 - **Verify:** `! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
   (the profile's full verify).
 - **Touches:** `tests/browser/sorting.py`, `tests/browser/smoke.py`, `AGENTS.md`.

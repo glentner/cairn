@@ -619,14 +619,16 @@ def test_an_editor_makes_the_projects_view(client, db, people, shop, browser):
 
 def test_only_an_editor_makes_the_projects_view(db, people, shop, browser):
     """Cy, with a sort of her own, has no such item and no route to it in her page; her POST is
-    a 403 naming the rule, and nothing changes."""
+    a 403 naming the rule, and nothing changes. The rule is asked before the sort is read, so
+    a sort that isn't one, or none at all, gets that same 403, not a 400."""
     sign_in(browser, "cy")
     page = choose(browser, shop.workshop, "due:asc")
     assert "Make this the project" not in page and "/view/default" not in page
     before = list(db.read.iterdump())
-    answer = browser.post(f"/p/{shop.workshop}/view/default", {"sort": "due:asc"}, htmx=True)
-    assert answer.status_code == 403
-    assert answer.text == "Only this project's editors can change its default view."
+    for body in ({"sort": "due:asc"}, {"sort": "bogus"}, {}):
+        answer = browser.post(f"/p/{shop.workshop}/view/default", body, htmx=True)
+        assert answer.status_code == 403, (body, answer.status_code, answer.text)
+        assert answer.text == "Only this project's editors can change its default view.", body
     assert list(db.read.iterdump()) == before
 
 

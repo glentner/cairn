@@ -775,7 +775,7 @@ class Smoke:
             for line in said.getvalue().splitlines()
             if line.strip().startswith("ok")
         ]
-        return f"{len(checks)} sorting checks at 1440 and 375 px: {', '.join(checks)}"
+        return f"{len(checks)} sorting checks at {sorting.SIZES} px: {', '.join(checks)}"
 
     # Step 11 -------------------------------------------------------------------------------
 
