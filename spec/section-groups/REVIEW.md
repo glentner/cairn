@@ -78,3 +78,41 @@ None. F1 cites `src/cairn/db/views.py` and a test, and neither is on the high-bl
   its new test. `probe_v05.py` passes at HEAD. The new tests' expectations come from the contract,
   and each guards against passing vacuously.
 - **Gate:** ruff check, ruff format and pytest exit 0 (475 tests). No new issue.
+
+## Review cycle 3 — changes-requested (2026-12-02)
+
+- **Reviewed commit:** 4b869ad, the same content as de02ed5.
+- **Mode:** a scoped check of the team-column integration round, after the restack onto list-sort
+  and then onto main (`e2b054b`).
+- **Evidence:** `.local/review3/`.
+
+**Verified:**
+- R1–R6 and R8–R14 hold for team columns against a real server. The probe passed 121 of 121
+  checks, with an editor and a view-only person, at 1440 and 375 px. API and MCP agree.
+- 21 of 23 mutants are killed. tl8 is equivalent.
+- After the restack, the layout grouped and ungrouped is identical (column heads, row cells and
+  the view menu).
+- The gate passes: 806 tests. The smoke passes all 15 steps.
+
+### [MEDIUM/CONFIRMED] F1: team lanes' order by name is unpinned
+
+- **Where:** `src/cairn/db/grouping.py:140-143` (`_team_lane`). The fixtures are at
+  `tests/test_list_groups.py:90-94` and `tests/test_group_view.py:53-54`.
+- **Failure scenario:**
+  - Mutant tl2 orders team lanes by id, and it survives all 806 tests. Both fixtures create
+    their teams in name order, so id order equals name order.
+  - Teams created out of order (Beta, Ops, alpha, Ops) then come out Beta, Ops, alpha, Ops, both
+    for the team column and the owning team, on the page and in the API.
+- **Routing (the class):** every lane that orders by name is pinned against id order.
+  - Create the fixtures' teams out of name order and show tl2 red with the existing
+    `named_lanes` test.
+  - Check each other name-ordered lane kind (person, owning team) for the same coincidence.
+
+**Coverage note (LOW, not routed):** the branch's R14 test never groups by a team or person
+column. The reviewer's stand-alone `test_r14_team.py` covers it and passes.
+
+**Outside this diff (main's team-field code):** a team cell's pill is clipped without an ellipsis
+at desktop and phone widths. This is seeded separately.
+
+**Ship decision:** this was cycle 3. The maintainer chose a fix plus a quick scoped check
+(2026-12-02).
