@@ -206,6 +206,27 @@ under the lock passed all 17 steps.
 
 ---
 
+## Fit to main (2026-12-02)
+
+Rebased onto `main` after approval, before the PR. `main` had gained the search palette as smoke
+step 17 on port 8797 (and a page for each person), the project dialog's label spacing and an
+example systemd unit, each with its docs. Both sides kept: the smoke runs step 17 then step 18,
+its docstring and ports name both (8796, 8797, 8798), and `AGENTS.md`, `README.md` and
+`docs/architecture.md` say "every step" or list 17 and 18, on 127.0.0.1:8791–8798. `ROADMAP.md`
+Part I's preface reads once: the maintainer's first eight (main's count), with the header fix
+placed after the column widths; R1's "seven" above is the record of its day.
+
+The person page's four row goldens, drawn on `main` before this branch's `.list__task` wrapper,
+were regenerated in their own commit; the only change is that wrapper around each row's task
+cell.
+
+Gate on the fitted tree: the spec-id scan and presence check clean, ruff and format clean, pytest
+4970 tests with no failure or error (one skip: the systemd unit's `systemd-analyze` check, which
+CI's Linux runner runs), step 18 alone on port 8971 passed (9 checks), and the full smoke under
+the lock passed all 18 steps.
+
+---
+
 ## How `code-build` drives this
 
 1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
