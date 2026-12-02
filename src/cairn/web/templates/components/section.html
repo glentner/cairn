@@ -7,15 +7,19 @@
    one lane per value: a full-width header that folds it (the value drawn as it is everywhere,
    and its count), its rows, and an add row that gives a new task the lane's value, shown
    where adding is (`may_change`) and the value can still be set. A grouped section with no
-   tasks has no lanes and draws the plain body. Grouped or not, the rows are drawn by one loop
-   with one body, over the lanes or over one stand-in with no header. #}
+   tasks has no lanes and draws the plain body, whose rows take a dropped row of any value
+   (`data-lane-any`). Grouped or not, the rows are drawn by one loop with one body, over the
+   lanes or over one stand-in with no header. Sections and lanes draw folded from the person's
+   folds (`section_folds`, `lane.folded`), kept on the server; a lane's `data-fold` is what
+   cairn.js posts to fold it. #}
 {% set sid = section.id if section else "" %}
 {% set rows_id = "rows-%s" % (sid or "loose") %}
-<section class="section{% if not section %} section--loose{% endif %}"{% if section %} id="section-{{ sid }}" data-section-id="{{ sid }}"{% endif %}>
+{% set folded = section and section.id in section_folds %}
+<section class="section{% if not section %} section--loose{% endif %}{% if folded %} is-folded{% endif %}"{% if section %} id="section-{{ sid }}" data-section-id="{{ sid }}"{% endif %}>
   {% if section %}
   <header class="section__head">
     {% if may_change %}<span class="grip section__grip" title="Drag to reorder" aria-hidden="true"></span>{% endif %}
-    <button class="section__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-{{ sid }}" aria-label="Collapse {{ section.name }}">
+    <button class="section__toggle" type="button" data-collapse aria-expanded="{{ 'false' if folded else 'true' }}" aria-controls="body-{{ sid }}" aria-label="Collapse {{ section.name }}">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     {% if may_change %}
@@ -36,9 +40,9 @@
     {% set slot = "%s-%s" % (sid or "loose", lane.slot) if lane else none %}
     {% set here_id = "rows-%s" % slot if lane else rows_id %}
     {% if lane %}
-    <div class="lane">
+    <div class="lane{% if lane.folded %} is-folded{% endif %}" data-fold="{{ lane.key }}/{{ lane.slot }}">
       <h3 class="lane__head">
-        <button class="lane__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-{{ slot }}">
+        <button class="lane__toggle" type="button" data-collapse aria-expanded="{{ 'false' if lane.folded else 'true' }}" aria-controls="body-{{ slot }}">
           <svg class="lane__chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="lane__value">{% include "components/lane_value.html" %}</span>
           <span class="lane__count">{{ lane.rows | length }}</span>
@@ -46,7 +50,7 @@
       </h3>
       <div class="lane__body" id="body-{{ slot }}">
     {% endif %}
-    <div class="rows" id="{{ here_id }}"{% if may_change and not list_sorted %} data-sortable-tasks{% endif %} data-section="{{ sid }}"{% if lane %} data-lane="{{ lane.token }}"{% endif %}>
+    <div class="rows" id="{{ here_id }}"{% if may_change and not list_sorted %} data-sortable-tasks{% endif %} data-section="{{ sid }}"{% if lane %} data-lane="{{ lane.token }}"{% elif lanes is not none %} data-lane-any{% endif %}>
       {% for task in (lane.rows if lane else rows) %}{% include "components/task_row.html" %}{% endfor %}
     </div>
     {% if lane %}

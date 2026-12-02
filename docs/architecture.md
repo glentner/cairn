@@ -57,7 +57,7 @@ a fragment that draws task rows settles their answers in its handler (`http.sett
 `editing.can_edit_many`) before it renders; other templates ask the `can_edit(id, "task")`
 global, its arguments in `can_edit`'s order. AGENTS.md § Invariants 2 says which is which.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
-own view of a project's list (its sort and grouping, `routes/views.py`) needs only visibility; a project's
+own view of a project's list (its sort, grouping and folds, `routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,

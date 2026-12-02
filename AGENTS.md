@@ -200,11 +200,12 @@ never remove the old entry. Skills and templates cite this list and never copy i
   a number of statements that doesn't grow with rows: a page that draws more rows adds their ids
   there, never a read in a template. The other templates ask the `can_edit(id, kind)` global as
   they render.
-- **A person's own view of a project's list** (its sort and grouping, kept in
-  `cairn.db.views`) is not a change to the project or a task: setting or resetting it needs only that they can see the
-  project, and writes no activity, which is why its two routes are in the route walk's
-  allow-list. A project's default view is a project change: `editing.require` first, and an
-  activity row on the project.
+- **A person's own view of a project's list** (its sort and grouping, and which sections and
+  lanes they folded, kept in `cairn.db.views`) is not a change to the project or a task:
+  setting, resetting or folding it needs only that they can see the project, and writes no
+  activity, which is why its three routes are in the route walk's allow-list. A project's
+  default view is a project change: `editing.require` first, and an activity row on the
+  project.
 - **An API key carries exactly its owner's rights;** the MCP's tools call the same functions as
   `/api/v1`, as the key's owner. Nothing reaches the database around the rule.
 - **Every change to a project, a task or the shared field library writes activity rows** (who,

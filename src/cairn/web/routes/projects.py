@@ -82,15 +82,27 @@ def list_context(
     grouped: dict[int | None, list[sqlite3.Row]] = defaultdict(list)
     for row in rows:
         grouped[row["section_id"]].append(row)
-    split = grouping.splitter(conn, group, values) if group.grouped else None
+    folds = set(view.values.get(views.GROUP_FOLDS) or [])
+    splitter = grouping.splitter(conn, group, values) if group.grouped else None
+
+    def split(section_id: int | None, part: list[sqlite3.Row]) -> list[grouping.Lane] | None:
+        """A section's lanes, each marked folded from the person's folds; None ungrouped."""
+        if splitter is None:
+            return None
+        lanes = splitter(part)
+        for lane in lanes:
+            lane.folded = f"{section_id or grouping.NONE}/{lane.key}/{lane.slot}" in folds
+        return lanes
+
     parts = [(s, grouped[s["id"]]) for s in sections.of_project(conn, project["id"])]
     choices = ordering.choices(columns)
     group_choices = grouping.choices(columns)
     return {
         "project": project,
         "loose": grouped[None],
-        "loose_lanes": split(grouped[None]) if split else None,
-        "sections": [(s, part, split(part) if split else None) for s, part in parts],
+        "loose_lanes": split(None, grouped[None]),
+        "sections": [(s, part, split(s["id"], part)) for s, part in parts],
+        "section_folds": set(view.values.get(views.SECTION_FOLDS) or []),
         "completed": completed,
         "is_empty": not rows and not parts,
         "here": f"/p/{project['id']}",
@@ -308,6 +320,7 @@ def delete_section(request: Request, db: DB, section_id: FromPath[int]) -> Templ
     editing.require(db.read, request.user, section["project_id"], Action.PROJECT, SECTIONS)
     with db.write() as conn:
         sections.delete(conn, section_id)
+        views.forget_section(conn, section["project_id"], section_id)
         activity.project(
             conn,
             actor(request),

@@ -717,6 +717,7 @@ ALLOWED = {
     ("POST", "/api/v1/auth/token"),
     ("POST", "/p/{project_id:int}/view"),
     ("POST", "/p/{project_id:int}/view/reset"),
+    ("POST", "/p/{project_id:int}/view/fold"),  # your own view of a project: its folds
 }
 # Routes whose rule lets anyone who can see the task through: commenting.
 ANYONE_WHO_SEES = {

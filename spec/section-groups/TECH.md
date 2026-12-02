@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/section-groups
 base: main
-current_phase: P3
+current_phase: P4
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -45,7 +45,7 @@ phases:
   verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest
 - id: P3
   name: Folds on the server, and drag within lanes
-  status: pending
+  status: done
   satisfies:
   - R5
   - R7
@@ -54,7 +54,7 @@ phases:
   - P2
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest
 - id: P4
   name: The browser smoke at desktop and phone widths
@@ -170,6 +170,14 @@ checklists below are the work. `code-build` executes the next actionable phase, 
    sort: the control's menu gained them, which is this phase's change. § Invariants 2's
    own-view bullet and `docs/architecture.md`'s matching line name the grouping now; P3 adds
    the folds.
+4. **(2026-12-01, P3) The fold route's edges, and one more pin.** A `section` that isn't ASCII
+   digits naming a section of this project is a 404, like an unknown id; a bad `folded` or a
+   lane whose grouping isn't the list's (or is `none`), or whose value isn't `none` or ASCII
+   digits, is a 400. `tests/test_group_folds.py` also pins the live-section prune on every fold
+   write (a planted "prune nothing" survived the planned tests, so the test was added), and
+   checks `cairn.js`'s drag groups, `put` function, `ROW_ITEMS` and add-row selector by text;
+   their behaviour in a browser is P4's smoke. `README.md`'s list paragraph names folding
+   here, where folds are drawn.
 
 ---
 
@@ -260,7 +268,7 @@ to edit, and rendering asks the rule no more than ungrouped.
 **Goal:** each person's section and lane folds are kept on the server and drawn on every load,
 for view-only people too; drag stays within lanes of one value.
 
-- [ ] `src/cairn/db/views.py`: `views.mark(conn, project_id, user_id, key, entry, on, *, prune,
+- [x] `src/cairn/db/views.py`: `views.mark(conn, project_id, user_id, key, entry, on, *, prune,
       cap=None)` (read on the write connection, set or unset one entry, run the key's `prune` on
       the writer, keep at most `cap` entries when given, delete the row when empty), with
       `views.live_sections(project_id)` as the fold keys' prune and `views.FOLD_CAP = 500` as
@@ -268,14 +276,14 @@ for view-only people too; drag stays within lanes of one value.
       Amendment); section ids as integers. Also `views.forget_section(conn, project_id,
       section_id)` (exact integer, whole prefix up to `/`). The docstring names `section_folds` and `group_folds` as
       list state.
-- [ ] `routes/views.py`: `POST /p/{id}/view/fold` per PLAN § 2 → Routes (404 for a section not
+- [x] `routes/views.py`: `POST /p/{id}/view/fold` per PLAN § 2 → Routes (404 for a section not
       in the project, 400 for the loose block with no lane, the lane key parsed and its value
       `none` or ASCII digits, 204).
       `routes/projects.py`: `delete_section` calls `views.forget_section` in its write;
       `list_context` reads both fold keys and marks sections and lanes folded.
-- [ ] `components/section.html`: `is-folded` and `aria-expanded` from the store for sections and
+- [x] `components/section.html`: `is-folded` and `aria-expanded` from the store for sections and
       lanes.
-- [ ] `static/js/cairn.js` per PLAN § 2 → `cairn.js`: the fold handler (`.lane, .section`,
+- [x] `static/js/cairn.js` per PLAN § 2 → `cairn.js`: the fold handler (`.lane, .section`,
       optimistic, chained `htmx.ajax` posts from `document.body`, never the toggle; no
       `hx-post`); an `htmx:confirm` hold so a `#view` redraw waits for pending fold posts;
       `cairn:folded` removed once and the `onLoad` re-apply gone; quick-add and `n` open and
@@ -285,12 +293,12 @@ for view-only people too; drag stays within lanes of one value.
       after a drop, hiding a lane at 0, counting `ROW_ITEMS = ":scope > .task-row, :scope >
       .task-branch"` (named once; PLAN § 2 → Amendment); `n` and quick-add take
       `.add-task:not([data-add-subtask])`.
-- [ ] `tests/test_editing.py`: the fold route joins `ALLOWED` as "your own view of a project".
-- [ ] `tests/test_group_folds.py`: PLAN § 6 P3 (R5 posting the rendered tokens, with the
+- [x] `tests/test_editing.py`: the fold route joins `ALLOWED` as "your own view of a project".
+- [x] `tests/test_group_folds.py`: PLAN § 6 P3 (R5 posting the rendered tokens, with the
       ungrouped fold, the 9-and-19 delete, the cap and the value check; R7 with
       `data-sortable-tasks` absent for viewers and while sorted; R12's folding for a view-only
       person).
-- [ ] `AGENTS.md` § Invariants 2: `list-sort`'s bullet on a person's own view names folds too;
+- [x] `AGENTS.md` § Invariants 2: `list-sort`'s bullet on a person's own view names folds too;
       `docs/architecture.md`'s matching line, same commit.
 - **Verify:** `git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest`.
 - **Touches:** `src/cairn/db/views.py`, `src/cairn/web/routes/{views,projects}.py`,

@@ -72,6 +72,9 @@ function step(by) {
   if (paneOpen()) openRow(next);
 }
 
+// A list's add-task rows: a task's (a section's or a lane's), never a subtask's.
+const ADD_ROW = ".add-task:not([data-add-subtask])";
+
 const KEYS = {
   j: () => step(1),
   k: () => step(-1),
@@ -82,10 +85,11 @@ const KEYS = {
     if (tick) tick.click();
   },
   n: () => {
-    const section = selected()?.closest(".section");
-    const input = section?.querySelector(".add-task input[name=title]")
-      || document.querySelector("#view .add-task input[name=title]");
+    const box = selected()?.closest(".lane, .section");
+    const input = box?.querySelector(`${ADD_ROW} input[name=title]`)
+      || document.querySelector(`#view ${ADD_ROW} input[name=title]`);
     if (!input) return;
+    unfoldAround(input);
     input.scrollIntoView({ block: "nearest" });
     input.focus();
   },
@@ -347,38 +351,89 @@ document.addEventListener("htmx:afterRequest", (event) => {
   if (!waiting) document.documentElement.classList.remove("is-loading");
 });
 
-// Sections fold away; the browser remembers which, per section. --------------------------
+// Sections and lanes fold away. The server keeps each person's folds (POST /p/<id>/view/fold)
+// and draws them on every load, on any device; the browser kept them once, and forgets that.
 
-const FOLDED = "cairn:folded";
-
-function folded() {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(FOLDED) || "[]"));
-  } catch {
-    return new Set();
-  }
+try {
+  localStorage.removeItem("cairn:folded");
+} catch {
+  // Storage can be refused (a private window); there is nothing to forget then.
 }
 
-function fold(section, closed) {
-  section.classList.toggle("is-folded", closed);
-  const toggle = section.querySelector("[data-collapse]");
+function fold(box, closed) {
+  box.classList.toggle("is-folded", closed);
+  const toggle = box.querySelector("[data-collapse]");
   if (toggle) toggle.setAttribute("aria-expanded", String(!closed));
 }
+
+// Fold posts go one after another, so quick taps land in order. Each is sent from the body,
+// never the toggle: htmx sends nothing for an element a redraw has taken off the page. While
+// one is on its way, a request that redraws the list waits for it (htmx:confirm below), so
+// the list it draws has the fold.
+let folding = Promise.resolve();
+let foldsPending = 0;
+const heldRedraws = [];
+
+function saveFold(box, closed) {
+  const project = box.closest("[data-project-id]")?.dataset.projectId;
+  if (!project) return;
+  const values = {
+    section: box.closest(".section")?.dataset.sectionId || "",
+    folded: closed ? "1" : "0",
+  };
+  if (box.matches(".lane")) values.lane = box.dataset.fold;
+  foldsPending += 1;
+  folding = folding
+    .then(() => htmx.ajax("POST", `/p/${project}/view/fold`, { source: document.body, swap: "none", values }))
+    .catch(() => {})  // the page stays as tapped; the next load shows what was kept
+    .finally(() => {
+      foldsPending -= 1;
+      if (!foldsPending) heldRedraws.splice(0).forEach((issue) => issue());
+    });
+}
+
+document.addEventListener("htmx:confirm", (event) => {
+  // A question is the soft confirm's to ask; by its answer the fold has landed.
+  if (!foldsPending || event.detail.question || event.detail.target?.id !== "view") return;
+  event.preventDefault();
+  heldRedraws.push(() => event.detail.issueRequest(true));
+});
 
 document.addEventListener("click", (event) => {
   const toggle = event.target.closest("[data-collapse]");
   if (!toggle) return;
-  const section = toggle.closest(".section");
-  const closed = !section.classList.contains("is-folded");
-  fold(section, closed);
-  const ids = folded();
-  if (closed) ids.add(section.dataset.sectionId);
-  else ids.delete(section.dataset.sectionId);
-  try {
-    localStorage.setItem(FOLDED, JSON.stringify([...ids]));
-  } catch {
-    // Storage can be refused (a private window); folding still works on this page.
+  const box = toggle.closest(".lane, .section");
+  const closed = !box.classList.contains("is-folded");
+  fold(box, closed);
+  saveFold(box, closed);
+});
+
+// Open whatever is folded around an element (its lane, then its section), and keep it so.
+function unfoldAround(element) {
+  for (const box of [element.closest(".lane.is-folded"), element.closest(".section.is-folded")]) {
+    if (!box) continue;
+    fold(box, false);
+    saveFold(box, false);
   }
+}
+
+// A lane's count follows its rows after a swap or a drop, and a lane with none goes. A row is
+// one of a lane's direct children, a task's row or the wrapper that holds it and its subtasks,
+// so a subtask is never counted and an open task counts once.
+const ROW_ITEMS = ":scope > .task-row, :scope > .task-branch";
+
+function recount() {
+  document.querySelectorAll("#view .lane").forEach((lane) => {
+    const rows = lane.querySelector(".rows");
+    const count = rows ? rows.querySelectorAll(ROW_ITEMS).length : 0;
+    const shown = lane.querySelector(".lane__count");
+    if (shown) shown.textContent = String(count);
+    lane.hidden = count === 0;
+  });
+}
+
+document.addEventListener("htmx:afterSwap", (event) => {
+  if (event.detail.target?.closest?.("#view")) recount();
 });
 
 // Drag to reorder: rows within and between sections, and sections themselves. ------------
@@ -394,9 +449,20 @@ function neighbours(item, key) {
 }
 
 function dropped(event, url, values) {
-  if (event.from === event.to && event.oldIndex === event.newIndex) return;
+  if (event.from === event.to && event.oldIndex === event.newIndex) return null;
   // The list is the source: the request carries its p= and its CSRF header, and pushes no URL.
-  htmx.ajax("POST", url, { source: event.to, swap: "none", values });
+  return htmx.ajax("POST", url, { source: event.to, swap: "none", values });
+}
+
+// A grouped list's rows drag only among lanes of one value: each lane's Sortable group is
+// named by its value (`data-lane`), and Sortable joins only lists of one name. A grouped
+// section with no tasks has no lanes, so its rows take any task's row; the list then redraws,
+// to put the row in its lane.
+function taskGroup(rows) {
+  if (rows.hasAttribute("data-lane-any")) {
+    return { name: "tasks:any", put: (to, from) => String(from.options.group.name).startsWith("tasks:") };
+  }
+  return rows.dataset.lane ? `tasks:${rows.dataset.lane}` : "tasks";
 }
 
 const DRAG = {
@@ -412,14 +478,19 @@ function sortables(root) {
     if (Sortable.get(rows)) return;
     Sortable.create(rows, {
       ...DRAG,
-      group: "tasks",
+      group: taskGroup(rows),
       handle: ".task-row__grip",
       onEnd: (event) => {
-        dropped(event, `/t/${event.item.dataset.taskId}/move`, {
-          project: event.item.closest("[data-project-id]").dataset.projectId,
+        const project = event.item.closest("[data-project-id]");
+        const sent = dropped(event, `/t/${event.item.dataset.taskId}/move`, {
+          project: project.dataset.projectId,
           section: event.to.dataset.section,
           ...neighbours(event.item, "taskId"),
         });
+        recount();
+        if (sent && event.to.hasAttribute("data-lane-any")) {
+          sent.then(() => htmx.ajax("GET", project.dataset.listUrl, { target: "#view", swap: "innerHTML" }));
+        }
       },
     });
   });
@@ -441,10 +512,6 @@ function sortables(root) {
 htmx.onLoad((root) => {
   if (!root.querySelectorAll) return;
   sortables(root);
-  const ids = folded();
-  root.querySelectorAll(".section[data-section-id]").forEach((section) => {
-    if (ids.has(section.dataset.sectionId)) fold(section, true);
-  });
   markCurrent();
 });
 
@@ -559,14 +626,15 @@ document.addEventListener("htmx:historyRestore", () => {
 });
 
 // Quick-add: the round button on a phone focuses the first add-task row the list shows,
-// opening its section if it was folded, and the keyboard comes up there.
+// opening its lane and its section if they were folded (and keeping them open), and the
+// keyboard comes up there. In a grouped list that row is a lane's, whose header just above
+// names the value it will set.
 document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-quick-add]")) return;
-  const inputs = [...document.querySelectorAll("#view .add-task input[name=title]")];
+  const inputs = [...document.querySelectorAll(`#view ${ADD_ROW} input[name=title]`)];
   const input = inputs.find((each) => each.getClientRects().length) || inputs[0];
   if (!input) return;
-  const section = input.closest(".section.is-folded");
-  if (section) fold(section, false);
+  unfoldAround(input);
   input.focus({ preventScroll: true });
   input.scrollIntoView({ block: "center", behavior: "smooth" });
 });

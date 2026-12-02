@@ -72,6 +72,7 @@ class Lane:
     key: str
     tag: Tag | None
     rows: list[sqlite3.Row] = field(default_factory=list)
+    folded: bool = False  # in this person's view, in this section (the page sets it)
 
     @property
     def value_id(self) -> int | None:
