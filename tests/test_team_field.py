@@ -8,7 +8,8 @@ read it already makes. It is content like any other value, changed under the edi
 These tests pin the schema change that lets a field be a team (version 7, which widens a CHECK
 in place and adds a column, rewriting no stored row), the store's reads and refusals, the
 rights split from the owning team, and the history's lines and restores, on the web, through
-`/api/v1` and through the MCP's field tools and `update_task`.
+`/api/v1` and through the MCP's field tools and `update_task`. They also pin that every type
+that takes an id refuses digits no id can be as it refuses an id nothing has.
 """
 
 # The made-up people and world of tests/test_editing.py are its fixtures, used here by name.
@@ -110,10 +111,18 @@ def test_upgrading_to_7_keeps_every_row(tmp_path, monkeypatch):
         # reloading it.
         early = cairn.db.connect(settings.database)
         assert early.execute("SELECT count(*) FROM field").fetchone()[0] == len(made.fields)
+        with database.write() as writer:  # the one writer, which the migration runs on
+            migrating = writer
+            assert writer.execute("PRAGMA writable_schema").fetchone()[0] == 0
 
         applied = migrate.migrate(database, settings.backups)
 
         assert [m.name for m in applied] == ["007_team_field.sql"]
+        # The writer that ran the edit turns writable_schema off again, and goes on serving
+        # every write with it off: a fresh connection would read off whatever it was left.
+        with database.write() as writer:
+            assert writer is migrating
+            assert writer.execute("PRAGMA writable_schema").fetchone()[0] == 0
         assert [b.name for b in backup.listing(settings.backups) if "pre-v7" in b.name]
         assert database.version == 7
 
@@ -812,6 +821,7 @@ def test_a_team_value_reads_and_writes_through_the_api(client, db, people, world
 BAD_VALUES = [
     ("Nobody", 'No team is called "Nobody".'),
     ("2027", 'No team is called "2027".'),  # digits that are no team's id are a name
+    ("9223372036854775808", 'No team is called "9223372036854775808".'),  # past SQLite's ids
     ("Ops", '2 teams are called "Ops"; give the one you mean by its id.'),
     (99999, NOT_HERE),
     (0, NOT_HERE),
@@ -1118,3 +1128,108 @@ def test_a_team_value_through_the_mcp_is_not_the_owning_team(client, db, people,
     assert tasks.get(db.read, w.owned)["team_id"] == w.volunteers
     assert team_of(db, w.owned, reviewed) == w.volunteers
     assert "Draft the call" in [t["title"] for t in di.call("my_tasks")]
+
+
+# Digits no id can be ------------------------------------------------------------------------
+
+# More digits than `int()` reads (4300), a digit only `isdigit` takes, and one past SQLite's
+# largest integer. Every type that takes an id refuses each as it refuses an id nothing has,
+# in its own words and never with a server error, and nothing changes.
+HUGE = "9" * 5000
+NO_ID = [HUGE, "²", "9223372036854775808"]
+NO_ID_IDS = ["5000 digits", "superscript two", "2 to the 63"]
+WEB_REFUSALS = {
+    "single_select": "That isn't one of this field's options.",
+    "person": "That person isn't here.",
+    "multi_select": "That isn't one of this field's options.",
+    "team": NOT_HERE,
+}
+
+
+def id_fields(db, w) -> dict[str, int]:
+    """A field of each type that takes an id, all shown by Conference: world's Stage, a
+    person field, a multi select with one option, and a team field."""
+    with db.write() as conn:
+        owner = projects.get(conn, w.conference)["owner_id"]
+        made = {}
+        for name, kind in (("Lead", "person"), ("Tags", "multi_select")):
+            made[kind] = fields.create(conn, name=name, type=kind, created_by=owner)
+            fields.add_column(conn, w.conference, made[kind])
+        fields.add_option(conn, made["multi_select"], "Catering", "peach")
+    return {"single_select": w.stage, **made, "team": team_field(db, w.conference)}
+
+
+@pytest.mark.parametrize("raw", NO_ID, ids=NO_ID_IDS)
+def test_the_web_refuses_digits_no_id_can_be(db, people, world, browser, raw):
+    w = world
+    made = id_fields(db, w)
+    sign_in(browser, "ada")
+    before = snapshot(db)
+
+    for kind, field_id in made.items():
+        answer = set_value(browser, w.owned, field_id, raw, p=w.conference)
+        assert answer.status_code == 400, (kind, answer.text[:200])
+        assert answer.text == WEB_REFUSALS[kind], kind
+    toggled = browser.post(
+        f"/t/{w.owned}/fields/{made['multi_select']}/toggle",
+        {"option": raw, "from": "row"},
+        htmx=True,
+    )
+    assert toggled.status_code == 400, toggled.text[:200]
+    assert toggled.text == WEB_REFUSALS["multi_select"]
+    assert snapshot(db) == before  # not a value, not a log row
+
+    # The list a value was set from is a hint beside it: digits no id can be name no list.
+    answer = set_value(browser, w.owned, made["team"], str(w.committee), where="pane", p=raw)
+    assert answer.status_code == 200, answer.text[:200]
+    assert team_of(db, w.owned, made["team"]) == w.committee
+
+
+def _refused_as(kind: str, raw: str, *, listed: bool = False) -> str:
+    """What `/api/v1` and the MCP say after the key: a select's and a team's text is a label
+    or a name, and a multi select's list items are labels; the rest are ids."""
+    if kind == "single_select" or (kind == "multi_select" and listed):
+        return f'no option is labelled "{raw}".'
+    if kind == "team":
+        return f'No team is called "{raw}".'
+    return WEB_REFUSALS[kind]
+
+
+@pytest.mark.parametrize("raw", NO_ID, ids=NO_ID_IDS)
+def test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp(
+    db, people, world, surface, raw
+):
+    """Each refusal names the key it was sent with, reads the same on both surfaces, and
+    leaves the title changed in the same request as it was."""
+    w = world
+    made = id_fields(db, w)
+    ada = surface("ada")
+    before = unchanged(db)
+
+    sent = [(kind, field_id, raw, False) for kind, field_id in made.items()]
+    sent.append(("multi_select", made["multi_select"], [raw], True))
+    for kind, field_id, value, listed in sent:
+        key = fields.get(db.read, field_id).name
+        answer = ada.update_task(w.owned, title="Renamed", fields={key: value})
+        assert not answer.ok, (kind, value)
+        assert answer.error == f"fields: {key}: {_refused_as(kind, raw, listed=listed)}", kind
+        assert answer.status in (400, None)
+    answer = ada.update_task(w.owned, title="Renamed", fields={raw: "Volunteers"})
+    assert answer.error == f"fields: {raw} isn't one of this task's fields."
+    assert answer.status in (400, None)
+
+    assert unchanged(db) == before  # not the title, not a value, not a log row
+    assert tasks.get(db.read, w.owned)["title"] == "Draft the call"
+
+
+def test_digits_that_are_a_teams_id_are_that_team_before_a_name(db, people, world, surface):
+    """Digits that are a team's id name that team, even when another team is called those
+    digits, as an option's digits are its id first."""
+    w = world
+    reviewed = team_field(db, w.conference)
+    named_like_an_id = make_team(db, str(w.committee), colour="sand")
+
+    answer = surface("ada").update_task(w.owned, fields={"Reviewed by": str(w.committee)})
+
+    assert answer.ok, answer.error
+    assert team_of(db, w.owned, reviewed) == w.committee != named_like_an_id

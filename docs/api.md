@@ -165,9 +165,9 @@ share is a 400 naming a key for each that does work (`Name #<id>`, or the id), s
 those. A field in a project you can't see is none of the task's fields, by name or by id. Values
 are typed as a task reads them: text, a number, `YYYY-MM-DD`, a person's id (or the `{id, name}`
 object a task reads back), an option's id or its label (case and extra spaces aside; or the
-`{id, label}` object), a list of them for a multi select (which replaces the set), or a team's
-id, its `{id, name}` object, or its name (case and extra spaces aside; digits that are a team's
-id are that team, as an option's are):
+`{id, label}` object), a list of them for a multi select (which replaces the set), or a
+team's id, its `{id, name}` object, or its name (case and extra spaces aside; digits that are
+a team's id are that team, as an option's are):
 `{"fields": {"Venue": "Hall B", "13": 7, "Stage": "Review", "Tags": ["Catering", 31]}}`. `null`
 clears any value, and `""` clears a text, number, date, date-and-time or person value, as it
 always has; a team's only `null` clears. A key

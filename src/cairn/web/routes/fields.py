@@ -49,8 +49,7 @@ _PANE_URL = re.compile(r"^/t/(\d+)$")
 
 
 def _int(value: str | None) -> int | None:
-    value = (value or "").strip()
-    return int(value) if value.isdigit() else None
+    return fields.parse_id((value or "").strip())
 
 
 def field_or_404(conn: sqlite3.Connection, field_id: int) -> Field:

@@ -116,8 +116,9 @@ deletes it after `backup_keep` newer runs, though § Invariants § 3 says to kee
 
 *Appetite: small*
 
-A field value like `"²"` passes `isdigit()` and then breaks `int()`, so the web and the API
-answer 500 where they should refuse the value.
+Text like `"²"` or 5000 digits passes `isdigit()` and then breaks `int()`. Custom-field values
+refuse it now; a number's places, a task's assignee and owning team, a few routes and the MCP's
+ids still answer 500 where they should refuse it.
 
 **Seed:** [`issues/field-value-id-parse.md`](issues/field-value-id-parse.md)
 

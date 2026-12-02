@@ -509,7 +509,8 @@ def toggle_option(conn: sqlite3.Connection, task_id: int, fld: Field, option_id:
     """
     if fld.type != "multi_select":
         raise Invalid("Only a multi select toggles.")
-    found = option(conn, int(option_id)) if str(option_id or "").strip().isdigit() else None
+    wanted = parse_id(str(option_id or "").strip())
+    found = option(conn, wanted) if wanted is not None else None
     if found is None or found["field_id"] != fld.id:
         raise Invalid("That isn't one of this field's options.")
     removed = conn.execute(
@@ -533,8 +534,8 @@ def _touch(conn: sqlite3.Connection, task_id: int) -> None:
 
 def _option_id(conn: sqlite3.Connection, fld: Field, raw: str) -> int:
     """An active option of this field, by id, or a gentle refusal."""
-    raw = raw.strip()
-    found = option(conn, int(raw)) if raw.isdigit() else None
+    option_id = parse_id(raw.strip())
+    found = option(conn, option_id) if option_id is not None else None
     if found is None or found["field_id"] != fld.id or found["archived_at"]:
         raise Invalid("That isn't one of this field's options.")
     return found["id"]
@@ -567,24 +568,35 @@ def _clean(conn: sqlite3.Connection, fld: Field, raw: str) -> dict[str, Any]:
             return {"option_id": _option_id(conn, fld, raw)}
         case "person":
             row = conn.execute(
-                "SELECT id FROM user WHERE id = ? AND disabled = 0",
-                (int(raw) if raw.isdigit() else -1,),
+                "SELECT id FROM user WHERE id = ? AND disabled = 0", (parse_id(raw),)
             ).fetchone()
             if row is None:
                 raise Invalid("That person isn't here.")
             return {"user_id": row["id"]}
         case "team":
-            # Every team counts: teams are never archived or deleted. Only ASCII digits make
-            # an id ("²" passes `isdigit` but not `int`), and SQLite's integers stop below
-            # 2**63; anything else is no team's id, refused rather than a server error.
-            team_id = int(raw) if raw.isascii() and raw.isdigit() else -1
-            found = conn.execute(
-                "SELECT id FROM team WHERE id = ?", (team_id if team_id < 2**63 else -1,)
-            ).fetchone()
+            # Every team counts: teams are never archived or deleted.
+            found = conn.execute("SELECT id FROM team WHERE id = ?", (parse_id(raw),)).fetchone()
             if found is None:
                 raise Invalid("That team isn't here.")
             return {"team_id": found["id"]}
     raise Invalid("That field can't hold a value.")
+
+
+ID_MAX = 2**63 - 1  # SQLite's largest integer
+
+
+def parse_id(raw: str) -> int | None:
+    """The row id some text names, or None when it can name none, so a caller refuses it as it
+    refuses an id no row has: ASCII digits only ("²" passes `isdigit` but not `int`), leading
+    zeros allowed, up to SQLite's largest integer. The length is checked before `int()`, which
+    raises on more than 4300 digits, an error no route catches."""
+    if not (raw.isascii() and raw.isdigit()):
+        return None
+    digits = raw.lstrip("0") or "0"
+    if len(digits) > len(str(ID_MAX)):
+        return None
+    number = int(digits)
+    return number if number <= ID_MAX else None
 
 
 def parse_number(raw: str, unit: str = "") -> float:

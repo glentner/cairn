@@ -3,7 +3,7 @@ slug: team-field
 title: A custom field that holds a team
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/team-field
 base: main
 current_phase: done
@@ -22,7 +22,7 @@ phases:
   hammerable: false
   hill: uphill
   attempts: 1
-  verify: test -f src/cairn/db/migrations/006_field_activity.sql && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_upgrading_to_7_keeps_every_row tests/test_team_field.py::test_the_migration_fails_whole_when_the_check_doesnt_match tests/test_fields.py::test_a_list_loads_its_values_in_set_queries tests/test_team_field.py::test_team_values_cost_the_same_reads_for_2_and_40_tasks tests/test_team_field.py::test_the_web_refuses_a_team_that_isnt_there tests/test_team_field.py::test_a_team_value_is_not_the_owning_team tests/test_team_field.py::test_a_team_value_is_logged_and_restored tests/test_fixtures.py && grep -q 'Additive only' src/cairn/db/migrations/007_team_field.sql && grep -q 'writable_schema' AGENTS.md
+  verify: test -f src/cairn/db/migrations/006_field_activity.sql && grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_upgrading_to_7_keeps_every_row tests/test_team_field.py::test_the_migration_fails_whole_when_the_check_doesnt_match tests/test_fields.py::test_a_list_loads_its_values_in_set_queries tests/test_team_field.py::test_team_values_cost_the_same_reads_for_2_and_40_tasks tests/test_team_field.py::test_the_web_refuses_a_team_that_isnt_there tests/test_team_field.py::test_a_team_value_is_not_the_owning_team tests/test_team_field.py::test_a_team_value_is_logged_and_restored tests/test_fixtures.py tests/test_team_field.py::test_the_web_refuses_digits_no_id_can_be && grep -q 'Additive only' src/cairn/db/migrations/007_team_field.sql && grep -q 'writable_schema' AGENTS.md && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
 - id: P2
   name: The team field on the web
   status: done
@@ -50,7 +50,8 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_a_team_value_reads_and_writes_through_the_api tests/test_team_field.py::test_a_bad_team_value_is_refused_through_the_api tests/test_team_field.py::test_a_team_value_through_the_api_is_not_the_owning_team tests/test_team_field.py::test_team_value_changes_through_the_api_are_marked && grep -q "a team's id" docs/api.md
+  attempts: 1
+  verify: grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_a_team_value_reads_and_writes_through_the_api tests/test_team_field.py::test_a_bad_team_value_is_refused_through_the_api tests/test_team_field.py::test_a_team_value_through_the_api_is_not_the_owning_team tests/test_team_field.py::test_team_value_changes_through_the_api_are_marked tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name && grep -q "a team's id" docs/api.md && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
 - id: P4
   name: Team fields through the MCP's field tools and update_task
   status: done
@@ -65,7 +66,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
+  verify: grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
 review:
   last_reviewed_commit: ca63cde
   verdict: changes-requested
@@ -216,6 +217,26 @@ Then the code:
     shows every type in `fields.TYPES`, so it gains a team column ("Crew"), set and changed by
     id through the value route and cleared; `stored_rows` reads `team_id`. P2 adds the pill.
 
+- **Remediation (review cycle 1, 2026-12-01).** Reopened for F1 (a value of more than 4300
+  digits answered 500: `int()`'s digit limit) on the web and in the store, and F4
+  (`writable_schema = OFF` unpinned). Touches widen to `src/cairn/web/routes/fields.py`,
+  `ROADMAP.md` and `issues/field-value-id-parse.md`.
+  - [x] `cairn.db.fields.parse_id` reads an id from text: ASCII digits, leading zeros allowed, at
+    most SQLite's largest integer, the length checked before `int()`; `None` for anything else.
+    The person, select, multi-select toggle and team arms use it and refuse what it can't read
+    as they refuse an id no row has, so the person and select 500s `main` has go too.
+    `routes/fields._int` (the list hint beside a value, and the dialog's field) uses it.
+  - [x] `test_the_web_refuses_digits_no_id_can_be`: 5000 digits, `"²"` and 2**63, for a single
+    select, a person, a multi select (set and toggle) and a team: the type's sentence, a 400,
+    and nothing changed; a list hint of those digits doesn't fail a set.
+  - [x] `test_upgrading_to_7_keeps_every_row` reads `writable_schema` on the one writer before and
+    after the migration, and asserts the writer after is the connection the migration ran on.
+  - [x] The seed `issues/field-value-id-parse.md` and its `ROADMAP.md` entry, corrected in place
+    (this cycle's own, not on `main`): the value path is fixed; what it still holds is a
+    number's places, a task's assignee and owning team, three routes and the MCP's `path_id`;
+    the MCP sentence says the MCP sets values and fails with a generic error.
+  - Gate: P1's own plus the new test and P4's additions (P4's amendment says which run stood in).
+
 ## Phase P2 — The team field on the web
 **Satisfies:** R1, R3, R4 · **Depends on:** P1
 **Goal:** a person can make a team field in the dialog, see each value as the team's pill in the
@@ -319,6 +340,24 @@ Then the code:
   The R6 test asserts the prefix and the new sentence, and R5's writes add digits that are a
   team's id. `docs/api.md` folds the team forms into cycle 2's `fields` paragraph.
 
+- **Remediation (review cycle 1, 2026-12-01).** Reopened for F1 through `/api/v1`, F2 (the
+  2**63 bound on digits unpinned) and F3 ("digits are an id first" unpinned).
+  - [x] `write.py`'s `_digits` goes: a field key, a `Name #<id>` key, an option's digits and a
+    team's digits go through `fields.parse_id`, so digits no id can be are a key, a label or a
+    name, and are refused in those words after the key.
+  - [x] `BAD_VALUES` gains `"9223372036854775808"`: a name no team has, through `PATCH` and
+    `update_task`.
+  - [x] `test_digits_that_are_a_teams_id_are_that_team_before_a_name`: a team called the digits of
+    another team's id; the digits name the team with that id, on both surfaces.
+  - [x] `test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp`: the three texts for
+    each id-taking type (and a multi select's list, and a field key): the sentence after the
+    key, the same on both surfaces, and nothing changed, the title included.
+  - [x] P3's own `grep -q "a team's id" docs/api.md` was red on the reviewed commit: P4 rewrapped
+    the paragraph so the phrase broke across lines, and P4's gate doesn't grep `api.md`. The
+    gate's first run stopped there (attempt 1); the paragraph is rewrapped so the phrase sits on
+    one line, the docs' words unchanged, and the gate re-run from the start.
+  - Gate: P3's own plus the new tests and P4's additions.
+
 ## Phase P4 — Team fields through the MCP's field tools and update_task
 **Satisfies:** R2, R5, R6, R7, R8 (their MCP write halves) · **Depends on:** P3
 **Goal:** `create_field` and its route make a team field, `list_fields` and its routes report one
@@ -379,6 +418,19 @@ Then the code:
     tests go through the MCP, since P3's run the same values through `PATCH`.
   - Times: against `mcp-field-tools`' tip (this cycle's own share), on the foreman's word,
     with the plan's `main` figures quoted beside them.
+
+- **Remediation (review cycle 1, 2026-12-01).** Reopened for F1 and F2 through the MCP: the
+  fixes are P3's (`update_task` reaches the same converter), and the new API tests run both
+  surfaces, so this phase adds their node ids to its gate.
+  - [x] P1, P3 and P4 share `tests/test_team_field.py`, `fields.py` and `write.py`, so they commit
+    together. The gate ran once on the final tree: P4's `verify:` byte for byte (the
+    preconditions, lint, the whole suite, the node ids and the smoke, standing in for those
+    steps in P1's and P3's retuned gates), then the steps only P1's or P3's run (the 006
+    precondition, their node-id runs and their greps), each once.
+  - [x] Each pin seen red against its mutant and green without it, on the reviewed tree with the
+    new tests and on the fixed one: the 2**63 bound dropped (F2), a name tried before an id
+    (F3), and `PRAGMA writable_schema = OFF` deleted (F4). The new F1 tests are red on the
+    reviewed tree, 9 of 9.
 
 ---
 
