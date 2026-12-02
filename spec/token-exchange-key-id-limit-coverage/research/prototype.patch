@@ -1,0 +1,142 @@
+diff --git a/tests/test_token_limits.py b/tests/test_token_limits.py
+index b2842e4..3986aaf 100644
+--- a/tests/test_token_limits.py
++++ b/tests/test_token_limits.py
+@@ -11,8 +11,12 @@ The window is driven by a stand-in for the limits' clock, so its edges are exact
+ from __future__ import annotations
+ 
+ import inspect
++import sys
+ import time
++from collections import deque
++from collections.abc import Mapping, Sized
+ from concurrent.futures import ThreadPoolExecutor
++from types import MethodType
+ 
+ import pytest
+ 
+@@ -320,3 +324,124 @@ def test_a_key_whose_slot_was_handed_back_is_swept_cleanly(clock):
+     clock.at(302)
+     assert limit.allow("b")  # the sweep runs over it
+     assert len(limit) == 1
++
++
++# No limit keyed on the key id, at any size ---------------------------------------------------
++#
++# An example only reaches as far as the tries it sends, so a limit on one key id sized above
++# them would pass every test above. The first test below sends wrong tries from many addresses;
++# the other two look at what the exchange keeps and asks, which holds at any size.
++
++ELSEWHERE = 53  # addresses, each sending one wrong try short of its own limit
++
++
++def test_wrong_tries_from_many_addresses_dont_stop_the_right_key(client, key, clock):
++    """Wrong tries for one key id from many addresses, each under its own limit and over a
++    thousand in all, inside one window: the owner still gets a token from a fresh address."""
++    for n in range(ELSEWHERE):
++        address = {"x-forwarded-for": f"203.0.113.{n + 1}"}
++        for _ in range(WRONG_TRIES - 1):
++            miss(client, key.key_id, address)
++    assert exchange(client, key.key_id, key.secret, A).status_code == 200
++
++
++def asked_of_limits(monkeypatch) -> list[tuple[int, str, str]]:
++    """Every (limit, method, key) a `RateLimit` is asked about from here on, in order."""
++    asked: list[tuple[int, str, str]] = []
++    for method in ("allow", "blocked", "forgive"):
++        real = getattr(limits.RateLimit, method)
++
++        def spy(self, key, *rest, _real=real, _method=method):
++            asked.append((id(self), _method, key))
++            return _real(self, key, *rest)
++
++        monkeypatch.setattr(limits.RateLimit, method, spy)
++    return asked
++
++
++def test_the_limits_asked_dont_depend_on_the_key_id(client, db, monkeypatch):
++    """A wrong try and a right one, for two keys of two people, from one address: the limits
++    are asked the same questions both times, so none of them counts per key or per owner,
++    on wrong tries or right ones."""
++    asked = asked_of_limits(monkeypatch)
++    rounds = []
++    for name in ("cy", "di"):
++        made = new_key(db, person(db, name))
++        asked.clear()
++        miss(client, made.key_id, A)
++        assert exchange(client, made.key_id, made.secret, A).status_code == 200
++        rounds.append(list(asked))
++    assert any(key == A["x-forwarded-for"] for _, _, key in rounds[0])  # the spy sees the limit
++    assert rounds[0] == rounds[1]
++
++
++SCALARS = (str, bytes, int, float, bool, type(None))
++
++
++def state_entries(app) -> dict[str, str]:
++    """Every keyed entry in the state Cairn holds, as path -> a fingerprint of its value.
++
++    The walk starts from the globals of Cairn's modules and from the app's `state`, and goes into
++    mappings, sets, lists, tuples and deques, the attributes of objects of Cairn's own classes,
++    the object behind a bound method, and the size of a `functools.cache`. Objects of other
++    libraries are not entered. A scalar is fingerprinted by its value and a container by its size,
++    so an entry "changes" when it is added or its value or size moves."""
++    entries: dict[str, str] = {}
++    seen: set[int] = set()
++    stack: list[tuple[str, object]] = [
++        (name, vars(module))
++        for name, module in list(sys.modules.items())
++        if name == "cairn" or name.startswith("cairn.")
++    ]
++    stack.append(("app.state", app.state))
++
++    def mark(value: object) -> str:
++        if isinstance(value, SCALARS):
++            return repr(value)
++        size = len(value) if isinstance(value, Sized) else ""
++        return f"{type(value).__qualname__}:{size}"
++
++    while stack:
++        where, obj = stack.pop()
++        if isinstance(obj, SCALARS) or id(obj) in seen:
++            continue
++        seen.add(id(obj))
++        if isinstance(obj, Mapping):
++            for key, value in list(obj.items()):
++                entries[f"{where}[{key!r}]"] = mark(value)
++                stack.append((f"{where}[{key!r}]", value))
++        elif isinstance(obj, (set, frozenset, list, tuple, deque)):
++            members = list(obj)
++            entries[where] = mark(obj)
++            for member in members:
++                if isinstance(member, (str, int, tuple)) and not isinstance(member, bool):
++                    entries[f"{where} has {member!r}"] = ""
++            stack += [(f"{where}[]", member) for member in members]
++        elif isinstance(obj, MethodType):
++            stack.append((f"{where}.__self__", obj.__self__))
++        elif callable(getattr(obj, "cache_info", None)):
++            entries[f"{where}()"] = repr(obj.cache_info().currsize)
++        elif type(obj).__module__.startswith("cairn") and hasattr(obj, "__dict__"):
++            stack.append((f"{where}.", vars(obj)))
++    return entries
++
++
++def changed(before: dict[str, str], after: dict[str, str]) -> set[str]:
++    return {path for path, mark in after.items() if before.get(path) != mark}
++
++
++def test_wrong_tries_for_another_key_change_nothing_new_in_memory(client, db):
++    """The same wrong tries from the same addresses, first for one person's key, then for
++    another's: the second round changes nothing in the app's memory that the first left alone.
++    So nothing is kept per key id or per owner, whatever size a limit on it would have. (A count
++    per address and key id together would trip this too; the exchange keeps none.)"""
++    keys = [new_key(db, person(db, name)) for name in ("cy", "di")]
++    snapshots = [state_entries(client.app)]
++    for made in keys:
++        for address in (A, B):
++            for _ in range(2):
++                miss(client, made.key_id, address)
++        snapshots.append(state_entries(client.app))
++    first, second = changed(*snapshots[:2]), changed(*snapshots[1:])
++    assert any(repr(A["x-forwarded-for"]) in path for path in first)  # the walk reaches the limit
++    assert second - first == set()

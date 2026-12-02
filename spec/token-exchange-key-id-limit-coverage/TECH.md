@@ -1,0 +1,172 @@
+---
+slug: token-exchange-key-id-limit-coverage
+title: The suite holds the token exchange to its per-address limit, at any size
+kind: test
+appetite: small
+status: in_progress
+branch: test/token-exchange-key-id-limit-coverage
+base: main
+current_phase: P1
+last_updated: '2026-12-01'
+phases:
+- id: P1
+  name: No limit keyed on the key id, at any size
+  status: pending
+  satisfies:
+  - R1
+  - R2
+  - R3
+  - R4
+  - R5
+  depends_on: []
+  parallel: true
+  hammerable: false
+  hill: uphill
+  verify: sh spec/token-exchange-key-id-limit-coverage/verify/gate.sh full
+review:
+  last_reviewed_commit: ''
+  verdict: none
+  blocked_reason: ''
+  cycle: 0
+---
+
+# TECH.md — The suite holds the token exchange to its per-address limit, at any size
+
+The **context engine and finite-state machine** for building this cycle. The YAML frontmatter
+above is the resume ground-truth (read it from the cycle worktree with
+`uv run --no-project --with pyyaml python "$KB/bin/factory/next_phase.py" spec/token-exchange-key-id-limit-coverage/TECH.md`);
+the per-phase checklist below is the work. `code-build` executes the next actionable phase, runs
+its `verify:` command, updates state via
+`uv run --no-project --with pyyaml python "$KB/bin/factory/set_phase.py" …`, and makes one atomic
+code+state commit.
+
+- **Vision / requirements (locked):** [`GOAL.md`](GOAL.md) — R-IDs are the contract; read
+  Clarifications Q1 (key-id limits only) and Q2 (the 5 s bound, R5).
+- **Authoritative design:** [`PLAN.md`](PLAN.md).
+- **Backing research:** [`research/00-digest.md`](research/00-digest.md) + briefs 01–02, and
+  [`research/prototype.patch`](research/prototype.patch), the drafted tests.
+
+## Frontmatter field reference
+
+- `status` (top): `planned | in_progress | blocked | in_review | done` (`done` is stamped by
+  `code-publish` after confirmation, just before landing — the terminal state of the retained record)
+- `appetite`: `small | big` — caps phase count and build-iteration budget (circuit breaker).
+- `branch`, `base`: the cycle's branch (prefix per GOAL `kind`, from the profile's `branches`) and the
+  profile's `base`.
+- phase `status`: `pending | in_progress | done | blocked`
+- `satisfies`: GOAL R-IDs this phase delivers (traceability anchor for `code-review`).
+- `depends_on`: phase ids that must be `done` first (a phase is actionable only when met).
+- `parallel`: `true` only for genuinely independent, non-coupled work (docs, tests, isolated leaf
+  modules). Any phase touching the profile's `coupled core` is always `false`.
+- `hammerable`: `false` marks a correctness/security phase that scope-hammering must **never** cut.
+- `hill`: `uphill` (still figuring it out) → `crest` (unknowns resolved) → `downhill` (just
+  executing). A phase stuck `uphill` across builds is a raised hand → escalate to the human.
+- `attempts`: durable failed-verify counter (absent = 0), bumped by `set_phase.py --phase P<n>
+  --record-attempt` on every red verify gate; `next_phase.py` warns at ≥3 — the circuit breaker
+  runs on this file, not on session memory.
+- `verify`: the exact command that proves the phase. A gate carrying `$( )` or quoting the calling
+  shell would mangle is set with `set_phase.py --verify-file PATH`, not `--verify`.
+- `review.cycle`: completed review passes, auto-incremented by every `set_phase.py --verdict …`;
+  REVIEW.md's "Cycle {n}" mirrors it and the ≤3-cycle bound is graded against it. `--verdict approved`
+  also clears `review.blocked_reason` unless one is passed explicitly.
+
+## Conventions (apply to every phase)
+
+- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
+  is the constitution. Walk the sections of its § Invariants that this change touches; that is the
+  curated footgun checklist.
+- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
+  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
+  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
+  `landing`. Trailers follow the profile's `branch commits`.
+- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8),
+  and every item the previous cycle's last phase carried for a project-level obligation.
+- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
+  harness, model, and variant.
+- A CLI/feature change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the
+  help text, docs, or generated files it names change **in the same commit**.
+
+---
+
+## Phase P1 — No limit keyed on the key id, at any size
+**Satisfies:** R1, R2, R3, R4, R5 · **Depends on:** —
+**Goal:** three tests in `tests/test_token_limits.py` that turn the suite red for a limit keyed on
+the key id of any size, with nothing under `src/` changed.
+
+- [ ] Add the section from [`research/prototype.patch`](research/prototype.patch) to the end of
+      `tests/test_token_limits.py`, after the sweep tests, with its imports (`sys`;
+      `collections.deque`; `collections.abc.Mapping`, `Sized`; `types.MethodType`). The section
+      comment is named for the behaviour, "No limit keyed on the key id, at any size". Keep the
+      existing tests as they are.
+- [ ] The three tests, by these exact names, since the `time` mode and `verify/plants.py` find
+      them by name:
+      `test_wrong_tries_from_many_addresses_dont_stop_the_right_key` (R1: 53 addresses × 19 wrong
+      tries, 1,007 in all, on the frozen stand-in clock, then 200 from `A`);
+      `test_the_limits_asked_dont_depend_on_the_key_id` (R2: a class-level spy on
+      `RateLimit.allow`, `.blocked` and `.forgive` recording the instance, the method and the key;
+      two people's keys; equal records; a precondition that `A`'s address was asked about);
+      `test_wrong_tries_for_another_key_change_nothing_new_in_memory` (R2: both keys minted first;
+      a walk from `cairn` module globals and `app.state`; what changed in round two must be a
+      subset of what changed in round one; a precondition that round one changed an entry
+      naming `A`'s address). All three are top-level functions, not methods in a class.
+- [ ] Keep the plant harness's sentinel as it is: `test_twenty_unknown_key_ids_stop_that_address`
+      must pass under every plant.
+- [ ] No spec ids in the tests or comments. The `scope` mode scans every line this cycle adds to
+      `src/` and `tests/` for a capital R, P or Q followed by digits as a whole word, and goes red
+      on one.
+- [ ] Nothing under `src/` changes. The `scope` mode lists the changed paths against the base,
+      renames split, and goes red on any path outside `tests/`, `spec/`,
+      `issues/token-exchange-key-id-limit-coverage.md` and `ROADMAP.md`.
+- [ ] Human check, which no gate sees: reread the section comment and the three docstrings against
+      § Invariants 4's wording ("limited by wrong tries, per address … no per-key-id limit").
+      They should read as statements of that clause, in the file's plain voice, worded as
+      hardening.
+- [ ] Deferral ledger: walk this phase's body and the build commit's body for "do not fix here",
+      "known limitation", "left as a follow-up", "deferred" and "out of scope". Each one needs an
+      `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry. PLAN § 5 records
+      the shapes the structural tests don't see as named risks, not deferrals, so none is seeded.
+      If one is, R4's path list must be amended first, as open question 2 says.
+- [ ] Stage by path, as code-build Step 6 says, then run the gate.
+- **Verify:** `sh spec/token-exchange-key-id-limit-coverage/verify/gate.sh full`, after staging.
+  It runs these modes in order and stops at the first red:
+  - `staged`: no unstaged change and no untracked file in `src/` or `tests/`, because `suite` runs
+    the working tree while the other modes read the index.
+  - `suite` (R3): `uv run ruff check . && uv run ruff format --check . && uv run pytest
+    --junitxml=.local/token-exchange-key-id-limit-coverage/suite.xml && uv run python -m
+    tests.browser.smoke`, then stamps the junit file with `git write-tree`. Prints `ok suite`.
+  - `scope` (R4, spec ids): the base is `${GATE_BASE:-$(git merge-base HEAD origin/main)}`. Prints
+    the changed paths, then `ok scope`.
+  - `time` (R5): the tests whose `def test_…` name is in `tests/` now but not at the base, with
+    their junit times (setup + call + teardown) summed from that run. It is red if the junit file's
+    stamp isn't the current tree, if no added tests are found, if one is missing from the junit
+    file, or if the sum is over 5.0 s. Prints each test's time, then `ok time`.
+  - `plants` (R2): `verify/plants.py` on a copy of the staged tree under
+    `.local/token-exchange-key-id-limit-coverage/lab/`.
+    - The unplanted copy must pass `tests/test_token_limits.py`, with the three tests and the
+      sentinel passing.
+    - Each of the 24 plants (eight shapes × 21, 1,000 and 1,000,000) must give exit 1, with the
+      sentinel passing and at least one of the three tests failing.
+    - At 1,000 and above, only the three tests may fail; at 1,000,000, one of the two structural
+      tests must be among them.
+    - Prints `ok plants` and logs to `.local/token-exchange-key-id-limit-coverage/plants.log`.
+  - Then `ok full`. Each mode also runs alone (`gate.sh scope|plants|time|suite`); `time` needs a
+    junit file from `suite` or `full` on the same staged tree. Logs:
+    `.local/token-exchange-key-id-limit-coverage/gate-<mode>.log`.
+
+  Measured on the prototype: about 4–5 min in all. The suite takes 65–110 s, the plants about
+  2 min, and the smoke the rest.
+- **Touches:** `tests/test_token_limits.py`; `spec/token-exchange-key-id-limit-coverage/TECH.md`
+  (state).
+
+---
+
+## How `code-build` drives this
+
+1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
+   `current_phase` pointer is reconciled against them).
+2. Pre-flight: the cycle worktree is clean, on `branch`, and `base` is reachable.
+3. Execute every `[ ]` in the phase (consult `PLAN.md` / `research/` for detail).
+4. Run the phase's `verify:` command — never advance on a checkbox alone.
+5. Amend this file freely if reality diverges (regenerate frontmatter with `set_phase.py`; note the
+   amendment in the commit body). STOP and escalate only on a **`GOAL.md` contradiction**.
+6. Mark the phase `done`, advance `current_phase`, `--touch`; one `[{category}]` commit; stop and report.
