@@ -38,7 +38,8 @@ src/cairn/
     ├── templates/      layouts/, components/ (one partial per component), and views
     └── static/         cairn.css, cairn.js, palette.js (the search palette, Cmd/Ctrl+K), vendored
                         htmx and SortableJS; the mark (cairn.svg),
-                        icons/ (favicon and app icons), fonts/ (Nunito 800 and its OFL)
+                        icons/ (favicon and app icons, and in icons/<colour>/ a copy for each
+                        site colour, drawn by bin/site-icons.py), fonts/ (Nunito 800 and its OFL)
 ```
 
 ## Conventions
@@ -143,8 +144,10 @@ mark opens the sidebar as a drawer, and the pane as a sheet from the right; narr
 under the title, quick-add floating) and the touch rules (44 px targets, 16 px fields, nothing
 only on hover, `env(safe-area-inset-*)` at every edge). A new template is built for both from
 the start. `/manifest.webmanifest`, `/sw.js` and `/offline` (`routes/system.py`) are public;
-the worker precaches only `assets.SHELL`, by `assets.VERSION`, and never a page, a fragment or
-an API answer. A browser session lasts 30 days and renews itself, a day at a time, in one
+the worker precaches only `assets.shell(…)`, by `assets.VERSION`, and never a page, a fragment
+or an API answer. A site's name (`CAIRN_SITE_NAME`) ends every page title and names the installed
+app; its colour (`CAIRN_SITE_COLOUR`) picks the copy of the icons the pages, the manifest and the
+worker name (`assets.icons(colour)`). A browser session lasts 30 days and renews itself, a day at a time, in one
 response hook (`auth/sessions.py` → `renew_session`), with the `session_epoch` check intact.
 
 **Feel.** Colours are the twelve pastel names (`sky`, `lilac`, … `slate`); `{{ name | colour }}`
@@ -172,6 +175,7 @@ uv run python -m tests.browser.smoke [--shots DIR]    # every step, PASS or FAIL
 uv run python -m tests.bench.search                   # search's timings on a full-size database
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
+uv run bin/site-icons.py                              # redraw icons/<colour>/ from icons/
 ```
 
 The browser smokes under `tests/browser/` drive a real headless Chromium through Playwright

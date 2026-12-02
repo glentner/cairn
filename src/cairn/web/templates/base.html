@@ -7,7 +7,7 @@
   <meta charset="utf-8">
   {% include "components/head_meta.html" %}
   <meta name="htmx-config" content='{"defaultSwapStyle": "outerHTML", "globalViewTransitions": true, "scrollIntoViewOnBoost": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
-  <title>{% block title %}Cairn{% endblock %}</title>
+  <title>{% block title %}{{ site_name }}{% endblock %}</title>
   <link rel="preload" href="/static/fonts/nunito-800.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ assets.CSS }}">
   {# The pane's chosen width (B21), before first paint, so it never jumps. #}
