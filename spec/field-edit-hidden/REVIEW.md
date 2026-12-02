@@ -3,9 +3,9 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** cdc69c8  ·  **Base:** main (fe476d5)  ·  **Date:** 2026-12-01
+- **Reviewed commit:** ddbb502  ·  **Base:** main (fe476d5)  ·  **Date:** 2026-12-02
 - **Verdict:** changes-requested
-- **Cycle:** 1 of ≤3
+- **Cycle:** 2 of ≤3 (cycle 1 at cdc69c8, below)
 
 ## Verification run
 
@@ -61,3 +61,33 @@ The evidence is in the worktree's gitignored `.local/review1/`.
 ## Human-gate triggers
 
 None: tests only.
+
+## Review cycle 2 (scoped): ddbb502
+
+The evidence is in `.local/review2/`.
+
+**Closed:** F1 to F4. D13, D15 and all eight planted routes are red, and nothing that cycle 1
+killed survives. D12 and A04 are equivalent.
+
+**Verification:**
+- The live probe gave 3501 answers with 0 problems. The 1236 in-reach answers are identical to
+  base.
+- The gate exits 0: 3230 tests, and the smoke passes all 13 steps.
+- Production code is unchanged since cycle 1.
+
+### [LOW/CONFIRMED] N1: the walk's comments still describe more than it sends
+
+- **Where:** `tests/test_field_reach.py:111-113` (`VARYING`), `:233-242` (the `_form_keys` docstring)
+  and `:263-267` ("What the walk doesn't try").
+- **Failure scenario:** the comments overstate what the walk sends.
+  - **Form keys:** they say the walk sends every key a page sends. It sends the keys the templates
+    name, but not the drag keys `cairn.js` posts, nor query-string keys.
+  - **htmx headers:** they imply htmx's headers, but only `HX-Request` is sent.
+  - **`VARYING`:** it drops `date`, which the test client never sends, so it hides only a `Date`
+    header that a handler sets itself.
+
+  Four planted routes keyed on these survive the walk. That's a deeper layer of a class already
+  pinned, which R7 doesn't name.
+- **Routing:** the same class as F4. Make the three comments say exactly what the walk sends, and
+  drop `VARYING` or say what it would hide. Widening the walk is optional. Whatever stays
+  unwidened is seeded as further hardening.
