@@ -98,9 +98,9 @@ lifespan. Every request carries the API key itself (`Bearer ck_<id>.<secret>`), 
 the token exchange before any MCP; only wrong keys count against `/mcp`'s own limit, per address,
 as at the exchange: a right key costs nothing, and a burst of wrong keys meets the same limit as
 keys sent one at a time (`docs/mcp.md` says how). Each tool calls the same functions as
-`/api/v1` (`api.read`, `api.write`, `api.attachments`, `api.fields`) as the key's owner, so
-visibility and `can_edit` decide and changes log `via_api`. `/mcp` is outside CSRF and the
-session auth; `docs/mcp.md` is its guide.
+`/api/v1` (`api.read`, `api.write`, `api.attachments`, `api.fields`, `api.search`) as the key's
+owner, so visibility and `can_edit` decide and changes log `via_api`. `/mcp` is outside CSRF
+and the session auth; `docs/mcp.md` is its guide.
 
 **Attachments (B22).** A file's bytes live once in `CAIRN_DATA/files/<aa>/<sha256>`
 (`cairn.files.Store`), a `blob` row each; an `attachment` names a blob or carries a link, on a

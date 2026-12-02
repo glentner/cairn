@@ -17,6 +17,8 @@ from litestar.testing import TestClient
 
 from cairn.db import Database, api_keys, comments, projects, tasks, teams, users
 from tests.conftest import index_in_step, make_settings
+from tests.test_field_tools import Api, Mcp
+from tests.test_mcp import Session
 
 GROUPS = ["tasks", "projects", "people", "teams", "comments"]
 EMPTY = {group: {"results": [], "more": False} for group in GROUPS}
@@ -109,6 +111,7 @@ def build(db: Database) -> SimpleNamespace:
         w.repair = task(conn, w.ada, w.old, "Lantern repair")
         projects.archive(conn, w.old)
         w.ladders = comments.add(conn, w.budget, w.zed, "Checked the ladders quietly")
+        w.tides = [comments.add(conn, w.report, w.bo, f"Tide note {n}") for n in range(3)]
         users.set_disabled(conn, w.zed, True)
 
         # The order within a kind: made in the reverse of the order they rank in.
@@ -150,6 +153,23 @@ def token(client: TestClient, db: Database, who: int) -> dict[str, str]:
     return {"Authorization": f"Bearer {answer.json()['access_token']}"}
 
 
+DOORS = ("api", "mcp")
+
+
+def door(client: TestClient, db: Database, name: str, who: int) -> Api | Mcp:
+    """This person's calls through `/api/v1` or the MCP, with a key made for them."""
+    if name == "api":
+        auth = token(client, db, who)
+        return Api(
+            lambda method, url, body=None: client.request(
+                method, f"/api/v1{url}", headers=auth, json=body
+            )
+        )
+    with db.write() as conn:
+        key = api_keys.mint(conn, who, "Search tests")
+    return Mcp(Session(client, f"{key.key_id}.{key.secret}"))
+
+
 @pytest.fixture(scope="module")
 def found(tmp_path_factory) -> Iterator[SimpleNamespace]:
     """The module's world, its app, and each searcher's token: `found.search("bo", "kiosk")`."""
@@ -162,6 +182,10 @@ def found(tmp_path_factory) -> Iterator[SimpleNamespace]:
         index_in_step(db)
         w.client, w.db = client, db
         w.auth = {name: token(client, db, getattr(w, name)) for name in ("ada", "bo", "di")}
+        w.doors = {
+            name: {who: door(client, db, name, getattr(w, who)) for who in ("ada", "bo", "di")}
+            for name in DOORS
+        }
         w.get = lambda who, query: client.get(f"/api/v1/search{query}", headers=w.auth[who])
         w.search = lambda who, q: answer(w.get(who, f"?q={quote(q)}"))
         yield w
@@ -540,3 +564,293 @@ def test_an_excerpt_is_plain_text_around_the_match(found):
     assert "caterer brings the urn" in excerpt  # a link keeps its words
     (start,) = w.search("bo", "plan monday")["tasks"]["results"]
     assert start["excerpt"].startswith("Plan We met on Monday")  # from the top, cleaned
+
+
+# One kind, page by page; and the MCP's tool --------------------------------------------------
+
+KINDS = ["task", "project", "person", "team", "comment"]
+STALE = "cursor: This page token doesn't fit this search; search again without it."
+
+
+@pytest.fixture(params=DOORS)
+def through(request, found):
+    """`through("bo")`: Bo's calls through one door, the API's or the MCP's."""
+    return lambda who: found.doors[request.param][who]
+
+
+def walk(caller, query: str, kind: str, limit: int | None = None) -> list[dict]:
+    """Every page of one kind, following `next` until it is null."""
+    pages, cursor = [], None
+    while True:
+        args = {"kind": kind, "limit": limit, "cursor": cursor}
+        answered = caller.search(query, **{k: v for k, v in args.items() if v is not None})
+        assert answered.ok, answered.error
+        pages.append(answered.data)
+        cursor = answered.data["next"]
+        if cursor is None:
+            return pages
+        assert len(pages) < 60, "a walk that doesn't end"
+
+
+def joined(pages: list[dict]) -> list[dict]:
+    return [hit for page in pages for hit in page["results"]]
+
+
+def test_a_blank_query_keeps_its_shape(found, through):
+    for kind in KINDS:
+        for query in ("", "   ", "?! *"):
+            answered = through("bo").search(query, kind=kind)
+            assert answered.ok and answered.data == {"results": [], "next": None}, kind
+    assert through("bo").search("").data == EMPTY
+
+
+def test_one_kind_pages_with_a_cursor(found, through):
+    w = found
+    bo = through("bo")
+    first = bo.search("gamma delta", kind="task").data
+    assert list(first) == ["results", "next"]
+    assert [h["id"] for h in first["results"]] == w.gamma[:5] and first["next"]
+    six = bo.search("gamma delta", kind="task", limit=6).data
+    assert [h["id"] for h in six["results"]] == w.gamma and six["next"] is None
+    for who, query, kind in (
+        ("bo", "gamma", "task"),
+        ("bo", "lantern", "project"),
+        ("ada", "example", "person"),
+        ("bo", "a", "person"),
+        ("bo", "program", "team"),
+        ("bo", "tide", "comment"),
+        ("ada", "e", "task"),
+    ):
+        caller = through(who)
+        whole = caller.search(query, kind=kind, limit=50).data
+        assert whole["next"] is None and len(whole["results"]) >= 2, (query, kind)
+        for limit in (1, 2, 5):
+            pages = walk(caller, query, kind, limit)
+            assert joined(pages) == whole["results"], (query, kind, limit)
+            assert all(len(p["results"]) == limit for p in pages[:-1])
+    assert len(walk(bo, "gamma", "task")) == 2  # five a page unless asked
+
+
+def test_a_page_goes_on_when_its_last_row_is_hidden(client):
+    """A cursor holds the last row it showed; if that row is trashed, or its project made
+    private, before the next page is asked for, the next page still starts below it."""
+    db = client.app.state.db
+    w = build(db)
+    for name in DOORS:
+        bo = door(client, db, name, w.bo)
+        page = bo.search("gamma delta", kind="task", limit=2).data
+        assert [h["id"] for h in page["results"]] == w.gamma[:2]
+        with db.write() as conn:
+            tasks.trash(conn, w.gamma[1])
+        rest = bo.search("gamma delta", kind="task", limit=2, cursor=page["next"])
+        assert rest.ok and [h["id"] for h in rest.data["results"]] == w.gamma[2:4]
+        with db.write() as conn:
+            tasks.restore(conn, w.gamma[1])
+
+        page = bo.search("lantern", kind="project", limit=1).data
+        assert [h["id"] for h in page["results"]] == [w.walk]
+        with db.write() as conn:
+            conn.execute("UPDATE project SET visibility = 'private' WHERE id = ?", (w.walk,))
+        rest = bo.search("lantern", kind="project", limit=1, cursor=page["next"])
+        assert rest.ok and rest.data == {
+            "results": rest.data["results"],
+            "next": None,
+        }
+        assert [h["id"] for h in rest.data["results"]] == [w.old]
+        with db.write() as conn:
+            conn.execute("UPDATE project SET visibility = 'public' WHERE id = ?", (w.walk,))
+
+
+@pytest.mark.parametrize("name", DOORS)
+def test_hidden_matches_change_no_page(client, name):
+    """Every kind's pages, at limits 1, 2 and 5, walked to the end; then more newer hidden
+    matches than a page holds, of every kind that can be hidden. Bo's walks stay the same, and
+    each is exactly the matches he can see, in order."""
+    db = client.app.state.db
+    with db.write() as conn:
+        ada = person(conn, "ada", "Ada Ash", "ada@example.org", admin=True)
+        bo = person(conn, "bo", "Bo Birch", "bo@example.org")
+        atlas = projects.create(conn, name="Nebula Atlas", owner_id=ada, visibility="public")
+        seen = {"task": [], "project": [atlas], "person": [], "team": [], "comment": []}
+        for n in range(3):
+            made = task(conn, ada, atlas, f"Nebula visible {n}")
+            seen["task"].append(made)
+            seen["comment"].append(comments.add(conn, made, bo, f"nebula said {n}"))
+            seen["person"].append(
+                person(conn, f"neb{n}", f"Nebula Watcher {n}", f"w{n}@example.org")
+            )
+            seen["team"].append(teams.create(conn, name=f"Nebula crew {n}", colour="sky"))
+        for n in range(2):
+            seen["project"].append(
+                projects.create(conn, name=f"Nebula Hall {n}", owner_id=ada, visibility="public")
+            )
+    caller = door(client, db, name, bo)
+
+    def walks() -> dict:
+        return {
+            (kind, limit): walk(caller, "nebula", kind, limit)
+            for kind in KINDS
+            for limit in (1, 2, 5)
+        }
+
+    before = walks()
+    for kind in KINDS:
+        expected = sorted(seen[kind], reverse=True)
+        for limit in (1, 2, 5):
+            assert [h["id"] for h in joined(before[kind, limit])] == expected, (kind, limit)
+    with db.write() as conn:
+        hidden = projects.create(conn, name="Plain", owner_id=ada)
+        shown = projects.create(conn, name="Plainly", owner_id=ada, visibility="public")
+        for n in range(7):
+            projects.create(conn, name=f"Nebula secret {n}", owner_id=ada)
+            secret = task(conn, ada, hidden, f"Nebula hidden {n}")
+            comments.add(conn, secret, ada, f"nebula hidden {n}")
+            trashed = task(conn, ada, shown, f"Nebula trashed {n}")
+            comments.add(conn, trashed, ada, f"nebula on the trash {n}")
+            tasks.trash(conn, trashed)
+            ghost = person(conn, f"nebula{n}", f"Nebula Ghost {n}", f"g{n}@example.org")
+            users.set_disabled(conn, ghost, True)
+            gone = comments.add(conn, seen["task"][0], ada, f"nebula deleted {n}")
+            comments.delete(conn, gone)
+    assert walks() == before
+
+
+def bad(found, who: str = "bo") -> dict[str, tuple[dict, str]]:
+    """Each refused set of arguments, and the parameter the refusal names."""
+    w = found
+    api = w.doors["api"]
+    gamma = api[who].search("gamma", kind="task", limit=1).data["next"]
+    email = api["ada"].search("example", kind="person", limit=1).data["next"]
+    assert gamma and email
+    return {
+        "kind-bogus": ({"query": "gamma", "kind": "bogus"}, "kind"),
+        "kind-plural": ({"query": "gamma", "kind": "tasks"}, "kind"),
+        "kind-capitals": ({"query": "gamma", "kind": "PERSON"}, "kind"),
+        "kind-with-a-blank-query": ({"query": "", "kind": "bogus"}, "kind"),
+        "limit-0": ({"query": "gamma", "limit": 0}, "limit"),
+        "limit-51": ({"query": "gamma", "kind": "task", "limit": 51}, "limit"),
+        "limit-negative": ({"query": "gamma", "limit": -1}, "limit"),
+        "limit-words": ({"query": "gamma", "limit": "abc"}, "limit"),
+        "cursor-garbage": ({"query": "gamma", "kind": "task", "cursor": "!!not one"}, "cursor"),
+        "cursor-version": (
+            {"query": "gamma", "kind": "task", "cursor": "WzIsInRhc2siLCJ4IiwwLDFd"},
+            "cursor",
+        ),
+        "cursor-another-query": ({"query": "echo", "kind": "task", "cursor": gamma}, "cursor"),
+        "cursor-another-kind": ({"query": "gamma", "kind": "project", "cursor": gamma}, "cursor"),
+        "cursor-without-kind": ({"query": "gamma", "cursor": gamma}, "cursor"),
+        "cursor-a-tier-not-yours": (
+            {"query": "example", "kind": "person", "cursor": email},
+            "cursor",
+        ),
+    }
+
+
+BAD = [
+    "kind-bogus",
+    "kind-plural",
+    "kind-capitals",
+    "kind-with-a-blank-query",
+    "limit-0",
+    "limit-51",
+    "limit-negative",
+    "limit-words",
+    "cursor-garbage",
+    "cursor-version",
+    "cursor-another-query",
+    "cursor-another-kind",
+    "cursor-without-kind",
+    "cursor-a-tier-not-yours",
+]
+
+
+@pytest.mark.parametrize("case", BAD)
+def test_bad_arguments_name_the_parameter(found, case):
+    args, parameter = bad(found)[case]
+    by_api = found.doors["api"]["bo"].search(**args)
+    by_mcp = found.doors["mcp"]["bo"].search(**args)
+    assert (by_api.ok, by_api.status) == (False, 400), by_api.data
+    assert by_mcp.ok is False
+    assert by_api.error == by_mcp.error
+    assert by_api.error.startswith(f"{parameter}: "), by_api.error
+    sentences = {
+        "kind": "kind: Pick one of task, project, person, team or comment.",
+        "cursor": STALE,
+    }
+    if parameter in sentences:
+        assert by_api.error == sentences[parameter]
+    elif case != "limit-words":
+        assert by_api.error == "limit: Give a number from 1 to 50."
+
+
+def structured(found, who: str, **arguments) -> dict:
+    """The tool's answer as it came, its keys in the order they were sent."""
+    session = found.doors["mcp"][who].session
+    answered = session.run(lambda s: s.call_tool("search", arguments))
+    return answered.structured_content
+
+
+def test_the_tool_answers_as_the_route_does(found):
+    w = found
+    for who in ("ada", "bo", "di"):
+        api = w.doors["api"][who]
+        for query in ("gamma delta", "kiosk", "a", "example", "zephyr", "ferret", "e", "quill"):
+            route = api.search(query).data
+            assert json.dumps(structured(w, who, query=query)) == json.dumps(route), query
+            for kind in KINDS:
+                route = api.search(query, kind=kind, limit=2).data
+                tool = structured(w, who, query=query, kind=kind, limit=2)
+                assert json.dumps(tool) == json.dumps(route), (who, query, kind)
+        cursor, pages = None, 0
+        while True:
+            more = {"cursor": cursor} if cursor else {}
+            route = api.search("e", kind="task", limit=3, **more).data
+            tool = structured(w, who, query="e", kind="task", limit=3, **more)
+            assert json.dumps(tool) == json.dumps(route)
+            pages += 1
+            if not (cursor := route["next"]):
+                break
+        assert pages > 2
+
+
+def test_search_describes_itself(found):
+    from pathlib import Path
+
+    from cairn.web import mcp
+
+    session = found.doors["mcp"]["bo"].session
+    tools = {t.name: t for t in session.run(lambda s: s.list_tools())}
+    search = tools["search"]
+    assert search.annotations.read_only_hint is True
+    for phrase in (
+        "tasks",
+        "projects",
+        "people",
+        "teams",
+        "comments",
+        "task, project, person, team or comment",
+        "limit",
+        "cursor",
+        "next",
+        "more",
+        "excerpt",
+        "url",
+        "can see",
+    ):
+        assert phrase in search.description, phrase
+    for argument in ("query", "kind", "limit", "cursor"):
+        assert search.input_schema["properties"][argument]["description"], argument
+    assert search.input_schema["required"] == ["query"]
+    assert "search" in mcp.INSTRUCTIONS
+
+    docs = Path(__file__).resolve().parent.parent / "docs"
+    assert "search(query, kind?, limit?, cursor?)" in (docs / "mcp.md").read_text()
+    api_doc = (docs / "api.md").read_text()
+    for phrase in (
+        "GET /search",
+        "newest first",
+        "kind: Pick one of task, project, person, team or comment.",
+        "limit: Give a number from 1 to 50.",
+        STALE,
+    ):
+        assert phrase in api_doc, phrase

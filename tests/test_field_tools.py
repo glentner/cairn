@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from fastmcp.exceptions import ToolError
@@ -97,6 +98,12 @@ class Api:
         project = in_path(arguments.pop("project_id"))
         return self._answer(self.call("POST", f"/projects/{project}/fields", arguments))
 
+    def search(self, query: str | None = None, **arguments: Any) -> Answer:
+        """`GET /search`, the query as `q` and the rest as they are, in the query string."""
+        given = {"q": query, **arguments}
+        sent = "&".join(f"{k}={quote(str(v))}" for k, v in given.items() if v is not None)
+        return self._answer(self.call("GET", f"/search?{sent}"))
+
     def list_fields_as_sent(self, **arguments: Any) -> Answer:
         """The project in the path, if any; anything else as the query, which the route
         ignores."""
@@ -142,6 +149,10 @@ class Mcp:
 
     def list_fields_as_sent(self, **arguments: Any) -> Answer:
         return self._answer("list_fields", **arguments)
+
+    def search(self, query: str | None = None, **arguments: Any) -> Answer:
+        given = {"query": query, **arguments} if query is not None else arguments
+        return self._answer("search", **given)
 
 
 class Surface:

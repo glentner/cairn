@@ -14,7 +14,8 @@ every request from that address is a 429 until the window passes; a right key co
 since a standing connection sends the key on every call.
 
 **Rights.** A tool acts as the key's owner, exactly: the same functions as `/api/v1`
-(`cairn.web.api.read`, `.write`, `.attachments`; `cairn.web.api.fields` for custom fields), so
+(`cairn.web.api.read`, `.write`, `.attachments`; `cairn.web.api.fields` for custom fields;
+`cairn.web.api.search`, imported as `finding`, for the search), so
 visibility (`cairn.db.visibility`) and B19's `can_edit` decide, and every change is in the
 activity log with `via_api`. A refusal is a tool error carrying the API's sentence: "not
 found" for anything missing or invisible, the rule's words for a change the owner may not
@@ -51,10 +52,12 @@ from cairn.db import Database, api_keys, users
 from cairn.db.activity import Actor
 from cairn.db.attachments import Target
 from cairn.db.fields import TYPES
+from cairn.db.search import KINDS
 from cairn.db.tasks import Invalid
 from cairn.db.users import User
 from cairn.web.api import attachments, read, schemas, token, write
 from cairn.web.api import fields as custom
+from cairn.web.api import search as finding
 from cairn.web.filters import COLOURS
 from cairn.web.http import client_ip
 from cairn.web.routes.projects import project_or_404
@@ -99,6 +102,10 @@ another. A task's values are set with update_task(fields=…), by a field's id o
 get_task's field_ids shows it (list_tasks shows only that project's fields); a select's option
 by id or label; a team by id or name. Making or adding a column is for the project's editors,
 and admins; a task's values are its content.
+
+Finding things: search looks across the tasks, projects, people, teams and comments you can
+see by the words they start with. Use it first, rather than reading list after list, then
+get_task for a task in full.
 
 Every id is an integer from these tools. Dates are YYYY-MM-DD. Every change you make is
 recorded in the task's history as made through the API.
@@ -413,6 +420,61 @@ def list_fields(
     if project_id is MISSING or project_id is None:
         return plain(custom.library_for(c.db.read, c.user))
     return plain(custom.columns_for(c.db.read, c.user, path_id(project_id, "project_id")))
+
+
+@tool(read_only=True, as_sent=("kind", "limit", "cursor"))
+def search(
+    query: Annotated[
+        str,
+        Field(description="Words to find, each matched against the start of a word: bud rev."),
+    ],
+    kind: Annotated[
+        str | None,
+        Raw,
+        Field(
+            description="One kind only, a page at a time: task, project, person, team or comment.",
+            json_schema_extra={"enum": list(KINDS)},
+        ),
+    ] = None,
+    limit: Annotated[
+        int | None,
+        Raw,
+        Field(description="Results of each kind, or the page's size with kind: 1 to 50 (5)."),
+    ] = None,
+    cursor: Annotated[
+        str | None,
+        Raw,
+        Field(description="A page's next, for the page after it; the same query and kind."),
+    ] = None,
+) -> dict[str, Any]:
+    """Find the tasks, projects, people, teams and comments you can see, by their words: a
+    task by its title or notes, a project by its name, a person by their display name or
+    username (an admin also by email), a team by its name or description, a comment by its
+    words. Every word must start a word of the result; case and accents are ignored; every
+    character is plain text (no operators). Only what you can see is found, never anything in
+    the trash, a deleted comment or a disabled person; completed tasks and archived projects are
+    found, and marked.
+
+    Without kind: {"tasks", "projects", "people", "teams", "comments"}, each {"results": [...],
+    "more": bool}, up to limit results each (5 unless given); more is true when there are more,
+    which you get by calling again with that kind. With kind, one of
+    task, project, person, team or comment: {"results": [...], "next": ...}; pass next back as
+    cursor, with the same query and kind, for the next page; it is null on the last. Within a
+    kind: matches in a title or name first, open tasks before completed and live projects
+    before archived, then newest first.
+
+    Every result has kind, id, title, excerpt (plain text around the match) and url (the page's
+    path; null for a person, who has no page yet). A task adds homes (the projects you can see
+    it in), completed and parent ({id, title} or null); a project archived and visibility; a
+    person username (and email, to an admin); a comment task ({id, title}) and author
+    ({id, name}). get_task reads a task in full."""
+    c = caller()  # GET /search: the query as q, the rest as its query string takes them
+    given = {k: v for k, v in sent().items() if k in ("kind", "limit", "cursor")}
+    args = convert(given, schemas.SearchArgs)
+    found = finding.search_for(
+        c.db.read, c.user, query, kind=args.kind, limit=args.limit, cursor=args.cursor
+    )
+    return plain(found)
 
 
 def _target(task_id: int | None, project_id: int | None) -> Target:

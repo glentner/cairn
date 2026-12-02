@@ -235,6 +235,39 @@ Within a group, results come in this order:
 
 and ties newest first (the higher `id` first).
 
+### One kind, page by page
+
+`?kind=` (`task`, `project`, `person`, `team` or `comment`) answers that kind alone, a page
+at a time, in the same order: `{"results": […], "next": "…"}`. `next` is a page token: send it
+back as `cursor`, with the same `q` and `kind`, for the page after; it is null on the last.
+`limit` is how many results: of each kind without `kind`, the page's size with it; 5 unless
+given, from 1 to 50. A page answers what you can see when you ask for it, and keeps its place
+while things are added; a row that has gone out of your sight since the last page only means
+the next one starts below it.
+
+```sh
+curl -s -G https://cairn.example.org/api/v1/search -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode 'q=bud rev' -d kind=task -d limit=20
+# {"results": [{"kind": "task", "id": 41, …}, …], "next": "WzEsInRhc2siLCI…"}
+curl -s -G https://cairn.example.org/api/v1/search -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode 'q=bud rev' -d kind=task -d limit=20 -d cursor=WzEsInRhc2siLCI…
+```
+
+An empty `kind=` or `cursor=` is the same as none, and a blank `q` answers the empty shape
+(`{"results": [], "next": null}` with `kind`). Anything else wrong is a **400** naming the
+parameter, and nothing is searched:
+
+```json
+{"error": "kind: Pick one of task, project, person, team or comment."}
+{"error": "limit: Give a number from 1 to 50."}
+{"error": "limit: Expected `int | null`, got `str`"}
+{"error": "cursor: This page token doesn't fit this search; search again without it."}
+```
+
+A page token doesn't fit when it is not one Cairn made, or was made for another `q` or
+`kind`, for another person's search (an admin's, past the people found by name), or is sent
+without `kind`.
+
 ## Writing
 
 ```sh

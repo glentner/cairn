@@ -331,5 +331,21 @@ class Found(Struct):
     comments: Group
 
 
+class Page(Struct):
+    """One kind's results, a page at a time: `next` is what to send as `cursor` for the next
+    page, null on the last."""
+
+    results: list[AnyHit]
+    next: str | None
+
+
+class SearchArgs(Struct, forbid_unknown_fields=True):
+    """The search tool's arguments besides its query, converted as the route's query string."""
+
+    kind: str | None = None
+    limit: int | None = None
+    cursor: str | None = None
+
+
 class Error(Struct):
     error: str

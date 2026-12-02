@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/search
 base: main
-current_phase: P3
+current_phase: P4
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -39,7 +39,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search_upkeep.py tests/test_search.py && grep -qF 'integrity-check' tests/conftest.py
 - id: P3
   name: One kind with paging, and the MCP tool
-  status: pending
+  status: done
   satisfies:
   - R3
   - R8
@@ -230,7 +230,7 @@ files, in this phase's commit, and say so in the commit body.
 the route does; both described well enough to use without the docs.
 
 Tests first, red on `main`:
-- [ ] `tests/test_search.py`, PLAN § 6's P3 rows (`test_hidden_matches_change_no_page`: the
+- [x] `tests/test_search.py`, PLAN § 6's P3 rows (`test_hidden_matches_change_no_page`: the
   differential for each kind at `limit` 1, 2 and 5 and full cursor walks), with `test_field_tools.py`'s `surface`, `Api`
   and `Mcp` each gaining `search(**args)` (the API sends `q`, the MCP `query`).
   `test_the_tool_answers_as_the_route_does` compares the route's JSON with the tool's
@@ -238,25 +238,25 @@ Tests first, red on `main`:
   `test_bad_arguments_name_the_parameter` checks the API's 400 and that both doors' sentence
   starts with the parameter and is the same. `test_the_tool_answers_as_the_route_does` compares
   `json.dumps` of both, unsorted, so key order counts.
-- [ ] `tests/test_mcp.py`: `TOOLS` gains `search` (16).
+- [x] `tests/test_mcp.py`: `TOOLS` gains `search` (16).
 
 The change:
-- [ ] `src/cairn/web/api/search.py`: `kind`, `limit` (5 unless given, 1 to 50), `cursor`
+- [x] `src/cairn/web/api/search.py`: `kind`, `limit` (5 unless given, 1 to 50), `cursor`
   (PLAN § 2 → Arguments, paging and refusals: the format, its version, `qkey`, the five stale
   cases, one sentence), checked before the blank answer; one kind runs its tiers from the
   cursor's. `src/cairn/web/api/schemas.py`: `Page`, `SearchArgs`.
-- [ ] `src/cairn/web/mcp.py`: the `search` tool (PLAN § 2 → The MCP tool): `read_only`,
+- [x] `src/cairn/web/mcp.py`: the `search` tool (PLAN § 2 → The MCP tool): `read_only`,
   `kind`/`limit`/`cursor` as sent through `SearchArgs`, `kind`'s schema `enum`, each argument
   described, the docstring's contents as PLAN lists them; `INSTRUCTIONS` gains search; the
   module docstring names `api.search`.
-- [ ] `tests/browser/smoke.py` step 13: the tool count becomes 16, and `work` calls
+- [x] `tests/browser/smoke.py` step 13: the tool count becomes 16, and `work` calls
   `search(query=<the badges task's first word>)` and checks the task it made comes back in
   `tasks`; the step's summary line says so. Its screenshot keeps its `13-mcp…` name.
-- [ ] Docs in this commit: `docs/api.md` (`kind`, `limit`, `cursor`, `next`, the three 400s and
+- [x] Docs in this commit: `docs/api.md` (`kind`, `limit`, `cursor`, `next`, the three 400s and
   their sentences, a `curl` example); `docs/mcp.md` (a row `search(query, kind?, limit?,
   cursor?)` and a paragraph pointing to `docs/api.md` → Search for the shape);
   `docs/architecture.md`'s MCP paragraph names `api.search`.
-- [ ] For a person (no gate sees these): read `list_tools()`'s `search` entry and
+- [x] For a person (no gate sees these): read `list_tools()`'s `search` entry and
   `INSTRUCTIONS` as a model would, and the new docs paragraphs in the docs' register.
 - **Verify:** the frontmatter's `verify:`: the whole suite, P3's tests and `tests/test_mcp.py` by
   path, the tool's signature in `docs/mcp.md`, the cursor's refusal (`page token`) in `docs/api.md`,
@@ -319,6 +319,10 @@ Judgment calls inside the plan's bounds, made at build (the cycle's gates were p
 | P2 | No change in `src/`: every case of the matrix was green on P1's triggers | The tripwire found no write that slips past them in the whole suite either |
 | P2 | On `main`, the R7 tests are red for want of the search migration (`StopIteration` finding it by suffix) and of `cairn.web.api.search` (imported inside the tests, so the module still collects and the R6 cases are red with the route's 404) | The plan said "red: no route"; these two have no route to call |
 | P2 | The tripwire asks for all five tables only when the database has reached a search migration that exists, so it is green on `main` too | As planned ("a guard rather than a red-first test") |
+| P3 | The smoke's `== 16` pin stands as planned | It counts the MCP's tools, not the smoke's steps: `main` at `c19c1ce` lists 15, and this cycle adds `search`. No sibling's tool or step is assumed |
+| P3 | `test_a_page_goes_on_when_its_last_row_is_hidden` holds PLAN § 6's "a cursor whose row was since trashed, or whose project was made private, answers 200 and continues", apart from `test_one_kind_pages_with_a_cursor` | The case changes data, and the paging test reads the module's shared world; both doors run in it |
+| P3 | The tool takes only `kind`, `limit` and `cursor` as sent, beside `query`; its schema already refuses any other argument (`additionalProperties: false`) | The route ignores unknown query parameters; the tool has no way to receive one |
+| P3 | A cursor whose row id is past SQLite's largest rowid is refused as stale | A forged one would otherwise overflow the bound parameter: a 500, not the planned 400 |
 
 ---
 
