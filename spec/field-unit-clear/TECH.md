@@ -3,7 +3,7 @@ slug: field-unit-clear
 title: A number field's unit can be cleared
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/field-unit-clear
 base: main
 current_phase: done
