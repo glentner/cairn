@@ -14,7 +14,8 @@ src/cairn/
 │   ├── views.py        view settings, per project and person; ordering.py, a list's sort
 │   │                   and grouping.py, its lanes inside each section
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
-│   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts
+│   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts,
+│   │                   and the palette's marks
 │   └── migrations/     001_initial.sql holds the whole schema and its conventions; 009 the search
 │                       index (FTS5) and the triggers that keep it current
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
@@ -82,7 +83,8 @@ trash, deleted comments, disabled people) is read from the base tables when sear
 statement that applies the limit (`cairn.db.search`), so a project going private needs no
 reindex. `api.search.search_for` shapes the answer for `GET /api/v1/search`, the MCP's
 `search` tool and the palette's `GET /palette` (`routes/palette.py`), which marks each title
-and excerpt with FTS5's `highlight()`, the index's tokenizer and the search's own MATCH.
+and excerpt by `cairn.db.search.highlight`: FTS5's `highlight()`, the index's tokenizer and
+the search's own MATCH.
 
 **Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
 thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values

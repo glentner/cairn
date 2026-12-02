@@ -303,6 +303,19 @@ search and the MCP answer it as a person's `url`.
   `src/cairn/web/routes/__init__.py`, `src/cairn/web/templates/palette/results.html`, `AGENTS.md`,
   `docs/architecture.md`, `tests/test_palette.py`.
 
+**Remediation, review cycle 1 (2026-12-02, R1): D1, ruled fix now** (`REVIEW.md` → D1). The
+review approved; no phase is reopened, and the frontmatter keeps `in_review`.
+- [x] The marks read the search's own tokenizer database: `db.search._tokenizer()` declares the
+  `marked` table beside `probe`, and `db.search.highlight(texts, found)` beside `some()` runs the
+  insert, `highlight(marked, 0, char(1), char(2))`, `MATCH some(found)` and delete under the same
+  lock, returning each matched text's place and its highlight. The SQL and the MATCH string are
+  unchanged. The route's `mark()` keeps only the sentinel scrub, the escape and the sentinels'
+  replacement by `<mark>`; `_marker` and the route's `sqlite3`, `threading`, `cache` and
+  `connect` imports are gone. `docs/architecture.md` names `cairn.db.search.highlight`.
+- **Verify:** the R1 gate, on the final tree: lint, format, the full suite (the mark tests in
+  `tests/test_palette.py` unchanged), and `python -m tests.browser.palette` on a free port (its
+  `marks` and `literal text` checks). The smoke is left to CI.
+
 ## Phase P3 — Opening and closing the palette, everywhere
 **Satisfies:** R1, R2, R13 · **Depends on:** P2
 **Goal:** On every app page, at every width, Cmd/Ctrl+K and a visible control open an empty
@@ -468,6 +481,17 @@ tap open one at its URL with history pushed; a failure says so and tries again.
   and PWA tests, the frozen gate's P3 and P4 labels, the smoke last).
 - **Touches:** `src/cairn/web/static/js/palette.js`, `src/cairn/web/static/css/cairn.css`,
   `tests/browser/palette.py`.
+
+**Remediation, review cycle 1 (2026-12-02, R1): O1, ruled fix now** (`REVIEW.md` → O1).
+- [x] `palette.js`: a modified click on a busy list no longer falls through to the link's own
+  action; the click handler checks busy before passing a modified click to the link, and an
+  `auxclick` handler stops a middle click while busy (a middle click fires no `click`). Plain
+  clicks and Enter are unchanged.
+- [x] `stale results inert @wide` gains one Ctrl/Cmd+click on a stale option, and asserts no new
+  tab opened. Red on the reviewed `palette.js` (that assert), green here; a probe with a middle
+  click added was red on a `click`-only guard and green with the `auxclick` handler (from the
+  worktree's ignored scratch, not committed).
+- **Verify:** the R1 gate above, run once for both fixes.
 
 ## Phase P5 — A comment result lands on its comment
 **Satisfies:** R10 · **Depends on:** P4

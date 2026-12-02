@@ -541,8 +541,10 @@ def results_at_wide(page: Page, bo: Page, world: SimpleNamespace, ok, shots) -> 
     page.fill("#palette-box", "program")
     expect(page.locator("#palette-results")).to_have_attribute("aria-busy", "true")
     page.locator("#palette-results a[role=option]").first.click()
+    page.locator("#palette-results a[role=option]").first.click(modifiers=["ControlOrMeta"])
     page.wait_for_timeout(200)
     assert page.evaluate("[location.href, history.length]") == where and is_open(page)
+    assert page.context.pages[-1] == page  # no new tab
     held.release()
     page.wait_for_function("!document.getElementById('palette-results').hasAttribute('aria-busy')")
     ok(

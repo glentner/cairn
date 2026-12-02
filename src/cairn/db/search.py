@@ -69,10 +69,12 @@ def fold(text: str) -> str:
 
 @cache
 def _tokenizer() -> tuple[sqlite3.Connection, threading.Lock]:
-    """A private in-memory table with the index's tokenizer, and the lock that shares it."""
+    """A private in-memory database with the index's tokenizer, and the lock that shares it:
+    `probe` reads a word's tokens, `marked` a text's highlights."""
     conn = connect(":memory:")
     conn.execute(f"CREATE VIRTUAL TABLE probe USING fts5(word, tokenize = '{TOKENIZER}')")
     conn.execute("CREATE VIRTUAL TABLE probe_terms USING fts5vocab(probe, 'instance')")
+    conn.execute(f"CREATE VIRTUAL TABLE marked USING fts5(text, tokenize = '{TOKENIZER}')")
     return conn, threading.Lock()
 
 
@@ -158,6 +160,28 @@ def some(found: list[str]) -> str:
     the words with no other as their prefix are written: the same rows, fewer terms."""
     shortest = [b for b in found if not any(_prefix(a, b) for a in found)]
     return "(" + " OR ".join(map(_phrase, shortest)) + ")"
+
+
+def highlight(texts: list[str], found: list[str]) -> dict[int, str]:
+    """The texts the search's `some(found)` matches, by their place in `texts`, each with every
+    word one of `found` starts between `\x01` and `\x02`: FTS5's own `highlight()` with the
+    index's tokenizer, so a word is marked exactly where the search would match it. A text it
+    doesn't match is left out; the caller keeps the two sentinels out of the texts."""
+    conn, lock = _tokenizer()
+    with lock:
+        try:
+            conn.executemany("INSERT INTO marked (rowid, text) VALUES (?, ?)", enumerate(texts))
+            return dict(
+                conn.execute(
+                    "SELECT rowid, highlight(marked, 0, char(1), char(2)) FROM marked"
+                    " WHERE marked MATCH ?",
+                    (some(found),),
+                )
+            )
+        except sqlite3.Error:  # the search ran this MATCH already; unmarked, never refused
+            return {}
+        finally:
+            conn.execute("DELETE FROM marked")
 
 
 def within(columns: str, match: str) -> str:

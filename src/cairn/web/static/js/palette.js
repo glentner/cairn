@@ -241,13 +241,15 @@
     }
   });
 
-  // A plain click or tap opens an option; a modified or middle click is the link's own.
+  // A plain click or tap opens an option; a modified or middle click is the link's own, but
+  // never while the list is busy: what it shows then is stale.
   list.addEventListener("click", (event) => {
     const option = event.target.closest("[role=option]");
-    if (!option || (option.matches("a") && modified(event))) return;
+    if (!option || (option.matches("a") && modified(event) && !pending())) return;
     event.preventDefault();
     if (!pending()) go(option);
   });
+  list.addEventListener("auxclick", (event) => { if (pending()) event.preventDefault(); });
 
   // Scrolled to within an item of the end, the next page comes.
   list.addEventListener("scroll", () => {

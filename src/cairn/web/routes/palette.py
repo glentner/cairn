@@ -5,24 +5,20 @@
 `PAGE` at a time, `cursor=` taking the next page. It calls the same `search_for` as
 `/api/v1/search` and the MCP tool, so it can never show more than they would, and adds nothing
 of its own but the marks: each title and excerpt with the words a searched word starts in
-`<mark>`, found by FTS5's own `highlight()` with the index's tokenizer and the search's own
-MATCH, so a word is marked exactly where the search would match it. A page token that doesn't
-fit is a bare 400, which the palette swallows; the answer is never cached.
+`<mark>`, found by the search's own `highlight` (FTS5's, with the index's tokenizer and the
+search's own MATCH), so a word is marked exactly where the search would match it. A page token
+that doesn't fit is a bare 400, which the palette swallows; the answer is never cached.
 """
 
 from __future__ import annotations
 
-import sqlite3
-import threading
 from collections.abc import Iterable
-from functools import cache
 
 from litestar import Request, Response
 from litestar.datastructures import CacheControlHeader
 from litestar.response import Template
 from markupsafe import Markup, escape
 
-from cairn.db import connect
 from cairn.db import search as index
 from cairn.db.tasks import Invalid
 from cairn.web.api.schemas import Page
@@ -36,14 +32,6 @@ HEADINGS["comment"] = "Comments"
 _SENTINELS = str.maketrans("\x00\x01\x02", "   ")  # separators to the tokenizer, as a space is
 
 
-@cache
-def _marker() -> tuple[sqlite3.Connection, threading.Lock]:
-    """A private in-memory table with the index's tokenizer, and the lock that shares it."""
-    conn = connect(":memory:")
-    conn.execute(f"CREATE VIRTUAL TABLE marked USING fts5(text, tokenize = '{index.TOKENIZER}')")
-    return conn, threading.Lock()
-
-
 def mark(texts: Iterable[str], found: list[str]) -> dict[str, Markup]:
     """Each text, escaped, with every word one of `found` starts in `<mark>`. The text is
     escaped before the marks go in, so HTML or Markdown in it shows as its characters."""
@@ -51,23 +39,8 @@ def mark(texts: Iterable[str], found: list[str]) -> dict[str, Markup]:
     shown = {text: escape(text) for text in texts}
     if not found or not texts:
         return shown
-    conn, lock = _marker()
-    with lock:
-        try:
-            conn.executemany(
-                "INSERT INTO marked (rowid, text) VALUES (?, ?)",
-                [(i, text.translate(_SENTINELS)) for i, text in enumerate(texts)],
-            )
-            rows = conn.execute(
-                "SELECT rowid, highlight(marked, 0, char(1), char(2)) FROM marked"
-                " WHERE marked MATCH ?",
-                (index.some(found),),
-            ).fetchall()
-        except sqlite3.Error:  # the search ran this MATCH already; unmarked, never refused
-            rows = []
-        finally:
-            conn.execute("DELETE FROM marked")
-    for i, highlighted in rows:
+    marked = index.highlight([text.translate(_SENTINELS) for text in texts], found)
+    for i, highlighted in marked.items():
         html = str(escape(highlighted)).replace("\x01", "<mark>").replace("\x02", "</mark>")
         shown[texts[i]] = Markup(html)
     return shown
