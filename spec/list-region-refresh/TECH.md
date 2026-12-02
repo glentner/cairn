@@ -51,7 +51,7 @@ phases:
   hill: uphill
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''REDRAW_PORT = 8799'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.redraw && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P4
-  name: The redraw measured, and the ledger
+  name: Compressed answers, the redraw measured, and the ledger
   status: pending
   satisfies:
   - R6
@@ -61,7 +61,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f tests/bench/redraw.py && test -f spec/list-region-refresh/MEASURED.md && sh spec/list-region-refresh/verify/gone.sh && sh spec/list-region-refresh/verify/lines.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f tests/bench/redraw.py && test -f spec/list-region-refresh/MEASURED.md && uv run pytest tests/test_compression.py && sh spec/list-region-refresh/verify/gone.sh && sh spec/list-region-refresh/verify/lines.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
   last_reviewed_commit: ''
   verdict: none
@@ -243,7 +243,9 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
       and again dropped back in place, each order equal to a reload's; a pane title committed by
       opening another row with the write slowed (the race); a sidebar navigation during a slowed
       write (the late redraw must not land); under a sort, a title edited with Enter keeps focus
-      at its new place; one width's focus and sort checks rerun with
+      at its new place; ticking and renaming a row leave the address bar on the list (the
+      redraw's `HX-Push-Url: false`; `issues/row-controls-push-url.md` is resolved by it, which
+      the foreman rules on at landing); one width's focus and sort checks rerun with
       `Element.prototype.moveBefore` deleted (`add_init_script`). Before each change a sentinel
       property is set on `#view` and asserted after (a fallback swap replaces the node). Reloads
       load the URL the step navigated to, never one read back from the DOM. Print the merge time
@@ -259,27 +261,42 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
 - **Touches:** `tests/browser/{step10,smoke,redraw,sorting,grouping,subtasks,palette,columns}.py`,
   `AGENTS.md` (Commands: the new step and port).
 
-## Phase P4 — The redraw measured, and the ledger
+## Phase P4 — Compressed answers, the redraw measured, and the ledger
 **Satisfies:** R6, R7 · **Depends on:** P3
-**Goal:** R7's size and server time stated for base and head; the cycle's deferrals recorded.
+**Goal:** the app gzips its answers (GOAL Q5); R7's size and server time stated for base and
+head, raw and compressed; the cycle's deferrals recorded.
+
+- [ ] `src/cairn/web/__init__.py` (high-blast-radius; this change alone signed off by the
+      maintainer, GOAL Q5): `compression_config=CompressionConfig(backend="gzip",
+      gzip_compress_level=6, exclude=[r"^/a/\d+/file$", r"^/api/v1/attachments/\d+/file$",
+      "^/mcp"])` on `Litestar(…)`, and the module docstring says so. Nothing else in the file
+      changes. `docs/deploy.md` says the app compresses its pages itself (behind a proxy that
+      compresses too, nothing changes). Research: `research/05-compression.md`.
+- [ ] `tests/test_compression.py` (~30 lines): an htmx GET of a project's list with
+      `Accept-Encoding: gzip` answers `Content-Encoding: gzip` and `Vary: Accept-Encoding`, and
+      its decoded body equals the answer without `Accept-Encoding`; `GET /a/<id>/file` of an
+      uploaded attachment and a keyed request to `/mcp` carry no `Content-Encoding`.
 
 - [ ] `tests/bench/redraw.py` (on `tests/bench/search.py`'s model): a project of 300 rows in 3
       sections, two field columns, 2 parents' subtask rows open, a pane open; tick one task from
-      its row, alternating done and undone; print p50, p95, bytes and gzip bytes of the answer,
-      and the list and pane loads beside it. It sends both the base's form values and the head's
+      its row, alternating done and undone; print p50, p95 and bytes of the answer with and
+      without `Accept-Encoding: gzip` (on the head the server compresses; on the base, the bench
+      gzips the raw body at level 6 for comparison), and the list and pane loads beside it. It sends both the base's form values and the head's
       `Cairn-List`, so one file runs on either tree.
 - [ ] Run it on the head and on the base (a `git worktree` of `$(git merge-base HEAD
-      origin/main)` under `$TMPDIR`, `PYTHONPATH` at it), and write both tables, the host class,
-      and step 19's merge time to `spec/list-region-refresh/MEASURED.md` for the PR to quote. It
+      origin/main)` under `$TMPDIR`, `PYTHONPATH` at it), and write both tables (raw and
+      compressed size per tick at 300 rows, server time with and without compression), the host
+      class, and step 19's merge time to `spec/list-region-refresh/MEASURED.md` for the PR to
+      quote. It
       is an artifact R7 is graded on, so the orchestrator grades it, not the blind reviewer.
 - [ ] Deferral ledger: walk every earlier phase's body and commit bodies since the plan's last
       commit for "do not fix here", "known limitation", "follow-up", "deferred"; each has an
       `issues/{slug}.md` (from the ISSUE template, `status: unshaped`, `lane: public`) and a
       `ROADMAP.md` entry. Headings and the factory's own amendment lines are not entries.
-- **Verify:** the frontmatter's `verify:` (the bench file and `MEASURED.md` exist; the R6 gates;
-  the full profile verify).
-- **Touches:** `tests/bench/redraw.py`, `spec/list-region-refresh/MEASURED.md`, `issues/`,
-  `ROADMAP.md`.
+- **Verify:** the frontmatter's `verify:` (the bench file and `MEASURED.md` exist; the
+  compression test; the R6 gates; the full profile verify).
+- **Touches:** `src/cairn/web/__init__.py`, `docs/deploy.md`, `tests/test_compression.py`,
+  `tests/bench/redraw.py`, `spec/list-region-refresh/MEASURED.md`, `issues/`, `ROADMAP.md`.
 
 ---
 

@@ -1,6 +1,6 @@
 # PLAN — Answer an edit by redrawing the list and morphing it in, not by routing rows by hand
 
-> **Status:** Draft for review · **Last updated:** 2026-12-02
+> **Status:** Signed off 2026-12-02 (GOAL Q3–Q5 recorded at the sign-off) · **Last updated:** 2026-12-02
 > **Authoritative technical design.** The *how*. Vision/contract is [`GOAL.md`](GOAL.md);
 > the phased executable roadmap is [`TECH.md`](TECH.md). Backing detail is in
 > [`research/`](research/) ([`00-digest.md`](research/00-digest.md) first). Every design element
@@ -12,10 +12,10 @@ A change to a task answers with the page, drawn by the function that draws it on
 its own URL names, and the pane if one is open. One function in `routes/tasks.py`, `redraw`,
 picks that function from the list's URL, and the page merges the answer in one morphing swap of
 `#main` (idiomorph's htmx extension, vendored). Every route that answers a task change returns
-`redraw(…)`, so `_around`, its grid of cases and every out-of-band row copy go, about 355
-production lines, against about 85 added. Four phases: the mechanism on the two commonest
-changes, every other change with the deletions, the smoke's error gate and its new step, then the
-measurement.
+`redraw(…)`, so `_around`, its grid of cases and every out-of-band row copy go, about 370
+production lines, against about 105 added. The app compresses its answers with gzip (GOAL Q5).
+Four phases: the mechanism on the two commonest changes, every other change with the deletions,
+the smoke's error gate and its new step, then compression and the measurement.
 
 ## 2. Design
 
@@ -114,6 +114,18 @@ attachments (`project_clip`), sections, the column dialog, and the chevron (`exp
   and leaves out empty lanes on the move's redraw), the refetch after a drop on an empty grouped
   section (`data-lane-any`: the move's answer is that refetch), and the fold hold.
 
+### Compressed answers (`src/cairn/web/__init__.py`, GOAL Q5)
+
+`create_app` gives the app Litestar's own compression: `CompressionConfig(backend="gzip",
+gzip_compress_level=6, exclude=[…])`, so every HTML and JSON answer over 500 bytes goes out
+gzipped when the client accepts it, the redraw included (~750 KB → ~31 KB at R7's workload).
+Excluded by path, since the middleware compresses streamed bodies too: an attachment's bytes
+(`^/a/\d+/file$`, `^/api/v1/attachments/\d+/file$`, served as they are under § Invariants 6) and
+`/mcp` (FastMCP's mounted app, left as it answers). Nothing in the app streams events, and
+backups have no download route. `docs/deploy.md` says the app compresses its pages itself.
+Contract and paths: [`research/05-compression.md`](research/05-compression.md). The maintainer
+signed off on this change to a high-blast-radius path at the plan sign-off.
+
 ### What a person sees
 
 The list, its head and its columns are drawn whole on every change, so anything the change
@@ -132,9 +144,9 @@ its scroll, an open picker, an unsent draft and a drag survive the merge (R2).
 - **Adds:** one rule: *a change to a task answers with the page, drawn as a load draws it, and
   the page morphs it in*. One function (`redraw`), one layout (`redraw.html`), one vendored
   script.
-- **Cost:** about +95 / −370 production lines under `src/` (vendored script excluded), net about
-  −275: `redraw` ~35, team and person drawers ~8, layouts and handle ~8, assets and base ~4,
-  `cairn.js` ~35, marks and resets ~10; deletions per [`02-inventory`](research/02-inventory.md)
+- **Cost:** about +105 / −370 production lines under `src/` (vendored script excluded), net about
+  −265: `redraw` ~35, team and person drawers ~8, layouts and handle ~8, assets and base ~4,
+  `cairn.js` ~35, marks and resets ~10, compression ~8; deletions per [`02-inventory`](research/02-inventory.md)
   § 2 plus `recount` (~12) and the fold hold (~6).
 - **Case analyses:** `_around`'s grid (event × origin × page × ownership × open rows) is deleted,
   not grown. `redraw` dispatches on the list URL's path to its page's drawer, four entries, plus
@@ -161,14 +173,15 @@ its scroll, an open picker, an unsent draft and a drag survive the merge (R2).
 | R4 | the drawers sort; the morph moves the focused row's node; Enter-committed titles refocused; step 19 under a sort (adds: § 5, Q1) |
 | R5 | the smoke's shared watcher fails every step on any `console.error` or uncaught error but the refusals the step names, and on a lost `#view`; step 19's sentinel catches a silent fallback swap; step 19 walks the five Problem cases |
 | R6 | the deletions above; `verify/gone.sh` and `verify/lines.sh`; § Invariants 8's new rule |
-| R7 | `test_a_redraw_spends_the_same_statements_for_20_rows_and_200` per page; `tests/bench/redraw.py` measured on base and head, both in the PR |
+| R7 | `test_a_redraw_spends_the_same_statements_for_20_rows_and_200` per page; gzip compression of answers (Q5); `tests/bench/redraw.py` measured on base and head, raw and compressed, both in the PR |
 
 ## 3. Invariant gate (AGENTS.md constitution check)
 
-Walked from the GOAL before research and again against this draft. Touched: § 1, § 2, § 6, § 8,
-§ 9, § Conventions. No path on the high-blast-radius list is touched: the headers are set in
-`redraw`, not in `web/http.py`, and `web/__init__.py` is unchanged (trigger 2 does not fire).
-Trigger 3 fires: R5's smoke gate, R1's equivalence test and the line and name gates are
+Walked from the GOAL before research and again against this draft. Touched: § 1, § 2, § 4, § 6,
+§ 7, § 8, § 9, § Conventions. One path on the high-blast-radius list is touched, by the
+sign-off's ruling (GOAL Q5): `src/cairn/web/__init__.py`, for the compression config alone; the
+redraw's headers are set in `redraw`, not in `web/http.py`. Trigger 2 fired with that ruling, and
+its research is [`research/05-compression.md`](research/05-compression.md). Trigger 3 fires: R5's smoke gate, R1's equivalence test and the line and name gates are
 gate-shaped deliverables, so the adversarial review ran (§ 4).
 
 - **§ 1 Visibility** — the list URL comes from the client, so it is checked like a load: a
@@ -179,8 +192,14 @@ gate-shaped deliverables, so the adversarial review ran (§ 4).
   (R7's test holds it). The pane still reads its rights while rendering (the recorded known
   limitation, unchanged). The route walk in `tests/test_editing.py` checks refusals only, so no
   allow-list changes.
+- **§ 4 Auth** (`web/__init__.py`) — the compression config is one more `Litestar(…)` argument;
+  the auth, CSRF, session renewal and exception handlers are untouched, and compression runs on
+  the answers they produce.
 - **§ 6 Attachments** — only the answer of the task-side routes changes; streaming, the size cap,
-  the visibility check and the bytes are untouched.
+  the visibility check and the bytes are untouched, and the byte routes are excluded from
+  compression, so they go out exactly as served today.
+- **§ 7 The MCP** — `/mcp` is excluded from compression; the key check and FastMCP's answers are
+  as they were.
 - **§ 8 The interface** — every URL still loads by itself: no route is added, and the redraw is
   the same drawers a load uses. Built for every width: the morph keeps the phone's sheet and the
   375 px layout (step 19 checks it). The service worker precaches `SHELL` by `VERSION`; the new
@@ -224,7 +243,8 @@ gate-shaped deliverables, so the adversarial review ran (§ 4).
 
 ## 5. Risks & open questions
 
-- **Q1 (for the product owner): R4's "focus follows it" for a task added from a section's add
+- **Q1 — resolved at the sign-off as GOAL Q3** (the add row keeps focus; the new row flashes at
+  its sorted place). As asked: **R4's "focus follows it" for a task added from a section's add
   row.** The morph keeps focus where it is, so an edited row's title, committed with Enter, is
   focused again at the row's sorted place. After an add, focus is in the add row, and today it
   stays there, ready for the next task. Following the new row instead means focusing its title
@@ -234,16 +254,17 @@ gate-shaped deliverables, so the adversarial review ran (§ 4).
   settle, its title focused under a sort). This plan builds the recommendation. **Review grades
   against the GOAL as worded, so the answer must be recorded in the GOAL as a clarification of R4
   at this sign-off, before P1 builds;** if the literal reading stands, P2 adds the ~4 lines.
-- **Q2 (for the product owner): "the page's URL" in R1 and R6** is read as the list's own URL
+- **Q2 — resolved at the sign-off as GOAL Q4** (accepted). As asked: **"the page's URL" in R1
+  and R6** is read as the list's own URL
   (`data-list-url`) plus the open pane's task, not the location bar. With a pane open the bar reads
   `/t/<id>`, and a reload of it forces "Show completed" when the task is completed (R3 says the
   row leaves), draws the task's first home rather than the project on screen, and draws My Tasks
   for a pane opened from a team's or person's page. **Recommendation:** accept the reading and
   record it in the GOAL at sign-off; R1's test compares against the list URL's and the pane URL's
   loads.
-- **Size per tick.** ~750 KB of HTML per change at 300 rows, uncompressed at the origin (the app
-  has no compression; the deploy's edge likely compresses it). R7 sets no bound; the PR states
-  base and head. Making it smaller is a non-goal (a seed if the maintainer wants one).
+- **Size per tick.** ~750 KB of HTML per change at 300 rows, ~31 KB gzipped; taken by the
+  maintainer with compression (GOAL Q5). The PR states base and head, raw and compressed. Making
+  it smaller otherwise stays a non-goal.
 - **The browser's side is unmeasured:** parsing and morphing 310 rows per tick. Step 19 prints
   the merge time at its largest list so the PR can state it beside R7's numbers.
 - **The rebase onto `list-wide-columns`.** Build rebases onto `main` after it lands. Files both
@@ -305,6 +326,10 @@ gate-shaped deliverables, so the adversarial review ran (§ 4).
   redraw landing mid-drag, both dropped elsewhere and dropped back in place; the slow-write race;
   navigation during a slow write (the late redraw must not land). One width runs its focus and
   sort checks with `Element.prototype.moveBefore` deleted (the browsers without it).
+- **Compression** — `tests/test_compression.py`: an htmx list GET with `Accept-Encoding: gzip`
+  answers `Content-Encoding: gzip` and `Vary: Accept-Encoding`, decoding to the same body as
+  without; an attachment's bytes and `/mcp` carry no `Content-Encoding`. The existing suite runs
+  through httpx, which asks for gzip and decodes, so it exercises the middleware everywhere.
 - **R6** — `verify/gone.sh` reads the index: no name of the routing under `src/`; `hx-swap-oob`
   only in the files allowed to keep it (vendored htmx, the admin tables, API keys, an attachment's
   rename, a project's clip, the fragment layout); no route reads `from`, `mine` or `p`, nor

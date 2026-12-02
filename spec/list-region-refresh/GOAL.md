@@ -123,8 +123,9 @@ the answers that used to carry rows the page didn't draw.
   (`task-dependencies`), which build on this cycle after it lands.
 - **The board, graph and TUI views.**
 - **An undo** for completing or trashing a task.
-- **Making the redraw cheaper** than R7's budget: no partial diffing, caching or ETags. If the
-  measurement shows a cost the maintainer won't take, that is a seed.
+- **Making the redraw cheaper** than R7's budget: no partial diffing, caching or ETags (gzip of
+  the answers is in, Q5). If the measurement shows a cost the maintainer won't take, that is a
+  seed.
 
 ## Clarifications
 
@@ -164,6 +165,25 @@ the answers that used to carry rows the page didn't draw.
     R4: under a sort, an edited or added row now takes its sorted place on the redraw instead of
     staying put until the next load. `section-groups`'
     folds and `list-sort`'s store are what a load reads, so a redraw keeps them.
+- **Q3:** R4 says focus follows a task added from a section's add row under a sort. Does focus
+  move to the new task's row wherever it sorts, or stay in the add row? — **A:** The add row
+  keeps focus, ready for the next task; the new row flashes at its sorted place. "Focus follows
+  it" holds for an edited row: its focused title moves with the row. (Not chosen: focus moves to
+  the new row, which ends quick entry under a sort.) (resolved 2026-12-02, maintainer's ruling
+  at plan sign-off)
+- **Q4:** In R1 and R6, is "the page's URL" the address bar? — **A:** No: it is the list's own
+  URL (`data-list-url`, where closing the pane returns) plus the open pane's task. With a pane
+  open the address bar reads `/t/<id>`, and a load of it forces "Show completed" on for a
+  completed task (against R3), draws the task's first project rather than the one on screen, and
+  draws My Tasks for a pane opened from a team's or a person's page. R1's test compares an answer
+  with fresh loads of the list's URL and the pane's URL. (resolved 2026-12-02, maintainer's
+  ruling at plan sign-off)
+- **Q5:** R7's measured cost (about 35 ms and 750 KB of HTML per change at 300 rows): taken, or
+  reduced? — **A:** Taken, with compression: the app compresses its HTML and JSON answers with
+  gzip when the client accepts it, through Litestar's own compression, with attachments' bytes
+  and `/mcp` left as they are. This is the one way the cycle makes an answer cheaper; the
+  non-goal against partial diffing, caching and ETags stands. The PR states each answer's size
+  raw and compressed. (resolved 2026-12-02, maintainer's ruling at plan sign-off)
 
 ## Related materials
 
