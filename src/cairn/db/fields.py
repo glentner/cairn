@@ -142,7 +142,8 @@ def clean_name(name: str | None, what: str = "A field") -> str:
 
 
 def clean_settings(type_: str, data: dict[str, str]) -> dict[str, Any]:
-    """A number's precision (0 to 6 places) and an optional short unit; nothing for the rest."""
+    """A number's whole settings: its precision (0 to 6 places) and an optional short unit,
+    left out when empty, which is how a number has none. Nothing for the other types."""
     if type_ != "number":
         return {}
     raw = str(data.get("precision", "") or "0").strip()
