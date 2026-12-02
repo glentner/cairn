@@ -330,15 +330,27 @@ def list_tasks(
             " for your own view of the list: your sort, else the project's, else manual."
         ),
     ] = None,
+    group: Annotated[
+        str | None,
+        Field(
+            description='The lanes inside each section: "none", "team" (the owning team),'
+            ' "assignee", or "field:<id>" for one of the project\'s single-select, person or'
+            " team columns. Leave it out for your own view of the list: your grouping, else the"
+            ' project\'s, else none; "none" asks for no grouping.'
+        ),
+    ] = None,
 ) -> list[dict[str, Any]]:
     """A project's top-level tasks in the order its list shows them: those in no section, then
     each section's in turn, each section's tasks in your view's order or by the sort given
     (tasks with no value for it last, ties in the manual order). Each task carries section_id
     and section (its place in this project) and the project's custom fields, besides what
-    my_tasks gives."""
+    my_tasks gives. When grouped, each section's tasks run lane by lane and each task carries
+    group, {key, id, name} or null for "No value"."""
     c = caller()
     return plain(
-        read.tasks_of_project(c.db.read, c.user, project_id, completed=include_completed, sort=sort)
+        read.tasks_of_project(
+            c.db.read, c.user, project_id, completed=include_completed, sort=sort, group=group
+        )
     )
 
 

@@ -101,9 +101,11 @@ def task_list(
     task_ids: list[int],
     *,
     in_project: int | None = None,
+    groups: dict[int, schemas.Group | None] | None = None,
 ) -> list[schemas.Task]:
     """Many tasks, in the order given. In a project's list the fields are that project's
-    columns; elsewhere (My Tasks) each task's fields are those of its visible homes."""
+    columns; elsewhere (My Tasks) each task's fields are those of its visible homes. `groups`,
+    for a grouped list, is each task's lane, which it then carries."""
     rows = tasks.get_many(conn, task_ids)
     homes = visibility.visible_homes_of(conn, me.id, task_ids)
     if in_project is not None:
@@ -114,7 +116,14 @@ def task_list(
     field_ids = list({f.id for fs in shown.values() for f in fs})
     values = fields.values_of(conn, task_ids, field_ids)
     return [
-        task(rows[t], homes[t], shown[t], values.get(t, {}), in_project=in_project)
+        task(
+            rows[t],
+            homes[t],
+            shown[t],
+            values.get(t, {}),
+            in_project=in_project,
+            **({"group": groups[t]} if groups is not None else {}),
+        )
         for t in task_ids
     ]
 

@@ -1,5 +1,5 @@
-"""The acceptance smoke: §5 steps 1 to 13, then sorting a list as step 14, in order, in a real
-headless browser.
+"""The acceptance smoke: §5 steps 1 to 13, then sorting a list as step 14 and grouping one as
+step 15, in order, in a real headless browser.
 
     uv run python -m tests.browser.smoke                  # PASS or FAIL per step
     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
@@ -11,10 +11,11 @@ and `cairn restore` through the real command into a second fresh data directory,
 serves. Step 10 is `tests/browser/step10.py`'s phone flow, on its own seeded data. Step 12
 uploads sample files made here from invented content (`tests/samples.py`). Step 13 connects
 FastMCP's own client to the server's `/mcp` over HTTP, with a key minted in the browser. Step
-14 is `tests/browser/sorting.py`, sorting a list at desktop and phone widths, on its own seeded
-data. Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one, 8793
-for the phone, 8794 for sorting. Links are only ever read, never followed: nothing leaves
-127.0.0.1.
+14 is `tests/browser/sorting.py`, sorting a list at desktop and phone widths, and step 15
+`tests/browser/grouping.py`, grouping one into lanes, folding and dragging, each on its own
+seeded data. Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored
+one, 8793 for the phone, 8794 for sorting, 8795 for grouping. Links are only ever read, never
+followed: nothing leaves 127.0.0.1.
 
 The database is only ever read here: for ids, and to confirm what the screens can't show (a
 door's tries left, that removing someone from a team changed no task, a backup's
@@ -50,9 +51,9 @@ from fastmcp.client.transports import StreamableHttpTransport
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
 from tests import samples
-from tests.browser import sorting, step10
+from tests.browser import grouping, sorting, step10
 
-MAIN, RESTORED, PHONE_PORT, SORTING_PORT = 8791, 8792, 8793, 8794
+MAIN, RESTORED, PHONE_PORT, SORTING_PORT, GROUPING_PORT = 8791, 8792, 8793, 8794, 8795
 DESK = {"width": 1440, "height": 960}
 
 ADMIN = {"email": "mara@example.org", "username": "mara", "name": "Mara Quill"}
@@ -777,6 +778,27 @@ class Smoke:
         ]
         return f"{len(checks)} sorting checks at {sorting.SIZES} px: {', '.join(checks)}"
 
+    # Step 15 -------------------------------------------------------------------------------
+
+    def step15(self) -> str:
+        data = self.scratch / "grouping"
+        world = grouping.seed(data)
+        said = io.StringIO()
+        try:
+            with step10.serve(data, GROUPING_PORT) as base, redirect_stdout(said):
+                grouping.grouping(self.browser, base, world, self.shots)
+        except Exception as error:
+            done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
+            raise StepFailed(
+                f"after {len(done)} checks ({done[-1] if done else 'none'}): {error}"
+            ) from error
+        checks = [
+            line.strip().removeprefix("ok").split(":")[0].strip()
+            for line in said.getvalue().splitlines()
+            if line.strip().startswith("ok")
+        ]
+        return f"{len(checks)} grouping checks at 1440 and 375 px: {', '.join(checks)}"
+
     # Step 11 -------------------------------------------------------------------------------
 
     def step11(self) -> str:
@@ -1493,6 +1515,7 @@ def main() -> int:
                 (12, smoke.step12),
                 (13, smoke.step13),
                 (14, smoke.step14),
+                (15, smoke.step15),
             ]
             try:
                 init_and_invite()

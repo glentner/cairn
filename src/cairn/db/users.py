@@ -73,6 +73,11 @@ def everyone(conn: sqlite3.Connection, *, include_disabled: bool = True) -> list
     return [User.from_row(r) for r in rows]
 
 
+def disabled_ids(conn: sqlite3.Connection) -> set[int]:
+    """Everyone disabled: nobody can be given a task or a value as them."""
+    return {r["id"] for r in conn.execute("SELECT id FROM user WHERE disabled = 1")}
+
+
 def count(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT count(*) FROM user").fetchone()[0]
 

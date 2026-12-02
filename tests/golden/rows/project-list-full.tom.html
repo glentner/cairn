@@ -132,7 +132,7 @@
 </svg>
 <span class="view-sort__label">Manual order</span>
 </button>
-<div class="pop pop--menu" popover id="view-9" aria-label="Sort the list">
+<div class="pop pop--menu" popover id="view-9" aria-label="Sort and group the list">
 <div class="picker">
 <div class="picker__row" role="group" aria-label="Due date">
 <span class="picker__label">Due date</span>
@@ -178,6 +178,33 @@
 <span class="picker__label">Stage</span>
 <button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Stage, ascending" title="Stage, ascending">↑</button>
 <button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Stage, descending" title="Stage, descending">↓</button>
+</div>
+<div class="picker__foot picker" role="group" aria-label="Group by">
+<p class="picker__heading">Group by</p>
+<button class="picker__item is-on" type="button" hx-post="/p/9/view" hx-vals='{"group": "none"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">None</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"group": "team"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Owning team</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"group": "assignee"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Assignee</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"group": "field:2"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Stage</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
 </div>
 </div>
 </div>

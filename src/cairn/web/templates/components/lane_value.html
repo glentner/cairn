@@ -1,0 +1,7 @@
+{# A lane's value in its header, drawn as it is everywhere else: an option's or a team's
+   colour pill, a person's avatar and name (their chip, with no actions), or an outlined
+   "No value". Needs `lane` (a grouping.Lane). #}
+{% if not lane.tag %}<span class="pill pill--none">No value</span>
+{% elif lane.tag.kind == "person" %}{% with person={"display_name": lane.tag.name, "colour": lane.tag.colour}, actions=[], short=False %}{% include "components/person_chip.html" %}{% endwith %}
+{% else %}<span class="pill {{ lane.tag.colour | colour }}" title="{{ lane.tag.name }}">{{ lane.tag.name }}</span>
+{% endif %}

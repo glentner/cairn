@@ -9,12 +9,13 @@ knows.
 
 from __future__ import annotations
 
+import itertools
 import sqlite3
 
 from litestar import Request
 from litestar.exceptions import NotFoundException
 
-from cairn.db import fields, ordering, projects, sections, tasks, teams, users
+from cairn.db import fields, grouping, ordering, projects, sections, tasks, teams, users
 from cairn.db.users import User
 from cairn.web.api import schemas, shape
 from cairn.web.http import DB, FromPath, FromQuery, get
@@ -123,8 +124,11 @@ def project_tasks(
     project_id: FromPath[int],
     completed: FromQuery[bool] = False,
     sort: FromQuery[str | None] = None,
+    group: FromQuery[str | None] = None,
 ) -> list[schemas.Task]:
-    return tasks_of_project(db.read, request.user, project_id, completed=completed, sort=sort)
+    return tasks_of_project(
+        db.read, request.user, project_id, completed=completed, sort=sort, group=group
+    )
 
 
 def tasks_of_project(
@@ -134,23 +138,45 @@ def tasks_of_project(
     *,
     completed: bool = False,
     sort: str | None = None,
+    group: str | None = None,
 ) -> list[schemas.Task]:
     """A project's top-level tasks in the order the list shows them: those with no section,
-    then each section's in turn, each section's tasks by `sort` (`cairn.db.ordering`), else
-    in the caller's own view of the list. A given sort orders this answer only; it is never
-    stored."""
+    then each section's in turn; inside a section, by lane when the list is grouped
+    (`cairn.db.grouping`), and by `sort` (`cairn.db.ordering`). Without a sort or a group,
+    the caller's own view of the list. A given sort or group orders this answer only; neither
+    is ever stored. A grouped answer gives each task its `group`; an ungrouped one gives none."""
     project_or_404(conn, me, project_id)
     columns = fields.columns(conn, project_id)
     if sort is None:
         by, _ = ordering.current(conn, project_id, me.id, columns)
     else:
         by = ordering.parse(sort, columns)
+    if group is None:
+        lanes_by, _ = grouping.current(conn, project_id, me.id, columns)
+    else:
+        lanes_by = grouping.parse(group, columns)
     rows = tasks.for_project(conn, project_id, completed=completed)
+    values = None
+    if lanes_by.field is not None:
+        values = fields.values_of(conn, [r["id"] for r in rows], [lanes_by.field.id])
     rows = ordering.ordered(conn, rows, by, columns)
     order = [None] + [s["id"] for s in sections.of_project(conn, project_id)]
     rank = {section_id: i for i, section_id in enumerate(order)}
     rows = sorted(rows, key=lambda r: rank.get(r["section_id"], len(order)))  # stable
-    return shape.task_list(conn, me, [r["id"] for r in rows], in_project=project_id)
+    if not lanes_by.grouped:
+        return shape.task_list(conn, me, [r["id"] for r in rows], in_project=project_id)
+    split = grouping.splitter(conn, lanes_by, values or {})
+    laned: list[sqlite3.Row] = []
+    groups: dict[int, schemas.Group | None] = {}
+    for _, section_rows in itertools.groupby(rows, key=lambda r: r["section_id"]):
+        for lane in split(list(section_rows)):
+            laned.extend(lane.rows)
+            tag = lane.tag
+            for r in lane.rows:
+                groups[r["id"]] = (
+                    schemas.Group(key=lane.key, id=tag.id, name=tag.name) if tag else None
+                )
+    return shape.task_list(conn, me, [r["id"] for r in laned], in_project=project_id, groups=groups)
 
 
 @get("/tasks/{task_id:int}")

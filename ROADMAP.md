@@ -149,6 +149,24 @@ project default its editors set and a per-person choice kept on the server.
 
 **Seed:** [`issues/list-sort.md`](issues/list-sort.md)
 
+### Groups inside sections, as collapsible swim lanes
+
+*Appetite: big*
+
+A section can't be split by who does the work, which team owns it, or a stage field, and folded
+sections live only in one browser.
+
+**Seed:** [`issues/section-groups.md`](issues/section-groups.md)
+
+### Group a list by a team field
+
+*Appetite: small*
+
+A team column can't be a list's grouping yet: the team field type and grouping land in separate
+cycles, and the second of them adds it.
+
+**Seed:** [`issues/group-by-team-field.md`](issues/group-by-team-field.md)
+
 ## Part II: next
 
 Small features a team will want soon.

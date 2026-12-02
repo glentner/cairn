@@ -32,6 +32,7 @@ from cairn.db import (
     comments,
     editing,
     fields,
+    grouping,
     projects,
     sections,
     tasks,
@@ -232,7 +233,12 @@ def task_view(
 def add_task(
     request: Request, db: DB, project_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """The add-task row: a new task at the end of its section, answered as its row."""
+    """The add-task row: a new task at the end of its section, answered as its row.
+
+    A grouped list's lane sends its grouping (`group`) and its value's id (`value`), and the
+    task is made with that value, asked of the rule on the new task inside the same write, so a
+    refusal leaves no task behind; the value is logged after "created". "No value" sends no
+    value, and sets nothing."""
     project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, TASKS)
     section_id = _int(data.get("section"))
@@ -243,7 +249,12 @@ def add_task(
         if section is None:
             raise NotFoundException()
     try:
+        group = None
+        if "group" in data:
+            group = grouping.parse(data["group"], fields.columns(db.read, project_id))
+        value = (data.get("value") or "").strip()
         with db.write() as conn:
+            who = actor(request)
             task_id = tasks.create(
                 conn,
                 title=data.get("title", ""),
@@ -251,7 +262,9 @@ def add_task(
                 project_id=project_id,
                 section_id=section_id,
             )
-            created(conn, actor(request), task_id, project_id)
+            created(conn, who, task_id, project_id)
+            if group is not None and group.grouped and value:
+                _give_lane_value(conn, request.user, who, task_id, group, value)
     except tasks.Invalid as error:
         return _refuse(error)
     settle(request, tasks=[task_id], project=project_id)
@@ -372,6 +385,7 @@ def settle_rows(request: Request, context: dict[str, Any], *task_ids: int | None
 
 
 TASKS = "its tasks"
+VALUES = "this task's fields"
 CONTENT = ("title", "notes", "start_date", "due_date", "due_time")
 ASSIGNMENTS = {"assignee_id": "who this task is assigned to", "team_id": "this task's team"}
 
@@ -387,6 +401,36 @@ def require_changes(
     for key, what in ASSIGNMENTS.items():
         if key in changes:
             editing.require(conn, me, task_id, Action.ASSIGN, what)
+
+
+def _give_lane_value(
+    conn: sqlite3.Connection,
+    me: User,
+    who: activity.Actor,
+    task_id: int,
+    group: grouping.Group,
+    value: str,
+) -> None:
+    """Give a task just made in a lane the lane's value, as editing it would: asked of the rule
+    on the task (assigning, or its content for a field), then stored and logged."""
+    if group.field is None:
+        changes = {"team_id" if group.key == "team" else "assignee_id": value}
+        require_changes(conn, me, task_id, changes)
+        activity.task_edits(
+            conn, who, tasks.get(conn, task_id), tasks.update(conn, task_id, changes)
+        )
+        return
+    fld = group.field
+    editing.require(conn, me, task_id, Action.TASK, VALUES)
+    fields.set_value(conn, task_id, fld, value)
+    activity.task(
+        conn,
+        who,
+        task_id,
+        f"field:{fld.id}",
+        None,
+        activity.raw(fld, fields.value(conn, task_id, fld.id)),
+    )
 
 
 def created(conn: sqlite3.Connection, who: activity.Actor, task_id: int, project_id: int) -> None:

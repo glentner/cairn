@@ -717,6 +717,7 @@ ALLOWED = {
     ("POST", "/api/v1/auth/token"),
     ("POST", "/p/{project_id:int}/view"),
     ("POST", "/p/{project_id:int}/view/reset"),
+    ("POST", "/p/{project_id:int}/view/fold"),  # your own view of a project: its folds
 }
 # Routes whose rule lets anyone who can see the task through: commenting.
 ANYONE_WHO_SEES = {
@@ -804,6 +805,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         "type": "text",
         "url": "https://example.org/c",
         "sort": "due:asc",
+        "group": "assignee",
     }
     v1 = "/api/v1"
     bodies = {  # a body each API write would take, were it allowed
@@ -872,3 +874,34 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         ("DELETE", "/api/v1/comments/{comment_id:int}"),
     ):
         assert comment_route in checked
+
+
+def test_a_project_editor_may_set_every_grouped_value_on_a_task_they_add(db):
+    """B19 as a lane's add row relies on it: for every person of the rights matrix and every
+    project and Inbox, being able to change the project (which adding a task needs) is
+    exactly being able to assign, and to set the content of, a task just made there. The list
+    shows a lane's add row from the project answer alone; a rule that splits the two fails
+    here, beside the rule, before a page can offer a row the route would refuse."""
+    from tests.test_row_html import matrix
+
+    world = matrix(db)
+    homes = {**world.projects, **{f"inbox-{p}": i for p, i in world.inboxes.items()}}
+    with db.write() as conn:
+        made = {
+            name: tasks.create(
+                conn,
+                title=f"New in {name}",
+                created_by=projects.get(conn, project)["owner_id"],
+                project_id=project,
+            )
+            for name, project in homes.items()
+        }
+    checked = 0
+    for person, user in world.people.items():
+        for name, project in homes.items():
+            may_add = editing.can_edit(db.read, user, project, Action.PROJECT)
+            for action in (Action.ASSIGN, Action.TASK):
+                got = editing.can_edit(db.read, user, made[name], action)
+                assert got == may_add, (person, name, action)
+            checked += may_add
+    assert checked >= len(world.people)  # someone may add almost everywhere: not vacuous

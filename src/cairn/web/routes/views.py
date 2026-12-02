@@ -1,13 +1,14 @@
-"""How a person sees a project's list: their own sort, kept on the server, and the project's
-default view, which its editors set.
+"""How a person sees a project's list: their own sort and grouping, kept on the server, and the
+project's default view, which its editors set.
 
-A person's own view is theirs alone (`cairn.db.views`): picking, changing or clearing a sort,
-or going back to the project's view, needs only that they can see the project, changes no one
-else's list and writes no activity, because it changes nothing about the project. Making a sort
-(or the manual order) the project's view is a change to the project: it asks `cairn.db.editing`
-first, is refused with a 403 naming the rule, and writes one activity row in the same
-transaction. Every route asks `cairn.db.visibility` before anything else, so a project the
-person can't see answers 404 like one that doesn't exist.
+A person's own view is theirs alone (`cairn.db.views`): picking, changing or clearing a sort or
+a grouping, or going back to the project's view, needs only that they can see the project,
+changes no one else's list and writes no activity, because it changes nothing about the
+project. Making a sort (or the manual order) and a grouping the project's view is a change to
+the project: it asks `cairn.db.editing` first, is refused with a 403 naming the rule, and
+writes one activity row per setting that changed, in the same transaction. Every route asks
+`cairn.db.visibility` before anything else, so a project the person can't see answers 404
+like one that doesn't exist.
 
 Each answers with the list as the page shows it now (`current_list`), which the column routes
 in `routes/fields.py` use too.
@@ -21,10 +22,12 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from litestar import Request, Response
+from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import activity, editing, fields, ordering, tasks, views, visibility
+from cairn.db import activity, editing, fields, grouping, ordering, tasks, views, visibility
 from cairn.db.editing import Action
+from cairn.db.grouping import Group
 from cairn.db.ordering import Sort
 from cairn.web.http import DB, Form, FromPath, actor, post
 from cairn.web.routes.projects import project_or_404, project_page
@@ -54,29 +57,44 @@ def current_list(request: Request, conn: sqlite3.Connection, project: sqlite3.Ro
     return project_page(request, conn, project, completed=completed, **extra)
 
 
-def _sort(conn: sqlite3.Connection, project_id: int, data: dict[str, str]) -> Sort:
-    """The sort a request names, if it is one of this list's (`tasks.Invalid` if not)."""
-    return ordering.parse(data.get("sort", ""), fields.columns(conn, project_id))
+def _settings(
+    conn: sqlite3.Connection, project_id: int, data: dict[str, str]
+) -> tuple[Sort | None, Group | None]:
+    """The sort and the grouping a request names, each if it names one and it is one of this
+    list's (`tasks.Invalid` if not). A request that names neither names a sort, and is
+    refused as an empty one."""
+    columns = fields.columns(conn, project_id)
+    sort = group = None
+    if "sort" in data or "group" not in data:
+        sort = ordering.parse(data.get("sort", ""), columns)
+    if "group" in data:
+        group = grouping.parse(data["group"], columns)
+    return sort, group
 
 
 @post("/p/{project_id:int}/view")
 def set_view(
     request: Request, db: DB, project_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """Pick, change or clear (`manual`) the sort of your own view of a project."""
+    """Pick, change or clear (`manual`, `none`) the sort or the grouping of your own view of a
+    project."""
     project = project_or_404(db.read, request.user, project_id)
     try:
-        sort = _sort(db.read, project_id, data)
+        sort, group = _settings(db.read, project_id, data)
     except tasks.Invalid as error:
         return _refuse(error)
     with db.write() as conn:
-        views.set_own(conn, project_id, request.user.id, "sort", str(sort))
+        if sort is not None:
+            views.set_own(conn, project_id, request.user.id, "sort", str(sort))
+        if group is not None:
+            views.set_own(conn, project_id, request.user.id, "group", str(group))
     return current_list(request, db.read, project)
 
 
 @post("/p/{project_id:int}/view/reset")
 def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template:
-    """Back to the project's view: drop your own settings, so you follow it from now on."""
+    """Back to the project's view: drop your own sort and grouping, so you follow it from now
+    on. Your folds are yours, not the view's, and stay."""
     project = project_or_404(db.read, request.user, project_id)
     with db.write() as conn:
         views.reset(conn, project_id, request.user.id)
@@ -87,19 +105,74 @@ def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template:
 def set_default_view(
     request: Request, db: DB, project_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """Make a sort, or the manual order, the project's view: what everyone without a sort of
-    their own sees. The editor who makes it follows it too, so their own sort goes."""
+    """Make a sort (or the manual order) and a grouping (or none) the project's view: what
+    everyone without their own sees. The editor who makes it follows it too, so their own
+    sort and grouping go."""
     project = project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, DEFAULT_VIEW)
     try:
-        sort = _sort(db.read, project_id, data)
+        sort, group = _settings(db.read, project_id, data)
     except tasks.Invalid as error:
         return _refuse(error)
+    made = {"sort": (sort, ordering.MANUAL), "group": (group, grouping.NONE)}
     with db.write() as conn:
-        before = views.set_default(conn, project_id, "sort", str(sort), ordering.MANUAL)
-        activity.project(conn, actor(request), project_id, "sort", before, str(sort))
-        views.drop_own(conn, project_id, request.user.id, ["sort"])
+        for key, (value, unset) in made.items():
+            if value is None:
+                continue
+            before = views.set_default(conn, project_id, key, str(value), unset)
+            activity.project(conn, actor(request), project_id, key, before, str(value))
+            views.drop_own(conn, project_id, request.user.id, [key])
     return current_list(request, db.read, project)
 
 
-ROUTES = [set_view, reset_view, set_default_view]
+_VALUE = re.compile(r"none|[0-9]+")  # a lane's value: `none`, or an id in ASCII digits
+
+
+@post("/p/{project_id:int}/view/fold")
+def fold_view(request: Request, db: DB, project_id: FromPath[int], data: Form) -> Response:
+    """Fold or unfold a section, or one lane in one section, in your own view of a project.
+
+    `section` is a section of this project, or empty for the tasks in no section (which fold
+    only by lane); `lane` is `<grouping key>/<value id|none>`; `folded` is 1 or 0. The value
+    is never looked up, only kept and matched against your own list, so it tells nothing.
+    """
+    project_or_404(db.read, request.user, project_id)
+    section = data.get("section", "")
+    if section and not (
+        section.isascii()
+        and section.isdigit()
+        and db.read.execute(
+            "SELECT 1 FROM section WHERE id = ? AND project_id = ?", (int(section), project_id)
+        ).fetchone()
+    ):
+        raise NotFoundException()
+    folded = data.get("folded")
+    lane = data.get("lane")
+    if folded not in ("0", "1") or (lane is None and not section):
+        return _refuse(tasks.Invalid("That isn't a fold of this list."))
+    key, entry = views.SECTION_FOLDS, int(section) if section else None
+    if lane is not None:
+        group_key, _, value = lane.rpartition("/")
+        try:
+            group = grouping.parse(group_key, fields.columns(db.read, project_id))
+        except tasks.Invalid as error:
+            return _refuse(error)
+        if not group.grouped or not _VALUE.fullmatch(value):
+            return _refuse(tasks.Invalid(f"lane: \"{lane}\" isn't one of this list's lanes."))
+        value = value if value == grouping.NONE else str(int(value))
+        key, entry = views.GROUP_FOLDS, f"{section or grouping.NONE}/{group}/{value}"
+    with db.write() as conn:
+        views.mark(
+            conn,
+            project_id,
+            request.user.id,
+            key,
+            entry,
+            folded == "1",
+            prune=views.live_sections(project_id),
+            cap=views.FOLD_CAP,
+        )
+    return Response(None, status_code=204)
+
+
+ROUTES = [set_view, reset_view, set_default_view, fold_view]

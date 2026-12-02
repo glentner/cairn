@@ -6,11 +6,15 @@ on its own and a setting with no row of the person's follows the project's. Valu
 
 There are two kinds of key:
 
-- **View settings** (`VIEW_KEYS`) have a project default. Editors set the default, with an
-  activity row named after the key; a person overrides it with a row of their own; "Reset to the
-  project's view" drops the person's rows for exactly these keys.
-- **List state** (a person's folded sections, say) is personal only: it is never in
-  `view_default`, has no default, and a reset leaves it alone.
+- **View settings** (`VIEW_KEYS`: `sort`, `cairn.db.ordering`'s, and `group`,
+  `cairn.db.grouping`'s) have a project default. Editors set the default, with an activity row
+  named after the key; a person overrides it with a row of their own; "Reset to the project's
+  view" drops the person's rows for exactly these keys.
+- **List state** is personal only: it is never in `view_default`, has no default, and a reset
+  leaves it alone. `section_folds` holds the ids of the sections a person folded, and
+  `group_folds` the lanes, each `"<section id|none>/<grouping key>/<value id|none>"` (one
+  lane in one section). Each is a JSON array changed one entry at a time by `mark`, inside
+  the write, so two tabs can't lose each other's folds; a key's own `prune` keeps it bounded.
 
 Adding a key needs no migration: a key is lowercase letters and `_` (the tables check only
 that), its value is JSON, and it joins `VIEW_KEYS` if it has a project default. A stored value
@@ -25,13 +29,18 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from cairn.db import now
+from cairn.db import now, sections
 
-VIEW_KEYS = ("sort",)
+VIEW_KEYS = ("sort", "group")
+SECTION_FOLDS = "section_folds"
+GROUP_FOLDS = "group_folds"
+FOLD_CAP = 500  # entries per fold key; the oldest go first
+
+Prune = Callable[[sqlite3.Connection, list[Any]], list[Any]]
 
 
 @dataclass(frozen=True)
@@ -111,3 +120,80 @@ def set_default(conn: sqlite3.Connection, project_id: int, key: str, value: Any,
             (project_id, key, json.dumps(value), now()),
         )
     return unset if before is None else before
+
+
+def mark(
+    conn: sqlite3.Connection,
+    project_id: int,
+    user_id: int,
+    key: str,
+    entry: Any,
+    on: bool,
+    *,
+    prune: Prune,
+    cap: int | None = None,
+) -> None:
+    """Add one entry to a person's list state, or take it away, inside the caller's write.
+
+    The row is read on the write connection, so the change can't lose another's made since the
+    page drew. `prune` (the key's own rule, run on the writer) drops entries that name nothing
+    any more; at most `cap` entries stay, the newest. An empty list deletes the row.
+    """
+    row = conn.execute(
+        "SELECT value FROM view_personal WHERE project_id = ? AND user_id = ? AND key = ?",
+        (project_id, user_id, key),
+    ).fetchone()
+    entries = [e for e in (json.loads(row["value"]) if row else []) if e != entry]
+    if on:
+        entries.append(entry)
+    entries = prune(conn, entries)
+    if cap is not None:
+        entries = entries[-cap:]
+    if entries:
+        set_own(conn, project_id, user_id, key, entries)
+    else:
+        drop_own(conn, project_id, user_id, [key])
+
+
+def _section_of(entry: Any) -> int | None:
+    """The section a fold entry names: a `section_folds` id, or a lane's leading id; None for
+    the tasks in no section."""
+    if isinstance(entry, int):
+        return entry
+    head = str(entry).split("/", 1)[0]
+    return int(head) if head.isascii() and head.isdigit() else None
+
+
+def live_sections(project_id: int) -> Prune:
+    """The fold keys' prune: keep entries whose section is still one of the project's (and
+    the lanes of the tasks in no section)."""
+
+    def prune(conn: sqlite3.Connection, entries: list[Any]) -> list[Any]:
+        live = {s["id"] for s in sections.of_project(conn, project_id)}
+        return [e for e in entries if (sid := _section_of(e)) is None or sid in live]
+
+    return prune
+
+
+def forget_section(conn: sqlite3.Connection, project_id: int, section_id: int) -> None:
+    """Strip a deleted section from everyone's folds in its project, in the delete's write.
+
+    SQLite gives the next section the highest free id again, so a fold left behind would draw
+    a new section folded. An id matches exactly, and a lane by its whole prefix up to `/`, so
+    deleting 9 never touches 19 or 91.
+    """
+    conn.execute(
+        "UPDATE view_personal SET value = ("
+        " SELECT json_group_array(j.value) FROM json_each(view_personal.value) j"
+        " WHERE NOT (view_personal.key = :folds AND j.type = 'integer' AND j.value = :section)"
+        "   AND NOT (view_personal.key = :lanes"
+        "            AND substr(j.value, 1, length(:prefix)) = :prefix))"
+        " WHERE project_id = :project AND key IN (:folds, :lanes)",
+        {
+            "folds": SECTION_FOLDS,
+            "lanes": GROUP_FOLDS,
+            "section": section_id,
+            "prefix": f"{section_id}/",
+            "project": project_id,
+        },
+    )

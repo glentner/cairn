@@ -12,6 +12,7 @@ src/cairn/
 │   ├── visibility.py   who sees what (B8); editing.py, who changes what (B19)
 │   ├── activity.py     the activity log: one row per field changed
 │   ├── views.py        view settings, per project and person; ordering.py, a list's sort
+│   │                   and grouping.py, its lanes inside each section
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
 │   └── migrations/     001_initial.sql holds the whole schema and its conventions
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
@@ -56,7 +57,7 @@ a fragment that draws task rows settles their answers in its handler (`http.sett
 `editing.can_edit_many`) before it renders; other templates ask the `can_edit(id, "task")`
 global, its arguments in `can_edit`'s order. AGENTS.md § Invariants 2 says which is which.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
-own view of a project's list (its sort, `routes/views.py`) needs only visibility; a project's
+own view of a project's list (its sort, grouping and folds, `routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
@@ -131,7 +132,8 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
 uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
 uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list, in Chromium
-uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-14, PASS or FAIL per step
+uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
+uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-15, PASS or FAIL per step
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
 ```

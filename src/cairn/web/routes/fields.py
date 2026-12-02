@@ -41,7 +41,7 @@ from cairn.db.users import User
 from cairn.web.filters import COLOURS
 from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post, settle
 from cairn.web.routes.projects import project_or_404
-from cairn.web.routes.tasks import _pane_shows, _refuse, task_or_404
+from cairn.web.routes.tasks import VALUES, _pane_shows, _refuse, task_or_404
 from cairn.web.routes.views import current_list
 
 
@@ -472,9 +472,6 @@ def toggle_option(
     where = "pane" if data.get("from") == "pane" else "row"
     picker = _picker(db.read, task, fld, where, _int(data.get("p")))
     return _value_changed(request, db.read, task, fld, data, picker=picker)
-
-
-VALUES = "this task's fields"
 
 
 def _logged(conn: sqlite3.Connection, who: Actor, task_id: int, fld: Field, before) -> None:
