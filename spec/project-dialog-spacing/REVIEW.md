@@ -103,3 +103,34 @@ own legend padding, which is the same on base. The pill's padding ring in these 
 
 None. F1 cites `projects/form.html` and `cairn.css`, neither on the high-blast-radius list, and
 violates no `[human gate]` section (`AGENTS.md` § Invariants).
+
+## Cycle 2 — foreman ruling and spot fix
+
+- **Reviewed commit:** cb4f967  ·  **Date:** 2026-12-02  ·  **Verdict:** approved, by the
+  foreman's ruling on cycle 1's only finding (LOW) and a spot-checked fix, under the LOW-only
+  spot-fix path; no fresh blind review.
+
+**Ruled.**
+
+- **F1 → ruling (b).** The visibility pill follows the `.segmented` component's own padding, as
+  the Settings theme switch does; `main`'s zero padding was a cascade accident. GOAL's non-goal
+  *Restyling the switch* is reworded so it no longer promises the pill's old size. No code
+  change; F1 is closed.
+- **The seeded observation (team form) → fixed in this cycle.** GOAL gains R4: in Admin → Teams
+  the gap above "Colour" equals the gap between Name and Description. `.team-form fieldset` now
+  resets `margin-inline` only, as `.dialog fieldset` does since cycle 1. No seed is filed for it.
+
+**Checked.**
+
+- Class sweep: the two fieldset margin resets in `cairn.css` (`.dialog`, `.team-form`) are the
+  only ones; no other stylesheet has a fieldset rule.
+- Team form, measured before and after in both themes at desktop and phone: gap above Colour
+  0.0 → 12.0 px, gap between Name and Description 12.0 px throughout (horizontal at desktop,
+  vertical once the row wraps on a phone); the gap below Colour and the swatches' inline margin
+  unchanged. A team card's edit form measures 12.0 px above Colour too. Screenshots looked at
+  (dark desktop before and after, light phone after).
+- The spec gate gained a `team` check; on the pre-fix stylesheet it went red in all four cases
+  (`above Colour 0.0px, fields 12.0px`) with every other check ok.
+- Gate on cb4f967's tree: `ruff check` and `ruff format --check` clean; `uv run pytest` 832
+  passed (4,928 with subtests), none failed or skipped; `dialog_layout.py` all ok, 25 checks;
+  the browser smoke, under the shared lock, all 16 steps passed.

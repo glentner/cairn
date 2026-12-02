@@ -23,10 +23,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -I spec/project-dialog-spacing/verify/dialog_layout.py && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: 1428c3a3228c5643868efedf4f7bae9769037865
-  verdict: changes-requested
-  blocked_reason: 'F1 LOW: visibility pill took the component''s 3px padding (non-goal: pill unchanged); needs a ruling'
-  cycle: 1
+  last_reviewed_commit: cb4f967c25baa768fc0cf1f36c92ffc4ceb6749b
+  verdict: approved
+  blocked_reason: ''
+  cycle: 2
 ---
 
 # TECH.md — The project dialog's labels sit clear of their controls
