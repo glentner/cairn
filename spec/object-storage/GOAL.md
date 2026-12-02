@@ -67,8 +67,6 @@ doesn't hold a whole file in memory.
   page, log line or error message.
 - **R6** — Cairn SHALL NOT delete or overwrite any object in the bucket: local retention and the
   attachment sweep act on the disk only.
-  [NEEDS CLARIFICATION: Q2, retention in the bucket; R6 holds as written under the
-  recommended answer]
 - **R7** — WHEN a bucket is set, `cairn backups` SHALL list the bucket's backups as well as the
   local ones, saying where each one is.
 - **R8** — WHEN an operator runs `cairn restore` with its bucket option and a backup's name,
@@ -80,13 +78,16 @@ doesn't hold a whole file in memory.
   restore does today.
 - **R9** — `README.md` and `docs/deploy.md` SHALL document the bucket's settings, its layout,
   an example lifecycle rule that expires only `backups/`, and a restore-from-bucket drill,
-  replacing the advice to copy a backup off by hand.
+  replacing the advice to copy a backup off by hand. `docs/deploy.md` SHALL say plainly that a
+  copy holds the whole database, password hashes included, and how to lock the bucket down: a
+  private bucket, and credentials limited to it.
 
 ## Non-goals (no-gos)
 
 - **Attachments living in the bucket**: serving downloads from it, uploads going straight to
   it, presigned URLs, the disk holding only uploads in progress, moving existing attachments off
-  the disk. The seed's widened outcome; a follow-up seed (Q1). Attachments' upload and download
+  the disk. The seed's widened outcome; deferred to
+  [`issues/attachments-in-bucket.md`](../../issues/attachments-in-bucket.md) (Q1). Attachments' upload and download
   paths don't change in this cycle.
 - **Cairn pruning the bucket**, and any sweep of `files/` in the bucket (Q2). An operator limits
   the bucket with the provider's lifecycle rule.
@@ -104,31 +105,26 @@ doesn't hold a whole file in memory.
 
 ## Clarifications
 
-Open, for the product owner. Each blocks the plan until answered; "as recommended" answers all
-three.
+Gate rulings by the maintainer (2026-12-02), at GOAL sign-off:
 
-- **Q1** [NEEDS CLARIFICATION: attachments in this cycle?]
-  - **(a) Recommended:** each good backup copies the files it names to the bucket; attachments
-    are still stored and served from the disk. Small, and the site survives losing its disk.
-  - (b) Attachments live in the bucket, as the seed's widened outcome reads: uploads and
-    downloads go through it. Touches the upload, download and sweep paths (high blast) and needs
-    a move for existing files; it would not fit before the first site.
-  - (c) The database only. Losing the disk then loses every attachment's bytes.
-- **Q2** [NEEDS CLARIFICATION: how many backup copies stay in the bucket?]
-  - **(a) Recommended:** every copy. Cairn never deletes from the bucket; `docs/deploy.md` shows
-    a lifecycle rule that expires old `backups/` objects for an operator who wants a limit. At
-    the default 6-hour interval that is four copies a day.
-  - (b) Cairn keeps the newest N copies in the bucket (one new setting) and never removes files.
-  - (c) The bucket keeps the same number as the disk (`backup.keep`). Then a rotated-out backup
-    is gone from both places, which defeats half the point.
-- **Q3** [NEEDS CLARIFICATION: is the bucket's own protection enough for the copies?]
-  - **(a) Recommended:** yes. A private bucket, credentials scoped to it, and the provider's
-    encryption at rest. Copies hold the whole database, password hashes included, so the docs
-    say so plainly.
-  - (b) Cairn encrypts each copy before it leaves, with a key the operator must keep somewhere
-    other than the server. A second secret to lose, and a new concept to learn.
+- **Q:** Attachments in this cycle? Options were (a) copy each backup's named files to the
+  bucket, still storing and serving from the disk; (b) attachments live in the bucket; (c) the
+  database only. — **A:** (a). Each good backup copies the attachment files it names to the
+  bucket; attachments are still stored and served from the disk. Attachments living in the bucket
+  are a follow-up seed, `issues/attachments-in-bucket.md` (resolved 2026-12-02).
+- **Q:** How many backup copies stay in the bucket? Options were (a) every copy; (b) the newest
+  N; (c) the same number as the disk. — **A:** (a). Every copy: Cairn never deletes or overwrites
+  in the bucket (R6), and `docs/deploy.md` shows a lifecycle rule for an operator who wants a
+  limit (R9) (resolved 2026-12-02).
+- **Q:** Is the bucket's own protection enough for the copies, or does Cairn encrypt them?
+  — **A:** The bucket's own protection: a private bucket, credentials limited to it, the
+  provider's encryption at rest. The docs say plainly that copies include password hashes, and
+  how to lock the bucket down (R9) (resolved 2026-12-02).
+- **Q:** Nine criteria sit at the edge of the size circuit-breaker: one cycle, or a split?
+  — **A:** One cycle (resolved 2026-12-02).
+- **Q:** Do the shaping calls below stand? — **A:** Upheld, all of them (resolved 2026-12-02).
 
-Shaping calls (2026-12-02), made without the owner and open to change at sign-off:
+Shaping calls (2026-12-02), upheld at sign-off:
 
 - **Settings.** One `bucket` group in the existing layered configuration (environment over TOML):
   endpoint URL, bucket name, region (with a default) and the access key's id and secret, as
@@ -170,12 +166,14 @@ Shaping calls (2026-12-02), made without the owner and open to change at sign-of
 - **Earlier contracts.** `spec/deploy-systemd/GOAL.md` left "backups and the restore drill"
   in `docs/deploy.md` unchanged; R9 changes them on purpose, adding the bucket and its drill.
   The local drill stays as written.
-- **Size.** Nine criteria, one deliverable: at the edge of the size circuit-breaker.
+- **Size.** Nine criteria, one deliverable: at the edge of the size circuit-breaker, accepted as
+  one cycle at sign-off (2026-12-02).
 
 ## Related materials
 
 - Seed: [`issues/object-storage.md`](../../issues/object-storage.md) (found by the spike's end
-  report, 2026-11-30; widened 2026-12-02; narrowed here, see Q1)
+  report, 2026-11-30; widened 2026-12-02; narrowed here at the gate, 2026-12-02)
+- Follow-up seed: [`issues/attachments-in-bucket.md`](../../issues/attachments-in-bucket.md)
 - `src/cairn/backup.py`, `src/cairn/files.py`, `src/cairn/config.py`, `src/cairn/cli/data.py`,
   `src/cairn/db/migrations/001_initial.sql` (`backup_run`)
 - `docs/deploy.md` (Backups, Drill), `deploy/cairn.service`
