@@ -57,7 +57,7 @@ from cairn.web.http import (
     settle,
 )
 from cairn.web.routes.mine import mine_page
-from cairn.web.routes.projects import columns_context, project_or_404, project_page
+from cairn.web.routes.projects import branch_steps, columns_context, project_or_404, project_page
 
 CHANGED = "tasks/changed.html"
 
@@ -233,7 +233,8 @@ def task_view(
 def add_task(
     request: Request, db: DB, project_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """The add-task row: a new task at the end of its section, answered as its row.
+    """The add-task row: a new task at the end of its section, answered as its branch (its row,
+    with no subtasks yet), so it opens, drags and goes to the trash like the others.
 
     A grouped list's lane sends its grouping (`group`) and its value's id (`value`), and the
     task is made with that value, asked of the rule on the new task inside the same write, so a
@@ -269,8 +270,8 @@ def add_task(
         return _refuse(error)
     settle(request, tasks=[task_id], project=project_id)
     return fragment(
-        "components/task_row.html",
-        task=tasks.row(db.read, task_id),
+        "components/task_branch.html",
+        steps=branch_steps(tasks.row(db.read, task_id), {}, ()),
         project=projects.get(db.read, project_id),
         fresh=True,
         **columns_context(db.read, project_id, [task_id], request.user),

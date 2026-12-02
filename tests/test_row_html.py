@@ -46,6 +46,7 @@ from jinja2 import pass_context
 
 from cairn.db import activity, editing, fields, projects, sections, tasks, teams, users
 from cairn.db.editing import Action
+from cairn.db.views import set_own
 from cairn.web import filters
 from cairn.web.routes import mine as mine_routes
 from tests.test_projects import HTMX, PASSWORD, sign_in
@@ -463,6 +464,27 @@ def comes_back_view_only(w: SimpleNamespace, html: str) -> None:
     assert 'role="checkbox"' not in row and 'name="title"' not in row
 
 
+OPENED = ("parent", "top_a", "mid_a", "top_t", "mid_t", "owned")
+
+
+def rows_opened(db, w: SimpleNamespace) -> dict[str, Any]:
+    """Tom, Ivy and Oz each opened every task with subtasks in the Conference, at every
+    level, as their chevrons would store it."""
+    with db.write() as conn:
+        for person in ("tom", "ivy", "oz"):
+            opened = sorted(w.tasks[name] for name in OPENED)
+            set_own(conn, w.projects["conference"], w.people[person].id, "expanded", opened)
+    return {}
+
+
+def middle_opened(db, w: SimpleNamespace) -> dict[str, Any]:
+    """Tom opened the desk's middle step before; its top is about to open."""
+    with db.write() as conn:
+        middle = [w.tasks["mid_t"]]
+        set_own(conn, w.projects["conference"], w.people["tom"].id, "expanded", middle)
+    return {}
+
+
 def conference(w: SimpleNamespace, *_: Any) -> str:
     return f"/p/{w.projects['conference']}"
 
@@ -597,6 +619,19 @@ CASES = (
             lambda w, _: f"/t/{w.tasks['owned']}/fields/{w.fields['venue']}",
             lambda w: in_list(w, value="Hall B", **{"from": "row"}),
         ),
+    ),
+    # A project's list with tasks opened to show their subtasks, and a chevron opening one.
+    *(
+        Case(f"project-list-expanded.{who}", htmx_get(conference), prepare=rows_opened)
+        for who in ("tom", "ivy", "oz")
+    ),
+    Case(
+        "expand.tom",
+        htmx_post(
+            lambda w, _: f"{conference(w)}/view/expanded/{w.tasks['top_t']}",
+            lambda w: in_list(w, open="1", **{"from": "row"}),
+        ),
+        prepare=middle_opened,
     ),
 )
 

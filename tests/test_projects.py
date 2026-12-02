@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from itertools import pairwise
 
@@ -426,3 +427,39 @@ def test_list_view_query_uses_indexes(db, people):
     check = f"SELECT 1 FROM task t WHERE t.id = :task AND {visibility.TASK_VISIBLE}"
     steps = plan(db.read, check, {"task": 1, "me": ada.id})
     assert not [s for s in steps if s.startswith("SCAN")], steps
+
+
+def test_the_subtask_walk_uses_indexes(db, people):
+    """The walk under a list's open rows is index searches only, with the planner's statistics
+    and without: no scan of a table under any alias (its own queue, `kid`, and `json_each`
+    are not tables), the parent index used, and no sort. Written as a join to `kid`, the
+    rows' lookup scanned `task` once statistics were there."""
+    ada, bo = people
+    club, other = make_project(db, ada, "Garden club"), make_project(db, ada, "Orchard")
+    with db.write() as conn:
+        parents = []
+        for i in range(50):
+            parent = tasks.create(conn, title=f"Task {i}", created_by=ada.id, project_id=club)
+            middle = tasks.create(conn, title=f"Step {i}", created_by=ada.id, parent_id=parent)
+            leaf = tasks.create(conn, title=f"Leaf {i}", created_by=ada.id, parent_id=middle)
+            tasks.update(conn, leaf, {"assignee_id": (ada, bo)[i % 2].id})
+            parents += [parent, middle]
+            noise = tasks.create(conn, title=f"Noise {i}", created_by=ada.id, project_id=other)
+            tasks.create(conn, title=f"Under {i}", created_by=ada.id, parent_id=noise)
+        conn.execute("ANALYZE")
+        params = {
+            "project": club,
+            "roots": json.dumps(parents[::2]),
+            "expanded": json.dumps(parents),
+            "completed": 0,
+        }
+        planned = {"with statistics": plan(conn, tasks.BENEATH, params)}
+    planned["without"] = plan(db.read, tasks.BENEATH, params)  # opened before ANALYZE
+
+    for how, steps in planned.items():
+        allowed = re.compile(r"SCAN (kid|json_each)\b")
+        scans = [s for s in steps if s.startswith("SCAN") and not allowed.match(s)]
+        assert not scans, f"full scan in the subtask walk, {how}: {steps}"
+        assert any("task_parent" in s for s in steps), steps
+        assert any(s.startswith("SEARCH t USING INTEGER PRIMARY KEY") for s in steps), steps
+        assert not any("TEMP B-TREE" in s for s in steps), f"the walk sorts, {how}: {steps}"

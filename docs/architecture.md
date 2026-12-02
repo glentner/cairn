@@ -57,7 +57,7 @@ a fragment that draws task rows settles their answers in its handler (`http.sett
 `editing.can_edit_many`) before it renders; other templates ask the `can_edit(id, "task")`
 global, its arguments in `can_edit`'s order. AGENTS.md § Invariants 2 says which is which.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
-own view of a project's list (its sort, grouping and folds, `routes/views.py`) needs only visibility; a project's
+own view of a project's list (its sort, grouping, folds and open rows, `routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
@@ -75,6 +75,13 @@ as `FromPath[int]`. `request.user` is the signed-in `User`.
 `{% block main %}`; `page()` makes it the whole app shell on a direct load and only the block
 on an htmx request, so every URL loads by itself. A component (a row, a cell, the pane) is
 one partial under `templates/components/` and is returned alone with `fragment()`.
+A project's list draws each top-level task as its branch (`components/task_branch.html`):
+its row (`components/task_row.html`, whose second cell is the chevron, or an empty lead cell)
+and, under a task the person opened, its subtasks as rows of their own, at any depth. Which
+tasks a person opened is `expanded` in their view of the project (`cairn.db.views`); the rows
+under them come from one walk (`tasks.beneath`), and `routes/projects.py`'s `branch_steps`
+flattens each branch into open and close steps that the partial draws in one loop, so no depth
+recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back.
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their

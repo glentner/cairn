@@ -13,8 +13,9 @@ server you control, with nothing sent anywhere else.
 It has projects (public or private), sections, tasks that live in more than one project, teams
 that own work together, custom fields of eight types, lists each person can sort their own way
 and split into lanes inside each section, by owning team, assignee or a single-select, person or
-team field, folding away any section or lane (all remembered across devices, with a default view
-the project's editors set), scoped editing with
+team field, folding away any section or lane, and opening a task to show its subtasks beneath it
+as rows of their own, to any depth (all remembered for each person across devices, with a default
+view the project's editors set), scoped editing with
 an activity log,
 attachments and links, invite links bound to an email, scheduled backups, a JSON API and an MCP
 server for assistants. It works on a phone and installs to the home screen.

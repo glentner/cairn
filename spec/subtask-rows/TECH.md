@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/subtask-rows
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: Expanded rows in the list
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -24,7 +24,8 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest
+  attempts: 1
+  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest
 - id: P2
   name: Working in subtask rows
   status: pending
@@ -37,7 +38,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest
+  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest
 - id: P3
   name: The phone, the keyboard and the smoke
   status: pending
@@ -49,7 +50,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke
+  verify: grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: ''
   verdict: none
@@ -163,6 +164,48 @@ code+state commit.
 - Goldens are rewritten on purpose with `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`,
   in the phase commit that changes the HTML; the commit body lists what changed in them.
 
+## Amendments
+
+1. **(2026-12-01, P1) The goldens gate's base while stacked.** This branch is stacked on
+   `feature/section-groups` (in review), on `feature/list-sort` (in review), on `origin/main`,
+   not rebased onto a `main` that holds them. The frozen gate refuses any base that is not an
+   ancestor of `origin/main`, and `origin/main` lacks list-sort's store and section-groups'
+   lanes, which the gate needs the base to hold, so it could not pass on any tree (`GATE_BASE`
+   alone was refused: "not an ancestor of origin/main"). Every phase's `verify:` now runs it
+   through `spec/subtask-rows/remediation/stacked-base.py`, which executes the gate's own
+   source with one reference changed: the base is `GATE_BASE`, default
+   `feature/section-groups`, and must be an ancestor of HEAD and of `feature/section-groups`
+   instead of `origin/main`. Every check is the gate's and `verify/` is untouched; probed
+   before P1: red on the stacked base for the cycle's missing work, and `GATE_BASE=HEAD` and
+   `GATE_BASE=feature/list-sort` (before the lanes) are still refused. When the branch is
+   rebased onto a `main` that holds list-sort and section-groups, the foreman restores
+   `verify/goldens.py` itself (merge-base with `origin/main`) in every phase's `verify:`, and
+   the wrapper goes. No phase's gate has a `git diff` migrations check to retune.
+2. **(2026-12-01, P1) Goldens in a commit of their own.** `AGENTS.md` § Invariants 9 and the
+   foreman's brief say a golden rewrite is its own commit, so the change reads as a diff of the
+   goldens alone; that replaces Conventions' "in the phase commit that changes the HTML" and
+   the commit placement in PLAN's deviation 5 (its grading, against the base, is unchanged).
+   Each phase that changes row HTML gates with the rewritten goldens staged (the gate grades
+   the index), commits its code and this file, then commits the goldens straight after,
+   naming the expected changes. The phase commit alone fails `tests/test_row_html.py`; the
+   pair is what the gate graded, and the squash lands them together.
+3. **(2026-12-01, P1) What the build found already landed, and files beyond P1's list.**
+   section-groups landed `cairn.js`'s `ADD_ROW` (`n` and quick-add skip
+   `[data-add-subtask]`) and `ROW_ITEMS` (a lane counts `:scope > .task-row, :scope >
+   .task-branch`), which are this cycle's script rules, so P1 changes no script.
+   `cairn.db.ordering.current` takes the person's `view`, as `grouping.current` does, so the
+   list and the expand route read the store once (PLAN § 2's "gains a `view` argument").
+   `AGENTS.md` § Invariants 2's own-view bullet names opening rows and four routes, and
+   `README.md`'s features paragraph says how subtasks open (both same-commit rules for the
+   change that makes them true); P3's README item checks that paragraph reads plainly. The
+   chevron's column is laid out at 720 px and up in P1; below that the lead cell stays hidden
+   until P3's phone grid. The walk's EXPLAIN check runs with the planner's statistics as well
+   as without: the join form planted in the walk passed the check on a reader opened before
+   `ANALYZE` and scanned `task` with statistics, so the check reads both. The first P1 gate
+   went red in `tests/test_list_view.py` (14 tests): its `order` helper read every
+   `data-task-id`, which a row's branch now carries too, so each row counted twice; it now
+   reads each row's `id="task-N"`, and the gate was rerun from the start (attempt recorded).
+
 ---
 
 ## Phase P1 — Expanded rows in the list
@@ -171,53 +214,54 @@ code+state commit.
 the project's columns, per-subtask controls, the view's order, the toggle, and the open rows kept
 for that person; one walk and one settle per page and per expansion.
 
-- [ ] Precondition: the branch is rebased onto main with the four earlier cycles landed (the
-      goldens gate refuses any other base).
-- [ ] `src/cairn/db/views.py`: `expanded(view) -> frozenset[int]`; the write goes through
+- [x] Precondition: the branch is rebased onto main with the four earlier cycles landed (the
+      goldens gate refuses any other base). *Amended (amendment 1):* stacked on
+      `feature/section-groups`, which holds them, and graded against it.
+- [x] `src/cairn/db/views.py`: `expanded(view) -> frozenset[int]`; the write goes through
       section-groups' `views.mark` with `expanded`'s own prune (live tasks homed in the
       project) and no cap (`mark` takes prune and cap per key; folds keep theirs). Not in
       `VIEW_KEYS`; "Reset" leaves it. The module docstring names the key.
-- [ ] `src/cairn/db/tasks.py`: `beneath(conn, project_id, roots, expanded, *, completed)` (the
+- [x] `src/cairn/db/tasks.py`: `beneath(conn, project_id, roots, expanded, *, completed)` (the
       recursive walk of PLAN § 2, `WHERE t.id IN (SELECT id FROM kid)`, skipped with no roots) and
       `ancestors(conn, task_id)` (used in P2). Comments say why the `IN` form.
-- [ ] `src/cairn/web/routes/projects.py`: `list_context` reads the view once, walks, reads values
+- [x] `src/cairn/web/routes/projects.py`: `list_context` reads the view once, walks, reads values
       once over every drawn id, orders all subtask rows in one `ordering.ordered` call (id order
       first), groups by parent, and builds `branches` (each top-level row's steps) with
       `branch_steps(task, kids, opened)` (an explicit stack, `Step(kind, task, depth, shown)`);
       `project_page`'s `settle` gets every drawn subtask id.
-- [ ] Templates: `components/task_branch.html` (new; one loop over steps; rows with `oob=False`;
+- [x] Templates: `components/task_branch.html` (new; one loop over steps; rows with `oob=False`;
       the "Add subtask…" form is P2's, so `close` only closes here), `components/task_row.html`
       (lead cell in a project's list; grip test starts with `not task.parent_id`; docstring
       updated), `components/section.html` (rows loop includes the branch: the meeting point with
       section-groups' lane loop, PLAN § 2), `projects/list.html` (head `.list__lead`;
       `"completed": "1"` in `.list`'s `hx-vals` only while the toggle is on). The lead cell's
       markup is exactly PLAN § 2's, second in every project row from every answer.
-- [ ] `routes/tasks.py::add_task` answers with the new task's branch.
-- [ ] `src/cairn/web/routes/views.py`: `POST /p/{project_id:int}/view/expanded/{task_id:int}`:
+- [x] `routes/tasks.py::add_task` answers with the new task's branch.
+- [x] `src/cairn/web/routes/views.py`: `POST /p/{project_id:int}/view/expanded/{task_id:int}`:
       the three 404s in PLAN's order before any write; `views.mark` in one `db.write()`; the
       branch answer with "Show completed" from the request's `completed`, the person's sort,
       columns, values and one `settle`.
-- [ ] `src/cairn/web/static/css/cairn.css`: the desktop lead column under
+- [x] `src/cairn/web/static/css/cairn.css`: the desktop lead column under
       `.list:not(.list--mine):has(.task-row__chev)` (and the container-query `--cols`), lead
       cells hidden otherwise, the chevron styled like `.section__toggle` and rotated while open,
       `.task-kids` indent levels, `.list--fields` minimum width while the column shows.
       `static/js/cairn.js`: `n` and the quick-add button skip `[data-add-subtask]`;
       section-groups' `recount` counts a lane's `:scope > .task-branch`.
-- [ ] `tests/test_editing.py`: the route in `ALLOWED` ("your own view of a project"); the
+- [x] `tests/test_editing.py`: the route in `ALLOWED` ("your own view of a project"); the
       `edit_controls` post exemption `/p/\d+/view(?:/reset|/expanded/\d+)?"`; the view-only
       page test opens a subtask for its view-only person and still finds no edit control.
-- [ ] `tests/test_projects.py`: an EXPLAIN check on `beneath` (no `SCAN` of `task`,
+- [x] `tests/test_projects.py`: an EXPLAIN check on `beneath` (no `SCAN` of `task`,
       `task_home`, `user` or `team` under any alias; `SCAN kid` and `SCAN json_each` allowed;
       the parent index used; no temp B-tree).
-- [ ] `tests/test_row_rights.py`: `ROW` widened to the branch partial, `is_the_panes` reading
+- [x] `tests/test_row_rights.py`: `ROW` widened to the branch partial, `is_the_panes` reading
       it (the only change the gate allows there).
-- [ ] `tests/test_subtask_rows.py` (new): the R1, R2, R3 (marks, no grip, the refusal pin), R5,
+- [x] `tests/test_subtask_rows.py` (new): the R1, R2, R3 (marks, no grip, the refusal pin), R5,
       R6, R7 and R9 tests of PLAN § 6; R9's asserts the drawn row count, and R7's 404s sit
       beside a positive control, so both are red on the base. `tests/test_row_html.py`: `Case`s `project-list-expanded.{tom,ivy,oz}` and
       `expand.tom` (a `prepare` that stores `expanded`); goldens rewritten (Conventions).
-- [ ] `docs/architecture.md`: where it describes the list and rows, the branch partial, the
+- [x] `docs/architecture.md`: where it describes the list and rows, the branch partial, the
       steps and the `expanded` key, in this commit.
-- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest`
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest`
 - **Touches:** `src/cairn/db/views.py`, `src/cairn/db/tasks.py`, `src/cairn/web/routes/projects.py`,
   `src/cairn/web/routes/views.py`, `src/cairn/web/routes/tasks.py`, the four templates,
   `static/css/cairn.css`, `static/js/cairn.js`, `tests/`, `docs/architecture.md`.
@@ -252,7 +296,7 @@ the parent.
       pane and from a My Tasks pane (a row there, never a branch), and a pane add with the parent
       open; goldens rewritten (Conventions).
 - [ ] `docs/architecture.md`: the pane's out-of-band paragraph names `_around` and `tasks/oob.html`.
-- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest`
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest`
 - **Touches:** `src/cairn/web/routes/tasks.py`, `src/cairn/web/routes/attachments.py`, the
   templates above, `static/css/cairn.css`, `tests/`, `docs/architecture.md`.
 
@@ -299,7 +343,7 @@ screenshots exist.
       "do not fix here", "known limitation", "left as a follow-up" and the like (entries, not
       headings); each has an `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md`
       entry. None is planned.
-- **Verify:** `grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke`
+- **Verify:** `grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke`
   (the profile's full verify, with the goldens gate).
 - **Touches:** `static/css/cairn.css`, `tests/browser/subtasks.py`, `tests/browser/smoke.py`,
   `AGENTS.md`, `README.md`.

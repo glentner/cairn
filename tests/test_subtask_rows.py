@@ -1,0 +1,682 @@
+"""Subtasks that open in a project's list.
+
+A task with live subtasks has a chevron in a project's list; opening it draws its subtasks
+beneath it as full rows, to any depth, each asking the editing rule for itself, in the view's
+order and following "Show completed". Which rows a person has open is kept on the server, per
+person and per project. A page or an expansion spends the same statements however many rows
+it draws.
+
+Built on the rights matrix of `tests/test_row_html.py` (`matrix`), with a `tree` of more
+subtasks added here; the statement spy and its counted world come from
+`tests/test_row_rights.py`.
+"""
+
+from __future__ import annotations
+
+import re
+from html.parser import HTMLParser
+from types import SimpleNamespace
+
+import pytest
+
+from cairn.db import editing, fields, tasks, views
+from cairn.db.editing import Action
+from cairn.web import filters
+from cairn.web.routes import mine as mine_routes
+from tests.test_projects import HTMX, sign_in
+from tests.test_row_html import MISSING, TODAY, matrix
+from tests.test_row_rights import counted as counted_world  # noqa: F401 (a fixture, by this name)
+from tests.test_row_rights import statements
+
+
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch):
+    monkeypatch.setattr(filters, "today", lambda: TODAY)
+    monkeypatch.setattr(mine_routes, "today", lambda: TODAY)
+
+
+@pytest.fixture
+def db(client):
+    return client.app.state.db
+
+
+@pytest.fixture
+def world(db):
+    return matrix(db)
+
+
+@pytest.fixture
+def tree(db, world):
+    """The matrix, with more subtasks.
+
+    Under `parent` (Asa's; its `child` is Ivy's, due 1 July): `child_b` (due 20 June),
+    `child_c` (no due date), `child_d` (due 25 June), `done_sub` (completed) and `binned_sub`
+    (trashed). `done_top`, completed, with an open `under_done`. `lonely`, whose only subtask
+    is trashed. `garden_top` and its `garden_sub`, in the Garden only. Venue and Stage values
+    on `child` and `leaf_t`.
+    """
+    w = world
+    t = w.tasks
+    owen = w.people["owen"].id
+    conference = w.projects["conference"]
+    program = w.sections["program"]
+    with db.write() as conn:
+
+        def sub(title: str, parent: int, **changes: str) -> int:
+            made = tasks.create(conn, title=title, created_by=owen, parent_id=parent)
+            if changes:
+                tasks.update(conn, made, changes)
+            return made
+
+        def top(title: str, project: int, section: int | None = None) -> int:
+            return tasks.create(
+                conn, title=title, created_by=owen, project_id=project, section_id=section
+            )
+
+        t["child_b"] = sub("Book the keynote", t["parent"], due_date="2026-06-20")
+        t["child_c"] = sub("Write the welcome", t["parent"])
+        t["child_d"] = sub("Order the coffee", t["parent"], due_date="2026-06-25")
+        t["done_sub"] = sub("Reserve the room", t["parent"])
+        tasks.set_done(conn, t["done_sub"], True)
+        t["binned_sub"] = sub("Drop the raffle", t["parent"])
+        tasks.trash(conn, t["binned_sub"])
+        t["done_top"] = top("Send the invites", conference, program)
+        tasks.set_done(conn, t["done_top"], True)
+        t["under_done"] = sub("Check the list", t["done_top"])
+        t["lonely"] = top("Fix the sign", conference, program)
+        t["lonely_sub"] = sub("Find a pen", t["lonely"])
+        tasks.trash(conn, t["lonely_sub"])
+        t["garden_top"] = top("Water the beds", w.projects["garden"])
+        t["garden_sub"] = sub("Fill the can", t["garden_top"])
+        stage = fields.get(conn, w.fields["stage"])
+        fields.set_value(conn, t["child"], fields.get(conn, w.fields["venue"]), "Room 2")
+        fields.set_value(conn, t["leaf_t"], stage, str(fields.options(conn, stage.id)[0]["id"]))
+    return w
+
+
+@pytest.fixture
+def volunteers(counted_world):  # noqa: F811 (the imported fixture, asked for by name)
+    """The rights tests' counted world: the matrix, with the Volunteers list (two sections,
+    the Venue and Stage columns; Ted edits it), for rows by the dozen."""
+    return counted_world
+
+
+# Reading the list -------------------------------------------------------------------------------
+
+VOID = {"area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"}
+
+
+class Outline(HTMLParser):
+    """Every element with an id: its attributes, and the ids inside it, in document order."""
+
+    def __init__(self, html: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.order: list[str] = []
+        self.attrs: dict[str, dict[str, str]] = {}
+        self.inside: dict[str, list[str]] = {}
+        self.stack: list[tuple[str, str | None]] = []
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        found = {k: v or "" for k, v in attrs}
+        element_id = found.get("id")
+        if element_id:
+            for _, holder in self.stack:
+                if holder:
+                    self.inside[holder].append(element_id)
+            self.order.append(element_id)
+            self.attrs[element_id] = found
+            self.inside.setdefault(element_id, [])
+        if tag not in VOID:
+            self.stack.append((tag, element_id))
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID:
+            self.stack.pop()
+
+    def handle_endtag(self, tag):
+        for at in range(len(self.stack) - 1, -1, -1):
+            if self.stack[at][0] == tag:
+                del self.stack[at:]
+                return
+
+
+def rows_in(outline: Outline, element_id: str) -> list[int]:
+    """The task rows inside an element, in document order."""
+    return [int(i[5:]) for i in outline.inside.get(element_id, []) if re.fullmatch(r"task-\d+", i)]
+
+
+def drawn(html: str) -> list[int]:
+    """Every task row a response draws, in document order."""
+    return [int(i) for i in re.findall(r'id="task-(\d+)"', html)]
+
+
+def row(html: str, task_id: int) -> str:
+    """One row's HTML, from its id to its open link."""
+    assert f'id="task-{task_id}"' in html, task_id
+    return html.split(f'id="task-{task_id}"', 1)[1].split('class="task-row__open"', 1)[0]
+
+
+def listing(browser, w: SimpleNamespace, query: str = "") -> str:
+    response = browser.get(f"/p/{w.projects['conference']}{query}", headers=HTMX)
+    assert response.status_code == 200
+    return response.text
+
+
+def expand(browser, w: SimpleNamespace, task_id: int, *, open: bool = True, **extra):
+    """The chevron's post, as the list sends it (with the row's `from` and the list's `p`)."""
+    conference = w.projects["conference"]
+    data = {"p": str(conference), "from": "row", "open": "1" if open else "0"}
+    return browser.post(
+        f"/p/{extra.pop('project', conference)}/view/expanded/{task_id}",
+        {**data, **extra.pop("data", {})},
+        htmx=True,
+        **extra,
+    )
+
+
+def keep_open(db, w: SimpleNamespace, person: str, *names: str) -> None:
+    """Store a person's open rows in the Conference, as their chevrons would."""
+    with db.write() as conn:
+        ids = sorted(w.tasks[name] for name in names)
+        views.set_own(conn, w.projects["conference"], w.people[person].id, "expanded", ids)
+
+
+def stored(db, w: SimpleNamespace, person: str):
+    view = views.effective(db.read, w.projects["conference"], w.people[person].id)
+    return view.values.get("expanded")
+
+
+# The chevron --------------------------------------------------------------------------------------
+
+
+def test_a_task_with_live_subtasks_has_a_chevron_and_its_count(browser, tree):
+    """Every viewer gets the chevron, the view-only one too; a task with no live subtask gets
+    the empty lead cell, second in its row, like every other project row."""
+    w, t = tree, tree.tasks
+    for person in ("tom", "oz"):
+        sign_in(browser, person)
+        html = listing(browser, w)
+        parent = row(html, t["parent"])
+        chevron = re.search(r"<button class=\"task-row__lead task-row__chev\"[^>]*>", parent)
+        assert chevron, person
+        assert 'aria-expanded="false"' in chevron[0] and "aria-controls" not in chevron[0]
+        assert 'aria-label="Subtasks of Plan the program"' in chevron[0]
+        assert f'hx-post="/p/{w.projects["conference"]}/view/expanded/{t["parent"]}"' in chevron[0]
+        assert "1/5" in parent  # done/total, live subtasks only
+        for plain in ("stray", "lonely"):
+            cell = '<span class="task-row__lead" aria-hidden="true"></span>'
+            assert cell in row(html, t[plain]), (person, plain)
+            assert "task-row__chev" not in row(html, t[plain])
+        for each in drawn(html):  # the lead cell is second, after the grip slot
+            assert re.match(
+                r'[^>]*>\s*<span[^>]*></span>\s*<(span|button) class="task-row__lead',
+                row(html, each),
+            )
+        assert '<span class="list__lead"></span>' in html
+
+
+def test_my_tasks_and_team_rows_have_no_lead_cell(browser, tree):
+    """My Tasks and a team's page draw their rows as before, subtasks and all."""
+    w = tree
+    sign_in(browser, "asa")
+    mine = browser.get("/", headers=HTMX).text
+    assert f'id="task-{w.tasks["parent"]}"' in mine and "task-row__lead" not in mine
+    sign_in(browser, "tom")
+    team = browser.get(f"/teams/{w.teams['crew']}", headers=HTMX).text
+    assert 'id="task-' in team and "task-row__lead" not in team
+
+
+# Opening a row --------------------------------------------------------------------------------
+
+
+def test_opening_a_row_draws_its_subtasks_beneath_it(browser, tree):
+    """The answer is the parent's branch with its subtasks as full rows; the list then draws
+    them the same way, after the parent's row, in the pane's order."""
+    w, t = tree, tree.tasks
+    sign_in(browser, "tom")
+    answer = expand(browser, w, t["parent"])
+    assert answer.status_code == 200, answer.text
+    kids = [t["child"], t["child_b"], t["child_c"], t["child_d"]]
+    for html in (answer.text, listing(browser, w)):
+        outline = Outline(html)
+        assert rows_in(outline, f"kids-{t['parent']}") == kids
+        assert rows_in(outline, f"branch-{t['parent']}") == [t["parent"], *kids]
+        chevron = outline.attrs[f"chev-{t['parent']}"]
+        assert chevron["aria-expanded"] == "true"
+        assert chevron["aria-controls"] == f"kids-{t['parent']}"
+        child = row(html, t["child"])
+        assert 'title="Ivy Example"' in child and "Jul 1" in child  # assignee and due date
+        for field in w.fields["venue"], w.fields["stage"]:
+            assert f'id="fv-row-{t["child"]}-{field}"' in child
+        assert "Room 2" in child
+        assert drawn(html).index(t["parent"]) + 1 == drawn(html).index(t["child"])
+    assert answer.text.lstrip().startswith(f'<div class="task-branch" id="branch-{t["parent"]}"')
+
+
+def test_closing_a_row_takes_its_subtasks_away(browser, tree):
+    w, t = tree, tree.tasks
+    sign_in(browser, "tom")
+    expand(browser, w, t["parent"])
+    answer = expand(browser, w, t["parent"], open=False)
+    assert answer.status_code == 200
+    for html in (answer.text, listing(browser, w)):
+        assert t["child"] not in drawn(html) and f'id="kids-{t["parent"]}"' not in html
+        assert 'aria-expanded="false"' in row(html, t["parent"])
+    sign_in(browser, "uma")  # a fresh person starts closed
+    assert t["child"] not in drawn(listing(browser, w))
+
+
+def test_a_sub_subtask_opens_inside_its_parent(browser, tree):
+    """Every level opens the same way, each inside the one above; closing a level keeps the
+    levels below as they were left."""
+    w, t = tree, tree.tasks
+    sign_in(browser, "asa")
+    expand(browser, w, t["top_a"])
+    html = listing(browser, w)
+    outline = Outline(html)
+    assert rows_in(outline, f"kids-{t['top_a']}") == [t["mid_a"]]
+    assert outline.attrs[f"chev-{t['mid_a']}"]["aria-expanded"] == "false"
+    assert t["leaf_a"] not in drawn(html)
+
+    expand(browser, w, t["mid_a"])
+    outline = Outline(listing(browser, w))
+    assert rows_in(outline, f"kids-{t['mid_a']}") == [t["leaf_a"]]
+    assert f"kids-{t['mid_a']}" in outline.inside[f"kids-{t['top_a']}"]
+
+    expand(browser, w, t["top_a"], open=False)
+    assert stored(browser.client.app.state.db, w, "asa") == [t["mid_a"]]
+    answer = expand(browser, w, t["top_a"])
+    assert rows_in(Outline(answer.text), f"kids-{t['mid_a']}") == [t["leaf_a"]]
+
+
+def test_a_subtask_in_another_section_is_never_a_top_level_row(db, browser, tree):
+    """Only top-level tasks are a section's rows, whichever section a subtask's home names."""
+    w, t = tree, tree.tasks
+    with db.write() as conn:
+        tasks.move_to_end(
+            conn, t["child"], project_id=w.projects["conference"], section_id=w.sections["program"]
+        )
+    sign_in(browser, "tom")
+    outline = Outline(listing(browser, w))
+    assert t["child"] not in rows_in(outline, f"rows-{w.sections['program']}")
+    assert t["child"] not in outline.order[: outline.order.index(f"task-{t['parent']}")]
+
+
+def test_show_completed_hides_completed_subtasks_and_counts_them(db, browser, tree):
+    w, t = tree, tree.tasks
+    keep_open(db, w, "tom", "parent", "done_top")
+    sign_in(browser, "tom")
+    html = listing(browser, w)
+    assert t["done_sub"] not in drawn(html) and "1/5" in row(html, t["parent"])
+    assert t["under_done"] not in drawn(html)  # under a hidden, completed task
+    html = listing(browser, w, "?completed=1")
+    assert t["done_sub"] in rows_in(Outline(html), f"kids-{t['parent']}")
+    assert rows_in(Outline(html), f"kids-{t['done_top']}") == [t["under_done"]]
+    assert t["binned_sub"] not in drawn(html)
+
+
+def test_a_grouped_list_keeps_subtasks_under_their_parent(db, browser, tree):
+    """Lanes group top-level tasks; a subtask never forms or joins a lane."""
+    w, t = tree, tree.tasks
+    keep_open(db, w, "tom", "parent")
+    with db.write() as conn:
+        views.set_own(conn, w.projects["conference"], w.people["tom"].id, "group", "assignee")
+    sign_in(browser, "tom")
+    html = listing(browser, w)
+    outline = Outline(html)
+    assert t["child"] in rows_in(outline, f"kids-{t['parent']}")
+    assert drawn(html).count(t["child"]) == 1
+    assert "Ivy Example" not in "".join(re.findall(r'<span class="lane__value">.*?</span>', html))
+
+
+# Who can change what -------------------------------------------------------------------------
+
+
+def test_a_subtask_row_offers_controls_exactly_where_the_rule_allows(db, browser, tree):
+    """The parent's assignee, a subtask's own assignee, the owning team down a chain, an
+    editor and a view-only person: each subtask row's title, checkbox and cells are controls
+    exactly where `can_edit` says, and plain with the view-only marks elsewhere."""
+    w, t = tree, tree.tasks
+    opened = ("parent", "top_a", "mid_a", "top_t", "mid_t", "owned")
+    subs = ("child", "child_b", "mid_a", "leaf_a", "mid_t", "leaf_t", "owned_sub")
+    for person in ("asa", "ivy", "tom", "uma", "oz"):
+        keep_open(db, w, person, *opened)
+        sign_in(browser, person)
+        html = listing(browser, w)
+        user = w.people[person]
+        mixed = set()
+        for name in subs:
+            cells = row(html, t[name])
+            may = editing.can_edit(db.read, user, t[name], Action.TASK)
+            mixed.add(may)
+            assert ('name="title"' in cells) == may, (person, name)
+            assert ('role="checkbox"' in cells) == may, (person, name)
+            assert ('class="fval__input"' in cells) == may, (person, name)
+            assert ("tick--still" in cells) == (not may), (person, name)
+            assert ("task-row__title--text" in cells) == (not may), (person, name)
+            assert ("fval--still" in cells) == (not may), (person, name)
+        if person in ("ivy", "asa", "tom"):
+            assert mixed == {True, False}, person  # each holds some subtasks and not others
+
+
+def test_a_subtask_row_has_no_grip(db, browser, tree):
+    w, t = tree, tree.tasks
+    keep_open(db, w, "uma", "parent", "top_a", "mid_a")
+    sign_in(browser, "uma")
+    html = listing(browser, w)
+    assert 'class="grip task-row__grip"' in row(html, t["parent"])
+    for name in ("child", "child_b", "mid_a", "leaf_a"):
+        assert 'class="grip' not in row(html, t[name]), name
+    kids = Outline(html).inside[f"kids-{t['parent']}"]
+    assert kids and not any("sortable" in str(Outline(html).attrs[i]) for i in kids)
+
+
+def test_a_subtask_edited_from_its_row_is_refused_and_logged_as_from_its_pane(db, browser, tree):
+    """A row posts to the pane's routes: the same refusal, with nothing written, and the
+    same activity rows."""
+    w, t = tree, tree.tasks
+    sign_in(browser, "oz")
+    before = list(db.read.iterdump())
+    words = {}
+    for origin in ("row", "pane"):
+        data = {"p": str(w.projects["conference"]), "from": origin, "title": "Renamed"}
+        answer = browser.post(f"/t/{t['child']}", data, htmx=True)
+        assert answer.status_code == 403
+        words[origin] = answer.text
+    assert words["row"] == words["pane"]
+    assert list(db.read.iterdump()) == before
+
+    sign_in(browser, "ivy")
+    logged = {}
+    for origin, title in (("row", "Invite two speakers"), ("pane", "Invite three speakers")):
+        data = {"p": str(w.projects["conference"]), "from": origin, "title": title}
+        assert browser.post(f"/t/{t['child']}", data, htmx=True).status_code == 200
+        last = db.read.execute("SELECT * FROM activity ORDER BY id DESC LIMIT 1").fetchone()
+        logged[origin] = tuple(last[k] for k in ("target_kind", "target_id", "field", "actor_id"))
+        logged[origin] += (last["via_api"], last["after"] == f'"{title}"')
+    expected = ("task", t["child"], "title", w.people["ivy"].id, 0, True)
+    assert logged["row"] == logged["pane"] == expected
+
+
+# The order ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("sort", "names"),
+    (
+        ("due:asc", ("child_b", "child_d", "child", "child_c")),
+        ("due:desc", ("child", "child_d", "child_b", "child_c")),
+        ("manual", ("child", "child_b", "child_c", "child_d")),
+    ),
+)
+def test_subtasks_follow_the_sort_among_themselves(db, browser, tree, sort, names):
+    """Under a sort, empty values last both ways; under the manual order, the pane's: oldest
+    first."""
+    w, t = tree, tree.tasks
+    keep_open(db, w, "tom", "parent")
+    with db.write() as conn:
+        views.set_own(conn, w.projects["conference"], w.people["tom"].id, "sort", sort)
+    sign_in(browser, "tom")
+    html = listing(browser, w)
+    assert rows_in(Outline(html), f"kids-{t['parent']}") == [t[n] for n in names]
+    answer = expand(browser, w, t["parent"])
+    assert rows_in(Outline(answer.text), f"kids-{t['parent']}") == [t[n] for n in names]
+
+
+# Kept per person ----------------------------------------------------------------------------
+
+
+def test_open_rows_follow_the_person_and_no_one_else(db, browser, tree):
+    w, t = tree, tree.tasks
+    sign_in(browser, "tom")
+    expand(browser, w, t["parent"])
+    assert stored(db, w, "tom") == [t["parent"]]
+    sign_in(browser, "tom")  # another session, as on another device
+    assert t["child"] in drawn(listing(browser, w))
+    assert t["child"] in drawn(browser.get(f"/t/{t['owned']}").text)  # a direct link too
+    sign_in(browser, "uma")
+    assert t["child"] not in drawn(listing(browser, w))
+    assert stored(db, w, "uma") is None
+
+
+def test_the_expand_route_answers_like_a_missing_task(db, browser, tree):
+    """Beside a visible task of this project (opened and stored), every other id answers 404
+    with the same body, and nothing is written: a project the person can't see, a missing
+    task, a task only in someone's private project, a visible task homed only elsewhere, a
+    trashed task."""
+    w, t = tree, tree.tasks
+    sign_in(browser, "tom")
+    control = expand(browser, w, t["parent"])
+    assert control.status_code == 200 and stored(db, w, "tom") == [t["parent"]]
+
+    missing = expand(browser, w, MISSING)
+    cases = {
+        "unseen project": (w.projects["budget"], t["parent"]),
+        "missing task": (w.projects["conference"], MISSING),
+        "private task": (w.projects["conference"], t["hidden"]),
+        "homed elsewhere": (w.projects["conference"], t["garden_top"]),
+        "trashed": (w.projects["conference"], t["binned"]),
+        "trashed subtask": (w.projects["conference"], t["binned_sub"]),
+    }
+    for name, (project, task) in cases.items():
+        for opening in (True, False):
+            version = db.read.execute("PRAGMA data_version").fetchone()[0]
+            before = list(db.read.iterdump())
+            answer = expand(browser, w, task, open=opening, project=project)
+            assert answer.status_code == 404, (name, opening)
+            assert answer.text == missing.text, name
+            assert db.read.execute("PRAGMA data_version").fetchone()[0] == version, name
+            assert list(db.read.iterdump()) == before, name
+
+
+def test_opening_writes_no_activity_and_reset_keeps_it(db, browser, tree):
+    w, t = tree, tree.tasks
+    sign_in(browser, "tom")
+    logged = db.read.execute("SELECT count(*) FROM activity").fetchone()[0]
+    expand(browser, w, t["parent"])
+    expand(browser, w, t["top_t"])
+    expand(browser, w, t["top_t"], open=False)
+    assert db.read.execute("SELECT count(*) FROM activity").fetchone()[0] == logged
+    with db.write() as conn:
+        views.set_own(conn, w.projects["conference"], w.people["tom"].id, "sort", "due:asc")
+    reset = browser.post(f"/p/{w.projects['conference']}/view/reset", htmx=True)
+    assert reset.status_code == 200
+    assert stored(db, w, "tom") == [t["parent"]]
+    assert t["child"] in drawn(reset.text)
+
+
+def test_stale_open_ids_are_ignored_and_pruned(db, browser, tree):
+    """Ids the list doesn't draw are never an error; the next write keeps only live tasks of
+    this project, sorted."""
+    w, t = tree, tree.tasks
+    with db.write() as conn:
+        stale = [t["garden_top"], MISSING, t["binned"], "x", t["parent"], -1, None]
+        views.set_own(conn, w.projects["conference"], w.people["tom"].id, "expanded", stale)
+    sign_in(browser, "tom")
+    assert t["child"] in drawn(listing(browser, w))
+    expand(browser, w, t["owned"])
+    assert stored(db, w, "tom") == sorted([t["owned"], t["parent"]])
+
+
+def test_expanding_with_completed_shown_and_a_pane_open_draws_completed_subtasks(browser, tree):
+    """ "Show completed" reaches the route from the list's `hx-vals`, since an open pane has
+    pushed `/t/N` over the list's own URL."""
+    w, t = tree, tree.tasks
+    sign_in(browser, "tom")
+    html = listing(browser, w, "?completed=1")
+    assert '"completed": "1"' in html.split('class="list', 1)[1].split(">", 1)[0]
+    assert '"completed"' not in listing(browser, w).split('class="list', 1)[1].split(">", 1)[0]
+    pane = {"hx-current-url": f"http://127.0.0.1:8000/t/{t['child']}"}
+    answer = expand(browser, w, t["parent"], data={"completed": "1"}, headers=pane)
+    assert t["done_sub"] in rows_in(Outline(answer.text), f"kids-{t['parent']}")
+    answer = expand(browser, w, t["parent"], headers=pane)
+    assert t["done_sub"] not in drawn(answer.text)
+
+
+# A page costs the same whatever it draws ----------------------------------------------------
+
+
+def more_open_rows(db, w: SimpleNamespace, start: int, stop: int) -> int:
+    """Top-level tasks `start` to `stop` of the Volunteers list, each with subtasks, opened for
+    Ivy; returns how many rows they draw for her.
+
+    The mix: a subtask assigned to Ivy under a parent she can't change; a sub-subtask held
+    only through its grandparent's team, every level open; a completed subtask, hidden, beside
+    an open one; a parent with a subtask that stays closed.
+    """
+    owen, ivy = w.people["owen"].id, w.people["ivy"].id
+    rows, opened, count = w.extra["rows"], [], 0
+    with db.write() as conn:
+
+        def sub(title: str, parent: int) -> int:
+            return tasks.create(conn, title=title, created_by=owen, parent_id=parent)
+
+        for k in range(start, stop):
+            section = (w.extra["a"], w.extra["b"], None)[k % 3]
+            top = tasks.create(
+                conn, title=f"Row {k}", created_by=owen, project_id=rows, section_id=section
+            )
+            match k % 4:
+                case 0:
+                    tasks.update(conn, sub(f"Ask {k}", top), {"assignee_id": ivy})
+                    opened += [top]
+                    count += 2
+                case 1:
+                    tasks.update(conn, top, {"team_id": w.teams["crew"]})
+                    middle = sub(f"Middle {k}", top)
+                    sub(f"Leaf {k}", middle)
+                    opened += [top, middle]
+                    count += 3
+                case 2:
+                    tasks.set_done(conn, sub(f"Done {k}", top), True)
+                    sub(f"Open {k}", top)
+                    opened += [top]
+                    count += 2
+                case 3:
+                    sub(f"Closed {k}", top)
+                    count += 1
+        view = views.effective(conn, rows, ivy)
+        ids = sorted({*(view.values.get("expanded") or []), *opened})
+        views.set_own(conn, rows, ivy, "expanded", ids)
+    return count
+
+
+def measure(db, browser, monkeypatch, send) -> tuple[int, int, str]:
+    with statements(db, monkeypatch) as seen:
+        response = send()
+    assert response.status_code == 200, response.text
+    return sum(s.rights for s in seen), len(seen), response.text
+
+
+def test_a_list_with_open_rows_spends_the_same_statements_for_2_rows_and_40(
+    client, browser, db, volunteers, monkeypatch
+):
+    """One walk and one settled answer for every subtask row, at any depth: the rights
+    statements and every statement are the same for 2 open top-level rows as for 40, and
+    every subtask is drawn."""
+    w = volunteers
+    sign_in(browser, "ivy")
+    url = f"/p/{w.extra['rows']}"
+
+    def send():
+        return browser.get(url, headers=HTMX)
+
+    rows_2 = more_open_rows(db, w, 0, 2)
+    send()  # once unmeasured: every reader opened
+    rights_2, total_2, html = measure(db, browser, monkeypatch, send)
+    assert len(drawn(html)) == rows_2
+    rows_40 = rows_2 + more_open_rows(db, w, 2, 40)
+    rights_40, total_40, html = measure(db, browser, monkeypatch, send)
+    assert len(drawn(html)) == rows_40
+    assert rights_2 >= 1, "the rule was never asked"
+    assert (rights_2, total_2) == (rights_40, total_40)
+
+
+def test_an_expansion_spends_the_same_statements_for_2_subtasks_and_40(
+    client, browser, db, volunteers, monkeypatch
+):
+    w = volunteers
+    owen, ivy = w.people["owen"].id, w.people["ivy"].id
+    rows = w.extra["rows"]
+    with db.write() as conn:
+        parent = tasks.create(conn, title="Big", created_by=owen, project_id=rows)
+    opened: list[int] = []
+
+    def grow(start: int, stop: int) -> int:
+        """Subtasks of Big: plain, open with a subtask of their own, or Ivy's."""
+        with db.write() as conn:
+            for k in range(start, stop):
+                made = tasks.create(conn, title=f"Sub {k}", created_by=owen, parent_id=parent)
+                if k % 3 == 1:
+                    tasks.create(conn, title=f"Under {k}", created_by=owen, parent_id=made)
+                    opened.append(made)
+                elif k % 3 == 2:
+                    tasks.update(conn, made, {"assignee_id": ivy})
+            views.set_own(conn, rows, ivy, "expanded", sorted(opened))
+        return 1 + (stop - 0) + sum(1 for k in range(stop) if k % 3 == 1)
+
+    sign_in(browser, "ivy")
+
+    def send():
+        data = {"p": str(rows), "from": "row", "open": "1"}
+        return browser.post(f"/p/{rows}/view/expanded/{parent}", data, htmx=True)
+
+    drawn_2 = grow(0, 2)
+    send()
+    rights_2, total_2, html = measure(db, browser, monkeypatch, send)
+    assert len(drawn(html)) == drawn_2
+    drawn_40 = grow(2, 40)
+    rights_40, total_40, html = measure(db, browser, monkeypatch, send)
+    assert len(drawn(html)) == drawn_40
+    assert rights_2 >= 1
+    assert (rights_2, total_2) == (rights_40, total_40)
+
+
+def test_a_chain_open_2_deep_costs_what_12_deep_does(client, browser, db, volunteers, monkeypatch):
+    w = volunteers
+    owen = w.people["owen"].id
+    rows = w.extra["rows"]
+    with db.write() as conn:
+        chain = [tasks.create(conn, title="Level 0", created_by=owen, project_id=rows)]
+
+    def deepen(to: int) -> None:
+        with db.write() as conn:
+            while len(chain) <= to:
+                chain.append(
+                    tasks.create(
+                        conn, title=f"Level {len(chain)}", created_by=owen, parent_id=chain[-1]
+                    )
+                )
+            views.set_own(conn, rows, w.people["ted"].id, "expanded", sorted(chain))
+
+    sign_in(browser, "ted")
+
+    def send():
+        return browser.get(f"/p/{rows}", headers=HTMX)
+
+    deepen(2)
+    send()
+    _, total_2, html = measure(db, browser, monkeypatch, send)
+    assert len(drawn(html)) == 3
+    deepen(12)
+    _, total_12, html = measure(db, browser, monkeypatch, send)
+    assert len(drawn(html)) == 13
+    outline = Outline(html)
+    assert rows_in(outline, f"kids-{chain[11]}") == [chain[12]]
+    assert f"kids-{chain[11]}" in outline.inside[f"kids-{chain[0]}"]
+    assert total_2 == total_12
+
+
+def test_a_view_only_person_opens_rows_and_changes_nothing(db, browser, tree):
+    """Opening is the person's own view: Oz, who can change nothing here, opens a row, and
+    the rows it draws offer him nothing."""
+    w, t = tree, tree.tasks
+    sign_in(browser, "oz")
+    answer = expand(browser, w, t["parent"])
+    assert answer.status_code == 200
+    assert 'role="checkbox"' not in answer.text and 'name="title"' not in answer.text
+    assert t["child"] in drawn(answer.text)
+    assert stored(db, w, "oz") == [t["parent"]]
