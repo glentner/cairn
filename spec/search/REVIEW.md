@@ -3,9 +3,67 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** 08c7ad1  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
+- **Reviewed commit:** 955c92e  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
 - **Verdict:** changes-requested
-- **Cycle:** 4, a scoped quick check after the last cycle (cycles 3, 2 and 1 below)
+- **Cycle:** 5, a scoped quick check after the last cycle (cycles 4, 3, 2 and 1 below)
+
+## Review cycle 5 (a scoped quick check)
+
+Chosen by the foreman under the maintainer's prior authorization, after remediation 4 (955c92e,
+the I1 fix). The evidence is in the worktree's gitignored `.local/review5/`.
+
+- **Gate:** green. ruff passes; pytest runs 866 tests with no failures; the smoke passes all 14
+  steps; the bench's worst max is 125.3 ms.
+- **I1 passes:** the prefix chains fell from 209 to 215 ms to 116 to 125 ms. The match sets and
+  R5's order are the same as on 9fb68f4 in 61,272 fuzzed checks and 4,326 bench checks, with 0
+  differences.
+- **Mutants:** 131, with 127 killed. Cycle 4's two survivors stand
+  (`trg-team-description-unwatched`, equivalent; `scrub-whole-query`, I2, not routed), and J2's
+  two are new.
+
+### Requirement → evidence
+
+| Requirement | Evidence | Verdict |
+|---|---|---|
+| R2, R5 (I1's fix keeps matches and order) | `compare.log`: 61,272 fuzzed checks and 4,326 bench checks against 9fb68f4, 0 differences; each wrong reduction planted against it differs | pass |
+| R9 (I1's prefix chains) | `bench.log`: the three chains at 116 to 125 ms max, worst row 125.3 ms | pass |
+| R9 (other shapes of common words) | `shapes-full.log`: J1's phrase family at 201.6 to 209.1 ms max, grouped, the searcher who sees nothing | fail (J1) |
+| R2, R8 (the prefix rule's edges) | `mutants.log`, `survivors.log`: two wrong `_prefix` rules survive the whole selection | gap (J2) |
+
+### [HIGH/CONFIRMED] J1: four phrases of the commonest words pass R9's 200 ms
+
+- **Where:** `src/cairn/db/search.py:148-185` (`every`, `some` and the tier clauses) and
+  `_TIERS["task"]`: the task kind runs six tier statements, each a scan of the index for a
+  searcher who sees nothing.
+- **Failure scenario:** `wéjo.w wéjo.f wéjo.l fegefa.w`, four two-token phrases of the bench's
+  commonest words, each ending in a common one-letter token: eight tokens, no word a prefix of
+  another. On the bench's harness, 20 runs, all three searchers, every kind paged, the searcher
+  who sees nothing takes 209.1 ms max grouped (p50 206.7). Its siblings (the same phrases in
+  other orders and letters, in upper case) take 201.6 to 205.6 ms. It isn't caused by I1's fix:
+  the same shape takes 204 to 209 ms on 9fb68f4. It is the class of cycle 4's `4 c.letter`
+  (148 ms then), with the commonest first letters.
+- **Evidence:** `.local/review5/evidence/shapes-screen2.log`, `shapes-full.log`,
+  `shapes-on-9fb68f4.log`.
+- **Routing:** to the maintainer. Ruled (2026-12-02, GOAL Q14): ship search and don't chase this
+  shape in this cycle. It is recorded as a known slow shape, and its fix is seeded as
+  `issues/search-time-budget.md`: a per-search time budget, past which a search stops its
+  remaining work and answers what it has, marked incomplete, so R9 holds for every query by
+  construction.
+
+### [MEDIUM/CONFIRMED] J2: two wrong prefix rules survive the whole selection
+
+- **Where:** `src/cairn/db/search.py:145`, `return ka != kb and kb.startswith(ka)`.
+- **Failure scenario:** two mutants of it survive every test.
+  - `prefix-substring` (`ka in kb`): `bee ee` then treats `ee` as a prefix of `bee` and finds
+    "Bee hive", which holds no word starting `ee`, against R2.
+  - `prefix-across-tokens` (spaces ignored): `ab a.b` then treats each word as the other's
+    prefix, writes `()` and raises `OperationalError: fts5: syntax error`, against R8.
+- No test has a word inside another without starting it, or two words that differ only at a
+  token boundary.
+- **Evidence:** `.local/review5/evidence/mutants.log`, `survivors.log`.
+- **Routing:** fix now. Add two asserts to `test_a_chain_of_prefixes_is_searched_by_its_ends`:
+  that `every` and `some` of `["bee", "ee"]` write both words, and that `index.words("ab a.b")`
+  writes both.
 
 ## Review cycle 4 (a scoped quick check)
 
