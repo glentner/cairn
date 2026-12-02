@@ -73,8 +73,8 @@ the answers that used to carry rows the page didn't draw.
 - **R1** — WHEN a person changes a task from a page that draws task rows (a project's list, a
   team's page, My Tasks) or from the pane beside it, the page's list and its open pane SHALL then
   show what a reload of the page's URL draws: every row, not only the changed task's (a parent's
-  count and chevron, a branch's subtask rows, another task's row the change touched), apart from
-  what R3 and R4 rule. The changes are every change those pages and the pane offer on a task:
+  count and chevron, a branch's subtask rows, another task's row the change touched), with no
+  exception: the list keeps no memory between loads (R3, R4). The changes are every change those pages and the pane offer on a task:
   editing its title or a field's value, completing or reopening it, adding a task or subtask,
   moving it, adding or removing a home, attaching a file, trashing and restoring it. A test SHALL
   check this by comparing each change's answer with a fresh load of the same URL, on each of the
@@ -84,12 +84,11 @@ the answers that used to carry rows the page didn't draw.
   its text and caret), the list's scroll position down and sideways, the open pane and its scroll,
   and a drag in progress, which either survives the merge or holds it until the drop. The browser
   smoke SHALL check each at desktop and at 375 px.
-- **R3** — WHILE "Show completed" is off, a task completed during the page's life SHALL
-  [NEEDS CLARIFICATION: Q1 — leave the list on the redraw (Recommended), or stay drawn, completed,
-  until the page next loads].
+- **R3** — WHILE "Show completed" is off, a task completed during the page's life SHALL leave the
+  list on the redraw, as a reload would draw it (Q1).
 - **R4** — WHILE the list is sorted, a row whose sorted value changes, and a task added from a
-  section's add row, SHALL [NEEDS CLARIFICATION: Q2 — take its sorted place on the redraw
-  (Recommended), or stay where it is until the page next loads, as `list-sort`'s Q5 says].
+  section's add row, SHALL take its sorted place on the redraw, and focus SHALL follow it (Q2).
+  This supersedes `list-sort`'s Q5.
 - **R5** — IF any step of the browser smoke logs `htmx:oobErrorNoTarget`, or any other htmx swap or
   target error, to the console, THEN the smoke SHALL fail. The smoke SHALL walk the five cases in
   Problem and pass.
@@ -119,7 +118,7 @@ the answers that used to carry rows the page didn't draw.
 - **Changes to sections, columns and a person's view** (sort, grouping, folds, column settings)
   keep their answers; they already redraw the list (`views.current_list`).
 - **Any change to what a load draws**: sort, grouping, visibility, rights and "Show completed" mean
-  what they mean today. R3 and R4 rule only what the page remembers between loads.
+  what they mean today. R3 and R4 only stop the page remembering anything between loads.
 - **Draggable column widths** (`list-column-widths`) and **dependency marks**
   (`task-dependencies`), which build on this cycle after it lands.
 - **The board, graph and TUI views.**
@@ -129,32 +128,24 @@ the answers that used to carry rows the page didn't draw.
 
 ## Clarifications
 
-- **Q1:** [NEEDS CLARIFICATION: With "Show completed" off, a task ticked complete during the
-  page's life: does it stay visible, completed, until reload (today), or leave the list on the
-  redraw?]
-  - **A, leave on the redraw. Recommended.** The list shows exactly what a reload shows, with no
-    exception. Design cost: none; it deletes the idea of rows the page keeps. Visible cost: the
-    row goes as it is ticked, so a mis-tick is put right from "Show completed", from the task's
-    pane if it is open, or from its parent's pane. R1's test has no exception.
-  - **B, keep today's.** The page remembers the rows ticked in its life and names them on every
-    change; the server draws them, completed, beside what a load would draw. Design cost: a new
-    concept the page holds and sends, a branch in the code that draws the list, and an exception
-    in R1's test; every future view must honour it.
-- **Q2:** [NEEDS CLARIFICATION: `list-sort`'s Q5 ruled that under a sort an edited row, or a task
-  added from a section's add row, stays where it is until the list next loads. A redraw puts it in
-  its sorted place. Does that ruling stand?]
-  - **A, take its sorted place on the redraw. Recommended.** Supersedes `list-sort` Q5. Design
-    cost: none; same reasoning as Q1 A. Visible cost: a row can move away from where the person
-    was looking; focus follows it (R2).
-  - **B, keep `list-sort` Q5.** The page names the order of the rows it shows, and the server
-    draws in that order rather than the sort. Design cost: larger than Q1 B, since the page then
-    holds the list's order, which is the routing this cycle deletes, moved to the client.
-  - Q1 and Q2 are one question underneath (does the list remember anything between loads?). One
-    answer for both keeps the model to a single rule.
-- **Shaping calls** (2026-12-02; the gate upholds or overturns them):
+- **Q1:** With "Show completed" off, a task ticked complete during the page's life: does it stay
+  visible, completed, until reload (today), or leave the list on the redraw? — **A:** It leaves
+  the list on the redraw. The list always shows what a reload would; it keeps no memory between
+  loads, so there are no rows the page keeps and R1's test has no exception. A mis-tick is put
+  right from "Show completed" or a pane. Written out as R3. (Not chosen: the page remembers the
+  rows ticked in its life and names them on every change.) (resolved 2026-12-02, foreman's ruling
+  at GOAL sign-off, as recommended)
+- **Q2:** `list-sort`'s Q5 ruled that under a sort an edited row, or a task added from a section's
+  add row, stays where it is until the list next loads. Does that ruling stand? — **A:** No. Under
+  a sort, an edited or added row takes its sorted place on the redraw, and focus follows it. Same
+  rule as Q1: no memory between loads. Written out as R4; supersedes `list-sort` Q5. (Not chosen:
+  the page sends the order of its rows and the server draws in that order.) (resolved 2026-12-02,
+  foreman's ruling at GOAL sign-off, as recommended)
+- **Shaping calls,** all upheld at the gate (resolved 2026-12-02, foreman's ruling at GOAL
+  sign-off):
   - **Appetite.** The seed reads `medium`, which the shaping rule rounds up to `big` (rounding down
     would fail review's scope check against a contract a human accepted). The scope stays the
-    seed's: seven R-IDs, one mechanism.
+    seed's: seven R-IDs, one mechanism. Upheld at the gate.
   - **The region is the page's whole list, plus the open pane,** not "the affected section". A
     change can touch rows in other sections (under `task-dependencies`, a related task anywhere in
     the list), and naming the section would be the guess again. R7 measures what that costs.
@@ -169,7 +160,9 @@ the answers that used to carry rows the page didn't draw.
     names what changed (`HX-Trigger`) and the page refetches its own list and pane (the seed's
     fallback). The plan picks one for every page from R7's measurement; not both.
   - **Earlier contracts.** `subtask-rows` R4 (a parent's count and row show a subtask's change
-    without a reload) holds by construction under R1. `list-sort` Q5 is Q2. `section-groups`'
+    without a reload) holds by construction under R1. `list-sort` Q5 is **superseded** by Q2 and
+    R4: under a sort, an edited or added row now takes its sorted place on the redraw instead of
+    staying put until the next load. `section-groups`'
     folds and `list-sort`'s store are what a load reads, so a redraw keeps them.
 
 ## Related materials
@@ -179,7 +172,10 @@ the answers that used to carry rows the page didn't draw.
 - Order: after `list-wide-columns` (sideways scroll, pinned task column; R2's sideways scroll is
   its), before `list-column-widths` and `task-dependencies` (`spec/task-dependencies/GOAL.md` on
   its branch: R2's pane lists and R5's row marks rely on this cycle).
-- Earlier contracts: `spec/subtask-rows/GOAL.md` R4; `spec/list-sort/GOAL.md` Q5.
+- Earlier contracts: `spec/subtask-rows/GOAL.md` R4 (holds); `spec/list-sort/GOAL.md` Q5
+  (superseded by R4).
+- For the plan: `list-wide-columns` lands on `main` before this cycle's build, and `main` has
+  moved past this branch's base (9f100dc); the plan step rebases.
 - § Invariants 2 (settled rows, the list pages), 8 (the interface, vendored scripts) and 9 (tests,
   goldens) in `AGENTS.md`.
 - Anchors on `main` (9f100dc):
