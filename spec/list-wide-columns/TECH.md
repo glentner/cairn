@@ -39,7 +39,7 @@ phases:
   attempts: 2
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''columns.columns('' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
-  last_reviewed_commit: 3ac0d7683dfa47b7fc40d29bfe33c96a81355e1f
+  last_reviewed_commit: 6abfe3ac228fb7b3081000ba03d3e4c4966d6f90
   verdict: approved
   blocked_reason: ''
   cycle: 2
