@@ -86,6 +86,15 @@ Emptying a number field's unit in its dialog saves nothing: the old unit stays, 
 
 **Seed:** [`issues/field-unit-clear.md`](issues/field-unit-clear.md)
 
+### Key every same-named field the same way in `field_ids`
+
+*Appetite: small*
+
+A task showing two fields of one name lists the first by its bare name, which writes refuse as
+ambiguous. Key them all as `Name #<id>`.
+
+**Seed:** [`issues/field-ids-shared-names.md`](issues/field-ids-shared-names.md)
+
 ## Part II: next
 
 Small features a team will want soon.
