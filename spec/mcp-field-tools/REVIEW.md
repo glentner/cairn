@@ -194,3 +194,48 @@ Each item survives the full suite (`mutants/sweep-full.log`):
 - **The maintainer ruled the remediation on 2026-12-01:** fix all of the above, with F6 as
   routed. Cycle 3 is scoped to verifying these findings' remediation.
 - **Cycle 3 is the last before escalation.**
+
+## Review cycle 3 — changes-requested (2026-12-01)
+
+- **Reviewed commit:** 1dff8a5 · **Mode:** scoped to F5–F8's remediation, as ruled.
+- **F5, F6, F7 and F8 are closed,** each by an executed probe and, where a mutant applies, a kill.
+  The fix opens no path around § 1 or § 2. Identity comes only from the authenticated scope, and
+  every tool still goes through `project_or_404`, `editing.require` and `fields.usable`, in the
+  same order.
+- **Gate:** `pytest` exits 0 (609 tests). 22 mutants: 20 killed, 2 survived.
+
+### [MEDIUM/CONFIRMED] N1: the tool list advertises `null` where an explicit `null` is refused
+
+- **Where:** `src/cairn/web/mcp.py:454` (`update_task`'s `fields`) and `:548` (`create_field`'s
+  `options`).
+- **Failure scenario:** the schema shows `anyOf [object|array, null]` with a default of `null`. A
+  client that sends unused arguments as `null` has every `update_task` call refused with
+  `fields: Expected object, got null`. That breaks R9.
+- **Routing:** the tool list advertises for each argument exactly what the route accepts. An
+  argument that may be left out is shown as optional, without `null` and without a `null`
+  default. Pin the served schema.
+
+### [LOW/CONFIRMED] N2: the `Name #<id>` name check is unpinned
+
+- **Where:** `src/cairn/web/api/write.py`, `_named`'s `Name #<id>` branch. Mutant
+  `key-hash-any-name` survives.
+- **Routing:** pin that `"<other name> #<id>"` is refused as naming none of the task's fields, on
+  both surfaces.
+
+### Observations folded into the same change
+
+- **`docs/mcp.md:88-89` and `docs/api.md:160` overclaim** "every key `field_ids` shows reaches its
+  field". An all-digit name equal to another shown field's id loses to the id. State the id-first
+  rule in both docs.
+- **The docs' list of what `""` clears** should include datetime.
+- **`add-field-from-param` (survivor):** msgspec's lax conversion takes `"3.0"` as an id where
+  `int()` doesn't. Both surfaces take it alike today. It is exotic numeric text, so it gets no
+  routing and no seed.
+
+## Human gate (cycle 3)
+
+- **Triggered:** N1 cites `src/cairn/web/mcp.py`.
+- **The three-cycle limit is reached.** The maintainer ruled on 2026-12-01, as an explicit
+  override of a fourth review: fix N1, N2 and the docs, then the foreman verifies by re-running
+  the reviewer's own probes and survivor, plus the full verify, with no fourth blind pass. The
+  verification is recorded below.
