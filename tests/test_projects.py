@@ -247,7 +247,13 @@ def test_add_edit_and_complete_through_the_routes(db, people, browser):
 
     edited = browser.post(
         f"/t/{task}",
-        {"from": "pane", "assignee_id": str(bo.id), "due_date": "2030-05-01", "due_time": "09:30"},
+        {
+            "from": "pane",
+            "p": str(club),  # the list beside the pane, as the pane sends it
+            "assignee_id": str(bo.id),
+            "due_date": "2030-05-01",
+            "due_time": "09:30",
+        },
         htmx=True,
     )
     assert edited.status_code == 200
@@ -332,7 +338,7 @@ def test_trash_and_restore(db, people, browser):
 
     trashed = browser.post(f"/t/{task}/trash", {"p": str(club)}, htmx=True)
     assert "in the trash" in trashed.text
-    assert oob(trashed.text, f"task-{task}", "delete")
+    assert f'hx-swap-oob="delete:#branch-{task},#task-{task}"' in trashed.text  # its branch goes
     assert titles(db, club) == []
     assert browser.get(f"/t/{task}").status_code == 200  # still openable, to restore it
 
@@ -346,13 +352,15 @@ def test_subtasks_live_in_the_pane(db, people, browser):
     parent = make_task(db, ada, club, "Spring fair")
     sign_in(browser, "ada")
 
-    added = browser.post(f"/t/{parent}/subtasks", {"title": "Bake scones"}, htmx=True)
+    beside = {"p": str(club)}  # the list beside the pane, as the pane sends it
+    added = browser.post(f"/t/{parent}/subtasks", {**beside, "title": "Bake scones"}, htmx=True)
     sub = int(re.search(r'id="subtask-(\d+)"', added.text)[1])
-    assert oob(added.text, f"task-{parent}")
-    assert titles(db, club) == ["Spring fair"]  # subtasks stay out of the list
+    assert oob(added.text, f"branch-{parent}")  # its first: the parent's branch, with a chevron
+    assert titles(db, club) == ["Spring fair"]  # subtasks stay out of the list's top level
     assert visibility.can_see_task(db.read, bo.id, sub)  # they share the parent's homes
 
-    done = browser.post(f"/t/{sub}/complete", {"done": "1", "from": "subtask"}, htmx=True)
+    data = {**beside, "done": "1", "from": "subtask"}
+    done = browser.post(f"/t/{sub}/complete", data, htmx=True)
     assert f'id="subtask-{sub}"' in done.text and "is-checked" in done.text
     assert "1/1" in done.text  # the parent's row, out of band
     assert "Spring fair" in browser.get(f"/t/{sub}", headers=HTMX).text  # back to the parent

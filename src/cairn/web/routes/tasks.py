@@ -1,9 +1,13 @@
 """Tasks: the detail pane at `/t/<id>`, and every edit made from a row or from the pane.
 
 One task can be on screen twice, as a row in the list and in the pane. An edit answers with
-the piece that asked for it (`from`: row, pane or subtask) and sends the other copy along
-out of band, so both stay true without reloading the list. The pane is known to show a task
-when the page's URL (htmx sends it as `HX-Current-URL`) is that task's `/t/<id>`.
+the piece that asked for it (`from`: row, pane, subtask, or branch for the list's "Add
+subtask…" row) and sends the other copies along out of band, so all stay true without
+reloading the list: `_around` decides every piece around a changed task (its row, its
+parent's row or branch, a new subtask's branch, the parent pane's line, a trashed branch's
+removal), and `tasks/oob.html` draws them. A row is sent only where the list beside the answer
+draws it. The pane is known to show a task when the page's URL (htmx sends it as
+`HX-Current-URL`) is that task's `/t/<id>`.
 
 The pane also holds a task's homes (B7: add it to another project's section, take it out of
 one), its team (B9) and the people involved or interested (B10). A pane opened from My Tasks
@@ -291,7 +295,7 @@ def update_task(
             activity.task_edits(conn, actor(request), task, stored)
     except tasks.Invalid as error:
         return _refuse(error)
-    return _changed(request, db, task, data, main=None)
+    return _changed(request, db, task, data, main=None, event="edit")
 
 
 @post("/t/{task_id:int}/complete")
@@ -304,7 +308,7 @@ def complete_task(request: Request, db: DB, task_id: FromPath[int], data: Form) 
         tasks.set_done(conn, task_id, done)
         activity.task(conn, actor(request), task_id, "completed", bool(task["completed_at"]), done)
     main = {"row": "row", "subtask": "subtask"}.get(data.get("from", ""), "done")
-    return _changed(request, db, task, data, main=main, just_done=done)
+    return _changed(request, db, task, data, main=main, event="complete", just_done=done)
 
 
 def _changed(
@@ -314,31 +318,107 @@ def _changed(
     data: dict[str, str],
     *,
     main: str | None,
+    event: str,
     just_done: bool = False,
 ) -> Template:
     """Answer an edit with the piece that asked (`main`), and the task's other copies.
 
-    From a row, the pane is redrawn out of band when it shows this task. From the pane, the
-    row is. From a subtask, its parent's row is, for the subtask count.
+    From a row, the pane is redrawn out of band when it shows this task. Everything else
+    around the task (its row, its parent's count, the parent pane's line) is `_around`'s.
     """
     conn = db.read
     came_from = data.get("from", "pane")
     context = _pane_after(conn, request.user, task["id"], data)
-    row = tasks.row(conn, task["id"])
-    in_list = task["parent_id"] is None or context["mine"]  # My Tasks lists subtasks too
-    settle_rows(request, context, task["id"], task["parent_id"] if came_from == "subtask" else None)
+    around = _around(conn, request, data, context["detail"], event, context)
+    settle_rows(request, context, task["id"], *around.pop("drawn"))
     return fragment(
         CHANGED,
         **context,
+        **around,
         main=main,
         came_from=came_from,
-        task=row,
+        task=tasks.row(conn, task["id"]),
         sub=context["detail"],
         just_done=just_done,
-        oob_row=row if came_from == "pane" and in_list else None,
-        oob_parent_row=tasks.row(conn, task["parent_id"]) if came_from == "subtask" else None,
         oob_pane=came_from == "row" and _pane_shows(request, task["id"]),
     )
+
+
+# What moves a parent's count: its subtasks' done/total.
+COUNTED = ("complete", "add", "trash", "restore")
+# The live count a parent has just after an event that crosses 0 and 1.
+CROSSING = {"add": 1, "restore": 1, "trash": 0}
+
+
+def _around(
+    conn: sqlite3.Connection,
+    request: Request,
+    data: dict[str, str],
+    task: sqlite3.Row,
+    event: str,
+    rows: dict[str, Any],
+) -> dict[str, Any]:
+    """The pieces around a changed task that the page beside the answer shows, out of band.
+
+    `task` is the task as it is now; `event` is `edit`, `complete`, `add` (the task is the new
+    subtask), `trash` or `restore`; `rows` is `row_context`'s answer (the list's project, kept
+    only when it is a visible home, and the viewer's open rows). A row is drawn beside the
+    answer in My Tasks, or in the project's list when the task is top-level or every task
+    above it is open (`expanded`, from the store, so a second tab can be a step behind; a
+    piece with no target is dropped). Nothing is sent for a row that isn't drawn:
+
+    - the task's row, after a change that didn't come from it;
+    - on trash, its branch's removal (`#branch-N`, or My Tasks' bare `#task-N`);
+    - its parent's row, when the parent's count moved; in a project's list, the parent's
+      whole branch instead when its live count crossed 0 and 1, so the chevron, the kids and
+      the add row come or go (a branch holding only the new subtask, or nothing);
+    - a subtask added from the pane, as a branch at the end of its open parent's kids;
+    - the parent pane's line for the task, when that pane is open and the change came from
+      elsewhere (a subtask added from the list, at the end of the pane's subtasks).
+
+    `drawn` is every task those pieces draw, to settle before rendering.
+    """
+    came_from = data.get("from", "pane")
+    mine = data.get("mine") == "1"
+    project = None if mine else rows.get("project")
+    opened = rows.get("expanded", frozenset())
+
+    def is_drawn(task_id: int) -> bool:
+        if mine:
+            return True
+        return project is not None and all(a in opened for a in tasks.ancestors(conn, task_id))
+
+    task_id, parent_id = task["id"], task["parent_id"]
+    out: dict[str, Any] = {"drawn": []}
+    if event == "trash":
+        if is_drawn(task_id):
+            out["oob_remove"] = task_id
+    elif event in ("edit", "complete") and came_from != "row" and is_drawn(task_id):
+        out["oob_row"] = tasks.row(conn, task_id)
+        out["drawn"].append(task_id)
+    if parent_id is None:
+        return out
+    if event in COUNTED and is_drawn(parent_id):
+        parent = tasks.row(conn, parent_id)
+        out["drawn"].append(parent_id)
+        crossed = CROSSING.get(event) == parent["subtask_count"]
+        if crossed and project is not None:
+            kids = [] if event == "trash" else [tasks.row(conn, task_id)]
+            out["oob_parent_branch"] = branch_steps(parent, {parent_id: kids}, opened)
+            out["drawn"].append(task_id)
+        else:
+            out["oob_parent_row"] = parent
+        joins = event == "add" and came_from != "branch" and project is not None
+        if joins and not crossed and parent_id in opened:
+            out["oob_kid"] = branch_steps(tasks.row(conn, task_id), {}, ())
+            out["oob_kid_parent"] = parent_id
+            out["drawn"].append(task_id)
+    if came_from != "subtask" and _pane_shows(request, parent_id):
+        if event == "add" and came_from == "branch":
+            out["oob_sub_append"] = (parent_id, task)
+        elif event in ("edit", "complete"):
+            out["oob_sub_line"] = task
+    return out
 
 
 def _pane_after(
@@ -358,8 +438,9 @@ def row_context(
     conn: sqlite3.Connection, me: User, data: dict[str, str], task_ids: list[int | None]
 ) -> dict[str, Any]:
     """What a redrawn row needs besides the task: in a project's list (`p`), the project (its
-    editors get the grip, unless the viewer's list is sorted) and its field columns with the
-    task's values in them, so the row keeps its cells. My Tasks has none.
+    editors get the grip, unless the viewer's list is sorted), its field columns with the
+    task's values in them, so the row keeps its cells, and the viewer's open rows, so its
+    chevron does too. My Tasks has none.
 
     `p` comes from the client, so it counts only when it names one of the task's homes the
     viewer can see; anything else would render another project's columns and values.
@@ -371,7 +452,7 @@ def row_context(
         if project_id not in homes:
             project_id = None
     if data.get("mine") == "1" or project_id is None:
-        return {"columns": [], "values": {}}
+        return {"columns": [], "values": {}, "expanded": frozenset()}
     return {
         "project": projects.get(conn, project_id),
         **columns_context(conn, project_id, [t for t in task_ids if t is not None], me),
@@ -454,7 +535,9 @@ def trash_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> 
             activity.task(conn, who, sub, "trashed", False, True)
         activity.task(conn, who, task_id, "trashed", bool(task["deleted_at"]), True)
     context = _pane_after(db.read, request.user, task_id, data)
-    return fragment("components/task_detail.html", **context, remove_row=task["parent_id"] is None)
+    around = _around(db.read, request, data, context["detail"], "trash", context)
+    settle_rows(request, context, *around.pop("drawn"))
+    return fragment("components/task_detail.html", **context, **around)
 
 
 @post("/t/{task_id:int}/restore")
@@ -466,9 +549,10 @@ def restore_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -
         for sub in tasks.restore(conn, task_id):
             activity.task(conn, who, sub, "trashed", True, False)
         activity.task(conn, who, task_id, "trashed", bool(task["deleted_at"]), False)
-    return fragment(
-        "components/task_detail.html", **_pane_after(db.read, request.user, task_id, data)
-    )
+    context = _pane_after(db.read, request.user, task_id, data)
+    around = _around(db.read, request, data, context["detail"], "restore", context)
+    settle_rows(request, context, *around.pop("drawn"))
+    return fragment("components/task_detail.html", **context, **around)
 
 
 @post("/t/{task_id:int}/move")
@@ -537,8 +621,9 @@ def moved(
 def add_subtask(
     request: Request, db: DB, task_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """A subtask joins its parent's projects; answered as its line in the pane."""
-    parent = task_or_404(db.read, request.user, task_id)
+    """A subtask joins its parent's projects; answered as its line in the pane, or, from the
+    list's "Add subtask…" row (`from` branch), as its branch, appended to its parent's kids."""
+    task_or_404(db.read, request.user, task_id)
     editing.require(db.read, request.user, task_id, Action.TASK, "this task's subtasks")
     who = actor(request)
     try:
@@ -553,15 +638,14 @@ def add_subtask(
             )
     except tasks.Invalid as error:
         return _refuse(error)
-    rows = row_context(db.read, request.user, data, [task_id])
-    settle_rows(request, rows, task_id)
-    return fragment(
-        CHANGED,
-        main="subtask",
-        sub=tasks.get(db.read, sub_id),
-        oob_parent_row=tasks.row(db.read, task_id) if parent["parent_id"] is None else None,
-        **rows,
-    )
+    rows = row_context(db.read, request.user, data, [sub_id, task_id])
+    sub = tasks.get(db.read, sub_id)
+    around = _around(db.read, request, data, sub, "add", rows)
+    settle_rows(request, rows, task_id, sub_id, *around.pop("drawn"))
+    if data.get("from") == "branch":
+        steps = branch_steps(tasks.row(db.read, sub_id), {}, ())
+        return fragment(CHANGED, main="branch", steps=steps, **around, **rows)
+    return fragment(CHANGED, main="subtask", sub=sub, **around, **rows)
 
 
 @get("/t/{task_id:int}/notes")
@@ -662,7 +746,7 @@ def remove_home(
     return fragment(
         "components/task_detail.html",
         **context,
-        remove_row=in_this_list,
+        oob_remove=task_id if in_this_list else None,
         oob_row=tasks.row(db.read, task_id) if context["mine"] else None,
     )
 
@@ -826,13 +910,10 @@ def restore_value(
     except tasks.Invalid as error:
         return _refuse(error)
     context = _pane_after(db.read, request.user, task_id, data)
-    settle_rows(request, context, task_id)
-    in_list = context["detail"]["parent_id"] is None or context["mine"]
-    return fragment(
-        "components/task_detail.html",
-        **context,
-        oob_row=tasks.row(db.read, task_id) if in_list else None,
-    )
+    event = "complete" if row["field"] == "completed" else "edit"
+    around = _around(db.read, request, data, context["detail"], event, context)
+    settle_rows(request, context, task_id, *around.pop("drawn"))
+    return fragment("components/task_detail.html", **context, **around)
 
 
 def _fields(conn: sqlite3.Connection, me: User, task_id: int) -> list[fields.Field]:

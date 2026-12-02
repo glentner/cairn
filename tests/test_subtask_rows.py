@@ -680,3 +680,230 @@ def test_a_view_only_person_opens_rows_and_changes_nothing(db, browser, tree):
     assert 'role="checkbox"' not in answer.text and 'name="title"' not in answer.text
     assert t["child"] in drawn(answer.text)
     assert stored(db, w, "oz") == [t["parent"]]
+
+
+# Working in subtask rows ----------------------------------------------------------------------
+
+
+def post(browser, w: SimpleNamespace, url: str, *, pane: int | None = None, **data: str):
+    """A post from the Conference's list (`p`), as htmx sends it; `pane` is the task whose
+    pane the page shows."""
+    headers = {"hx-current-url": f"http://127.0.0.1:8000/t/{pane}"} if pane else {}
+    data = {"p": str(w.projects["conference"]), **data}
+    answer = browser.post(url, data, htmx=True, headers=headers)
+    assert answer.status_code == 200, answer.text
+    return answer.text
+
+
+def oob_row(html: str, task_id: int) -> str | None:
+    """The row sent out of band for a task, or None."""
+    found = re.search(
+        rf'<div class="task-row[^"]*"\s+id="task-{task_id}"[^>]*hx-swap-oob="true"', html
+    )
+    return html[found.start() :].split('class="task-row__open"', 1)[0] if found else None
+
+
+def count_of(row_html: str | None) -> str | None:
+    found = re.search(r"</svg>(\d+/\d+)", row_html or "")
+    return found[1] if found else None
+
+
+def subtree_of(html: str, task_id: int) -> str | None:
+    """The branch sent out of band for a task, or None."""
+    found = re.search(
+        rf'<div class="task-branch" id="branch-{task_id}"[^>]*hx-swap-oob="true"', html
+    )
+    return html[found.start() :] if found else None
+
+
+@pytest.mark.parametrize("origin", ("row", "pane", "subtask"))
+def test_completing_a_subtask_moves_its_parents_count_from_every_origin(db, browser, tree, origin):
+    """From its row, its own pane or its parent's pane: the parent's row comes back with the
+    new count, and the subtask's row, where it isn't the answer, because its parent is open."""
+    w, t = tree, tree.tasks
+    keep_open(db, w, "asa", "parent")
+    sign_in(browser, "asa")
+    pane = {"row": None, "pane": t["child"], "subtask": t["parent"]}[origin]
+    html = post(browser, w, f"/t/{t['child']}/complete", pane=pane, done="1", **{"from": origin})
+    assert count_of(oob_row(html, t["parent"])) == "2/5"
+    if origin == "row":
+        assert re.match(rf'<div class="task-row is-done"\s+id="task-{t["child"]}"', html.lstrip())
+        assert oob_row(html, t["child"]) is None
+    else:
+        assert "is-done" in oob_row(html, t["child"])
+    html = post(browser, w, f"/t/{t['child']}/complete", pane=pane, done="0", **{"from": origin})
+    assert count_of(oob_row(html, t["parent"])) == "1/5"
+
+
+def test_a_closed_parent_gets_its_count_and_no_subtask_row(db, browser, tree):
+    w, t = tree, tree.tasks
+    sign_in(browser, "asa")
+    html = post(
+        browser, w, f"/t/{t['child']}/complete", pane=t["child"], done="1", **{"from": "pane"}
+    )
+    assert count_of(oob_row(html, t["parent"])) == "2/5"
+    assert oob_row(html, t["child"]) is None
+
+
+def test_nothing_is_sent_for_rows_under_a_closed_grandparent(db, browser, tree):
+    """`mid_a` is open but `top_a` isn't: neither `mid_a`'s row nor `leaf_a`'s is drawn."""
+    w, t = tree, tree.tasks
+    keep_open(db, w, "asa", "mid_a")
+    sign_in(browser, "asa")
+    html = post(
+        browser, w, f"/t/{t['leaf_a']}/complete", pane=t["leaf_a"], done="1", **{"from": "pane"}
+    )
+    assert oob_row(html, t["leaf_a"]) is None and oob_row(html, t["mid_a"]) is None
+    keep_open(db, w, "asa", "mid_a", "top_a")
+    html = post(
+        browser, w, f"/t/{t['leaf_a']}/complete", pane=t["leaf_a"], done="0", **{"from": "pane"}
+    )
+    assert oob_row(html, t["leaf_a"]) and count_of(oob_row(html, t["mid_a"])) == "0/1"
+
+
+def test_renaming_a_subtask_reaches_its_row_and_its_parents_pane(db, browser, tree):
+    w, t = tree, tree.tasks
+    keep_open(db, w, "ivy", "parent")
+    sign_in(browser, "ivy")
+    html = post(
+        browser,
+        w,
+        f"/t/{t['child']}",
+        pane=t["child"],
+        title="Invite five speakers",
+        **{"from": "pane"},
+    )
+    assert 'value="Invite five speakers"' in oob_row(html, t["child"])
+    assert oob_row(html, t["parent"]) is None  # a rename moves no count
+    html = post(
+        browser,
+        w,
+        f"/t/{t['child']}",
+        pane=t["parent"],
+        title="Invite six speakers",
+        **{"from": "row"},
+    )
+    line = re.search(
+        rf'<li class="subtask[^"]*" id="subtask-{t["child"]}"[^>]*hx-swap-oob="true"', html
+    )
+    assert line and "Invite six speakers" in html[line.start() :]
+    html = post(browser, w, f"/t/{t['child']}", title="Invite seven speakers", **{"from": "row"})
+    assert f'id="subtask-{t["child"]}"' not in html  # no pane open on its parent
+
+
+def test_trashing_a_subtask_takes_its_branch_away_and_moves_the_count(db, browser, tree):
+    w, t = tree, tree.tasks
+    keep_open(db, w, "uma", "parent", "top_t")
+    sign_in(browser, "uma")
+    html = post(browser, w, f"/t/{t['child']}/trash", pane=t["child"], **{"from": "pane"})
+    assert f'hx-swap-oob="delete:#branch-{t["child"]},#task-{t["child"]}"' in html
+    assert count_of(oob_row(html, t["parent"])) == "1/4"
+    html = post(browser, w, f"/t/{t['child']}/restore", pane=t["child"], **{"from": "pane"})
+    assert count_of(oob_row(html, t["parent"])) == "1/5"
+    # The last live subtask: its parent's whole branch comes back, with no chevron.
+    html = post(browser, w, f"/t/{t['mid_t']}/trash", pane=t["mid_t"], **{"from": "pane"})
+    branch = subtree_of(html, t["top_t"])
+    assert branch and "task-row__chev" not in branch.split('class="task-row__open"')[0]
+    assert f'id="kids-{t["top_t"]}"' not in branch
+    html = post(browser, w, f"/t/{t['mid_t']}/restore", pane=t["mid_t"], **{"from": "pane"})
+    branch = subtree_of(html, t["top_t"])
+    assert branch and f'id="chev-{t["top_t"]}"' in branch
+    assert rows_in(Outline(branch), f"kids-{t['top_t']}") == [t["mid_t"]]
+
+
+def test_the_first_subtask_redraws_its_parents_branch_in_a_project_and_its_row_in_my_tasks(
+    db, browser, tree
+):
+    w, t = tree, tree.tasks
+    sign_in(browser, "uma")
+    html = post(browser, w, f"/t/{t['stray']}/subtasks", pane=t["stray"], title="Call the venue")
+    branch = subtree_of(html, t["stray"])
+    assert branch and f'id="chev-{t["stray"]}"' in branch and 'aria-expanded="false"' in branch
+    assert oob_row(html, t["stray"]) is None
+    sign_in(browser, "asa")
+    data = {"mine": "1", "title": "Find a printer"}
+    answer = browser.post(f"/t/{t['badges']}/subtasks", data, htmx=True)
+    assert answer.status_code == 200
+    assert f'id="branch-{t["badges"]}"' not in answer.text
+    assert count_of(oob_row(answer.text, t["badges"])) == "0/1"
+    assert "task-row__lead" not in answer.text
+
+
+def test_a_subtask_added_in_the_pane_joins_its_open_parent(db, browser, tree):
+    w, t = tree, tree.tasks
+    keep_open(db, w, "tom", "top_t")
+    sign_in(browser, "tom")
+    html = post(browser, w, f"/t/{t['top_t']}/subtasks", pane=t["top_t"], title="Print badges")
+    added = re.search(rf'hx-swap-oob="beforeend:#kids-{t["top_t"]}"', html)
+    assert added and '<div class="task-branch"' in html[added.end() :]
+    assert count_of(oob_row(html, t["top_t"])) == "0/2"
+    sign_in(browser, "asa")  # her `parent` is closed: no new row is sent
+    html = post(browser, w, f"/t/{t['parent']}/subtasks", pane=t["parent"], title="Book a hotel")
+    assert f"#kids-{t['parent']}" not in html and count_of(oob_row(html, t["parent"])) == "1/6"
+
+
+# Adding from the list --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("person", "has"),
+    (("asa", True), ("uma", True), ("ivy", False), ("oz", False)),
+)
+def test_an_open_row_ends_with_add_subtask_for_who_may_change_it(db, browser, tree, person, has):
+    """The parent's assignee and an editor get it; the subtask's own assignee, who can't change
+    the parent, and a view-only person don't."""
+    w, t = tree, tree.tasks
+    keep_open(db, w, person, "parent")
+    sign_in(browser, person)
+    html = listing(browser, w)
+    kids = html.split(f'id="kids-{t["parent"]}"', 1)[1]
+    form = re.search(r'<form class="add-task add-task--sub"[^>]*data-add-subtask[^>]*>', kids)
+    assert bool(form) == has
+    if has:
+        assert f'hx-post="/t/{t["parent"]}/subtasks"' in form[0]
+        assert f'hx-target="#kids-{t["parent"]}"' in form[0] and "task-row" not in form[0]
+
+
+def test_the_team_adds_down_its_chain(db, browser, tree):
+    w, t = tree, tree.tasks
+    keep_open(db, w, "tom", "top_t", "mid_t")
+    sign_in(browser, "tom")
+    html = listing(browser, w)
+    for parent in ("top_t", "mid_t"):
+        assert f'hx-post="/t/{t[parent]}/subtasks"' in html, parent
+
+
+def test_adding_from_the_list_answers_the_new_row_its_count_and_the_panes_line(db, browser, tree):
+    w, t = tree, tree.tasks
+    keep_open(db, w, "asa", "parent")
+    sign_in(browser, "asa")
+    html = post(
+        browser, w, f"/t/{t['parent']}/subtasks", title="Print name cards", **{"from": "branch"}
+    )
+    new = db.read.execute("SELECT max(id) FROM task").fetchone()[0]
+    assert html.lstrip().startswith(f'<div class="task-branch" id="branch-{new}"')
+    assert count_of(oob_row(html, t["parent"])) == "1/6"
+    assert f"subtasks-{t['parent']}" not in html  # no pane open on the parent
+    html = post(
+        browser,
+        w,
+        f"/t/{t['parent']}/subtasks",
+        pane=t["parent"],
+        title="Print maps",
+        **{"from": "branch"},
+    )
+    assert f'hx-swap-oob="beforeend:#subtasks-{t["parent"]}"' in html and "Print maps" in html
+    listed = listing(browser, w)
+    assert tasks.get(db.read, new)["parent_id"] == t["parent"]
+    assert new in rows_in(Outline(listed), f"kids-{t['parent']}")
+
+
+def test_the_sections_add_row_still_adds_a_top_level_task(db, browser, tree):
+    w = tree
+    keep_open(db, w, "uma", "parent")
+    sign_in(browser, "uma")
+    data = {"section": str(w.sections["later"]), "title": "Thank the speakers"}
+    html = post(browser, w, f"/p/{w.projects['conference']}/tasks", **data)
+    new = db.read.execute("SELECT max(id) FROM task").fetchone()[0]
+    assert tasks.get(db.read, new)["parent_id"] is None
+    assert html.lstrip().startswith(f'<div class="task-branch" id="branch-{new}"')

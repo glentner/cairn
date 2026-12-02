@@ -485,6 +485,18 @@ def middle_opened(db, w: SimpleNamespace) -> dict[str, Any]:
     return {}
 
 
+def opened_by(person: str, *names: str) -> Callable[[Any, SimpleNamespace], dict[str, Any]]:
+    """A `prepare`: this person opened these tasks in the Conference's list."""
+
+    def prepare(db, w: SimpleNamespace) -> dict[str, Any]:
+        with db.write() as conn:
+            opened = sorted(w.tasks[name] for name in names)
+            set_own(conn, w.projects["conference"], w.people[person].id, "expanded", opened)
+        return {}
+
+    return prepare
+
+
 def conference(w: SimpleNamespace, *_: Any) -> str:
     return f"/p/{w.projects['conference']}"
 
@@ -632,6 +644,80 @@ CASES = (
             lambda w: in_list(w, open="1", **{"from": "row"}),
         ),
         prepare=middle_opened,
+    ),
+    # Working in subtask rows, and what reaches the list around them.
+    Case(
+        "complete-subtask-row.ivy",
+        htmx_post(
+            task_url("child", "/complete"), lambda w: in_list(w, done="1", **{"from": "row"})
+        ),
+        prepare=opened_by("ivy", "parent"),
+    ),
+    Case(
+        "add-subtask-row.asa",
+        htmx_post(
+            task_url("parent", "/subtasks"),
+            lambda w: in_list(w, title="Book the caterer", **{"from": "branch"}),
+        ),
+        prepare=opened_by("asa", "parent"),
+    ),
+    Case(
+        "field-value-subrow.tom",
+        htmx_post(
+            lambda w, _: f"/t/{w.tasks['leaf_t']}/fields/{w.fields['venue']}",
+            lambda w: in_list(w, value="Front desk", **{"from": "row"}),
+        ),
+        prepare=opened_by("tom", "top_t", "mid_t"),
+    ),
+    Case(
+        "complete-subtask-pane-open.tom",
+        htmx_post(
+            task_url("mid_t", "/complete"),
+            lambda w: in_list(w, done="1", **{"from": "subtask"}),
+            pane_open="top_t",
+        ),
+        prepare=opened_by("tom", "top_t"),
+    ),
+    Case(
+        "rename-subtask-pane-open.tom",
+        htmx_post(
+            task_url("mid_t"),
+            lambda w: in_list(w, title="Staff the front desk", **{"from": "pane"}),
+            pane_open="mid_t",
+        ),
+        prepare=opened_by("tom", "top_t"),
+    ),
+    Case(
+        "trash-subtask.uma",
+        htmx_post(
+            task_url("child", "/trash"), lambda w: in_list(w, **{"from": "pane"}), pane_open="child"
+        ),
+        prepare=opened_by("uma", "parent"),
+    ),
+    Case(
+        "add-first-subtask.uma",
+        htmx_post(
+            task_url("stray", "/subtasks"),
+            lambda w: in_list(w, title="Call the venue", **{"from": "pane"}),
+            pane_open="stray",
+        ),
+    ),
+    Case(
+        "add-first-subtask-mine.asa",
+        htmx_post(
+            task_url("badges", "/subtasks"),
+            lambda w: in_mine(w, title="Find a printer", **{"from": "pane"}),
+            pane_open="badges",
+        ),
+    ),
+    Case(
+        "add-subtask-pane-open.tom",
+        htmx_post(
+            task_url("top_t", "/subtasks"),
+            lambda w: in_list(w, title="Print the rota", **{"from": "pane"}),
+            pane_open="top_t",
+        ),
+        prepare=opened_by("tom", "top_t"),
     ),
 )
 

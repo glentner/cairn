@@ -820,6 +820,16 @@ input.task-row__title:focus { background: var(--surface); }
 .task-kids .task-kids .task-kids { --indent: min(3 * var(--indent-step), var(--indent-cap)); }
 .task-kids .task-kids .task-kids .task-kids { --indent: var(--indent-cap); }
 .list:not(.list--mine) .task-kids .task-row { padding-left: calc(var(--s2) + var(--indent)); }
+/* The "Add subtask…" row closes an open task's kids, its "+" under their checkboxes. */
+.list:not(.list--mine) .task-kids > .add-task--sub {
+  margin: 0 calc(-1 * var(--s2));
+  padding-left: calc(var(--s2) + var(--indent) + 16px + var(--s2));
+}
+@media (min-width: 720px) {
+  .list:not(.list--mine):has(.task-row__chev) .task-kids > .add-task--sub {
+    padding-left: calc(var(--s2) + var(--indent) + 16px + var(--s2) + var(--lead-w) + var(--s2));
+  }
+}
 
 /* While dragging (SortableJS's classes). */
 .is-ghost { opacity: 0.35; background-color: var(--selected); }

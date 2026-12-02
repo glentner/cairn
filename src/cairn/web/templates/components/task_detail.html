@@ -132,5 +132,4 @@
 
   <p class="detail__meta faint small">Created by {{ detail.creator_name }} · {{ detail.created_at | relative_time }}</p>
 </div>
-{% if remove_row %}<div id="task-{{ detail.id }}" hx-swap-oob="delete"></div>{% endif %}
-{% if oob_row %}{% with task=oob_row, oob=True %}{% include "components/task_row.html" %}{% endwith %}{% endif %}
+{% include "tasks/oob.html" %}

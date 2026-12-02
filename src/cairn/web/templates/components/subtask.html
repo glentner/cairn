@@ -1,5 +1,6 @@
-{# One subtask in the pane: its checkbox and its title, which opens it in the pane. #}
-<li class="subtask{% if sub.completed_at %} is-done{% endif %}" id="subtask-{{ sub.id }}" hx-vals='{"from": "subtask"}'>
+{# One subtask in the pane: its checkbox and its title, which opens it in the pane.
+   `sub_oob` sends it out of band, when it changed elsewhere (tasks/oob.html). #}
+<li class="subtask{% if sub.completed_at %} is-done{% endif %}" id="subtask-{{ sub.id }}"{% if sub_oob %} hx-swap-oob="true"{% endif %} hx-vals='{"from": "subtask"}'>
   {% with id=sub.id, done=sub.completed_at, target="closest .subtask" %}{% include "components/check.html" %}{% endwith %}
   <a class="subtask__title" href="/t/{{ sub.id }}" hx-get="/t/{{ sub.id }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/{{ sub.id }}">{{ sub.title }}</a>
   {% if sub.assignee_id %}<span class="avatar avatar--sm {{ sub.assignee_colour | colour }}" title="{{ sub.assignee_name }}">{{ sub.assignee_name | initials }}</span>{% endif %}

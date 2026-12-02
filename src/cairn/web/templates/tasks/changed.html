@@ -1,11 +1,13 @@
-{# The answer to an edit: the piece that asked for it (`main`), then out-of-band copies of
-   the same task elsewhere on the page. See routes/tasks.py → _changed. #}
+{# The answer to an edit: the piece that asked for it (`main`: a row, the pane's subtask line
+   or done button, or a new subtask's branch for the list's add row), then out-of-band copies
+   of the same task, and what moved around it, elsewhere on the page (tasks/oob.html). See
+   routes/tasks.py → _changed and _around. #}
 {% if main == "row" %}{% include "components/task_row.html" %}
 {% elif main == "subtask" %}{% include "components/subtask.html" %}
 {% elif main == "done" %}{% include "components/done_button.html" %}
+{% elif main == "branch" %}{% with branch_oob=False, fresh=True %}{% include "components/task_branch.html" %}{% endwith %}
 {% endif %}
-{% if oob_row %}{% with task=oob_row, oob=True %}{% include "components/task_row.html" %}{% endwith %}{% endif %}
-{% if oob_parent_row %}{% with task=oob_parent_row, oob=True, just_done=False %}{% include "components/task_row.html" %}{% endwith %}{% endif %}
+{% include "tasks/oob.html" %}
 {% if oob_pane %}
 {% with oob=True %}{% include "components/done_button.html" %}{% include "components/detail_title.html" %}{% endwith %}
 {% endif %}

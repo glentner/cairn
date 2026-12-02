@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/subtask-rows
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -28,7 +28,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest
 - id: P2
   name: Working in subtask rows
-  status: pending
+  status: done
   satisfies:
   - R3
   - R4
@@ -38,6 +38,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest
 - id: P3
   name: The phone, the keyboard and the smoke
@@ -205,6 +206,29 @@ code+state commit.
    went red in `tests/test_list_view.py` (14 tests): its `order` helper read every
    `data-task-id`, which a row's branch now carries too, so each row counted twice; it now
    reads each row's `id="task-N"`, and the gate was rerun from the start (attempt recorded).
+4. **(2026-12-01, P2) The wrapper follows a moving stack parent.** After P1's commits,
+   `feature/section-groups` took its review commit (changes requested), so its tip was no
+   longer an ancestor of this branch and amendment 1's default base was refused ("not an
+   ancestor of HEAD"). P1 was graded against `e83f2ef`, the tip it was built on, and passes
+   again as committed. The wrapper now reads every `"origin/main"` the gate names (its default
+   base and the ancestor check, exactly two) as `feature/section-groups`, so the default base is
+   `git merge-base HEAD feature/section-groups`, the commit this branch was built on, as the
+   gate's own merge-base is meant to be; probed: P1's committed HEAD and the index pass,
+   `GATE_HEAD` at the plan commit fails for the cycle's work, `GATE_BASE=HEAD` and a base before
+   the lanes are refused. This branch is not rebased onto section-groups' remediation (the
+   foreman's call when that lands).
+5. **(2026-12-01, P2) What P2 found.** Three tests in `tests/test_projects.py` posted from the
+   pane without `p`, which the pane always sends (`task_detail.html`'s `hx-vals`); with
+   PLAN's "drawn" rule a request naming no list draws no row, so they now send `p` as the pane
+   does, and the trash test reads the branch's removal selector. `_around` takes the events
+   `edit`, `complete`, `add`, `trash` and `restore`; a history restore of `completed` counts
+   as `complete`, and `restore_task` now sends the parent's count (or, at 0 → 1, its branch).
+   `routes/attachments.py` takes `_around`'s row and nothing else. `components/subtask.html`
+   gains `sub_oob`, for the pane line sent out of band. `columns_context` returns the viewer's
+   `expanded` from its one store read, so every redrawn row keeps its chevron. The first P2
+   gate went red in `tests/test_teams.py` (2 tests) for the same two reasons, one pane post
+   without `p` and one read of the old removal; they are updated the same way, and the gate
+   was rerun from the start (attempt recorded).
 
 ---
 
@@ -272,7 +296,7 @@ for that person; one walk and one settle per page and per expansion.
 and the pane without a reload; an open row ends with "Add subtask…" for those who may change
 the parent.
 
-- [ ] `routes/tasks.py`: `_around(conn, request, data, task, event)` (PLAN § 2, Out-of-band):
+- [x] `routes/tasks.py`: `_around(conn, request, data, task, event)` (PLAN § 2, Out-of-band):
       drawn via `p` kept by `row_context` and `tasks.ancestors` against `expanded`, or `mine`;
       the task's row, the parent's row or (count crossing 0 ↔ 1, with `p` only) branch,
       `beforeend:#kids-P`,
@@ -280,22 +304,22 @@ the parent.
       `add_subtask`, `trash_task`, `restore_task`, `restore_value`, `remove_home`, and
       `routes/attachments.py::_answer`'s row rule. `row_context` adds `expanded` from the one
       store read. Each handler's `settle` gets the ids it now draws.
-- [ ] `templates/tasks/oob.html` (new) draws the pieces; `tasks/changed.html` and the foot of
+- [x] `templates/tasks/oob.html` (new) draws the pieces; `tasks/changed.html` and the foot of
       `components/task_detail.html` include it instead of their own out-of-band lines.
-- [ ] `components/task_branch.html`: the `close` step draws, under `can_edit(N, "task")`, the
+- [x] `components/task_branch.html`: the `close` step draws, under `can_edit(N, "task")`, the
       "Add subtask…" form (`data-add-subtask`, class `add-task add-task--sub`, never
       `task-row`; posts `/t/N/subtasks` with `from=branch`, `hx-target="#kids-N"`,
       `hx-swap="beforeend"`, resets on success). `add_subtask` answers `from=branch` with the new
       branch, the parent's row and the pane's line.
-- [ ] CSS for the add row's place under the kids' checkboxes.
-- [ ] `tests/test_subtask_rows.py`: R3's answer half and R4's matrix (event × origin, nested,
+- [x] CSS for the add row's place under the kids' checkboxes.
+- [x] `tests/test_subtask_rows.py`: R3's answer half and R4's matrix (event × origin, nested,
       a collapsed grandparent, the 0 ↔ 1 branch, the pane's line), R10's presence by person and
       its answer. `tests/test_row_html.py`: `Case`s for a subtask completed from its row, the
       list's add row, a subtask's field cell, a subtask completed from the parent's pane and
       renamed from its own pane with the parent open, a trash, the 0 → 1 crossing from a project
       pane and from a My Tasks pane (a row there, never a branch), and a pane add with the parent
       open; goldens rewritten (Conventions).
-- [ ] `docs/architecture.md`: the pane's out-of-band paragraph names `_around` and `tasks/oob.html`.
+- [x] `docs/architecture.md`: the pane's out-of-band paragraph names `_around` and `tasks/oob.html`.
 - **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest`
 - **Touches:** `src/cairn/web/routes/tasks.py`, `src/cairn/web/routes/attachments.py`, the
   templates above, `static/css/cairn.css`, `tests/`, `docs/architecture.md`.
