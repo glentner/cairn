@@ -60,3 +60,6 @@ reachable: the pill's `title` with a mouse, the task's pane by touch.
   pane and a lane header, pins it.
 - Related: `spec/team-field/`, `spec/section-groups/REVIEW.md:115`.
 - Found by: `section-groups` review; checked against the CSS on 2026-12-02.
+- 2026-12-02, `list-wide-columns`: a list cell's pills (`.fcell .pill`) are now
+  `inline-block` and end in an ellipsis, select options and teams alike. The pane's team pill
+  and the row's owning-team pill in a wide view are still flex boxes and still clip.

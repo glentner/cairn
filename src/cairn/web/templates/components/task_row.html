@@ -13,6 +13,8 @@
    moves with its parent), and only while the viewer's list is in its manual order
    (`list_sorted` false: a sorted list doesn't drag); the title, checkbox and cells are
    controls only for someone who may change the task's content, and plain text otherwise.
+   `.list__task` holds the grip, lead cell, checkbox and name: the task column, which stays
+   pinned at the view's left while the list scrolls sideways (cairn.css).
    `.task-row__meta` holds the assignee, due date and field cells: columns on a wide screen
    (it is `display: contents` there), and on a phone (B18) one compact line under the title,
    where the cells read as pills and a tap opens the sheet to edit them. #}
@@ -24,6 +26,7 @@
      id="task-{{ task.id }}" data-task-id="{{ task.id }}"{% if oob %} hx-swap-oob="true"{% endif %}
      hx-get="{{ open_url }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="{{ open_url }}"
      hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"{% if mine %}, "mine": "1"{% endif %}}'>
+  <span class="list__task">
   {% if may_move %}<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true"></span>{% else %}<span></span>{% endif %}
   {% if in_project %}
   {% if task.subtask_count %}
@@ -68,6 +71,7 @@
       {% if row_homes and row_homes | length > 1 %}<span class="chip chip--sm chip--more" title="In {{ row_homes | length }} projects">+{{ row_homes | length - 1 }}</span>{% endif %}
     </span>
     {% endif %}
+  </span>
   </span>
   <span class="task-row__meta">
   <span class="task-row__assignee">

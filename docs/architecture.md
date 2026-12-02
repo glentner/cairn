@@ -142,7 +142,11 @@ mark opens the sidebar as a drawer, and the pane as a sheet from the right; narr
 720: one column, the task as a full-screen sheet with a back control, rows folding their meta
 under the title, quick-add floating) and the touch rules (44 px targets, 16 px fields, nothing
 only on hover, `env(safe-area-inset-*)` at every edge). A new template is built for both from
-the start. `/manifest.webmanifest`, `/sw.js` and `/offline` (`routes/system.py`) are public;
+the start. From 720 px a list fills its view; a project's list keeps a floor for its titles, so
+one with many field columns scrolls sideways, with each line's task column (`.list__task`) and
+its section and lane heads and add rows pinned at the view's left edge. Each field column starts
+as wide as what it holds (`fields.widths`: dates, numbers and text by type, a column of labels by
+its widest label), set on the list as `--field-cols`. `/manifest.webmanifest`, `/sw.js` and `/offline` (`routes/system.py`) are public;
 the worker precaches only `assets.SHELL`, by `assets.VERSION`, and never a page, a fragment or
 an API answer. A browser session lasts 30 days and renews itself, a day at a time, in one
 response hook (`auth/sessions.py` → `renew_session`), with the `session_epoch` check intact.

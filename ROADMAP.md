@@ -205,6 +205,15 @@ A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are
 
 **Seed:** [`issues/team-pill-ellipsis.md`](issues/team-pill-ellipsis.md)
 
+### Bring a focused cell out from under the pinned task column
+
+*Appetite: small*
+
+Shift-tabbing back through a list scrolled sideways can leave focus on a cell under the pinned task
+column. A `scroll-padding-left` fixes it once the task column has a width of its own.
+
+**Seed:** [`issues/list-wide-columns-focus-under-pin.md`](issues/list-wide-columns-focus-under-pin.md)
+
 ## Part II: next
 
 Small features a team will want soon.

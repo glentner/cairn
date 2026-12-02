@@ -210,9 +210,10 @@ def test_a_task_with_live_subtasks_has_a_chevron_and_its_count(browser, tree):
             cell = '<span class="task-row__lead" aria-hidden="true"></span>'
             assert cell in row(html, t[plain]), (person, plain)
             assert "task-row__chev" not in row(html, t[plain])
-        for each in drawn(html):  # the lead cell is second, after the grip slot
+        for each in drawn(html):  # the lead cell is second, after the grip slot, in the task column
             assert re.match(
-                r'[^>]*>\s*<span[^>]*></span>\s*<(span|button) class="task-row__lead',
+                r'[^>]*>\s*<span class="list__task">\s*<span[^>]*></span>\s*'
+                r'<(span|button) class="task-row__lead',
                 row(html, each),
             )
         assert '<span class="list__lead"></span>' in html

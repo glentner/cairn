@@ -244,13 +244,18 @@ _HEAD = """() => {
   const gap = parseFloat(style.columnGap);
   const row = head.getBoundingClientRect();
   let x = row.left + head.clientLeft + parseFloat(style.paddingLeft);
-  const tracks = style.gridTemplateColumns.split(' ').map((width) => {
+  // Line names (`[task-end]`) aren't tracks.
+  const widths = style.gridTemplateColumns.split(' ').filter((w) => !w.startsWith('['));
+  const tracks = widths.map((width) => {
     const track = [x, x + parseFloat(width)];
     x = track[1] + gap;
     return track;
   });
   // A cell drawn as nothing (the chevrons' column, in a list with no subtasks) holds no track.
-  const items = [...head.children].filter((el) => getComputedStyle(el).display !== 'none');
+  // The task column's cells sit in its wrapper, a subgrid on the head's own tracks.
+  const items = [...head.children]
+    .flatMap((el) => (el.classList.contains('list__task') ? [...el.children] : [el]))
+    .filter((el) => getComputedStyle(el).display !== 'none');
   if (items.length !== tracks.length) return {tracks: tracks.length, items: items.length};
   const stolen = [];
   for (const dy of [-16, -8, 0, 8, 16]) {
@@ -307,7 +312,13 @@ def head_name(head) -> str:
 def heads_stay_in_their_columns(page: Page, long: bool = True) -> None:
     """No button in the head reaches into another column's track, and no point of a column's
     track reaches another column's button: a long name ends in an ellipsis inside its own, and
-    a short one is drawn whole. A number's name sits at its column's end."""
+    a short one is drawn whole. A number's name sits at its column's end. Measured with the
+    list scrolled back to its left edge: scrolled sideways, the task column is pinned over the
+    others on purpose."""
+    page.evaluate(
+        "() => new Promise((done) => { document.querySelector('.view').scrollLeft = 0;"
+        " requestAnimationFrame(() => requestAnimationFrame(done)); })"
+    )
     head = page.evaluate(_HEAD)
     assert head.get("columns"), head
     columns = head["columns"]
@@ -337,12 +348,15 @@ _NUMBERS = """() => {
   const style = getComputedStyle(head);
   const gap = parseFloat(style.columnGap);
   let x = head.getBoundingClientRect().left + head.clientLeft + parseFloat(style.paddingLeft);
-  const ends = style.gridTemplateColumns.split(' ').map((width) => {
+  const widths = style.gridTemplateColumns.split(' ').filter((w) => !w.startsWith('['));
+  const ends = widths.map((width) => {
     x += parseFloat(width) + gap;
     return x - gap;
   });
-  // As in the head probe: a cell drawn as nothing holds no track.
-  return [...head.children].filter((el) => getComputedStyle(el).display !== 'none')
+  // As in the head probe: a cell drawn as nothing holds no track, the task column's cells count.
+  return [...head.children]
+    .flatMap((el) => (el.classList.contains('list__task') ? [...el.children] : [el]))
+    .filter((el) => getComputedStyle(el).display !== 'none')
     .map((item, i) => [item, ends[i]])
     .filter(([item]) => item.classList.contains('list__col--number'))
     .map(([item, end]) => {

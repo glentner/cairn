@@ -3,10 +3,10 @@ slug: list-wide-columns
 title: Let the list scroll sideways, with the task column pinned and columns sized to their content
 kind: feature
 appetite: small
-status: in_progress
+status: in_review
 branch: feature/list-wide-columns
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -23,7 +23,7 @@ phases:
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_widths.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P2
   name: The pinned task column in an uncapped list, and its smoke step
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -36,6 +36,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 2
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''columns.columns('' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
   last_reviewed_commit: ''
@@ -116,42 +117,54 @@ picked cell's full value is its accessible name.
 **Goal:** the list fills its view and scrolls sideways with its task column, column names, section
 and lane heads and add rows in view; phones as today; smoke step 18 proves it.
 
-- [ ] `tests/browser/columns.py` (new), red on base: smoke step 18 on 127.0.0.1:8798 (unless
+- [x] `tests/browser/columns.py` (new), red on base: smoke step 18 on 127.0.0.1:8798 (unless
       `--port`), seeded like step 16 (`step10.seed` plus a project with eight field columns of
       every type, realistic labels and one select label longer than the cap, two sections, a
       parent with subtasks opened in the editor's view; a grouped copy; a project without
       fields). Checks per PLAN § 6: `overflows`, `labels-fit`, `pinned`, `heads-in-view`,
       `drag-scrolled`, `lanes-in-view`, `medium`, `fills`, `phone`; no page errors.
       `--shots`: `columns-desk-light`, `columns-desk-dark`, `columns-phone-light`.
-- [ ] `tests/test_list_widths.py`: every `--cols:` declaration in `cairn.css` names `[task-end]`.
-- [ ] `tests/browser/smoke.py` runs it as step 18 (docstring, `COLUMNS_PORT`, the step list, its `columns.columns(` call); `AGENTS.md`
+- [x] `tests/test_list_widths.py`: every `--cols:` declaration in `cairn.css` names `[task-end]`.
+- [x] `tests/browser/smoke.py` runs it as step 18 (docstring, `COLUMNS_PORT`, the step list, its `columns.columns(` call); `AGENTS.md`
       § Commands names it, its module and port 8798, in the same commit.
-- [ ] `components/task_row.html` and `projects/list.html`: the grip, lead, checkbox and name (the
+- [x] `components/task_row.html` and `projects/list.html`: the grip, lead, checkbox and name (the
       head's first four cells) inside `<span class="list__task">`; `.list--fields` goes.
-- [ ] `static/css/cairn.css`: `[task-end]` in every `--cols`; `.list` without its cap and one
+- [x] `static/css/cairn.css`: `[task-end]` in every `--cols`; `.list` without its cap and one
       title floor for every project list from 720 px; `--row-pad` and `--row-bg`; the `.list__task` rule from
       720 px (sticky subgrid, reach-back, 2 px inset, opaque background); sticky, view-wide
       section and lane heads and add rows; the view's container from 720 px; below 720 px the
       wrapper is `display: contents` and the phone's four child placements name the wrapper's
       children.
-- [ ] Goldens: rewritten for the wrapper, in their own commit before the phase commit.
-- [ ] `docs/architecture.md`: the layout paragraph says a project's list fills the view, scrolls
+- [x] Goldens: rewritten for the wrapper, in their own commit before the phase commit.
+- [x] `docs/architecture.md`: the layout paragraph says a project's list fills the view, scrolls
       sideways with its task column pinned, and sizes field columns on the server
       (`fields.widths`).
-- [ ] Deferral: `issues/list-wide-columns-focus-under-pin.md` from the `ISSUE.md` template, with its
+- [x] Deferral: `issues/list-wide-columns-focus-under-pin.md` from the `ISSUE.md` template, with its
       `ROADMAP.md` entry (PLAN § 5).
-- [ ] Human checklist (no gate sees these; hand on the screenshots): the pinned edge reads well
+- [x] Human checklist (no gate sees these; hand on the screenshots): the pinned edge reads well
       while scrolling, light and dark (does it want a shadow?); the widths look right on a real
-      imported project; the drag image.
-- [ ] Deferral ledger: walk P1–P2's bodies and the commit bodies after the plan's last commit for
+      imported project; the drag image. Handed on to review with step 18's `--shots`.
+- [x] Deferral ledger: walk P1–P2's bodies and the commit bodies after the plan's last commit for
       "do not fix here", "known limitation", "left as a follow-up" and the like (entries, not
       headings); each has an `issues/{slug}.md` and a `ROADMAP.md` entry.
+- [x] Amendment: `.fcell .pill` is `inline-block`, so a list cell's pill ends in an ellipsis
+      (R2); a `display: inline-flex` pill ignores `text-overflow`. On a phone that shows as
+      one change from `main`: an over-long pill under a title ends in "…" where it clipped
+      mid-letter (a pixel diff of the phone list against base differs there alone). Read as
+      R2 over R5's "as on `main`"; flagged for review. `issues/team-pill-ellipsis.md` notes
+      what is left of it (the pane's and the owning team's pills).
+- [x] Amendment: two gate attempts went red on tests that read the row's or the head's
+      layout. `tests/test_subtask_rows.py`'s lead-cell pattern now names the wrapper, and
+      step 14's head probes (`tests/browser/sorting.py`) count the wrapper's cells as the
+      head's, skip the `[task-end]` line name, and measure with the view scrolled back to
+      its left edge (at 1024 px the short-named project now scrolls, and the pinned task
+      column lies over the other tracks on purpose).
 - **Verify:** the profile's verify, with the step's presence check and the spec-id scan; the smoke
   under the shared lock.
 - **Touches:** `src/cairn/web/templates/components/task_row.html`,
   `src/cairn/web/templates/projects/list.html`, `src/cairn/web/static/css/cairn.css`,
-  `tests/browser/columns.py`, `tests/browser/smoke.py`,
-  `tests/golden/rows/`, `AGENTS.md`, `docs/architecture.md`, `issues/`, `ROADMAP.md`.
+  `tests/browser/columns.py`, `tests/browser/smoke.py`, `tests/test_subtask_rows.py`,
+  `tests/browser/sorting.py`, `tests/golden/rows/`, `AGENTS.md`, `docs/architecture.md`, `issues/`, `ROADMAP.md`.
 
 ---
 

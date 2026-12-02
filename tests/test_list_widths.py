@@ -3,6 +3,9 @@ own fixed widths, a column of labels as wide as its widest label, between a floo
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 
 from cairn.auth import passwords
@@ -122,3 +125,12 @@ def test_a_picked_cell_is_named_by_its_value(client, browser, db, ada):
     assert f'aria-label="Status: {TOO_LONG}"' in page
     assert f'aria-label="Tags: Booked, Planning, {LONG}"' in page  # all of them, not two
     assert 'aria-label="Status: choose"' in page  # the empty cell
+
+
+def test_every_grid_names_the_task_columns_end():
+    """The pinned task column spans up to `task-end`: a grid without the name would stretch it
+    over every column."""
+    css = (Path(__file__).parents[1] / "src/cairn/web/static/css/cairn.css").read_text()
+    grids = re.findall(r"--cols:([^;]*);", css)
+    assert len(grids) >= 5
+    assert all("[task-end]" in grid for grid in grids), grids
