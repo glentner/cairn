@@ -17,7 +17,9 @@ its limit, so a search never sorts every match. Ties within a tier are newest fi
 
 A query is words, never syntax: each is quoted and handed to the index's own tokenizer as a
 prefix, so case, accents and separators fold exactly as the stored text did, and FTS5's
-operators (`AND`, `NOT`, `*`, `:`, quotes, brackets) are just characters.
+operators (`AND`, `NOT`, `*`, `:`, quotes, brackets) are just characters. Which words are
+repeats, or implied by another, is decided by that same tokenizer (`reading`), never by a
+fold of our own, so no word is dropped that the index would have read differently.
 """
 
 from __future__ import annotations
@@ -27,20 +29,27 @@ import itertools
 import json
 import re
 import sqlite3
+import threading
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache, lru_cache
 
+from cairn.db import connect
 from cairn.db.visibility import TASK_VISIBLE, project_visible
 
-# A query is searched by its first eight words, each cut to 64 characters, so a long query
-# can't cost more than a short one; a query of nine or more words matches on its first eight.
+# A query is searched by its first eight distinct words, each cut to 64 characters, so a long
+# query can't cost more than a short one; the words after those aren't searched.
 WORDS_MAX = 8
 WORD_MAX = 64
 
+# The index's tokenizer, as the search migration declares it for every table (a test holds the
+# two together). Query words are read by it too.
+TOKENIZER = "unicode61 remove_diacritics 2"
+
 _SCRUB = re.compile("[\x00\ud800-\udfff]")  # NUL ends FTS5's string; a lone surrogate can't encode
 _RUN = re.compile(r"[^\W_]+")  # letters and digits: a word as unicode61 splits it
+_ASCII_TOKEN = re.compile("[0-9a-z]+")  # unicode61's tokens in ASCII, once A-Z are lowered
 
 
 @lru_cache(maxsize=4096)
@@ -50,27 +59,69 @@ def _fold_char(ch: str) -> str:
 
 
 def fold(text: str) -> str:
-    """Text with case and accents folded (NFKD, combining marks dropped, casefolded)."""
+    """Text with case and accents folded (NFKD, combining marks dropped, casefolded): where an
+    excerpt finds its word. It folds more than the index does (`ß` as `ss`, Greek accents), so
+    what matches, and which words are repeats, is `reading`'s, never this."""
     return "".join(map(_fold_char, text))
+
+
+@cache
+def _tokenizer() -> tuple[sqlite3.Connection, threading.Lock]:
+    """A private in-memory table with the index's tokenizer, and the lock that shares it."""
+    conn = connect(":memory:")
+    conn.execute(f"CREATE VIRTUAL TABLE probe USING fts5(word, tokenize = '{TOKENIZER}')")
+    conn.execute("CREATE VIRTUAL TABLE probe_terms USING fts5vocab(probe, 'instance')")
+    return conn, threading.Lock()
+
+
+def tokenize(word: str) -> list[str]:
+    """The tokens the index makes of `word`, in order: unicode61 itself, not a copy of it."""
+    conn, lock = _tokenizer()
+    with lock:
+        conn.execute("INSERT INTO probe (rowid, word) VALUES (1, ?)", (word,))
+        try:
+            return [row[0] for row in conn.execute("SELECT term FROM probe_terms ORDER BY offset")]
+        finally:
+            conn.execute("DELETE FROM probe")
+
+
+@lru_cache(maxsize=4096)
+def reading(word: str) -> str:
+    """A word as the index reads it: its tokens, folded by the index's tokenizer, joined by
+    spaces. Two words are the same to the index when their readings are equal, and one implies
+    another when its reading starts the other's. ASCII is read here, as unicode61 reads it
+    (letters and digits, A-Z lowered), so a long query of plain words never waits on it."""
+    if word.isascii():
+        return " ".join(_ASCII_TOKEN.findall(word.lower()))
+    return " ".join(tokenize(word))
 
 
 def words(query: str | None) -> list[str]:
     """The words a query is searched by; none for a blank one.
 
-    Split on whitespace; a word with no letter or digit is dropped. A repeated word, or one
-    that starts another (`b` in `b bud`), is dropped too: every word is required, so they
-    change nothing that matches. Then the first `WORDS_MAX`, each cut to `WORD_MAX`.
+    Split on whitespace; a word with no letter or digit is dropped. Then the first `WORDS_MAX`
+    distinct words, each cut to `WORD_MAX`: a word the index reads as an earlier one (in
+    another case, or with Latin accents) is a repeat and isn't counted. Of those eight, one
+    that another starts (`b` in `b bud`) is dropped too: every word is required, so it changes
+    nothing that matches. Same and starts are the index's (`reading`).
     """
     found = [w for w in _SCRUB.sub(" ", query or "").split() if any(c.isalnum() for c in w)]
-    folded = [fold(w) for w in found]
+    first, seen = [], set()
+    for word in found:
+        key = reading(word)
+        if key not in seen:
+            seen.add(key)
+            first.append(word[:WORD_MAX])
+            if len(first) == WORDS_MAX:
+                break
+    folded = [reading(word) for word in first]
     keys = sorted(set(folded))
     implied = {key for key, after in itertools.pairwise(keys) if after.startswith(key)}
-    kept, seen = [], set()
-    for word, key in zip(found, folded, strict=True):
-        if key not in implied and key not in seen:
-            seen.add(key)
-            kept.append(word)
-    return [word[:WORD_MAX] for word in kept[:WORDS_MAX]]
+    return [
+        word
+        for at, (word, key) in enumerate(zip(first, folded, strict=True))
+        if key not in implied and key not in folded[:at]  # two cut alike are one word
+    ]
 
 
 # MATCH strings ------------------------------------------------------------------------------

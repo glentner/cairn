@@ -91,14 +91,14 @@ def _page(
 
 
 # The cursor: unpadded base64url of `[1, kind, qkey, tier, id]`, the format's version, the
-# kind, a short hash of the query's folded words, and the last row shown (its tier and id).
-# It isn't signed: a forged one only moves where a page starts, and every page is filtered
-# for the caller again. It never says whether its row is still there to be seen: a row gone
-# out of sight since only means the next page starts below it.
+# kind, a short hash of the query's words as the index reads them, and the last row shown (its
+# tier and id). It isn't signed: a forged one only moves where a page starts, and every page
+# is filtered for the caller again. It never says whether its row is still there to be seen:
+# a row gone out of sight since only means the next page starts below it.
 
 
 def _qkey(found: list[str]) -> str:
-    return hashlib.sha256(" ".join(map(index.fold, found)).encode()).hexdigest()[:16]
+    return hashlib.sha256("\n".join(map(index.reading, found)).encode()).hexdigest()[:16]
 
 
 def _cursor(kind: str, found: list[str], tier: int, row_id: int) -> str:

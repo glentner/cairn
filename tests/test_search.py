@@ -259,6 +259,24 @@ def test_accents_fold_in_every_kind(client):
         found = answer(client.get(f"/api/v1/search?q={quote(q)}", headers=auth))
         assert {group: ids(found[group]) for group in GROUPS} == expected, q
 
+    # A letter with two accents ("ở": a horn and a hook) folds too, in every kind.
+    with db.write() as conn:
+        fan = person(conn, "noodles", "Phở Fan", "noodles@example.org")
+        stall = projects.create(conn, name="Phở Stall", owner_id=bo, visibility="public")
+        order = task(conn, bo, stall, "Phở order")
+        cooks = teams.create(conn, name="Phở cooks", colour="sky")
+        note = comments.add(conn, order, bo, "Two bowls of phở")
+    expected = {
+        "tasks": [order],
+        "projects": [stall],
+        "people": [fan],
+        "teams": [cooks],
+        "comments": [note],
+    }
+    for q in ("pho", "PHO", "phở"):
+        found = answer(client.get(f"/api/v1/search?q={quote(q)}", headers=auth))
+        assert {group: ids(found[group]) for group in GROUPS} == expected, q
+
 
 def test_a_query_is_searched_by_its_first_eight_distinct_words(found):
     w = found
@@ -270,11 +288,88 @@ def test_a_query_is_searched_by_its_first_eight_distinct_words(found):
     assert ids(w.search("bo", seven + " caterer zzzzz")["tasks"]) == [w.long]  # the ninth isn't
     assert w.search("bo", "zzzzz " + seven + " caterer") == EMPTY
     # A repeat isn't counted: nine words, eight of them distinct, and the eighth is searched.
-    assert w.search("bo", "venue VENUE " + seven.removeprefix("venue ") + " zzzzz") == EMPTY
+    assert w.search("bo", "VENUE venue " + seven.removeprefix("venue ") + " zzzzz") == EMPTY
     assert w.search("bo", "b" * 10_000) == EMPTY
     assert ids(w.search("bo", "bud" + "g" * 70)["tasks"]) == []
     many = " ".join(f"w{n}" for n in range(400))
     assert w.search("bo", many) == EMPTY
+
+
+def test_the_first_eight_distinct_words_are_chosen_before_any_is_dropped(client):
+    db = client.app.state.db
+    with db.write() as conn:
+        bo = person(conn, "bo", "Bo Birch", "bo@example.org")
+        harbor = projects.create(conn, name="Harbor", owner_id=bo, visibility="public")
+        plain = task(conn, bo, harbor, "Bx Cx Dx Ex Fx Gx Hx Ix")
+        budge = task(conn, bo, harbor, "Bx Cx Dx Ex Fx Gx Hx Ix", "Budge the crates")
+    auth = token(client, db, bo)
+    # The ninth distinct word isn't searched, even when it starts with one of the first eight.
+    q = quote("b c d e f g h i budge")
+    found = answer(client.get(f"/api/v1/search?q={q}", headers=auth))
+    assert sorted(ids(found["tasks"])) == sorted([plain, budge])
+    assert index.words("b c d e f g h i budge") == list("bcdefghi")
+    assert index.words("b c d e f g h i budge zzz") == list("bcdefghi")
+    # Among the eight, a word another one starts changes nothing that matches, so it goes.
+    assert index.words("b bud") == ["bud"]
+    assert index.words("bud B c") == ["bud", "c"]
+
+
+# A Greek word with an accent, and its first three letters without it (ruff would flag them
+# written out, as letters that look Latin).
+WORD = "\u03c3\u03af\u03c3\u03c5\u03c6\u03bf\u03c2"
+STEM = "\u03c3\u03b9\u03c3"
+
+
+def test_words_are_the_same_only_when_the_index_reads_them_so(client):
+    # The index folds case and Latin accents, and nothing more: "ß" isn't "ss", and a Greek
+    # accent stays. Two words are one only when the index reads them alike.
+    db = client.app.state.db
+    with db.write() as conn:
+        bo = person(conn, "bo", "Bo Birch", "bo@example.org")
+        harbor = projects.create(conn, name="Harbor", owner_id=bo, visibility="public")
+        street = task(conn, bo, harbor, "Straße repaving")
+        rock = task(conn, bo, harbor, WORD.capitalize() + " boulder")
+        for n in (1, 2):
+            task(conn, bo, harbor, f"Fuss {n}")
+    auth = token(client, db, bo)
+
+    def search(q: str, more: str = "") -> dict:
+        return answer(client.get(f"/api/v1/search?q={quote(q)}{more}", headers=auth))
+
+    assert search("strass") == EMPTY
+    assert search("strass straße") == search("strass")
+    assert ids(search("straße")["tasks"]) == [street]
+    assert search(STEM) == EMPTY
+    assert search(f"{STEM} {WORD}") == search(STEM)
+    assert ids(search(WORD[:3])["tasks"]) == [rock]
+    # A page token is for the words the index read: "fuss" and "fuß" are two searches.
+    cursor = search("fuss", "&kind=task&limit=1")["next"]
+    stale = client.get(f"/api/v1/search?q=fu%C3%9F&kind=task&cursor={cursor}", headers=auth)
+    assert (stale.status_code, stale.json()["error"]) == (400, STALE)
+    assert index.words("ss ß") == ["ss", "ß"]
+    assert index.words("strass straße") == ["strass", "straße"]
+    assert index.words(f"{STEM} {WORD}") == [STEM, WORD]
+    assert index.words("Café CAFE cafe") == ["Café"]
+    assert index.words(f"{WORD.upper()} {WORD}") == [WORD.upper()]
+    assert index.words("Straße STRASSE") == ["Straße", "STRASSE"]
+
+
+def test_query_words_are_read_by_the_index_tokenizer(db):
+    # Every table of the index declares the tokenizer query words are read by.
+    declared = db.read.execute(
+        "SELECT name, sql FROM sqlite_schema WHERE sql LIKE 'CREATE VIRTUAL TABLE %USING fts5(%'"
+    ).fetchall()
+    assert len(declared) == 5
+    for name, sql in declared:
+        assert f"tokenize = '{index.TOKENIZER}'" in sql, name
+    # A word in ASCII is read without asking the tokenizer, and reads as the tokenizer reads it.
+    for code in range(1, 128):
+        ch = chr(code)
+        for word in (f"a{ch}b", f"{ch}b", f"a{ch}", ch, f"{ch.upper()}Z9"):
+            assert index.reading(word) == " ".join(index.tokenize(word)), repr(word)
+    assert index.reading("Ada.Pembry-2") == "ada pembry 2"
+    assert index.reading("Straße") == "straße"
+    assert index.reading("ᦰ") == ""
 
 
 def test_each_word_is_searched_by_its_first_64_characters(client):
@@ -293,6 +388,7 @@ def test_each_word_is_searched_by_its_first_64_characters(client):
     assert tasks_for(stem + "b") == []  # the 64th character counts
     assert tasks_for(stem + "aq") == [long]  # the 65th doesn't
     assert tasks_for("long " + stem + "aq") == [long]
+    assert index.words(stem + "azzz " + stem + "aq") == [stem + "a"]  # two words, cut alike
 
 
 # Nothing hidden ------------------------------------------------------------------------------

@@ -3,7 +3,7 @@ slug: search
 title: Search everything — the index, /api/v1 and the MCP
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/search
 base: main
 current_phase: done
@@ -24,7 +24,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_accents_fold_in_every_kind tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_a_query_is_searched_by_its_first_eight_distinct_words tests/test_search.py::test_each_word_is_searched_by_its_first_64_characters tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_an_email_never_reaches_who_isnt_an_admin tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_one_search_reads_one_snapshot tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_accents_fold_in_every_kind tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_a_query_is_searched_by_its_first_eight_distinct_words tests/test_search.py::test_each_word_is_searched_by_its_first_64_characters tests/test_search.py::test_the_first_eight_distinct_words_are_chosen_before_any_is_dropped tests/test_search.py::test_words_are_the_same_only_when_the_index_reads_them_so tests/test_search.py::test_query_words_are_read_by_the_index_tokenizer tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_an_email_never_reaches_who_isnt_an_admin tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_one_search_reads_one_snapshot tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
 - id: P2
   name: Keeping the index current, upgrades and restores
   status: done
@@ -206,6 +206,29 @@ and red on its mutant (`.local/remediation1/`).
 - [x] Low: `test_one_search_reads_one_snapshot`: a task completed between its open tier's read
   and its completed tier's (a write injected through `cairn.db.search.tiers`) is listed once,
   as open, grouped and by kind. Kills `no-snapshot`.
+Remediation, review cycle 2 (`REVIEW.md` G1, G2, G5 and the routed accent item; reopened
+2026-12-02; G3 and G4 were fixed by the foreman in `1bd7d4b`). Evidence in
+`.local/remediation2/`.
+- [x] G1 (Q10's order): `words()` takes the first eight distinct words, cuts each to 64
+  characters, and only then drops a word another of those eight starts.
+  `b c d e f g h i budge` searches `b` to `i`.
+  `test_the_first_eight_distinct_words_are_chosen_before_any_is_dropped` pins it through the
+  route (the tasks with and without "Budge" are both found) and through the function.
+  `docs/api.md` states Q10's rule. Kills the reviewer's `implied-off` (by the function's
+  `b bud`) and `implied-before-cap`, the old order (by the route).
+- [x] G2 (the index's reading): a repeat or an implied word is decided by `reading()`, the
+  word's tokens from the index's own tokenizer. That is unicode61 on a private in-memory FTS5
+  table, `TOKENIZER`, which a test holds to the migration's. ASCII is read in Python, and the
+  test holds it equal to the tokenizer for every ASCII character. The cursor's query key uses
+  `reading()` too, so `fuss` and `fuß` are two searches. Pinned by
+  `test_words_are_the_same_only_when_the_index_reads_them_so` (`strass straße` answers as
+  `strass`; the Greek stem with and without its accent answers as the stem; the page token) and
+  `test_query_words_are_read_by_the_index_tokenizer`. `AGENTS.md` § Invariants 3 names the
+  constant. Excerpts keep Python's fold (amendment below; seed `issues/search-excerpt-fold.md`).
+- [x] G5: the repeat is written `VENUE venue`; kills `repeat-by-case`.
+- [x] Accent level 2 in every kind: `test_accents_fold_in_every_kind` adds "Phở" (two accents
+  on one letter) in a task, a comment, a project, a person and a team, found by `pho`, `PHO`
+  and `phở`. Kills each kind's `*-diacritics-1`.
 - **Verify:** the frontmatter's `verify:` (lint, the spec-id check, the migration by suffix,
   the whole suite, P1's tests by path with the two adjusted files, and
   `GET /search`, `search.py`, `INSERT OR REPLACE` in the docs), then, retuned at remediation 1,
@@ -559,6 +582,12 @@ Judgment calls inside the plan's bounds, made at build (the cycle's gates were p
 | Review 1 | The `spec/search/` records keep the old username (superseded below: scrubbed at the rebase onto main) | They are the plan's and the build's record; the made-up-people invariant covers fixtures, tests and docs, and its gate step greps those |
 | Rebase onto main (foreman, 2026-12-02) | List-sort landed `008_view_settings.sql`, so search's migration is `009_search.sql` (version 9), found by its `_search.sql` suffix as planned; references in `AGENTS.md`, `docs/architecture.md` and `db/search.py` follow. The real person's name is scrubbed from `spec/search/` too (§ Conventions: no real people in the repo's files), and P1's gate drops the grep that named it. list-sort's upgrade test now stops at version 8, so 009 doesn't apply inside it | The spec folder is part of the public tree |
 | Review cycle 2, G3 and G4 (foreman, 2026-12-02) | The rebase fit's edit to main's `008_view_settings.sql` header comment is dropped (a shipped migration is never edited; its wrong "version 7" stays main's), and the architecture map's migrations line now names 009 for the search index | The rebase fit's own misses, fixed by the foreman before remediation 2 |
+| Review 2 | Review cycle 2 reopens P1 alone: G1, G2, G5 and the accent item are R2's and P1's code. P1's `verify:` adds the three new tests by name. One run of P1's gate stands in for P4's, which it holds step for step in the same order; the smoke runs last, alone, under the shared lock | A reopened phase gates as the last done one does; each distinct step runs once |
+| Review 2 | Query words are read by SQLite's own unicode61, through a private in-memory FTS5 table and `fts5vocab` (`cairn.db.search.tokenize`), not by a Python copy of its folding | A copy would have to follow unicode61's case table and its Latin-only accent table by hand; asking the tokenizer is exact by construction. A new non-ASCII word costs about 27 µs once (cached); ASCII is read in Python, held equal by a test |
+| Review 2 | The cursor's query key hashes the words' readings, not Python's fold | Two queries are the same search when the index reads their words alike; with the old key a token made for `fuss` was taken by `fuß` |
+| Review 2 | Excerpts, and the choice of which text a result's excerpt comes from (`holds`), keep Python's fold. Seed: `issues/search-excerpt-fold.md` | They choose which window of text is shown, never what matches or for whom. Where the folds differ (`ß`, Greek accents) the window can centre on a word the index didn't match. Making them faithful means a per-character reading of long notes, its own change |
+| Review 2 | The reviewer's `repeats-counted` mutant no longer applies (its line is gone); `repeats-counted-2` is its port on the new code. `no-ascii-shortcut` survives as an equivalent: the ASCII path is held equal to the tokenizer | `.local/remediation2/mutants2.log` |
+| Review 2 | The gate, on this tree with every change staged: P1's `verify:` up to the smoke in one run (lint, format, the spec-id and suffix checks, the suite: 689 passed with 173 subtests; P1's named tests: 68 with 53 subtests; the plan-shape test; the bench, worst max 126.3 ms against 200 ms, three WARN rows for the searcher who sees nothing), then the smoke alone under the shared lock: 14 steps passed. Suite time against `main` (`e2b054b`), back to back on one host, load about 5: 764 tests in 104.0 s on `main`, 862 in 109.2 s here (+5 %). The reviewer's sweep, re-run: 81 killed; `trg-team-description-unwatched` and `cut-before-implied` survive as before, both noted by the review | `.local/remediation2/gate.log`, `smoke.log`, `suite-*.xml`, `review2-mutants.log` |
 
 ---
 

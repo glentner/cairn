@@ -247,6 +247,15 @@ whether that matters.
 
 **Seed:** [`issues/search-timing.md`](issues/search-timing.md)
 
+### Search's excerpts fold words as the index does
+
+*Appetite: small*
+
+An excerpt finds the matching word by a fold of its own, which reads `ß` as `ss` and drops Greek
+accents where the index doesn't, so it can show the wrong window of text.
+
+**Seed:** [`issues/search-excerpt-fold.md`](issues/search-excerpt-fold.md)
+
 ## Settled questions
 
 - **Colours for browsers without `light-dark()`**: *declined (2026-12-01)*. Releases from before

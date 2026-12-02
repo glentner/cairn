@@ -182,8 +182,10 @@ Latin accents are ignored (`σισ` doesn't find "σίσυφος"), `ß` is not 
 Chinese or Japanese is one word, found only by its start. Every character is text: quotes,
 `*`, `-`, `:`, `^`, brackets and the words `AND`, `OR`, `NOT` and `NEAR` are searched for as
 they are, never as operators. A blank `q`, or one with no letter or digit in it, finds
-nothing. Only the first eight words are searched, each up to 64 characters; a word that
-another starts (`b` in `b bud`), or a repeat, isn't counted.
+nothing. Only the first eight different words are searched, each up to 64 characters, and
+the words after them aren't searched at all. A repeat isn't counted: a word that is an earlier
+one in another case or with other Latin accents (`BUD` after `bud`, `cafe` after `café`, but
+not `ss` after `ß`).
 
 Search finds only what you could find by clicking around: a task when you can see one of its
 projects, a project you can see, a comment when you can see its task, and never anything in

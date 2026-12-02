@@ -239,7 +239,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   those tables recreates its triggers and `'rebuild'`s its index; and a searched column or one
   of those tables is never renamed without a migration that recreates its index (FTS5 reads its
   content by name). `PRAGMA quick_check` can't see an index out of step; only FTS5's
-  `integrity-check` (with `rank = 1`) can.
+  `integrity-check` (with `rank = 1`) can. A query's words are read by the index's own
+  tokenizer (`cairn.db.search.TOKENIZER`), so a migration that changes the tokenizer changes
+  that constant too; `tests/test_search.py` holds the two together.
 - **Schema conventions** are stated once, in `001_initial.sql`'s header: `STRICT` tables,
   `INTEGER PRIMARY KEY`, instants as UTC text `YYYY-MM-DDTHH:MM:SSZ` (`cairn.db.now()`), dates
   `YYYY-MM-DD`. One representation per kind of value.
