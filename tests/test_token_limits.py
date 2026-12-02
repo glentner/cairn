@@ -11,8 +11,12 @@ The window is driven by a stand-in for the limits' clock, so its edges are exact
 from __future__ import annotations
 
 import inspect
+import sys
 import time
+from collections import deque
+from collections.abc import Mapping, MutableSequence, Sized
 from concurrent.futures import ThreadPoolExecutor
+from types import MethodType
 
 import pytest
 
@@ -320,3 +324,163 @@ def test_a_key_whose_slot_was_handed_back_is_swept_cleanly(clock):
     clock.at(302)
     assert limit.allow("b")  # the sweep runs over it
     assert len(limit) == 1
+
+
+# No limit keyed on the key id, at any size ---------------------------------------------------
+#
+# Wrong tries are limited per address, and there is no limit per key id, so knowing a key's id
+# can't hold up its owner. An example only reaches as far as the tries it sends, so a limit on
+# one key id sized above them would pass every test above, and so would one that counts only the
+# tries an address is refused. Each test below sends wrong tries and refused ones. The first
+# sends them from many addresses; the other two look at what the exchange keeps and asks, which
+# holds at any size.
+
+ELSEWHERE = 53  # addresses, each sending one wrong try short of its own limit
+SPENT = {"x-forwarded-for": "198.51.100.30"}  # an address that has used up its tries
+
+
+def spend(client, address: dict[str, str]) -> None:
+    """Use up `address`'s wrong tries, on key ids nobody has, one each."""
+    for n in range(WRONG_TRIES):
+        miss(client, f"ck_spent{n:08d}", address)
+
+
+def refused(client, key_id: str, address: dict[str, str]) -> None:
+    answer = exchange(client, key_id, "wrong", address)
+    assert answer.status_code == 429, answer.text
+    assert answer.json() == SLOW_DOWN
+
+
+def test_wrong_tries_from_many_addresses_dont_stop_the_right_key(client, key, clock):
+    """Wrong tries for one key id from many addresses, each under its own limit and over a
+    thousand in all, then twice the limit's worth refused at an address that has spent its own,
+    inside one window: the owner still gets a token from a fresh address."""
+    for n in range(ELSEWHERE):
+        address = {"x-forwarded-for": f"203.0.113.{n + 1}"}
+        for _ in range(WRONG_TRIES - 1):
+            miss(client, key.key_id, address)
+    spend(client, SPENT)
+    for _ in range(2 * WRONG_TRIES):
+        refused(client, key.key_id, SPENT)
+    assert exchange(client, key.key_id, key.secret, A).status_code == 200
+
+
+def asked_of_limits(monkeypatch) -> list[tuple[int, str, str]]:
+    """Every (limit, method, key) a `RateLimit` is asked about from here on, in order."""
+    asked: list[tuple[int, str, str]] = []
+    for method in ("allow", "forgive"):
+        real = getattr(limits.RateLimit, method)
+
+        def spy(self, key, *rest, _real=real, _method=method):
+            asked.append((id(self), _method, key))
+            return _real(self, key, *rest)
+
+        monkeypatch.setattr(limits.RateLimit, method, spy)
+    return asked
+
+
+def test_the_limits_asked_dont_depend_on_the_key_id(client, db, monkeypatch):
+    """For two keys of two people, a wrong try and a right one from one address, and a try
+    refused at an address that has spent its own: the limits are asked the same questions both
+    times, so none of them counts per key or per owner, on wrong, refused or right tries."""
+    spend(client, SPENT)
+    asked = asked_of_limits(monkeypatch)
+    rounds = []
+    for name in ("cy", "di"):
+        made = new_key(db, person(db, name))
+        asked.clear()
+        miss(client, made.key_id, A)
+        refused(client, made.key_id, SPENT)
+        assert exchange(client, made.key_id, made.secret, A).status_code == 200
+        rounds.append(list(asked))
+    assert any(key == A["x-forwarded-for"] for _, _, key in rounds[0])  # the spy sees the limit
+    assert rounds[0] == rounds[1]
+
+
+SCALARS = (str, bytes, int, float, bool, type(None))
+
+
+def state_entries(app) -> dict[str, str]:
+    """Every keyed entry in the state Cairn holds, as path -> a fingerprint of its value.
+
+    The walk starts from the globals of Cairn's modules and from the app's `state`, and goes into
+    mappings, sets, lists, tuples and deques, the attributes of objects of Cairn's own classes,
+    the object behind a bound method, and the size of a `functools.cache`. Objects of other
+    libraries are not entered. A scalar is fingerprinted by its value and a container by its size,
+    so an entry "changes" when it is added or its value or size moves. A mapping's entries are
+    its keys, and a list's (or a tuple's, a `bytearray`'s, an `array`'s, a fixed-length deque's)
+    are its places, so a count held in either is seen, whether the container grows or only its
+    values move."""
+    entries: dict[str, str] = {}
+    seen: set[int] = set()
+    stack: list[tuple[str, object]] = [
+        (name, vars(module))
+        for name, module in list(sys.modules.items())
+        if name == "cairn" or name.startswith("cairn.")
+    ]
+    stack.append(("app.state", app.state))
+
+    def mark(value: object) -> str:
+        if isinstance(value, SCALARS):
+            return repr(value)
+        size = len(value) if isinstance(value, Sized) else ""
+        return f"{type(value).__qualname__}:{size}"
+
+    while stack:
+        where, obj = stack.pop()
+        if isinstance(obj, SCALARS) or id(obj) in seen:
+            continue
+        seen.add(id(obj))
+        if isinstance(obj, Mapping):
+            for key, value in list(obj.items()):
+                entries[f"{where}[{key!r}]"] = mark(value)
+                stack.append((f"{where}[{key!r}]", value))
+        elif isinstance(obj, (MutableSequence, tuple)) and getattr(obj, "maxlen", 0) is not None:
+            # A list keeps its places, so each place is an entry, as a mapping's key is: a table
+            # of counts that never grows changes only in its values. So does a deque of a fixed
+            # length. A deque that grows is a queue, whose places shift as it is used (a limit's
+            # times), so it is walked as a collection, below.
+            entries[where] = mark(obj)
+            for at, member in enumerate(list(obj)):
+                entries[f"{where}[{at}]"] = mark(member)
+                stack.append((f"{where}[{at}]", member))
+        elif isinstance(obj, (set, frozenset, deque)):
+            members = list(obj)
+            entries[where] = mark(obj)
+            for member in members:
+                if isinstance(member, (str, int, tuple)) and not isinstance(member, bool):
+                    entries[f"{where} has {member!r}"] = ""
+            stack += [(f"{where}[]", member) for member in members]
+        elif isinstance(obj, MethodType):
+            stack.append((f"{where}.__self__", obj.__self__))
+        elif callable(getattr(obj, "cache_info", None)):
+            entries[f"{where}()"] = repr(obj.cache_info().currsize)
+        elif type(obj).__module__.startswith("cairn") and hasattr(obj, "__dict__"):
+            stack.append((f"{where}.", vars(obj)))
+    return entries
+
+
+def changed(before: dict[str, str], after: dict[str, str]) -> set[str]:
+    return {path for path, mark in after.items() if before.get(path) != mark}
+
+
+def test_wrong_tries_for_another_key_change_nothing_new_in_memory(client, db, clock):
+    """The same tries from the same addresses, first for one person's key, then for another's:
+    wrong ones from two addresses, and ones refused at an address that has spent its own. The
+    second round changes nothing in the app's memory that the first left alone. So nothing is
+    kept per key id or per owner, whatever size a limit on it would have. (A count per address
+    and key id together would trip this too; the exchange keeps none.) The limits' clock stands
+    still, so a sweep due runs on the first try, before the first look, and never again."""
+    keys = [new_key(db, person(db, name)) for name in ("cy", "di")]
+    spend(client, SPENT)
+    snapshots = [state_entries(client.app)]
+    for made in keys:
+        for address in (A, B):
+            for _ in range(2):
+                miss(client, made.key_id, address)
+        for _ in range(2):
+            refused(client, made.key_id, SPENT)
+        snapshots.append(state_entries(client.app))
+    first, second = changed(*snapshots[:2]), changed(*snapshots[1:])
+    assert any(repr(A["x-forwarded-for"]) in path for path in first)  # the walk reaches the limit
+    assert second - first == set()
