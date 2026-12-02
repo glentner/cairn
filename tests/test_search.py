@@ -7,6 +7,7 @@ change data build their own. Everyone here is made up, at example.org.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Iterator
 from types import SimpleNamespace
@@ -16,6 +17,8 @@ import pytest
 from litestar.testing import TestClient
 
 from cairn.db import Database, api_keys, comments, projects, tasks, teams, users
+from cairn.db import search as index
+from cairn.web.api.search import search_for
 from tests.conftest import index_in_step, make_settings
 from tests.test_field_tools import Api, Mcp
 from tests.test_mcp import Session
@@ -46,7 +49,7 @@ def task(conn, who: int, project: int, title: str, notes: str = "") -> int:
 
 
 def build(db: Database) -> SimpleNamespace:
-    """Ada (an admin), Bo, Di, Augusta (`ada.lovelace`) and Zed (disabled); Ada's public
+    """Ada (an admin), Bo, Di, Augusta (`ada.pembry`) and Zed (disabled); Ada's public
     Harbor Festival and private Zephyr Orchard, Bo's archived Old Lantern; tasks, subtasks and
     comments for every rule search keeps."""
     w = SimpleNamespace()
@@ -54,7 +57,7 @@ def build(db: Database) -> SimpleNamespace:
         w.ada = person(conn, "ada", "Ada Ash", "ada.quill@example.org", admin=True)
         w.bo = person(conn, "bo", "Bo Birch", "bo@example.org")
         w.di = person(conn, "di", "Di Dale", "di@example.org")
-        w.augusta = person(conn, "ada.lovelace", "Augusta Wren", "augusta@example.org")
+        w.augusta = person(conn, "ada.pembry", "Augusta Wren", "augusta@example.org")
         w.zed = person(conn, "zed", "Zed Gone", "zed@example.org")
         w.inbox = {who: projects.inbox_of(conn, who) for who in (w.ada, w.bo, w.di)}
 
@@ -215,7 +218,7 @@ def test_each_kind_is_found_by_its_words(found):
     assert ids(w.search("bo", "kiosk paint")["tasks"]) == [w.paint]  # a subtask
     assert ids(w.search("bo", "harbor")["projects"]) == [w.public]
     assert ids(w.search("bo", "birch")["people"]) == [w.bo]  # display name
-    assert ids(w.search("bo", "lovelace")["people"]) == [w.augusta]  # username
+    assert ids(w.search("bo", "pembry")["people"]) == [w.augusta]  # username
     assert ids(w.search("bo", "committee")["teams"]) == [w.program]  # name
     assert ids(w.search("bo", "door")["teams"]) == [w.helpers]  # description
     assert ids(w.search("bo", "wiring")["comments"]) == [w.wiring]
@@ -231,22 +234,65 @@ def test_words_match_word_starts_in_any_case_and_accent(found):
     assert w.search("bo", "port")["tasks"]["results"] == []  # not "report"
     assert ids(w.search("bo", "repo")["tasks"]) == [w.report]
     assert w.search("bo", "bud zzz") == EMPTY  # every word, or nothing
-    assert ids(w.search("bo", "ada.lov")["people"]) == [w.augusta]
-    assert w.search("bo", "ad.lov")["people"]["results"] == []  # only the last part is a start
+    assert ids(w.search("bo", "ada.pem")["people"]) == [w.augusta]
+    assert w.search("bo", "ad.pem")["people"]["results"] == []  # only the last part is a start
 
 
-def test_long_queries_keep_to_their_first_words(found):
+def test_accents_fold_in_every_kind(client):
+    db = client.app.state.db
+    with db.write() as conn:
+        bo = person(conn, "bo", "Bo Birch", "bo@example.org")
+        ines = person(conn, "ines", "Inès Café", "ines@example.org")
+        corner = projects.create(conn, name="Café Corner", owner_id=bo, visibility="public")
+        rota = task(conn, bo, corner, "Café rota")
+        crew = teams.create(conn, name="Café crew", colour="sky")
+        talk = comments.add(conn, rota, bo, "Meet at the café")
+    auth = token(client, db, bo)
+    expected = {
+        "tasks": [rota],
+        "projects": [corner],
+        "people": [ines],
+        "teams": [crew],
+        "comments": [talk],
+    }
+    for q in ("cafe", "CAFE", "café"):
+        found = answer(client.get(f"/api/v1/search?q={quote(q)}", headers=auth))
+        assert {group: ids(found[group]) for group in GROUPS} == expected, q
+
+
+def test_a_query_is_searched_by_its_first_eight_distinct_words(found):
     w = found
     assert w.search("bo", "b bud bud") == w.search("bo", "bud")
     assert w.search("bo", "Bud  BUD b") == w.search("bo", "bud")
-    eight = "venue logistics plan monday agreed order things caterer"
-    assert ids(w.search("bo", eight)["tasks"]) == [w.long]
-    assert ids(w.search("bo", eight + " zzzzz")["tasks"]) == [w.long]  # the ninth isn't searched
-    assert w.search("bo", "zzzzz " + eight) == EMPTY  # the first eight are
+    seven = "venue logistics plan monday agreed order things"
+    assert ids(w.search("bo", seven + " caterer")["tasks"]) == [w.long]
+    assert w.search("bo", seven + " zzzzz") == EMPTY  # the eighth word is searched
+    assert ids(w.search("bo", seven + " caterer zzzzz")["tasks"]) == [w.long]  # the ninth isn't
+    assert w.search("bo", "zzzzz " + seven + " caterer") == EMPTY
+    # A repeat isn't counted: nine words, eight of them distinct, and the eighth is searched.
+    assert w.search("bo", "venue VENUE " + seven.removeprefix("venue ") + " zzzzz") == EMPTY
     assert w.search("bo", "b" * 10_000) == EMPTY
     assert ids(w.search("bo", "bud" + "g" * 70)["tasks"]) == []
     many = " ".join(f"w{n}" for n in range(400))
     assert w.search("bo", many) == EMPTY
+
+
+def test_each_word_is_searched_by_its_first_64_characters(client):
+    db = client.app.state.db
+    stem = "k" * 63
+    with db.write() as conn:
+        bo = person(conn, "bo", "Bo Birch", "bo@example.org")
+        harbor = projects.create(conn, name="Harbor", owner_id=bo, visibility="public")
+        long = task(conn, bo, harbor, "Long word", stem + "azzz")
+    auth = token(client, db, bo)
+
+    def tasks_for(q: str) -> list[int]:
+        return ids(answer(client.get(f"/api/v1/search?q={quote(q)}", headers=auth))["tasks"])
+
+    assert tasks_for(stem + "azzz") == [long]
+    assert tasks_for(stem + "b") == []  # the 64th character counts
+    assert tasks_for(stem + "aq") == [long]  # the 65th doesn't
+    assert tasks_for("long " + stem + "aq") == [long]
 
 
 # Nothing hidden ------------------------------------------------------------------------------
@@ -395,6 +441,34 @@ def test_email_matches_and_shows_for_admins_only(client):
     assert ids(search("ada", "augusta")["people"]) == [w.augusta, w.ada]
 
 
+def test_an_email_never_reaches_who_isnt_an_admin(client):
+    """Whichever field matched, a searcher who isn't an admin gets no email, as a field or as
+    the excerpt. `ᦰ` (U+19B0) is a letter to Python but splits words for the index, so the index
+    finds `rch` in "Maᦰrch Rhee" though no word of either name starts with it: the excerpt
+    falls back to the name, never to the email that does hold it."""
+    db = client.app.state.db
+    with db.write() as conn:
+        ada = person(conn, "ada", "Ada Ash", "ada@example.org", admin=True)
+        bo = person(conn, "bo", "Bo Birch", "bo@example.org")
+        rhee = person(conn, "mrhee", "Maᦰrch Rhee", "secret.rch@example.org")
+    callers = {(name, who): door(client, db, name, who) for name in DOORS for who in (ada, bo)}
+
+    def people(name: str, who: int, q: str) -> list[dict]:
+        grouped = callers[name, who].search(q).data["people"]["results"]
+        page = callers[name, who].search(q, kind="person").data["results"]
+        assert page == grouped, (name, q)
+        return grouped
+
+    for name in DOORS:
+        (hit,) = people(name, bo, "rch")
+        assert hit["id"] == rhee and hit["excerpt"] == "Maᦰrch Rhee", name
+        for q in ("rch", "rhee", "mrhee", "maᦰrch", "secret", "example", "r", "m"):
+            for hit in people(name, bo, q):
+                assert "email" not in hit and "@" not in hit["excerpt"], (name, q, hit)
+        (seen,) = people(name, ada, "rch")
+        assert seen["email"] == "secret.rch@example.org", name
+
+
 # Order ---------------------------------------------------------------------------------------
 
 
@@ -411,6 +485,41 @@ def test_results_come_grouped_and_ranked(found):
     assert ids(w.search("bo", "epsilon")["tasks"]) == w.epsilon[::-1]
     assert ids(w.search("bo", "lantern")["projects"]) == [w.walk, w.old]  # live, then archived
     assert ids(w.search("bo", "program")["teams"]) == [w.program, w.helpers]  # name, description
+
+
+def test_one_search_reads_one_snapshot(db, monkeypatch):
+    """A write landing between two tiers' reads isn't seen by the later one: a task completed
+    while its open tier has been read isn't listed again among the completed."""
+    with db.write() as conn:
+        bo = person(conn, "bo", "Bo Birch", "bo@example.org")
+        harbor = projects.create(conn, name="Harbor", owner_id=bo, visibility="public")
+        audit = task(conn, bo, harbor, "Ledger audit")
+    me = users.get(db.read, bo)
+    real = index.tiers
+    completed = []
+
+    def tiers(kind: str, *, admin: bool) -> tuple[index.Tier, ...]:
+        made = real(kind, admin=admin)
+        if kind != "task":
+            return made
+        assert not made[0].done and made[1].done
+
+        def completing(found: list[str], match=made[1].match) -> str:
+            with db.write() as conn:
+                tasks.set_done(conn, audit, True)
+            completed.append(audit)
+            return match(found)
+
+        return (made[0], dataclasses.replace(made[1], match=completing), *made[2:])
+
+    monkeypatch.setattr(index, "tiers", tiers)
+    for kind in (None, "task"):
+        with db.write() as conn:
+            tasks.set_done(conn, audit, False)
+        answered = search_for(db.read, me, "ledger", kind=kind)
+        results = answered.results if kind else answered.tasks.results
+        assert [(h.id, h.completed) for h in results] == [(audit, False)], kind
+    assert completed == [audit, audit]  # the write did land between the two reads, each time
 
 
 # Every character is text ---------------------------------------------------------------------
@@ -544,8 +653,8 @@ def test_each_result_carries_its_fields(found):
             "username": "bo",
         }
         assert bo.get("email") == ("bo@example.org" if who == "ada" else None)
-        (augusta,) = w.search(who, "lovelace")["people"]["results"]
-        assert augusta["excerpt"] == "ada.lovelace"
+        (augusta,) = w.search(who, "pembry")["people"]["results"]
+        assert augusta["excerpt"] == "ada.pembry"
     (private,) = w.search("ada", "zephyr orchard")["projects"]["results"]
     assert private["visibility"] == "private"
     (quill,) = w.search("ada", "quill")["people"]["results"]
@@ -762,6 +871,16 @@ BAD = [
     "cursor-without-kind",
     "cursor-a-tier-not-yours",
 ]
+
+
+def test_an_empty_kind_or_cursor_is_none(found):
+    w = found
+    grouped = answer(w.get("bo", "?q=gamma+delta"))
+    for empty in ("&kind=", "&cursor=", "&kind=&cursor="):
+        assert answer(w.get("bo", "?q=gamma+delta" + empty)) == grouped, empty
+    page = answer(w.get("bo", "?q=gamma+delta&kind=task"))
+    assert answer(w.get("bo", "?q=gamma+delta&kind=task&cursor=")) == page
+    assert answer(w.get("bo", "?q=&kind=")) == EMPTY
 
 
 @pytest.mark.parametrize("case", BAD)

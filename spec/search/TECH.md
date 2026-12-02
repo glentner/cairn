@@ -3,7 +3,7 @@ slug: search
 title: Search everything — the index, /api/v1 and the MCP
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/search
 base: main
 current_phase: done
@@ -24,7 +24,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_long_queries_keep_to_their_first_words tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && ! git grep -nIiw 'lovelace' -- src tests docs AGENTS.md && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_accents_fold_in_every_kind tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_a_query_is_searched_by_its_first_eight_distinct_words tests/test_search.py::test_each_word_is_searched_by_its_first_64_characters tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_an_email_never_reaches_who_isnt_an_admin tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_one_search_reads_one_snapshot tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
 - id: P2
   name: Keeping the index current, upgrades and restores
   status: done
@@ -50,7 +50,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_hidden_matches_change_no_page tests/test_search.py::test_a_blank_query_keeps_its_shape tests/test_search.py::test_one_kind_pages_with_a_cursor tests/test_search.py::test_bad_arguments_name_the_parameter tests/test_search.py::test_the_tool_answers_as_the_route_does tests/test_search.py::test_search_describes_itself tests/test_mcp.py && grep -qF 'search(query, kind?, limit?, cursor?)' docs/mcp.md && grep -qF 'page token' docs/api.md && grep -qF '== 16' tests/browser/smoke.py && uv run python -m tests.browser.smoke
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_hidden_matches_change_no_page tests/test_search.py::test_a_blank_query_keeps_its_shape tests/test_search.py::test_one_kind_pages_with_a_cursor tests/test_search.py::test_an_empty_kind_or_cursor_is_none tests/test_search.py::test_bad_arguments_name_the_parameter tests/test_search.py::test_the_tool_answers_as_the_route_does tests/test_search.py::test_search_describes_itself tests/test_mcp.py && grep -qF 'search(query, kind?, limit?, cursor?)' docs/mcp.md && grep -qF 'page token' docs/api.md && grep -qF '== 16' tests/browser/smoke.py && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
 - id: P4
   name: The 200 ms bench, the save cost, and the full verify
   status: done
@@ -183,9 +183,35 @@ The change:
   write's transaction; never `INSERT OR REPLACE` into `task`, `project`, `user`, `team` or
   `comment`; a migration that rebuilds one recreates its triggers and `'rebuild'`s its index; a
   searched column or content table is never renamed without recreating its index.
-- **Verify:** the frontmatter's `verify:` (lint, the spec-id check, the migration by suffix, the
-  whole suite, P1's tests by path with the two adjusted files, and `GET /search`, `search.py`,
-  `INSERT OR REPLACE` in the docs).
+
+Remediation, review cycle 1 (`REVIEW.md` F1, F3, F4, F5 and the low `_snapshot` item; reopened
+2026-12-02). No change in `src/` beyond F5's comment: every pin is green on the reviewed code
+and red on its mutant (`.local/remediation1/`).
+- [x] F1 (Q10's cap, exactly): `test_long_queries_keep_to_their_first_words` becomes
+  `test_a_query_is_searched_by_its_first_eight_distinct_words` (the eighth distinct word
+  filters, the ninth doesn't, a repeat isn't counted), and
+  `test_each_word_is_searched_by_its_first_64_characters` (a word's 64th character counts, its
+  65th doesn't) is added. Kills `WORDS_MAX` 7 and 9, `WORD_MAX` 63 and 65, and a cap taken
+  before repeats are dropped.
+- [x] F3: `test_an_email_never_reaches_who_isnt_an_admin`: a display name holding U+19B0 (a
+  letter to Python, a separator to unicode61), through both doors, grouped and by kind; no
+  email as a field or an excerpt for a non-admin, whichever field matched. Kills
+  `email-excerpt-to-all` and `email-to-all`.
+- [x] F4: `test_accents_fold_in_every_kind`: `cafe`, `CAFE` and `café` find "Café" in each of
+  the five kinds. Kills each kind's `remove_diacritics 0`.
+- [x] F5: the username `ada.lovelace` becomes the invented `ada.pembry` in `tests/test_search.py`,
+  `docs/api.md` and `008_search.sql`'s header comment; the gate asserts `lovelace` is absent
+  from `src`, `tests`, `docs` and `AGENTS.md`. The diff against `c19c1ce` holds no other real
+  person's name. The `spec/search/` records keep the old name as written: they are the plan's
+  and the build's record, and the invariant covers fixtures, tests and docs.
+- [x] Low: `test_one_search_reads_one_snapshot`: a task completed between its open tier's read
+  and its completed tier's (a write injected through `cairn.db.search.tiers`) is listed once,
+  as open, grouped and by kind. Kills `no-snapshot`.
+- **Verify:** the frontmatter's `verify:` (lint, the spec-id check, the migration by suffix,
+  `lovelace` absent, the whole suite, P1's tests by path with the two adjusted files, and
+  `GET /search`, `search.py`, `INSERT OR REPLACE` in the docs), then, retuned at remediation 1,
+  what P4's gate adds: the plan-shape test, the bench line in `AGENTS.md`, the bench and the
+  smoke.
 - **Touches:** `src/cairn/db/migrations/007_search.sql`, `src/cairn/db/search.py`,
   `src/cairn/web/api/{search,schemas,__init__}.py`, `docs/api.md`, `docs/architecture.md`,
   `AGENTS.md`, `tests/test_search.py`, `tests/test_foundation.py`, `tests/test_field_activity.py`,
@@ -258,9 +284,15 @@ The change:
   `docs/architecture.md`'s MCP paragraph names `api.search`.
 - [x] For a person (no gate sees these): read `list_tools()`'s `search` entry and
   `INSTRUCTIONS` as a model would, and the new docs paragraphs in the docs' register.
+
+Remediation, review cycle 1 (`REVIEW.md`'s low items; reopened 2026-12-02):
+- [x] `test_an_empty_kind_or_cursor_is_none`: `kind=`, `cursor=` and both answer as if absent,
+  grouped and with `kind=task`, as `docs/api.md` says. Kills `empty-kind-refused` and an
+  empty cursor refused as stale.
 - **Verify:** the frontmatter's `verify:`: the whole suite, P3's tests and `tests/test_mcp.py` by
   path, the tool's signature in `docs/mcp.md`, the cursor's refusal (`page token`) in `docs/api.md`,
-  the smoke's count (`== 16`), and the smoke. The
+  the smoke's count (`== 16`), then, retuned at remediation 1, P4's plan-shape test, bench line
+  and bench, and the smoke. The
   smoke binds 127.0.0.1:8791–8793; if another cycle holds a port or the sandbox refuses the
   bind, say so and run it alone, never work around it.
 - **Touches:** `src/cairn/web/api/{search,schemas}.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
@@ -521,6 +553,11 @@ Judgment calls inside the plan's bounds, made at build (the cycle's gates were p
 | P4 | The bench's third searcher sees nothing at all (every project private; a person who owns only an empty Inbox), not "almost nothing" | The strict worst case for the visibility rule; with a few visible projects the scan stops early and the case reads milder than it is |
 | P4 | The bench builds every migration before the search one, writes the rows, then runs the search migration, and prints how long that took (1.3 s at full size) | The index is built as an upgrade builds it, from the real migration, and the upgrade's cost is measured on the way |
 | P4 | The MCP tool's timings are the client's whole round trip in process (session set-up included), printed, not held to the bound | R9's bound is the search's; FastMCP's session handshake per call dominates that figure |
+| Review 1 | Review cycle 1 reopens P1 (F1, F3, F4, F5, `_snapshot`) and P3 (the empty `kind=`); P2 and P4 stay done | The findings' R-IDs (R2, R4) and the code each low item names are P1's and P3's |
+| Review 1 | P1's and P3's `verify:` are retuned: each keeps its own steps and adds what P4's gate adds (the plan-shape test, the bench line, the bench, the smoke); P1's also asserts `lovelace` is absent and names the renamed and new tests; P3's names the empty-`kind=` test | A reopened phase earlier than the last done one gates as the last one does. The renamed F1 test replaces its old node id, which would otherwise not collect |
+| Review 1 | One combined run stands in for all three gates: lint, format, the spec-id and suffix checks, the whole suite and the plan-shape test once; P1's and P3's named tests each once; the bench once, outside the smoke lock; the smoke once, last, under it | Each distinct step runs once on the final tree; P4's gate is the union's tail |
+| Review 1 | One commit for P1 and P3 | Both phases' fixes are in `tests/test_search.py` |
+| Review 1 | The `spec/search/` records keep `ada.lovelace` | They are the plan's and the build's record; the made-up-people invariant covers fixtures, tests and docs, and its gate step greps those |
 
 ---
 

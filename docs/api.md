@@ -175,9 +175,9 @@ column the project no longer shows falls back to the project's default, and then
 
 Every word of `q` has to start a word of the result, in any case and with or without accents:
 `bud rev` finds "Budget review", `resume` finds "Résumé notes", and `port` doesn't find
-"report". Words are split where the text has anything but letters and digits, so `lovelace`
-starts a word of `ada.lovelace`, and a word you type with such a mark in it is those words in
-that order, the last one a start: `ada.lov` finds `ada.lovelace`, but `ad.lov` doesn't. Only
+"report". Words are split where the text has anything but letters and digits, so `pembry`
+starts a word of `ada.pembry`, and a word you type with such a mark in it is those words in
+that order, the last one a start: `ada.pem` finds `ada.pembry`, but `ad.pem` doesn't. Only
 Latin accents are ignored (`σισ` doesn't find "σίσυφος"), `ß` is not `ss`, and a run of
 Chinese or Japanese is one word, found only by its start. Every character is text: quotes,
 `*`, `-`, `:`, `^`, brackets and the words `AND`, `OR`, `NOT` and `NEAR` are searched for as

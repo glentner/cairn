@@ -11,7 +11,7 @@
 -- nothing here changes when a project goes private or a task moves.
 --
 -- `unicode61 remove_diacritics 2` folds case and Latin accents, and splits words on anything
--- that isn't a letter or digit, so `lovelace` starts a word of `ada.lovelace`. The prefix
+-- that isn't a letter or digit, so `pembry` starts a word of `ada.pembry`. The prefix
 -- indexes ('1 2') make the first one or two letters of a search as quick as a whole word.
 --
 -- These tables are the schema's exception to 001's conventions: SQLite can't make a virtual
