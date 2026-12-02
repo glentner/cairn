@@ -288,6 +288,22 @@ def line_of(page: Page, lane_locator, name: str) -> dict:
     )
 
 
+_STEPS = """() => [...document.querySelectorAll('.section[data-section-id] .lane')]
+  .filter((l) => l.offsetParent !== null)
+  .map((l) => {
+    const chevron = l.querySelector('.lane__chev').getBoundingClientRect().left;
+    const head = l.closest('.section').querySelector('.section__toggle svg');
+    return Math.round(chevron - head.getBoundingClientRect().left);
+  })"""
+
+
+def lane_steps(page: Page) -> set[int]:
+    """How far in from its section's chevron each shown lane's chevron sits, in whole px."""
+    found = page.evaluate(_STEPS)
+    assert found, "no lane is shown in a section"
+    return set(found)
+
+
 # Step 15 ---------------------------------------------------------------------------------
 
 
@@ -501,8 +517,16 @@ def grouping(browser: Browser, base: str, world: SimpleNamespace, shots: Path | 
     assert view_only.locator("[data-sortable-tasks]").count() == 0
     folding(view_only, lane(view_only, active, token["Venue"]).locator(".lane__toggle"))
     assert served_folds(view_only, day)[1] == {f"{active}/{token['Venue']}"}
-    view_only.context.close()
     ok("view-only", "Bo sees lanes and counts and folds them, with no add row and no grip")
+
+    # Ada's section headers carry a grip before the chevron and Bo's don't; on both lists a
+    # lane's chevron sits the same one step inside its section's.
+    ada.goto(day)
+    settle(ada)
+    desk_step = lane_steps(view_only)
+    assert len(desk_step) == 1 and min(desk_step) > 0, desk_step
+    assert lane_steps(ada) == desk_step, (lane_steps(ada), desk_step)
+    view_only.context.close()
 
     ada.context.close()
 
@@ -528,7 +552,22 @@ def grouping(browser: Browser, base: str, world: SimpleNamespace, shots: Path | 
         "phone-lanes",
         "44 px lane toggles, one line, long names cut short, nothing scrolls sideways",
     )
+
+    reader = phone(browser, base).new_page()
+    reader.on("pageerror", lambda error: errors.append(str(error)))
+    step10.sign_in(reader, "bo")
+    reader.goto(day)
+    settle(reader)
+    phone_step = lane_steps(reader)
+    assert len(phone_step) == 1 and min(phone_step) > 0, phone_step
+    assert lane_steps(page) == phone_step, (lane_steps(page), phone_step)
+    reader.context.close()
     page.context.close()
+    ok(
+        "lane-inset",
+        f"a lane's chevron sits {min(desk_step)} px inside its section's on the desktop and "
+        f"{min(phone_step)} px on the phone, for an editor and a reader alike",
+    )
 
     if shots is not None:
         for scheme in ("light", "dark"):

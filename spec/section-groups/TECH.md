@@ -184,6 +184,19 @@ checklists below are the work. `code-build` executes the next actionable phase, 
    sibling cycle's gate now greps `tests` too, so P4 rewrites them as plain words. The smoke
    step's refused drops each drag a lane's last row along a path that crosses only lanes of
    other values, since Sortable takes a row into any lane of its own value it passes over.
+6. **(2026-12-01, P2) The lane's inset, by the maintainer's ruling of 2026-12-01.** Having seen
+   P4's screenshots, the maintainer ruled that a lane header sits one visible step inside its
+   section, its chevron one step in from the section header's chevron as in the approved
+   mockup, an editor's list included. The fixed 20 px inset put an editor's lane chevron 1 px
+   from the section's, because the editor's section header sets a grip (10 px) and a gap
+   (`--s1`) before its chevron. The inset is now `--lane-inset` on `.lane` (20 px, and 12 px at
+   phone width or under a coarse pointer, as before), and on a list whose section headers carry
+   a grip (`.list:has(.section__grip)`) the lane toggle adds the grip and the gap to it. Every
+   viewer's lane chevron now sits 15 px inside its section's on the desktop and 7 px on the
+   phone; a reader's list draws exactly as before. Step 15 gains `lane-inset`, which measures
+   that step for an editor (Ada) and a reader (Bo) at both widths and asserts they are equal and
+   positive; it was red (1 px against 15 px) with the editor rule taken out. Everything else in
+   the approved design is unchanged.
 
 ---
 
@@ -250,6 +263,8 @@ to edit, and rendering asks the rule no more than ungrouped.
       13 px pill at `2px 10px`, 12 px tabular count, 34 px tall, `var(--s2)` above each lane,
       rows not indented, the outlined "No value" pill, the −90° folded chevron; at phone width
       44 px tall, 12 px inset, pills at most 240 px). Tokens only, so dark needs no rule.
+      *Amended 2026-12-01 (ruling):* the inset is one step inside the section's chevron on
+      every list, an editor's included (amendment 6).
 - [x] `tests/test_editing.py`: the walk's form gains `"group": "assignee"`; `/view/default` still
       walked; the B19 pin (PLAN deviation row 1): for every person in the rights matrix,
       `can_edit(P, PROJECT)` equals `can_edit(t, ASSIGN)` and `can_edit(t, TASK)` for a task just
@@ -349,6 +364,8 @@ the PR's screenshots exist.
       ticks, where the mockup has it one step in from both; a `padding-left` of about 40 px would
       restore the step. At phone width a grouped view control's label now takes its own line
       (`.view-sort:has(.view-sort__group)`), so it reads whole, as the mockup's does.
+      - 2026-12-01: the maintainer ruled on that difference: the step is restored on every
+        list (amendment 6), and the four screenshots are retaken.
 - [x] Human checklist (no gate sees these): the screenshots read well (pills and avatars,
       counts, the control's label); folding and dragging work with a thumb; § Invariants 2's
       amended bullet reads plainly.

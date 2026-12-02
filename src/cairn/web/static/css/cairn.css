@@ -677,13 +677,16 @@ input.code {
 .section.is-folded .section__body { display: none; }
 
 /* Lanes: a grouped section's values, each a subhead one step in from the section, with a
-   hairline under it and no fill on hover; its rows keep the list's grid, not indented. */
-.lane { margin-top: var(--s2); }
+   hairline under it and no fill on hover; its rows keep the list's grid, not indented. The
+   step (`--lane-inset`) is measured from the section's chevron: on an editor's list the
+   section header sets a grip and a gap before its chevron, so every lane moves in by the same
+   and stays one step inside it. */
+.lane { --lane-inset: 20px; margin-top: var(--s2); }
 .lane__head { margin: 0; font: inherit; }
 .lane__toggle {
   display: flex; align-items: center; gap: var(--s2);
   width: 100%; min-width: 0; min-height: 34px;
-  margin: 0; padding: 4px 8px 4px 20px;
+  margin: 0; padding: 4px 8px 4px var(--lane-inset);
   border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0;
   background: none; color: var(--ink);
   font: inherit; text-align: left; white-space: nowrap;
@@ -693,6 +696,7 @@ input.code {
   flex: none; width: 12px; height: 12px; color: var(--ink-3);
   transition: transform var(--mid) var(--spring);
 }
+.list:has(.section__grip) .lane__toggle { padding-left: calc(var(--lane-inset) + 10px + var(--s1)); }
 .lane.is-folded .lane__chev { transform: rotate(-90deg); }
 .lane__value { display: flex; min-width: 0; overflow: hidden; }
 .lane__value .pill {
@@ -2059,7 +2063,8 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
     border-radius: 50%;
   }
   .view-sort { min-width: 44px; }
-  .lane__toggle { min-height: 44px; padding-left: 12px; }
+  .lane { --lane-inset: 12px; }
+  .lane__toggle { min-height: 44px; }
   .lane__value .pill { max-width: 240px; }
   .chip:has(.chip__x) { min-height: 44px; }
   .chip .chip__x { width: 36px; height: 36px; }
