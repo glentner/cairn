@@ -226,7 +226,7 @@ class CustomField(Struct):
 
     id: int
     name: str
-    type: str  # text, number, date, datetime, single_select, multi_select, person
+    type: str  # text, number, date, datetime, single_select, multi_select, person, team
     precision: int | None
     unit: str | None
     options: list[FieldOption]

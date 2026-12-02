@@ -7,7 +7,8 @@ read it already makes. It is content like any other value, changed under the edi
 
 These tests pin the schema change that lets a field be a team (version 7, which widens a CHECK
 in place and adds a column, rewriting no stored row), the store's reads and refusals, the
-rights split from the owning team, and the history's lines and restores.
+rights split from the owning team, and the history's lines and restores, on the web, through
+`/api/v1` and through the MCP's field tools and `update_task`.
 """
 
 # The made-up people and world of tests/test_editing.py are its fixtures, used here by name.
@@ -41,7 +42,7 @@ from cairn.db import (
 )
 from cairn.db.activity import Actor
 from cairn.db.editing import Action
-from cairn.web import history
+from cairn.web import history, mcp
 from tests.conftest import Browser, make_settings
 from tests.test_editing import (  # noqa: F401
     api_for,
@@ -51,6 +52,7 @@ from tests.test_editing import (  # noqa: F401
     snapshot,
     world,
 )
+from tests.test_field_tools import DOCS, library_counts, surface  # noqa: F401
 from tests.test_fields import add_field, set_value
 from tests.test_mcp import history as logged_history
 from tests.test_mcp import session_for, unchanged
@@ -933,3 +935,186 @@ def test_team_value_changes_through_the_api_are_marked(client, db, people, world
         ("changed Reviewed by", "Program committee", "Volunteers", True),
         ("changed Reviewed by", "empty", "Program committee", True),
     ]
+
+
+# The MCP's field tools and update_task ------------------------------------------------------
+
+LISTED = {"type": "team", "precision": None, "unit": None, "options": []}
+
+
+def flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_create_field_makes_a_team_field(db, people, world, surface):
+    """create_field and POST /fields make a team field: it joins the library and shows as the
+    project's last column, answered as list_fields gives it, with no places, unit or options.
+    Options, places or a unit on one are refused with the sentence for a type without them,
+    and nothing is made. The tool list and both docs name the type."""
+    w = world
+    ada = surface("ada")
+
+    made = ada.create_field(project_id=w.conference, name="Reviewed by", type="team")
+    assert made.ok, made.error
+    if surface.name == "api":
+        assert made.status == 201
+    assert made.data == {"id": made.data["id"], "name": "Reviewed by", **LISTED}
+    assert fields.get(db.read, made.data["id"]).type == "team"
+    assert fields.columns(db.read, w.conference)[-1].id == made.data["id"]
+
+    before, counted = unchanged(db), library_counts(db)
+    for extra, sentence in (
+        ({"options": ["Program committee"]}, "Only a select has options."),
+        ({"precision": 1}, "Only a number has decimal places."),
+        ({"unit": "h"}, "Only a number has a unit."),
+    ):
+        refused = ada.create_field(project_id=w.conference, name="Owners", type="team", **extra)
+        assert not refused.ok and refused.error == sentence, (extra, refused.error)
+        if surface.name == "api":
+            assert refused.status == 400
+    assert unchanged(db) == before and library_counts(db) == counted
+
+    if surface.name == "mcp":
+        tools = {t.name: t for t in ada.session.run(lambda s: s.list_tools())}
+        kind = tools["create_field"].input_schema["properties"]["type"]
+        assert "team" in kind["enum"] and "person or team" in kind["description"]
+    assert "`multi_select`, `person` or `team`" in flat((DOCS / "mcp.md").read_text())
+
+
+def test_list_fields_reports_a_team_field(db, people, world, surface):
+    """list_fields and its routes give a team field as {id, name, type: "team"}, with no
+    places, unit or options, in the library and in the project's column order; the tool's
+    description and the API's docs name the type."""
+    w = world
+    reviewed = team_field(db, w.conference)
+    expected = {"id": reviewed, "name": "Reviewed by", **LISTED}
+    ada = surface("ada")
+
+    library = {f["id"]: f for f in ada.list_fields().data}
+    assert library[reviewed] == expected
+    shown = ada.list_fields(w.conference).data
+    assert shown[-1] == expected
+    assert [f["id"] for f in shown] == [f.id for f in fields.columns(db.read, w.conference)]
+
+    if surface.name == "mcp":
+        tools = {t.name: t for t in ada.session.run(lambda s: s.list_tools())}
+        assert "person or team" in flat(tools["list_fields"].description)
+    assert "`multi_select`, `person` or `team`), `precision`" in flat((DOCS / "api.md").read_text())
+
+
+def test_update_task_sets_a_team_value(client, db, people, world, browser):
+    """update_task(fields=…) sets a team value by id, as digits that are a team's id, by the
+    {id, name} object, or by a name in any case and spacing, keyed by the field's name or id;
+    null clears it. The answer reads it back as {id, name}; each change is one history row
+    marked as through the API, with integer ids, and the history names the teams. The tool's
+    description, the server's instructions and the MCP's docs say what a team value is."""
+    ada, *_ = people
+    w = world
+    reviewed = team_field(db, w.conference)
+    strasse = make_team(db, "Straße", colour="sky")  # casefold() matches STRASSE; lower() can't
+    bo = session_for(client, browser, "bo")  # on the owning team, so `owned` is his to change
+
+    def written(value, key: str = "Reviewed by") -> int | None:
+        answer = bo.call("update_task", task_id=w.owned, fields={key: value})
+        held = team_of(db, w.owned, reviewed)
+        name = None if held is None else teams.get(db.read, held)["name"]
+        assert answer["fields"]["Reviewed by"] == (held and {"id": held, "name": name})
+        return held
+
+    assert written(w.committee) == w.committee
+    assert written(f"{w.volunteers}", str(reviewed)) == w.volunteers
+    assert written({"id": w.committee, "name": "Anything"}) == w.committee
+    assert written("  volunteers ") == w.volunteers
+    assert written("STRASSE", str(reviewed)) == strasse
+    assert written(None) is None
+
+    logged = [h for h in logged_history(db, w.owned) if h[0] == f"field:{reviewed}"]
+    assert [(via_api, after) for _, via_api, after in logged] == [
+        (True, w.committee),
+        (True, w.volunteers),
+        (True, w.committee),
+        (True, w.volunteers),
+        (True, strasse),
+        (True, None),
+    ]
+    first = db.read.execute(
+        "SELECT project_id FROM task_home WHERE task_id = ?", (w.owned,)
+    ).fetchone()[0]
+    shown = fields.of_task(db.read, ada.id, w.owned, first=first)
+    lines = [
+        (line.text, line.before, line.after, line.via_api)
+        for line in history.lines(db.read, ada.id, w.owned, shown)
+        if line.text.endswith("Reviewed by")
+    ]
+    assert lines[:2] == [
+        ("changed Reviewed by", "Straße", "empty", True),
+        ("changed Reviewed by", "Volunteers", "Straße", True),
+    ]
+
+    tools = {t.name: t for t in bo.run(lambda s: s.list_tools())}
+    described = flat(tools["update_task"].input_schema["properties"]["fields"]["description"])
+    assert "a team's id" in described and "only null clears a team" in described
+    assert "a team by id or name" in flat(mcp.INSTRUCTIONS)
+    assert "a team's id" in flat((DOCS / "mcp.md").read_text())
+
+
+@pytest.mark.parametrize(("value", "message"), BAD_VALUES, ids=[repr(v) for v, _ in BAD_VALUES])
+def test_update_task_refuses_a_bad_team_value(client, db, people, world, browser, value, message):
+    """Each value PATCH refuses, update_task refuses in the same words after the key it was
+    sent with, with a title change in the same call: nothing changes and nothing is logged."""
+    w = world
+    team_field(db, w.conference)
+    reviewed = "Reviewed by"
+    make_team(db, "Ops", colour="sand")
+    make_team(db, "ops", colour="coral")  # two teams share a name, in different case
+    if value == "[team]":
+        value = [w.volunteers]
+    elif value == "{option}":  # a select option's shape, pasted into the wrong field
+        value = {"id": w.volunteers, "label": "Volunteers"}
+    ada = session_for(client, browser, "ada")
+    ada.call("update_task", task_id=w.owned, fields={reviewed: w.committee})
+    before = unchanged(db)
+
+    refusal = ada.refusal("update_task", task_id=w.owned, title="Renamed", fields={reviewed: value})
+
+    assert refusal == f"fields: {reviewed}: {message}"
+    assert unchanged(db) == before  # not the title, not the value, not a log row
+    assert tasks.get(db.read, w.owned)["title"] == "Draft the call"
+
+
+def test_a_team_value_through_the_mcp_is_not_the_owning_team(client, db, people, world, browser):
+    """Through update_task, a team value may be set exactly where the task's other values may,
+    and refused as they are; it changes neither the owning team, nor My Tasks, nor who may
+    edit the task, and changing the owning team leaves it as it was."""
+    w = world
+    reviewed = team_field(db, w.conference)
+    ada = session_for(client, browser, "ada")
+    bo = session_for(client, browser, "bo")
+    di = session_for(client, browser, "di")
+
+    # Bo, on the owning team, sets `owned`'s value; on `stray` he is refused, as for Stage.
+    bo.call("update_task", task_id=w.owned, fields={"Reviewed by": w.volunteers})
+    before = unchanged(db)
+    for values in ({"Reviewed by": w.volunteers}, {"Stage": w.draft}):
+        assert bo.refusal("update_task", task_id=w.stray, fields=values) == RULE
+    assert unchanged(db) == before
+
+    # The value names Volunteers, which gives Di nothing; the owning team is untouched.
+    owned = bo.call("get_task", task_id=w.owned)
+    assert owned["team"] == {"id": w.committee, "name": "Program committee"}
+    assert owned["fields"]["Reviewed by"] == {"id": w.volunteers, "name": "Volunteers"}
+    assert "Draft the call" not in [t["title"] for t in di.call("my_tasks")]
+    assert di.refusal("update_task", task_id=w.owned, fields={"Reviewed by": None}) == RULE
+    assert "Draft the call" in [t["title"] for t in bo.call("my_tasks")]
+
+    # Nor does a value naming Bo's own team let him change `stray`.
+    ada.call("update_task", task_id=w.stray, fields={str(reviewed): w.committee})
+    before = unchanged(db)
+    assert bo.refusal("update_task", task_id=w.stray, title="Mine now")
+    assert unchanged(db) == before
+
+    # Changing the owning team through update_task leaves the value as it was.
+    ada.call("update_task", task_id=w.owned, team_id=w.volunteers)
+    assert tasks.get(db.read, w.owned)["team_id"] == w.volunteers
+    assert team_of(db, w.owned, reviewed) == w.volunteers
+    assert "Draft the call" in [t["title"] for t in di.call("my_tasks")]

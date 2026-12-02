@@ -33,7 +33,7 @@ from tests.test_projects import make_project, sign_in
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 # The contract's lists (GOAL R3 and Q5), written out rather than read from the code they check.
-TYPES = ["text", "number", "date", "datetime", "single_select", "multi_select", "person"]
+TYPES = ["text", "number", "date", "datetime", "single_select", "multi_select", "person", "team"]
 COLOURS = [
     "sky",
     "lilac",
@@ -1217,8 +1217,8 @@ CREATING_REFUSED = {
         "ada",
         {"name": "X", "type": "rating"},
         "conference",
-        "Pick a kind of field: text, number, date, datetime, single_select, multi_select or"
-        " person.",
+        "Pick a kind of field: text, number, date, datetime, single_select, multi_select,"
+        " person or team.",
         400,
     ),
     "options-on-text": (

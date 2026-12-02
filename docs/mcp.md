@@ -75,7 +75,7 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 with `list_fields`; make one on a project with `create_field`, or show a field from your
 library on another project with `add_field_to_project`. Both are for the project's editors.
 `create_field` takes a `type` of `text`, `number`, `date`, `datetime`, `single_select`,
-`multi_select` or `person`; a number's `precision` (0 to 6) and `unit`; and a select's
+`multi_select`, `person` or `team`; a number's `precision` (0 to 6) and `unit`; and a select's
 `options` in order, each a label or `{"label", "colour"}`, the colour one of `sky`, `lilac`,
 `rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand` or `slate`
 (else the next round the wheel). A name already in your library, ignoring case, is refused
@@ -84,10 +84,13 @@ with that field's id, so you add that one instead; a blank or repeated label is 
 `update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
 exactly as `get_task`'s `field_ids` shows it (`list_tasks` shows only that project's fields), and
 each value is typed as a task reads it, with a select's option given by an option's id or its
-label (a list of them for a multi select, which replaces the set), `null` to clear any value,
-and `""` a text, number, date, date-and-time or person value:
-`{"Venue": "Hall B", "Stage": "Review"}`. A key of digits that is one of the task's fields' ids
-is that field, first, even when another field is named with those digits; any other key
+label (a list of them for a multi select, which replaces the set), a team by a team's id, its
+`{id, name}` object or its name (one team has, ignoring case; digits that are a team's id are
+that team), `null` to clear any value, and `""` a text, number, date, date-and-time or person
+value (only `null` clears a team):
+`{"Venue": "Hall B", "Stage": "Review", "Reviewed by": "Program committee"}`. A key of digits
+that is one of the task's fields' ids is that field, first, even when another field is named
+with those digits; any other key
 `field_ids` shows reaches its field, but a bare name two of the task's fields share is refused,
 naming a key for each that works (`Name #<id>`, or the id). A blank label, or a value of a
 shape its field doesn't take, is refused too, and changes nothing. It takes what

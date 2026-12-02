@@ -111,7 +111,7 @@ team field's value is a team by reference, not the task's owning `team`, so a re
 with its new name.
 
 A field carries `id`, `name`, `type` (`text`, `number`, `date`, `datetime`, `single_select`,
-`multi_select` or `person`), `precision` and `unit` (a number's decimal places and unit, null
+`multi_select`, `person` or `team`), `precision` and `unit` (a number's decimal places and unit, null
 when it has no unit; null for every other type), and `options`: a select's live options in
 order, each `{id, label, colour}`, and `[]` for every other type. A project's fields are its
 columns, shared from one library: adding a field to a project is for its editors, and only a

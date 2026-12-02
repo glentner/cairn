@@ -3,10 +3,10 @@ slug: team-field
 title: A custom field that holds a team
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/team-field
 base: main
-current_phase: P4
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -53,7 +53,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_a_team_value_reads_and_writes_through_the_api tests/test_team_field.py::test_a_bad_team_value_is_refused_through_the_api tests/test_team_field.py::test_a_team_value_through_the_api_is_not_the_owning_team tests/test_team_field.py::test_team_value_changes_through_the_api_are_marked && grep -q "a team's id" docs/api.md
 - id: P4
   name: Team fields through the MCP's field tools and update_task
-  status: pending
+  status: done
   satisfies:
   - R2
   - R5
@@ -328,39 +328,57 @@ different shape than its GOAL, follow its shape and say so in the commit body. I
 landed, the gate's first check is red: stop and report (PLAN § 5).
 
 Tests first, red on P3's tree:
-- [ ] `test_create_field_makes_a_team_field`, `test_list_fields_reports_a_team_field` (R2),
+- [x] `test_create_field_makes_a_team_field`, `test_list_fields_reports_a_team_field` (R2),
   `test_update_task_sets_a_team_value` (R5, R8: history marked through the API),
   `test_update_task_refuses_a_bad_team_value` (R6, P3's parameters through the MCP, with
   `unchanged(db)`), `test_a_team_value_through_the_mcp_is_not_the_owning_team` (R7), as PLAN § 6
   says.
 
 Then the code:
-- [ ] `create_field`, `list_fields` and their routes: wherever `mcp-field-tools` lists the seven
+- [x] `create_field`, `list_fields` and their routes: wherever `mcp-field-tools` lists the seven
   type names (a `Literal`, a docstring, the server's instructions), add `team`; options on a team
   field take its refusal for a type without options.
-- [ ] `src/cairn/web/mcp.py`: `update_task`'s and `create_field`'s docstrings and the server's
+- [x] `src/cairn/web/mcp.py`: `update_task`'s and `create_field`'s docstrings and the server's
   instructions say a team value is an id, an object or a name. No new tool, no annotation change.
-- [ ] `docs/mcp.md` (containing the phrase `a team's id`) and `docs/api.md`: the type list
+- [x] `docs/mcp.md` (containing the phrase `a team's id`) and `docs/api.md`: the type list
   (eight) for `create_field` / `POST /api/v1/fields`, and `update_task`'s team values. Same
   commit as the code.
-- [ ] **The smoke this cycle extends** (written in P2, re-run by this gate): step 4 at desktop
+- [x] **The smoke this cycle extends** (written in P2, re-run by this gate): step 4 at desktop
   width (a Team field made in the dialog and picked in the row) and step 10 at phone width
   (393 × 852: the Team kind and the team picker's rows at least 44 px, no sideways scroll).
-- [ ] **Deferral ledger.** Walk every earlier phase's body and commit message (after the plan's
+- [x] **Deferral ledger.** Walk every earlier phase's body and commit message (after the plan's
   last commit) for "do not fix here", "known limitation", "left as a follow-up", "deferred";
   each needs an `issues/` file and a `ROADMAP.md` entry. This plan filed two,
   `issues/migration-backup-kept.md` and `issues/field-value-id-parse.md`; confirm both entries
   are in `ROADMAP.md`.
-- [ ] **Times.** Run `uv run pytest` and `uv run python -m tests.browser.smoke` on this tree and
+- [x] **Times.** Run `uv run pytest` and `uv run python -m tests.browser.smoke` on this tree and
   on `main`, and quote both pairs in the commit body (the plan's base: 37.5 s and 56.5 s on the
   planning host). A real increase is a question for the human, not a fix here.
 - [ ] **For a human (no gate sees it), before landing:** in the container image CI builds, run
   `python -c "import sqlite3; c = sqlite3.connect(':memory:'); print(sqlite3.sqlite_version, c.getconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE))"`;
   expect a version of at least 3.35 and `False` (PLAN § 5). A merge to `main` deploys.
+  *Open, for the human:* no Docker on the build host; the foreman runs it from CI's image
+  before landing.
 - **Verify:** the frontmatter's P4 line: the `mcp-field-tools` precondition, lint, the whole
   suite, the tests above, the smoke, and the docs phrase.
 - **Touches:** `mcp-field-tools`' field routes and schemas, `src/cairn/web/mcp.py`,
   `docs/api.md`, `docs/mcp.md`, `tests/test_team_field.py`.
+- **Amendment (build, 2026-12-01).** `mcp-field-tools` landed close to the shape this phase
+  assumed, and this phase follows it where it differs:
+  - Its routes check a type against `fields.TYPES` at run time and its tool's type enum is
+    `list(TYPES)`, so `create_field`, `POST /fields` and `list_fields` took a team field once
+    P1 added the type; the code change here is the words (`Kind`'s description, the
+    instructions, `list_fields`' and `update_task`'s descriptions, `schemas.CustomField`, both
+    docs). `tests/test_field_tools.py` writes the contract's type list out, so it gains `team`
+    (its `TYPES` and the unknown-type sentence): this cycle's contract change.
+  - The rebase put the team arm into its shared converter (P3's rebase amendment), which
+    `update_task` reaches through `write.change_task`. So the value tests are pins on P3's
+    rebased tree: their red-on-base comes from the descriptions and docs they also assert,
+    and their teeth from seven mutants of the team arm and the rule, each killed.
+  - Its tests run both surfaces through one `surface` fixture; the R2 tests use it. The value
+    tests go through the MCP, since P3's run the same values through `PATCH`.
+  - Times: against `mcp-field-tools`' tip (this cycle's own share), on the foreman's word,
+    with the plan's `main` figures quoted beside them.
 
 ---
 
