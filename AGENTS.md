@@ -231,6 +231,14 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `sqlite_schema` under `PRAGMA writable_schema`, guarded so the migration fails unless the edit
   landed, and followed in the same file by DDL that re-parses the schema and bumps its cookie:
   `007_team_field.sql` is the example, and says why.
+- **The search index is kept by triggers** (`008_search.sql`), in the write's own transaction,
+  never from Python. Nothing may write the indexed tables around them: never `INSERT OR REPLACE`
+  (or `REPLACE`) into `task`, `project`, `user`, `team` or `comment` (`recursive_triggers` is off,
+  so REPLACE's delete fires no trigger and the index drifts); a migration that rebuilds one of
+  those tables recreates its triggers and `'rebuild'`s its index; and a searched column or one
+  of those tables is never renamed without a migration that recreates its index (FTS5 reads its
+  content by name). `PRAGMA quick_check` can't see an index out of step; only FTS5's
+  `integrity-check` (with `rank = 1`) can.
 - **Schema conventions** are stated once, in `001_initial.sql`'s header: `STRICT` tables,
   `INTEGER PRIMARY KEY`, instants as UTC text `YYYY-MM-DDTHH:MM:SSZ` (`cairn.db.now()`), dates
   `YYYY-MM-DD`. One representation per kind of value.

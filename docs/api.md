@@ -90,6 +90,7 @@ as made through the API.
 | `PATCH /comments/{id}` | Change a comment's words: `{body}` (its author, or an admin). |
 | `DELETE /comments/{id}` | Delete a comment; answers with its task (its author, or an admin). |
 | `GET /my-tasks` | Assigned to you or your teams; `?completed=true` adds done ones. |
+| `GET /search` | Tasks, projects, people, teams and comments you can see, by the words they start with: `?q=` (see Search). |
 | `GET /tasks/{id}/attachments` | A task's attachments, oldest first (trashed ones left out). |
 | `GET /projects/{id}/attachments` | A project's attachments. |
 | `POST /tasks/{id}/attachments` | Upload a file: multipart, `file` and an optional `name` (201; who may change the task). |
@@ -161,6 +162,78 @@ carries `group`, its lane: `{key, id, name}` (the option's, team's or person's i
 null for "No value". An ungrouped answer has no `group` member at all. Any other value is a 400
 that names it: `group: "field:99" isn't one of this list's groupings.` A grouping you saved on a
 column the project no longer shows falls back to the project's default, and then to none.
+
+## Search
+
+`GET /search?q=bud rev` finds what you can see, of five kinds, by the words it starts with:
+
+- **tasks** by their title or notes (subtasks too);
+- **projects** by their name;
+- **people** by their display name or username (an admin also by their email);
+- **teams** by their name or description;
+- **comments** by their words.
+
+Every word of `q` has to start a word of the result, in any case and with or without accents:
+`bud rev` finds "Budget review", `resume` finds "Résumé notes", and `port` doesn't find
+"report". Words are split where the text has anything but letters and digits, so `lovelace`
+starts a word of `ada.lovelace`, and a word you type with such a mark in it is those words in
+that order, the last one a start: `ada.lov` finds `ada.lovelace`, but `ad.lov` doesn't. Only
+Latin accents are ignored (`σισ` doesn't find "σίσυφος"), `ß` is not `ss`, and a run of
+Chinese or Japanese is one word, found only by its start. Every character is text: quotes,
+`*`, `-`, `:`, `^`, brackets and the words `AND`, `OR`, `NOT` and `NEAR` are searched for as
+they are, never as operators. A blank `q`, or one with no letter or digit in it, finds
+nothing. Only the first eight words are searched, each up to 64 characters; a word that
+another starts (`b` in `b bud`), or a repeat, isn't counted.
+
+Search finds only what you could find by clicking around: a task when you can see one of its
+projects, a project you can see, a comment when you can see its task, and never anything in
+the trash, a deleted comment or a disabled person. Completed tasks and archived projects are
+found, and marked. A search whose matches you can't see answers exactly as one that matches
+nothing; it may take a little longer.
+
+The answer has five groups, always all five and in this order, each with up to five results
+and whether more match:
+
+```json
+{"tasks": {"results": [{"kind": "task", "id": 41, "title": "Budget review",
+                        "excerpt": "Budget review", "url": "/t/41",
+                        "homes": [{"project_id": 3, "project": "Conference",
+                                   "section_id": 7, "section": "Program"}],
+                        "completed": false, "parent": null}],
+           "more": false},
+ "projects": {"results": [], "more": false},
+ "people": {"results": [], "more": false},
+ "teams": {"results": [], "more": false},
+ "comments": {"results": [], "more": false}}
+```
+
+Every result carries `kind` (`task`, `project`, `person`, `team` or `comment`), `id`, `title`,
+`excerpt` and `url`. `title` is a task's title, a project's or a team's name, a person's
+display name, or a comment's task's title. `excerpt` is plain text around the first word
+that matched (Markdown's marks left out, `…` where it was cut), or the title itself when the
+match is there. `url` is the result's page, from the site's root: `/t/41`, `/p/3`,
+`/teams/2`, `/t/41#comment-9`; a person has no page yet, so theirs is null. Besides those:
+
+- a **task**: `homes` (the projects you can see it in, as a task's `homes`), `completed`, and
+  `parent` (`{id, title}`, or null for a top-level task, and for a parent you can't see or in
+  the trash);
+- a **project**: `archived`, and `visibility` (`public` or `private`);
+- a **person**: `username`, and `email` for an admin only (as `GET /users`);
+- a **comment**: `task` (`{id, title}`) and `author` (`{id, name}`);
+- a **team**: nothing more.
+
+Within a group, results come in this order:
+
+- **tasks**: every word in the title, then some of them in the title, then none (the rest in
+  the notes); within each, open before completed. A completed task that matches in its title
+  comes before an open one that matches only in its notes;
+- **projects**: live, then archived;
+- **people**: every word in their names (for an admin, then some, then those found only by
+  their email);
+- **teams**: every word in the name, then some, then those found only by their description;
+- **comments**: one group;
+
+and ties newest first (the higher `id` first).
 
 ## Writing
 

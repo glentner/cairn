@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/search
 base: main
-current_phase: P1
-last_updated: '2026-12-01'
+current_phase: P2
+last_updated: '2026-12-02'
 phases:
 - id: P1
   name: The index and the grouped search through /api/v1
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -136,7 +136,7 @@ without `kind` (five groups, five each, `more`), with every result's fields. A p
 search everything it can see, and nothing else.
 
 Tests first, red on `main` (no route there: 404):
-- [ ] `tests/test_search.py`, PLAN § 6's P1 rows: a module-scoped `found` world built through
+- [x] `tests/test_search.py`, PLAN § 6's P1 rows: a module-scoped `found` world built through
   the real writers (`cairn.db.*` in `db.write()`, so the triggers fill the index), with Ada
   (admin), Bo and Di at `example.org`; a public and a private project, an Inbox, an archived
   project, a task homed in a private and a public project, a subtask, a trashed task with a
@@ -148,18 +148,18 @@ Tests first, red on `main` (no route there: 404):
   differential (PLAN § 6: record Bo's answers, add more than six newer hidden matches of every
   kind as Ada, compare byte for byte), on its own world, not the module one. Setting up a
   subtask under a hidden or trashed parent may use SQL (PLAN § 2 → No hint).
-- [ ] Adjust: `tests/test_foundation.py::test_pragmas_and_schema` checks STRICT for
+- [x] Adjust: `tests/test_foundation.py::test_pragmas_and_schema` checks STRICT for
   `pragma_table_list.type = 'table'` only; `tests/test_field_activity.py`'s upgrade test pins
   its second migrate to `available()[:6]` (today's `main` already does, from `team-field`; after
   the rebase there is nothing to do); `tests/test_field_tools.py` line 35's comment loses the
   GOAL's ids (the spec-id check is red on `main` because of it).
 
 The change:
-- [ ] `src/cairn/db/migrations/007_search.sql`: PLAN § 2 → What changes in the database: five
+- [x] `src/cairn/db/migrations/007_search.sql`: PLAN § 2 → What changes in the database: five
   tables, fifteen triggers (insert; `UPDATE OF` the searched columns with the `WHEN … IS NOT …`
   guard; delete), five `'rebuild'`s; a header in the house style saying it is additive and that
   FTS5 tables can't be STRICT. Only FTS5 features SQLite 3.46 has (the container's).
-- [ ] `src/cairn/db/search.py`: `words` (scrub, split, drop wordless, drop repeats and implied
+- [x] `src/cairn/db/search.py`: `words` (scrub, split, drop wordless, drop repeats and implied
   prefixes, `WORDS_MAX = 8`, 64 characters a word), the MATCH builders (`all`, `any`, column
   sets), the per-kind tier statements of PLAN § 2's tier table (six for tasks, three for teams
   and an admin's people; ordered by `f.rowid DESC`; every filter in the limiting statement;
@@ -167,14 +167,14 @@ The change:
   batched parent query on alias `t`, `excerpt` (locate in one folded pass, clean the window
   only, no backtracking regular expression). A module docstring saying what it is for and why
   the index lives in triggers.
-- [ ] `src/cairn/web/api/schemas.py`: the hit Structs tagged by `kind`, `TaskRef`, `Group`,
+- [x] `src/cairn/web/api/schemas.py`: the hit Structs tagged by `kind`, `TaskRef`, `Group`,
   `Found` (`Page` and `SearchArgs` may wait for P3).
-- [ ] `src/cairn/web/api/search.py`: `search_for(conn, me, q)` for the grouped shape (P3 adds
+- [x] `src/cairn/web/api/search.py`: `search_for(conn, me, q)` for the grouped shape (P3 adds
   `kind`, `limit`, `cursor`), every statement in one read transaction (PLAN § 2 → One
   snapshot), `visible_homes_of` for the page's homes, the urls (a person's `null`);
   `GET /search` over `db.read`; `ROUTES`. `src/cairn/web/api/__init__.py` joins it and
   names it in its docstring.
-- [ ] Docs in this commit: `docs/api.md` a `GET /search` row and a Search section (the five
+- [x] Docs in this commit: `docs/api.md` a `GET /search` row and a Search section (the five
   groups, each kind's fields, the order with its title-before-open precedence and newest-first
   tie, word starts and the folding's limits from research 01 § 1 (and `ad.lov` not finding
   `ada.lovelace`), the eight-word limit, timing as a known limit, the person's `url`); `docs/architecture.md`'s map (`db/search.py`,
@@ -305,6 +305,17 @@ The change:
   bench command in `AGENTS.md`, and the bench itself.
 - **Touches:** `tests/bench/`, `tests/test_search.py`, `AGENTS.md`, `docs/architecture.md`,
   `spec/search/TECH.md`.
+
+## Build amendments
+
+Judgment calls inside the plan's bounds, made at build (the cycle's gates were pre-authorized).
+
+| Phase | Deviation | Why |
+|---|---|---|
+| P1 | The migration is `008_search.sql`, not `007_search.sql` | The base moved to `c19c1ce`, where `007_team_field.sql` has landed; tests and gates find it by suffix, as planned |
+| P1 | `tests/test_team_field.py::test_upgrading_to_7_keeps_every_row` pins its second migrate to `available()[:7]` (it migrated to the latest) | `team-field` landed after the plan; its upgrade test would otherwise apply `008` too. Same fix as `test_field_activity.py`'s, which `main` already carries |
+| P1 | `tests/test_field_tools.py`'s comment needs no change | `main` at `c19c1ce` already has no spec ids under `src/` or `tests/` |
+| P1 | The `found` world's people are `Ada Ash`, `Bo Birch`, `Di Dale`, `Augusta Wren` (`ada.lovelace`) and a disabled `Zed Gone` | Display names must not hold `example`, or `example` (in every email) would match a name and the email test would prove nothing |
 
 ---
 

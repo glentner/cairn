@@ -14,7 +14,9 @@ src/cairn/
 │   ├── views.py        view settings, per project and person; ordering.py, a list's sort
 │   │                   and grouping.py, its lanes inside each section
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
-│   └── migrations/     001_initial.sql holds the whole schema and its conventions
+│   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts
+│   └── migrations/     001_initial.sql holds the whole schema and its conventions; 008 the search
+│                       index (FTS5) and the triggers that keep it current
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
 ├── backup.py           VACUUM INTO, quick_check, the blob check, retention, the scheduler
 ├── files.py            attachments' bytes: the content-addressed store, type detection, links
@@ -27,7 +29,8 @@ src/cairn/
     ├── routes/         one module per area, each ending in ROUTES = [...]; views.py, how
     │                   each person sees a list, and the list redrawn as the page shows it
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token,
-    │                   attachments, fields (the field library and a project's columns)
+    │                   attachments, fields (the field library and a project's columns),
+    │                   search (one function for the route and the MCP tool)
     ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
     ├── templates/      layouts/, components/ (one partial per component), and views
     └── static/         cairn.css, cairn.js, vendored htmx and SortableJS; the mark (cairn.svg),
@@ -66,6 +69,15 @@ field, before and after as JSON, `via_api`) in the same transaction, one line pe
 field library writes `activity.field(...)` rows, in `field_activity`: they belong to the field
 (and option), not to a project, so a field's history is found from the field whichever projects
 show it.
+
+**Search.** Five FTS5 tables (`008_search.sql`), one per kind, index the text search matches
+on: tasks' titles and notes, projects' names, people's names and emails, teams' names and
+descriptions, comments' bodies. Triggers on those tables keep the index current inside each
+write's own transaction, so no writer calls anything for it; AGENTS.md § Invariants 3 lists
+what would bypass them. Everything that decides whether a row may be shown (visibility, the
+trash, deleted comments, disabled people) is read from the base tables when searching, in the
+statement that applies the limit (`cairn.db.search`), so a project going private needs no
+reindex. `api.search.search_for` shapes the answer for `GET /api/v1/search`.
 
 **Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
 thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values
