@@ -3,15 +3,15 @@ slug: deploy-systemd
 title: 'Run Cairn without a container: an example systemd unit'
 kind: docs
 appetite: small
-status: in_progress
+status: in_review
 branch: feature/deploy-systemd
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: The example unit, its section in the deploy guide, and the test that runs it
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -22,6 +22,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 2
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -rs && test -f deploy/cairn.service && grep -q '^## Without a container$' docs/deploy.md && ! git grep -nIP '\.(com|net|org|edu|gov|io)\b' -- deploy | grep -v 'example\.org' && ! git grep -nIP '\b[RPQ][0-9]+\b' -- tests/test_deploy_unit.py
 review:
   last_reviewed_commit: ''
@@ -67,17 +68,17 @@ code+state commit.
 **Goal:** a site can copy `deploy/cairn.service`, read what it assumes in `docs/deploy.md`, and
 follow the shared sections unchanged; the suite fails if the unit stops matching `cairn serve`.
 
-- [ ] Write `tests/test_deploy_unit.py` first (PLAN § 2, "The test"), and show it red on the base
+- [x] Write `tests/test_deploy_unit.py` first (PLAN § 2, "The test"), and show it red on the base
       (no `deploy/cairn.service`), with the log under `.local/deploy-systemd/`.
-- [ ] Write `deploy/cairn.service` (PLAN § 2, "The unit"): every line commented, the lines a site
+- [x] Write `deploy/cairn.service` (PLAN § 2, "The unit"): every line commented, the lines a site
       changes marked `site:`, no continuation lines.
-- [ ] `docs/deploy.md`: the intro naming both setups; `## Without a container` after section 1
+- [x] `docs/deploy.md`: the intro naming both setups; `## Without a container` after section 1
       (what the unit assumes, start and check, the `cairn()` function, the container-only steps
       translated); section 2's container-only sentences; one sentence in "What CI checks".
-- [ ] `AGENTS.md` → What this is, and `README.md`'s deploy paragraph: name the example unit.
-- [ ] See the start test fail once by mutation (an `ExecStart` argument `cairn serve` doesn't
+- [x] `AGENTS.md` → What this is, and `README.md`'s deploy paragraph: name the example unit.
+- [x] See the start test fail once by mutation (an `ExecStart` argument `cairn serve` doesn't
       take), confirm the mutation landed, revert, confirm `cmp`.
-- [ ] Deferral ledger: walk this phase's body and commit for "defer", "later", "follow-up",
+- [x] Deferral ledger: walk this phase's body and commit for "defer", "later", "follow-up",
       "known limitation", "not fixed here"; each needs an `issues/` file and a `ROADMAP.md` entry.
 - **Verify:** the frozen `verify:` above. It reads the index (`git grep`): stage the new files by
   path first (code-build Step 6). What it checks: ruff and the full pytest run with the skip

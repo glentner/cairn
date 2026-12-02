@@ -1,0 +1,57 @@
+# An example systemd unit for Cairn: one Python process that owns one SQLite file.
+#
+# docs/deploy.md, "Without a container", says what it assumes. Copy it to
+# /etc/systemd/system/cairn.service and change the lines whose comment starts "site:".
+# Run exactly one: never a second copy or a template unit, because the writer lock, the rate
+# limits and the backup scheduler all live in this one process (AGENTS.md, "What this is").
+#
+# systemd reads only whole-line comments: a "#" after a value is part of the value.
+
+[Unit]
+Description=Cairn, a self-hosted project tracker
+After=network.target
+
+[Service]
+# systemd reports a failed start when the program can't be run at all.
+Type=exec
+
+# site: a dedicated system user with no login, which owns nothing but Cairn's data.
+User=cairn
+Group=cairn
+
+# systemd makes /var/lib/cairn, owned by that user, and keeps it writable under
+# ProtectSystem=strict below. It holds the database, backups/ and files/ (attachments).
+StateDirectory=cairn
+StateDirectoryMode=0750
+Environment=CAIRN_DATA=/var/lib/cairn
+# Log lines reach the journal as they happen.
+Environment=PYTHONUNBUFFERED=1
+
+# site: the secret and the site's settings (CAIRN_SECRET, CAIRN_BASE_URL, ...), one plain
+# VAR=value per line, readable by root and the cairn group only.
+EnvironmentFile=/etc/cairn/cairn.env
+
+# site: where Cairn is installed. Its Python must live outside /home and /root, which
+# ProtectHome= hides. Cairn listens on loopback only: the reverse proxy on this host
+# connects to 127.0.0.1:8000 and nothing else can.
+ExecStart=/opt/cairn/.venv/bin/cairn serve --host 127.0.0.1 --port 8000
+
+# Come back after a crash, not after a clean stop.
+Restart=on-failure
+RestartSec=5
+
+# Hardening that costs nothing: Cairn writes only to its state directory, needs no devices,
+# no new privileges and nothing in anyone's home.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
