@@ -53,10 +53,10 @@ phases:
   hill: uphill
   verify: grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: 4eef2aa
-  verdict: changes-requested
-  blocked_reason: H1 a trashed task counts as drawn; H2 n9 survives (My Tasks trash removal)
-  cycle: 3
+  last_reviewed_commit: 0b4507c
+  verdict: approved
+  blocked_reason: ''
+  cycle: 4
 ---
 
 # TECH.md — Subtasks that expand in the list

@@ -3,9 +3,29 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** 4eef2aa  ·  **Base:** main (aa1ae65)  ·  **Date:** 2026-12-02
-- **Verdict:** changes-requested
-- **Cycle:** 3 of ≤3, scoped (cycle 2 at d27177b and cycle 1 at 0881d32, below)
+- **Reviewed commit:** 0b4507c  ·  **Base:** main (aa1ae65)  ·  **Date:** 2026-12-02
+- **Verdict:** approved
+- **Cycle:** 4, a scoped quick check of the maintainer's ruling on cycle 3 (cycles 3, 2 and 1 below)
+
+## Review cycle 4 — approved (2026-12-02)
+
+A scoped quick check of remediation 3 (`git diff c2163e2..0b4507c`), after the maintainer's ruling
+on cycle 3: pin H2 with tests, seed H1 into `issues/list-region-refresh.md`. Independent of the
+builder; the evidence is in the worktree's gitignored `.local/review4/`.
+
+- **Gate:** ruff passes; `tests/test_subtask_rows.py` passes 49 (the four new cases included).
+  Remediation 3's full gate on this head: 886 tests, no failures, the smoke 16 of 16.
+- **H2 is pinned.** The new test runs the real scenario: the task is drawn in My Tasks, reassigned
+  to another person or to a team, shown gone from a fresh My Tasks, then trashed from the pane with
+  what the pane really sends (`from=pane`, `mine=1`). Each case asserts the trash and the removal.
+- **Mutants** at the trash's removal, planted in a scratch clone: n9 (`is_drawn` without the own
+  row) and m2 (the own row only from the row) fail all four cases; m3 (the own row only while a
+  person holds the task) fails the two team cases, so both parametrisations do work. The baseline
+  passes.
+- **The seed swap is clean:** no link to the old seed's path remains outside the spec record; the
+  ROADMAP entry has its neighbours' shape and its link resolves.
+- **Findings:** none. One naming nit, not a finding: the seed names the golden
+  `restore-mine.uma`, whose file is `restore-mine.uma.html`.
 
 ## Review cycle 3 — changes requested (2026-12-02)
 
