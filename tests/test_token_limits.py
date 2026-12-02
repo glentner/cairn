@@ -330,20 +330,38 @@ def test_a_key_whose_slot_was_handed_back_is_swept_cleanly(clock):
 #
 # Wrong tries are limited per address, and there is no limit per key id, so knowing a key's id
 # can't hold up its owner. An example only reaches as far as the tries it sends, so a limit on
-# one key id sized above them would pass every test above. The first test below sends wrong
-# tries from many addresses; the other two look at what the exchange keeps and asks, which holds
-# at any size.
+# one key id sized above them would pass every test above, and so would one that counts only the
+# tries an address is refused. Each test below sends wrong tries and refused ones. The first
+# sends them from many addresses; the other two look at what the exchange keeps and asks, which
+# holds at any size.
 
 ELSEWHERE = 53  # addresses, each sending one wrong try short of its own limit
+SPENT = {"x-forwarded-for": "198.51.100.30"}  # an address that has used up its tries
+
+
+def spend(client, address: dict[str, str]) -> None:
+    """Use up `address`'s wrong tries, on key ids nobody has, one each."""
+    for n in range(WRONG_TRIES):
+        miss(client, f"ck_spent{n:08d}", address)
+
+
+def refused(client, key_id: str, address: dict[str, str]) -> None:
+    answer = exchange(client, key_id, "wrong", address)
+    assert answer.status_code == 429, answer.text
+    assert answer.json() == SLOW_DOWN
 
 
 def test_wrong_tries_from_many_addresses_dont_stop_the_right_key(client, key, clock):
     """Wrong tries for one key id from many addresses, each under its own limit and over a
-    thousand in all, inside one window: the owner still gets a token from a fresh address."""
+    thousand in all, then twice the limit's worth refused at an address that has spent its own,
+    inside one window: the owner still gets a token from a fresh address."""
     for n in range(ELSEWHERE):
         address = {"x-forwarded-for": f"203.0.113.{n + 1}"}
         for _ in range(WRONG_TRIES - 1):
             miss(client, key.key_id, address)
+    spend(client, SPENT)
+    for _ in range(2 * WRONG_TRIES):
+        refused(client, key.key_id, SPENT)
     assert exchange(client, key.key_id, key.secret, A).status_code == 200
 
 
@@ -362,15 +380,17 @@ def asked_of_limits(monkeypatch) -> list[tuple[int, str, str]]:
 
 
 def test_the_limits_asked_dont_depend_on_the_key_id(client, db, monkeypatch):
-    """A wrong try and a right one, for two keys of two people, from one address: the limits
-    are asked the same questions both times, so none of them counts per key or per owner,
-    on wrong tries or right ones."""
+    """For two keys of two people, a wrong try and a right one from one address, and a try
+    refused at an address that has spent its own: the limits are asked the same questions both
+    times, so none of them counts per key or per owner, on wrong, refused or right tries."""
+    spend(client, SPENT)
     asked = asked_of_limits(monkeypatch)
     rounds = []
     for name in ("cy", "di"):
         made = new_key(db, person(db, name))
         asked.clear()
         miss(client, made.key_id, A)
+        refused(client, made.key_id, SPENT)
         assert exchange(client, made.key_id, made.secret, A).status_code == 200
         rounds.append(list(asked))
     assert any(key == A["x-forwarded-for"] for _, _, key in rounds[0])  # the spy sees the limit
@@ -432,17 +452,22 @@ def changed(before: dict[str, str], after: dict[str, str]) -> set[str]:
     return {path for path, mark in after.items() if before.get(path) != mark}
 
 
-def test_wrong_tries_for_another_key_change_nothing_new_in_memory(client, db):
-    """The same wrong tries from the same addresses, first for one person's key, then for
-    another's: the second round changes nothing in the app's memory that the first left alone.
-    So nothing is kept per key id or per owner, whatever size a limit on it would have. (A count
-    per address and key id together would trip this too; the exchange keeps none.)"""
+def test_wrong_tries_for_another_key_change_nothing_new_in_memory(client, db, clock):
+    """The same tries from the same addresses, first for one person's key, then for another's:
+    wrong ones from two addresses, and ones refused at an address that has spent its own. The
+    second round changes nothing in the app's memory that the first left alone. So nothing is
+    kept per key id or per owner, whatever size a limit on it would have. (A count per address
+    and key id together would trip this too; the exchange keeps none.) The limits' clock stands
+    still, so a sweep due runs on the first try, before the first look, and never again."""
     keys = [new_key(db, person(db, name)) for name in ("cy", "di")]
+    spend(client, SPENT)
     snapshots = [state_entries(client.app)]
     for made in keys:
         for address in (A, B):
             for _ in range(2):
                 miss(client, made.key_id, address)
+        for _ in range(2):
+            refused(client, made.key_id, SPENT)
         snapshots.append(state_entries(client.app))
     first, second = changed(*snapshots[:2]), changed(*snapshots[1:])
     assert any(repr(A["x-forwarded-for"]) in path for path in first)  # the walk reaches the limit

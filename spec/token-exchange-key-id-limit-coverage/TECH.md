@@ -3,11 +3,11 @@ slug: token-exchange-key-id-limit-coverage
 title: The suite holds the token exchange to its per-address limit, at any size
 kind: test
 appetite: small
-status: blocked
+status: in_review
 branch: test/token-exchange-key-id-limit-coverage
 base: main
 current_phase: done
-last_updated: '2026-12-01'
+last_updated: '2026-12-02'
 phases:
 - id: P1
   name: No limit keyed on the key id, at any size
@@ -144,7 +144,7 @@ the key id of any size, with nothing under `src/` changed.
     `.local/token-exchange-key-id-limit-coverage/lab/`.
     - The unplanted copy must pass `tests/test_token_limits.py`, with the three tests and the
       sentinel passing.
-    - Each of the 24 plants (eight shapes × 21, 1,000 and 1,000,000) must give exit 1, with the
+    - Each of the 30 plants (ten shapes × 21, 1,000 and 1,000,000) must give exit 1, with the
       sentinel passing and at least one of the three tests failing.
     - At 1,000 and above, only the three tests may fail; at 1,000,000, one of the two structural
       tests must be among them.
@@ -155,6 +155,15 @@ the key id of any size, with nothing under `src/` changed.
 
   Measured on the prototype: about 4–5 min in all. The suite takes 65–110 s, the plants about
   2 min, and the smoke the rest.
+- [x] Remediation, review cycle 1 (F2): each test sends tries the per-address limit refuses,
+      at `SPENT`, an address that has used up its twenty on key ids nobody has: the behaviour
+      test sends twice the limit's worth for the key after its 1,007 wrong tries; each round of
+      the two structural tests sends refused tries for that round's key. A count kept on
+      refused tries then blocks the owner (behaviour test, at 21) or changes state in round two
+      only (structural tests, at any size). `verify/plants.py` gains the refused-tries shape as
+      a `RateLimit` and as a module dict, at all three sizes.
+- [x] Remediation, review cycle 1 (F3): the in-memory test takes the `clock` fixture, and spends
+      `SPENT` before its first look, so a sweep due runs there and never between rounds.
 - **Touches:** `tests/test_token_limits.py`; `spec/token-exchange-key-id-limit-coverage/TECH.md`
   (state).
 
@@ -170,3 +179,26 @@ the key id of any size, with nothing under `src/` changed.
 5. Amend this file freely if reality diverges (regenerate frontmatter with `set_phase.py`; note the
    amendment in the commit body). STOP and escalate only on a **`GOAL.md` contradiction**.
 6. Mark the phase `done`, advance `current_phase`, `--touch`; one `[{category}]` commit; stop and report.
+
+---
+
+## Amendments
+
+- **2026-12-01, remediation of review cycle 1.** P1 reopened for F2 and F3; F1 is settled by the
+  maintainer's amendment of R2 (GOAL, Clarifications), which covers limits kept in a
+  `RateLimit` or on a `cairn` module or the app, counting wrong, every or refused tries.
+  - **F2:** the three tests now send tries the per-address limit refuses (P1's checklist).
+    `verify/` is this cycle's own and not frozen, so `verify/plants.py` gains two shapes,
+    "limiter, refused tries only, by key id" and "dict, refused tries only, by key id", at 21,
+    1,000 and 1,000,000: 30 plants in all, up from 24, with the same pass rules. Its log line
+    now also gives the junit file's `tests=` count and the first `E ` line of the first failure.
+    On the reviewed tests the dict shape passed at all three sizes (exit 0); the `RateLimit`
+    shape was already red through the spy test.
+  - **F3:** the in-memory test takes the `clock` fixture. The review's sweep-boundary scenario,
+    adapted to the new rounds, passes on the fixture; the same body off the fixture, with a
+    sweep stepped into round two, is still red, so the clock is what holds it.
+  - The gate (`verify:`) is unchanged: `gate.sh full` runs the larger plant set.
+  - The review's own sweep of its shapes over the new tests: every `RateLimit` and module-dict
+    shape, in all three counting modes, is red at every size; the closure, class-attribute,
+    framework-store, database-table and hashed-bucket shapes, which amended R2 no longer
+    covers, still pass at 1,000,000, as the review recorded.

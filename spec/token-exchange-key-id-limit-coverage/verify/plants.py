@@ -2,15 +2,18 @@
 
 Hardening check for this cycle: the exchange must keep no limit keyed on the key id, and the
 suite must notice one of any size. Each plant below adds such a limit to a copy of the staged
-tree (the index, via `git write-tree`), at 21, 1,000 and 1,000,000 tries: counting every try or
-wrong tries only; kept in a `RateLimit`, a module-level dict or the app's state; keyed on the id,
-a hash of it, or the key's owner. The unplanted copy must pass `tests/test_token_limits.py`.
+tree (the index, via `git write-tree`), at 21, 1,000 and 1,000,000 tries: counting every try,
+wrong tries only, or only the tries already refused for their address; kept in a `RateLimit`, a
+module-level dict or the app's state, the places Cairn keeps limits; keyed on the id, a hash of
+it, or the key's owner. The unplanted copy must pass `tests/test_token_limits.py`.
 Each plant must make it fail (exit 1), and the failures must be the plant's doing, not a broken
 app:
 - a sentinel test that drives the exchange over HTTP and never repeats a key id must still pass;
 - at least one of the cycle's three tests must fail;
 - at 1,000 and above, only the cycle's tests may fail, since no other test sends that many tries;
 - at 1,000,000, one of the two structural tests must be among them.
+Each run's log line gives pytest's exit code, the junit file's `tests=` count, the failed tests
+and the first `E ` line of the first failure.
 
 Footprint: one pytest process at a time; well under 1 GB. The copy lives under the git-excluded
 `.local/` and is kept, with `plants.log`, for a remediation to read. Run with `-I`.
@@ -33,6 +36,9 @@ SIZES = (21, 1_000, 1_000_000)
 
 VERIFY = "    key = api_keys.verify(db.read, data.key_id, data.secret)\n"
 MISSED = "    if key is None:\n"
+GUARD = (  # the per-address limit's check; its body runs only for a refused try
+    "    if not limits.TOKENS.allow(address):  # reserve a slot first, so a burst can't slip past\n"
+)
 IMPORTS = "from cairn.auth import limits\n"
 ROUTE = "\n\n@post("
 ROUTES = "\nROUTES = [token]"
@@ -83,6 +89,13 @@ def shapes(n: int) -> dict[str, dict[str, list[tuple[str, str]]]]:
                 (MISSED, f"{MISSED}        limits.TOKEN_KEYS.allow({hashed})\n"),
             ],
         },
+        "limiter, refused tries only, by key id": {
+            LIMITS: limiter,
+            TOKEN: [
+                (GUARD, f"{GUARD}        limits.TOKEN_KEYS.allow(data.key_id)\n"),
+                (VERIFY, f"    if limits.TOKEN_KEYS.blocked(data.key_id):\n{refuse}{VERIFY}"),
+            ],
+        },
         "dict, every try, by key id": {
             TOKEN: [
                 (ROUTES, f"\n_TRIES: dict[str, int] = {{}}{ROUTES}"),
@@ -101,6 +114,16 @@ def shapes(n: int) -> dict[str, dict[str, list[tuple[str, str]]]]:
                     MISSED,
                     f"{MISSED}        _MISSES[data.key_id] = _MISSES.get(data.key_id, 0) + 1\n",
                 ),
+            ],
+        },
+        "dict, refused tries only, by key id": {
+            TOKEN: [
+                (ROUTES, f"\n_REFUSED: dict[str, int] = {{}}{ROUTES}"),
+                (
+                    GUARD,
+                    f"{GUARD}        _REFUSED[data.key_id] = _REFUSED.get(data.key_id, 0) + 1\n",
+                ),
+                (VERIFY, f"    if _REFUSED.get(data.key_id, 0) >= {n}:\n{refuse}{VERIFY}"),
             ],
         },
         "dict, wrong tries only, by a hash of the key id": {
@@ -179,6 +202,8 @@ def main() -> int:
         return 1
 
     def pytest(label: str) -> tuple[int, set[str], set[str]]:
+        """Run the token tests in the copy; judged by exit code and the junit file, not the
+        summary text."""
         xml = out / "plant.xml"  # overwritten each run; read only if this run wrote it
         began = time.time()
         done = run(
@@ -196,15 +221,24 @@ def main() -> int:
             env,
             capture_output=True,
         )
-        cases = ET.parse(xml).getroot().iter("testcase") if fresh(xml, began) else iter(())
-        failed, passed = set(), set()
-        for case in cases:
-            if case.find("failure") is not None or case.find("error") is not None:
+        root = ET.parse(xml).getroot() if fresh(xml, began) else ET.Element("testsuites")
+        suite = root if root.tag == "testsuite" else root.find("testsuite")
+        tests = suite.get("tests", "?") if suite is not None else "?"
+        failed, passed, first = set(), set(), ""
+        for case in root.iter("testcase"):
+            bad = case.find("failure")
+            bad = case.find("error") if bad is None else bad
+            if bad is not None:
                 failed.add(case.get("name"))
+                lines = (bad.text or bad.get("message", "")).splitlines()
+                first = first or next((x.strip() for x in lines if x.startswith("E ")), "")
             elif case.find("skipped") is None:
                 passed.add(case.get("name"))
         shown = ", ".join(sorted(failed)) or "-"
-        say(f"  {label}: exit {done.returncode}, {len(passed)} passed, failed {shown}")
+        say(
+            f"  {label}: exit {done.returncode}, tests={tests}, {len(passed)} passed, "
+            f"failed {shown}" + (f"; first: {first}" if first else "")
+        )
         return done.returncode, passed, failed
 
     bad = 0
