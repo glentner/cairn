@@ -554,6 +554,16 @@ end, with a way back; and the cycle's standing last-phase items.
   tests) 832 in 139.7 s. The smoke under the lock: this branch 16 steps in 2 m 50 s, the
   palette's step 39.9 s of it; `main` 16 steps in 2 m 24 s. The checks for a human above stand
   as written; no gate saw them.
+- **Build note (amendment): Fit to main.** Rebased from search's pre-squash tip onto `main`
+  with search and subtask rows merged. `tasks.py`: `main`'s new `IS_MINE` kept, and its
+  `TEAM_TASKS` (unchanged since) built by `_open_tasks` as before. Subtask rows' smoke took step
+  16, so the palette's step is now 17 (`Smoke.step17`, port 8797 beside subtasks' 8796); the
+  smoke's docstring and `README.md` number it 17, `AGENTS.md` says the smoke binds 8791–8797,
+  and `docs/architecture.md` lists the palette's command beside subtasks'. No verify or gate
+  reads a step number or count, so none changes. One golden re-recorded, subtask rows'
+  `trash-subtask.uma` (a pane fragment): it draws `task_detail.html`, which now carries the
+  sheet bar's Search control; the hunk only adds that button. The person page's goldens are
+  unchanged: subtask rows changed nothing those rows draw.
 - **Verify:** the frontmatter's `verify:` (lint, format, spec ids, the README greps, the suite,
   the palette tests, the frozen gate's every label, the smoke last).
 - **Touches:** `src/cairn/web/static/js/palette.js`, `src/cairn/web/static/css/cairn.css`,
