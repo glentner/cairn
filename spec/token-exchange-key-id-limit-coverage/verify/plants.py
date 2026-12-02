@@ -5,7 +5,9 @@ suite must notice one of any size. Each plant below adds such a limit to a copy 
 tree (the index, via `git write-tree`), at 21, 1,000 and 1,000,000 tries: counting every try,
 wrong tries only, or only the tries already refused for their address; kept in a `RateLimit`, a
 module-level dict or the app's state, the places Cairn keeps limits; keyed on the id, a hash of
-it, or the key's owner. The unplanted copy must pass `tests/test_token_limits.py`.
+it, or the key's owner. Two more shapes keep the counts in a list of 65,536 slots that never
+grows, indexed by a hash of the key id, on the module or on the app's state, in all three
+counting modes. The unplanted copy must pass `tests/test_token_limits.py`.
 Each plant must make it fail (exit 1), and the failures must be the plant's doing, not a broken
 app:
 - a sentinel test that drives the exchange over HTTP and never repeats a key id must still pass;
@@ -67,6 +69,33 @@ def shapes(n: int) -> dict[str, dict[str, list[tuple[str, str]]]]:
     limiter = [(mcp, f"\nTOKEN_KEYS = RateLimit(attempts={n}, seconds=300){mcp}")]
     refuse = "        return Response(schemas.Error(SLOW_DOWN), status_code=429)\n"
     hashed = "hashlib.sha256(data.key_id.encode()).hexdigest()"
+    zlib = (IMPORTS, f"import zlib\n\n{IMPORTS}")
+
+    def slots(where: str, table: str, setup: list[tuple[str, str]]) -> dict:
+        """A list of counts that never grows, indexed by a hash of the key id: only the values of
+        its slots move, in each of the three counting modes."""
+        at = f"{table}[zlib.crc32(data.key_id.encode()) % 65536]"
+        count = f"        {at} += 1\n"
+
+        def check(op: str) -> str:
+            return f"    if {at} {op} {n}:\n{refuse}{VERIFY}"
+
+        name = f"{where}, {{}}, by a hash of the key id"
+        return {
+            name.format("every try"): {TOKEN: [*setup, (VERIFY, f"    {at} += 1\n{check('>')}")]},
+            name.format("wrong tries only"): {
+                TOKEN: [*setup, (VERIFY, check(">=")), (MISSED, MISSED + count)]
+            },
+            name.format("refused tries only"): {
+                TOKEN: [*setup, (GUARD, GUARD + count), (VERIFY, check(">="))]
+            },
+        }
+
+    module_slots = slots(
+        "list of slots", "_SLOTS", [zlib, (ROUTES, f"\n_SLOTS = [0] * 65536{ROUTES}")]
+    )
+    on_app = '    _slots = request.app.state.setdefault("key_slots", [0] * 65536)\n'
+    app_slots = slots("app state list of slots", "_slots", [zlib, (GUARD, on_app + GUARD)])
     return {
         "limiter, every try, by key id": {
             LIMITS: limiter,
@@ -161,6 +190,8 @@ def shapes(n: int) -> dict[str, dict[str, list[tuple[str, str]]]]:
                 ),
             ],
         },
+        **module_slots,
+        **app_slots,
     }
 
 

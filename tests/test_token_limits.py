@@ -14,7 +14,7 @@ import inspect
 import sys
 import time
 from collections import deque
-from collections.abc import Mapping, Sized
+from collections.abc import Mapping, MutableSequence, Sized
 from concurrent.futures import ThreadPoolExecutor
 from types import MethodType
 
@@ -407,7 +407,10 @@ def state_entries(app) -> dict[str, str]:
     mappings, sets, lists, tuples and deques, the attributes of objects of Cairn's own classes,
     the object behind a bound method, and the size of a `functools.cache`. Objects of other
     libraries are not entered. A scalar is fingerprinted by its value and a container by its size,
-    so an entry "changes" when it is added or its value or size moves."""
+    so an entry "changes" when it is added or its value or size moves. A mapping's entries are
+    its keys, and a list's (or a tuple's, a `bytearray`'s, an `array`'s, a fixed-length deque's)
+    are its places, so a count held in either is seen, whether the container grows or only its
+    values move."""
     entries: dict[str, str] = {}
     seen: set[int] = set()
     stack: list[tuple[str, object]] = [
@@ -432,7 +435,16 @@ def state_entries(app) -> dict[str, str]:
             for key, value in list(obj.items()):
                 entries[f"{where}[{key!r}]"] = mark(value)
                 stack.append((f"{where}[{key!r}]", value))
-        elif isinstance(obj, (set, frozenset, list, tuple, deque)):
+        elif isinstance(obj, (MutableSequence, tuple)) and getattr(obj, "maxlen", 0) is not None:
+            # A list keeps its places, so each place is an entry, as a mapping's key is: a table
+            # of counts that never grows changes only in its values. So does a deque of a fixed
+            # length. A deque that grows is a queue, whose places shift as it is used (a limit's
+            # times), so it is walked as a collection, below.
+            entries[where] = mark(obj)
+            for at, member in enumerate(list(obj)):
+                entries[f"{where}[{at}]"] = mark(member)
+                stack.append((f"{where}[{at}]", member))
+        elif isinstance(obj, (set, frozenset, deque)):
             members = list(obj)
             entries[where] = mark(obj)
             for member in members:

@@ -3,7 +3,7 @@ slug: token-exchange-key-id-limit-coverage
 title: The suite holds the token exchange to its per-address limit, at any size
 kind: test
 appetite: small
-status: blocked
+status: in_review
 branch: test/token-exchange-key-id-limit-coverage
 base: main
 current_phase: done
@@ -144,7 +144,7 @@ the key id of any size, with nothing under `src/` changed.
     `.local/token-exchange-key-id-limit-coverage/lab/`.
     - The unplanted copy must pass `tests/test_token_limits.py`, with the three tests and the
       sentinel passing.
-    - Each of the 30 plants (ten shapes × 21, 1,000 and 1,000,000) must give exit 1, with the
+    - Each of the 48 plants (sixteen shapes × 21, 1,000 and 1,000,000) must give exit 1, with the
       sentinel passing and at least one of the three tests failing.
     - At 1,000 and above, only the three tests may fail; at 1,000,000, one of the two structural
       tests must be among them.
@@ -164,6 +164,12 @@ the key id of any size, with nothing under `src/` changed.
       a `RateLimit` and as a module dict, at all three sizes.
 - [x] Remediation, review cycle 1 (F3): the in-memory test takes the `clock` fixture, and spends
       `SPENT` before its first look, so a sweep due runs there and never between rounds.
+- [x] Remediation, review cycle 2 (N1): the in-memory test's walk records a list's members by
+      place, as it records a mapping's by key, so a count in a list of slots that never grows is
+      seen when only a slot's value moves. Tuples, `bytearray`s, `array`s and deques of a fixed
+      length go the same way; a deque that grows stays walked as a collection, since a limit's
+      deque of times shifts its places as it is used. `verify/plants.py` gains a list of 65,536 slots indexed by a hash of the key id, on
+      the module and on the app's state, in all three counting modes, at all three sizes.
 - **Touches:** `tests/test_token_limits.py`; `spec/token-exchange-key-id-limit-coverage/TECH.md`
   (state).
 
@@ -202,3 +208,20 @@ the key id of any size, with nothing under `src/` changed.
     shape, in all three counting modes, is red at every size; the closure, class-attribute,
     framework-store, database-table and hashed-bucket shapes, which amended R2 no longer
     covers, still pass at 1,000,000, as the review recorded.
+- **2026-12-02, remediation of review cycle 2.** P1 reopened for N1, the one finding, routed as
+  a class: a count held anywhere on a `cairn` module or the app is seen, whatever the
+  container's shape. Tests only; nothing under `src/` changes.
+  - **The walk.** `state_entries` now records each member of a list by its place, as it records
+    a mapping's by its key, and walks into it there. Tuples, `bytearray`s, `array`s and deques
+    with a `maxlen` go the same way. A deque that grows (each `RateLimit` keeps one per address)
+    is still walked as a collection, by size and members: indexed by place, it is red on the
+    clean tree, since round two appends to the same address's deque at places round one never
+    used. PLAN § 2's description of test 3 ("sets, lists, tuples and deques: the container's
+    size is recorded") is superseded by this for those containers.
+  - **The plants.** `verify/plants.py` gains two shapes, a list of 65,536 slots indexed by a
+    CRC-32 of the key id on the token module, and the same list on `app.state`, each in all
+    three counting modes (every try, wrong tries only, refused tries only), at 21, 1,000 and
+    1,000,000: 18 plants, 48 in all, up from 30, with the same pass rules. On the cycle-2 tests
+    (698de81) 8 of the 18 passed (refused tries at 1,000 and every mode at 1,000,000, for both
+    shapes); the rest were already red through the behaviour test.
+  - The gate (`verify:`) is unchanged: `gate.sh full` runs the larger plant set.
