@@ -3,10 +3,10 @@ slug: subtask-rows
 title: Subtasks that expand in the list
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/subtask-rows
 base: main
-current_phase: P3
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -42,7 +42,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest
 - id: P3
   name: The phone, the keyboard and the smoke
-  status: pending
+  status: done
   satisfies:
   - R2
   - R8
@@ -229,6 +229,16 @@ code+state commit.
    gate went red in `tests/test_teams.py` (2 tests) for the same two reasons, one pane post
    without `p` and one read of the old removal; they are updated the same way, and the gate
    was rerun from the start (attempt recorded).
+6. **(2026-12-01, P3) What P3 found.** Step 16 and port 8796 were free, as planned. The step's
+   first full run failed on its last check, "no page errors": a chevron tapped while the last
+   branch swap's view transition still ran threw "Transition was skipped" from the skipped
+   transition's `ready` promise, unhandled. `cairn.js`'s transition wrapper now catches that
+   promise (a skipped transition only drops its animation); with the line taken out the step
+   is red on exactly that error, and green with it. Renaming or ticking a task in its row
+   pushes the task's URL (the row's `hx-push-url`, inherited by its title and checkbox), so
+   the step loads the list by its URL rather than reloading; that is on `main` already, for
+   every row, and is filed as `issues/row-controls-push-url.md` with its `ROADMAP.md` entry,
+   not fixed here. `docs/architecture.md`'s command list names step 16 too.
 
 ---
 
@@ -329,10 +339,10 @@ the parent.
 **Goal:** subtask rows work in a real browser at desktop and phone widths, and the PR's
 screenshots exist.
 
-- [ ] `cairn.css`: the phone grid with the lead column (placements moved by one) under
+- [x] `cairn.css`: the phone grid with the lead column (placements moved by one) under
       `:has(.task-row__chev)`; the 44 px lead column and the chevron's ring under a coarse
       pointer or below 720 px; 16 px indent steps capped at 32 px below 720 px.
-- [ ] `tests/browser/subtasks.py` (new): smoke step 16 on 127.0.0.1:8796 with its own data
+- [x] `tests/browser/subtasks.py` (new): smoke step 16 on 127.0.0.1:8796 with its own data
       directory seeded through `cairn.db` like step 10 (an editor and a view-only person; a
       public project with two sections, a text and a select column, a grouping and a due sort
       in the store when section-groups' key exists; a parent with three subtasks and a
@@ -353,20 +363,23 @@ screenshots exist.
         chevron's centre lands on it), `phone-checkboxes-line-up`, `phone-indent` (step smaller
         than desktop's, level 3 equals level 2), `phone-no-sideways` with the deepest
         level open, expand and collapse by tap, `phone-view-only`.
-- [ ] `tests/browser/smoke.py` runs it as step 16 (docstring, step count and ports);
+- [x] `tests/browser/smoke.py` runs it as step 16 (docstring, step count and ports);
       `AGENTS.md` § Commands says the new last step and port, in the same commit. If the queue
       left another step or port free, take the next free pair and say so in the commit body.
-- [ ] `--shots`: `subtasks-desk-light`, `subtasks-desk-dark`, `subtasks-phone-light`,
+- [x] `--shots`: `subtasks-desk-light`, `subtasks-desk-dark`, `subtasks-phone-light`,
       `subtasks-phone-dark` (a sectioned, grouped, sorted list with one task open) and
       `subtasks-phone-viewonly-light`, for the PR's question.
-- [ ] `README.md`: how subtasks open in the list, kept per person.
-- [ ] Human checklist (no gate sees these): the screenshots read well in both themes (the
+- [x] `README.md`: how subtasks open in the list, kept per person.
+- [x] Human checklist (no gate sees these; prepared, the screenshots handed on for the human's
+      read): the screenshots read well in both themes (the
       chevron beside the checkbox, the indent steps, the add row's place); the chevron is
       comfortable with a thumb; the README paragraph reads plainly.
-- [ ] Deferral ledger: walk P1–P3's bodies and the commit bodies after the plan's last commit for
+- [x] Deferral ledger: walk P1–P3's bodies and the commit bodies after the plan's last commit for
       "do not fix here", "known limitation", "left as a follow-up" and the like (entries, not
       headings); each has an `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md`
-      entry. None is planned.
+      entry. None is planned. *Done (P3):* the walk found no deferral of this cycle's work; P3
+      found one pre-existing defect, filed as `issues/row-controls-push-url.md` with its
+      `ROADMAP.md` entry (amendment 6).
 - **Verify:** `grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke`
   (the profile's full verify, with the goldens gate).
 - **Touches:** `static/css/cairn.css`, `tests/browser/subtasks.py`, `tests/browser/smoke.py`,

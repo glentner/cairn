@@ -176,6 +176,15 @@ full, editable rows.
 
 **Seed:** [`issues/subtask-rows.md`](issues/subtask-rows.md)
 
+### Keep the list's URL when a row is edited in place
+
+*Appetite: small*
+
+Renaming or ticking a task in its row pushes the task's URL, so a reload opens its pane instead
+of the list.
+
+**Seed:** [`issues/row-controls-push-url.md`](issues/row-controls-push-url.md)
+
 ## Part II: next
 
 Small features a team will want soon.

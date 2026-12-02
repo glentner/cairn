@@ -130,6 +130,10 @@ if (startTransition) {
   document.startViewTransition = (update) => {
     const running = startTransition(update);
     transition = running;
+    // A transition skipped for the next one (a quick second tap, a chevron's branch swapped
+    // while the last one still runs) only drops its animation; its `ready` rejecting is not
+    // an error worth a console line.
+    running.ready.catch(() => {});
     running.finished.finally(() => { if (transition === running) transition = null; });
     return running;
   };

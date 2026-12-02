@@ -72,8 +72,8 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
 **Smoke:** `uv run python -m tests.browser.smoke [--shots DIR]` runs the design's acceptance path
-(§5, steps 1–13), sorting a list (step 14) and grouping one (step 15) in headless Chromium on
-127.0.0.1:8791–8795 and prints PASS or FAIL per step
+(§5, steps 1–13), sorting a list (step 14), grouping one (step 15) and opening subtasks in one
+(step 16) in headless Chromium on 127.0.0.1:8791–8796 and prints PASS or FAIL per step
 (`uv run playwright install --only-shell chromium` once).
 
 [AGENTS.md](AGENTS.md) holds the rules the code rests on and how changes are made;

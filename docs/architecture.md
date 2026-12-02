@@ -145,7 +145,8 @@ CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
 uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
 uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list, in Chromium
 uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
-uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-15, PASS or FAIL per step
+uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
+uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-16, PASS or FAIL per step
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
 ```
