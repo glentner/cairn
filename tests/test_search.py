@@ -16,7 +16,7 @@ import pytest
 from litestar.testing import TestClient
 
 from cairn.db import Database, api_keys, comments, projects, tasks, teams, users
-from tests.conftest import make_settings
+from tests.conftest import index_in_step, make_settings
 
 GROUPS = ["tasks", "projects", "people", "teams", "comments"]
 EMPTY = {group: {"results": [], "more": False} for group in GROUPS}
@@ -159,11 +159,13 @@ def found(tmp_path_factory) -> Iterator[SimpleNamespace]:
     with TestClient(app=create_app(settings), base_url="http://127.0.0.1:8000") as client:
         db = client.app.state.db
         w = build(db)
+        index_in_step(db)
         w.client, w.db = client, db
         w.auth = {name: token(client, db, getattr(w, name)) for name in ("ada", "bo", "di")}
         w.get = lambda who, query: client.get(f"/api/v1/search{query}", headers=w.auth[who])
         w.search = lambda who, q: answer(w.get(who, f"?q={quote(q)}"))
         yield w
+        index_in_step(db)
 
 
 def answer(response) -> dict:

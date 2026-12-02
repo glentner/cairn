@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/search
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -27,7 +27,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_long_queries_keep_to_their_first_words tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md
 - id: P2
   name: Keeping the index current, upgrades and restores
-  status: pending
+  status: done
   satisfies:
   - R6
   - R7
@@ -197,7 +197,7 @@ The change:
 that makes it, and that an upgraded or restored database answers without any further step.
 
 Tests first (red on `main`: no route):
-- [ ] `tests/test_search_upkeep.py::test_search_follows_every_change[case]`: one case per row of
+- [x] `tests/test_search_upkeep.py::test_search_follows_every_change[case]`: one case per row of
   research 02 § 5's table, each on its own small world, each `(act, query, before, after)`:
   title and notes edits through the web, the API and the MCP's `update_task`; a task and a
   subtask created (API, MCP, web); a title put back from history (web); a project renamed (web,
@@ -207,13 +207,13 @@ Tests first (red on `main`: no route):
   (it, its subtasks and every comment on them vanish) and restored (web); a home added to a
   private project and removed (API), seen by the owner and by Bo; a private project made public
   (Bo now finds it, its tasks and their comments); a task completed (MCP: found, marked). Searches go through `GET /api/v1/search` (the MCP's parity is P3's).
-- [ ] `test_a_renamed_person_is_found_by_the_new_name`: names changed by SQL in `db.write()`
+- [x] `test_a_renamed_person_is_found_by_the_new_name`: names changed by SQL in `db.write()`
   (no door renames a person; the trigger is what's proved), and a person who joins is found.
-- [ ] `test_upgrading_indexes_what_is_there` and `test_a_restored_backup_answers_alike`: PLAN
+- [x] `test_upgrading_indexes_what_is_there` and `test_a_restored_backup_answers_alike`: PLAN
   § 6. The upgrade test finds the search migration by suffix and migrates first to the ones
   before it; it compares `iterdump()` with the index's lines filtered (`*_fts` tables, their
   shadow tables, `writable_schema` lines), as `test_field_activity.py`'s `_new` does.
-- [ ] `tests/conftest.py`: `assert_index_in_step(conn)` and the tripwire on the `db` and
+- [x] `tests/conftest.py`: `assert_index_in_step(conn)` and the tripwire on the `db` and
   `client` fixtures' teardown (PLAN § 6): `integrity-check` with `rank = 1` on each `*_fts`
   table, and all five required once `user_version` has reached the search migration (found by
   suffix). `test_search.py`'s module world and the R7 tests call it too.
@@ -316,6 +316,9 @@ Judgment calls inside the plan's bounds, made at build (the cycle's gates were p
 | P1 | `tests/test_team_field.py::test_upgrading_to_7_keeps_every_row` pins its second migrate to `available()[:7]` (it migrated to the latest) | `team-field` landed after the plan; its upgrade test would otherwise apply `008` too. Same fix as `test_field_activity.py`'s, which `main` already carries |
 | P1 | `tests/test_field_tools.py`'s comment needs no change | `main` at `c19c1ce` already has no spec ids under `src/` or `tests/` |
 | P1 | The `found` world's people are `Ada Ash`, `Bo Birch`, `Di Dale`, `Augusta Wren` (`ada.lovelace`) and a disabled `Zed Gone` | Display names must not hold `example`, or `example` (in every email) would match a name and the email test would prove nothing |
+| P2 | No change in `src/`: every case of the matrix was green on P1's triggers | The tripwire found no write that slips past them in the whole suite either |
+| P2 | On `main`, the R7 tests are red for want of the search migration (`StopIteration` finding it by suffix) and of `cairn.web.api.search` (imported inside the tests, so the module still collects and the R6 cases are red with the route's 404) | The plan said "red: no route"; these two have no route to call |
+| P2 | The tripwire asks for all five tables only when the database has reached a search migration that exists, so it is green on `main` too | As planned ("a guard rather than a red-first test") |
 
 ---
 
