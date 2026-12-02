@@ -60,10 +60,10 @@ phases:
   attempts: 1
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''sorting'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
-  last_reviewed_commit: 50f027b
-  verdict: changes-requested
-  blocked_reason: N1 picker edge creep; N2 short-name touch pin; N3 cosmetic
-  cycle: 3
+  last_reviewed_commit: c8446ed
+  verdict: approved
+  blocked_reason: ''
+  cycle: 4
 ---
 
 # TECH.md — Sort the list, and remember each person's view

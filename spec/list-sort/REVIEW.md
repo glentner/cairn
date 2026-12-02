@@ -5,9 +5,9 @@
 > **only**. It does not see `PLAN.md` or `TECH.md`. Every finding cites an **executed** command, not
 > an assertion.
 
-- **Reviewed commit:** a43a9c6  ·  **Base:** main (3ee2c38)  ·  **Date:** 2026-12-01
-- **Verdict:** changes-requested
-- **Cycle:** 1 of ≤3. Mirrors `review.cycle` in `TECH.md`.
+- **Reviewed commit:** c8446ed  ·  **Base:** main (3ee2c38)  ·  **Date:** 2026-12-02
+- **Verdict:** approved (cycle 4, a scoped quick check, by the maintainer's choice)
+- **Cycle:** 4. Cycle 1 was at a43a9c6, below. Mirrors `review.cycle` in `TECH.md`.
 
 ## Verification run
 
@@ -198,3 +198,24 @@ None. F5 and F6 cite a template and CSS. F7 and F8 cite tests and a route that i
 Cycle 3 is the last before escalation. The foreman is running one more remediation round now so
 the fix is ready. Shipping after it needs the maintainer's ruling in the morning: a scoped
 verification, or a fourth review.
+
+## Review cycle 4 — approved (2026-12-02)
+
+This was a scoped quick check of `50f027b..c8446ed` (CSS plus smoke step 14). The maintainer chose
+it over a fourth full review once three cycles had been used. The evidence is in `.local/review4/`.
+
+- **N1:** gone at HEAD. Next to the right edge, the person picker holds 1152–1432 (280 px) and the
+  select picker 1170–1432, both 8 px from the edge. Neither moves after three scrolls, at 1440 or
+  1024 px. On the `50f027b` CSS, the picker creeps to 1216, 1208 and then 1200.
+- **N2:** pinned. Removing the 44 px touch minimum turns `short-heads` red, and only the new check
+  sees it.
+- **N3:** gone. A short number name sits 0.0 px from its button's end, where it sat 24.2 and 7.2 px
+  short before.
+- **Each new check is red on its own old rule only.** Run in isolation, the other checks stay green.
+- **F5 and F6 still hold:** 11 of 11 column heads post their own sort in every configuration. The
+  chooser keeps every arrow in its menu (30 of 30), ends long labels in an ellipsis (8 of 8) and
+  doesn't scroll sideways.
+- **The gate:** ruff passes; pytest passes 434 of 434; the smoke passes all 14 steps (step 14 runs
+  33 checks).
+- **New findings:** none. The touch overlap of "Add a field", already on main, is unchanged. It is
+  seeded separately.
