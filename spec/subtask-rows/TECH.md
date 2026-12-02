@@ -3,7 +3,7 @@ slug: subtask-rows
 title: Subtasks that expand in the list
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/subtask-rows
 base: main
 current_phase: done
