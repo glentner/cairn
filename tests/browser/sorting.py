@@ -16,7 +16,11 @@ On the long-named project it also checks, for Ada (an editor) and Bo (who only s
 every column name takes a real click at its centre and posts its own sort, and stays inside
 its column, at 1440 and 800 px with a mouse and at 1024 px with touch; and that every ↑ and ↓
 in the sort menu is inside the open menu and is what a tap at its centre reaches, at 1440, 393
-and 375 px.
+and 375 px. A third project's fields have names of one to four letters, of both alignments, the
+last a person: there the same head checks run with touch at 1440, 1024 and 800 px, and a
+number's name sits at its column's end. A value picker opened from the last column, by the
+window's right edge (that person, and a fourth project's select), keeps its own width and its
+8 px from the edge, and stays put as the page scrolls, at 1440 and 1024 px.
 
 With --shots it photographs the sectioned workshop sorted by due date at both widths, light
 and dark (`sort-desk-light`, `sort-desk-dark`, `sort-phone-light`, `sort-phone-dark`).
@@ -37,7 +41,7 @@ from urllib.parse import parse_qs
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
-from cairn.db import Database, fields, projects, sections, tasks
+from cairn.db import Database, fields, projects, sections, tasks, users
 from tests.browser import step10
 
 PORT = 8794
@@ -65,13 +69,32 @@ SIZES = "1440, 1024, 800, 393 and 375"
 LONG_MANUAL = ["Charter the coaches", "Reserve the guest rooms", "Print the field guides"]
 LONG_DUE = ["Print the field guides", "Charter the coaches", "Reserve the guest rooms"]
 LONG_DUE_DESC = LONG_DUE[::-1]
+# Names of one to four letters, of both alignments: a number's name is drawn at its column's
+# end, every other at its start. The last column is a person, whose picker opens by the window's
+# right edge and lists someone with a long name.
+SHORT_PROJECT = "Coach hire"
+SHORT_FIELDS = (
+    ("number", "I"),
+    ("text", "Id"),
+    ("number", "No."),
+    ("single_select", "Tags"),
+    ("person", "By"),
+)
+LONG_PERSON = "Cyprian Maximilian Wolfgang-Montgomery Example"
+# A select as a project's only column, so its last, with a choice wider than the room by the edge.
+EDGE_PROJECT = "Venue contract"
+EDGE_FIELD = "Kind"
+EDGE_CHOICE = "Waiting on the venue's legal office to countersign the contract"
 
 
 def seed(data: Path) -> SimpleNamespace:
     """Step 10's people and projects, and Ada's long-named project: one section whose manual,
     due-date and budget orders all differ, and two fields with the longest names a field takes,
-    a number right after the due date, then a text."""
+    a number right after the due date, then a text. Then a project whose fields have the
+    shortest names, the last a person; one whose only field is a select with a long choice; and
+    someone with a long name, for the person's picker."""
     assert len(LONG_FIELD) == len(LONG_TEXT) == fields.NAME_MAX
+    assert all(1 <= len(name) <= 4 for _, name in SHORT_FIELDS)
     world = step10.seed(data)
     with Database(data / "cairn.db") as db, db.write() as conn:
         far = projects.create(
@@ -92,7 +115,33 @@ def seed(data: Path) -> SimpleNamespace:
             )
             tasks.update(conn, made, {"due_date": due})
             fields.set_value(conn, made, fields.get(conn, budget), amount)
+        users.create(
+            conn,
+            username="cyprian",
+            display_name=LONG_PERSON,
+            email="cyprian@example.org",
+            password_hash="not a password",
+        )
+        short = projects.create(
+            conn, name=SHORT_PROJECT, owner_id=world.ada, visibility="public", colour="mint"
+        )
+        for kind, name in SHORT_FIELDS:
+            fields.add_column(
+                conn, short, fields.create(conn, name=name, type=kind, created_by=world.ada)
+            )
+        for title in ("Book the coaches", "Confirm the drivers"):
+            tasks.create(conn, title=title, created_by=world.ada, project_id=short)
+        edge = projects.create(
+            conn, name=EDGE_PROJECT, owner_id=world.ada, visibility="public", colour="lilac"
+        )
+        kind = fields.create(conn, name=EDGE_FIELD, type="single_select", created_by=world.ada)
+        for label in ("A", EDGE_CHOICE[: fields.LABEL_MAX]):
+            fields.add_option(conn, kind, label, "sky")
+        fields.add_column(conn, edge, kind)
+        tasks.create(conn, title="Sign the venue contract", created_by=world.ada, project_id=edge)
     world.far = far
+    world.short = short
+    world.edge = edge
     return world
 
 
@@ -226,24 +275,25 @@ _HEAD = """() => {
 }"""
 
 
-def heads_take_their_own_clicks(page: Page) -> int:
-    """A real click at the centre of each column name posts that column's sort, whatever is
-    drawn beside it; answers how many were clicked."""
+def heads_take_their_own_clicks(page: Page, fields_shown: int, touch: bool = False) -> int:
+    """A real click (a tap, with touch) at the centre of each column name posts that column's
+    sort, whatever is drawn beside it; answers how many were pressed."""
     heads = page.locator(".list__head .list__sort")
     count = heads.count()
-    assert count == 3 + 2, count  # the three built-in columns and the long project's fields
+    assert count == 3 + fields_shown, count  # the three built-in columns and the fields
     wrong = []
     for i in range(count):
         head = heads.nth(i)
         head.scroll_into_view_if_needed()
         meant, name = head.get_attribute("hx-vals"), head_name(head)
         box = head.bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         with page.expect_request(lambda r: r.url.endswith("/view") and r.method == "POST") as sent:
-            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.touchscreen.tap(x, y) if touch else page.mouse.click(x, y)
         settle(page)
         posted = parse_qs(sent.value.post_data or "").get("sort", [""])[0]
         if posted != json.loads(meant)["sort"]:
-            wrong.append(f"{name}: a click at its centre posted {posted!r}")
+            wrong.append(f"{name}: a {'tap' if touch else 'click'} at its centre posted {posted!r}")
     assert not wrong, wrong
     return count
 
@@ -252,9 +302,10 @@ def head_name(head) -> str:
     return (head.get_attribute("aria-label") or "").removeprefix("Sort by ").split(",")[0]
 
 
-def heads_stay_in_their_columns(page: Page) -> None:
+def heads_stay_in_their_columns(page: Page, long: bool = True) -> None:
     """No button in the head reaches into another column's track, and no point of a column's
-    track reaches another column's button: a long name ends in an ellipsis inside its own."""
+    track reaches another column's button: a long name ends in an ellipsis inside its own, and
+    a short one is drawn whole. A number's name sits at its column's end."""
     head = page.evaluate(_HEAD)
     assert head.get("columns"), head
     columns = head["columns"]
@@ -269,10 +320,52 @@ def heads_stay_in_their_columns(page: Page) -> None:
         out.append(f"{len(head['stolen'])} points of other columns: {head['stolen'][:4]}")
     assert not out, out
     names = page.locator(".list__head .list__col-name")
-    assert names.count() == 2, names.count()
-    assert all(names.evaluate_all("els => els.map((e) => e.scrollWidth > e.clientWidth)")), (
-        "a long column name isn't cut short"
-    )
+    cut = names.evaluate_all("els => els.map((e) => e.scrollWidth > e.clientWidth)")
+    if long:
+        assert len(cut) == 2 and all(cut), f"a long column name isn't cut short: {cut}"
+    else:
+        assert len(cut) == len(SHORT_FIELDS) and not any(cut), f"a short name is cut: {cut}"
+    numbers_end_at_their_column_end(page)
+
+
+# Each number column of the head: where its name (and its arrow) ends inside its sort button,
+# and where the last button drawn in the column ends, against the end of its grid track.
+_NUMBERS = """() => {
+  const head = document.querySelector('.list__head');
+  const style = getComputedStyle(head);
+  const gap = parseFloat(style.columnGap);
+  let x = head.getBoundingClientRect().left + head.clientLeft + parseFloat(style.paddingLeft);
+  const ends = style.gridTemplateColumns.split(' ').map((width) => {
+    x += parseFloat(width) + gap;
+    return x - gap;
+  });
+  return [...head.children].map((item, i) => [item, ends[i]])
+    .filter(([item]) => item.classList.contains('list__col--number'))
+    .map(([item, end]) => {
+      const sort = item.querySelector('.list__sort');
+      const s = getComputedStyle(sort);
+      const box = sort.getBoundingClientRect();
+      const inner = box.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth);
+      const drawn = Math.max(...[...sort.children].map((c) => c.getBoundingClientRect().right));
+      const last = [...item.querySelectorAll(':scope > button')].pop().getBoundingClientRect();
+      return {name: sort.getAttribute('aria-label'), slack: inner - drawn, short: end - last.right};
+    });
+}"""
+
+
+def numbers_end_at_their_column_end(page: Page) -> None:
+    """A number column's name is drawn at its column's end, over its values, with a mouse or
+    with touch: it ends where its sort button's content ends, and the column's last button (the
+    chevron for an editor, else the sort button) ends at its track's end."""
+    numbers = page.evaluate(_NUMBERS)
+    assert numbers, "no number column in the head"
+    off = [
+        f"{n['name']}: {n['slack']:.1f} px short of its button's end, its column "
+        f"{n['short']:.1f} px short of the track's end"
+        for n in numbers
+        if n["slack"] > 1 or abs(n["short"]) > 1
+    ]
+    assert not off, off
 
 
 # Every ↑ and ↓ of the sort menu, measured inside the open menu's visible box, and what a tap at
@@ -336,9 +429,110 @@ def chooser_buttons_in_the_menu(menu) -> int:
     return sum(len(r["buttons"]) for r in seen.values())
 
 
+# An open menu's box, how far it is from the window's right edge, and how far it scrolls
+# sideways; and how wide the same menu is with the whole window to its right, its own width.
+_PLACED = """(menu) => {
+  const r = menu.getBoundingClientRect();
+  return {left: r.left, top: r.top, width: r.width, height: r.height,
+          gap: innerWidth - r.right, sideways: menu.scrollWidth - menu.clientWidth};
+}"""
+_OWN_WIDTH = """(menu) => {
+  const copy = menu.cloneNode(true);
+  copy.removeAttribute('popover');
+  copy.removeAttribute('id');
+  copy.style.cssText = 'left: 0; top: 0; visibility: hidden; animation: none';
+  document.body.append(copy);
+  const width = copy.getBoundingClientRect().width;
+  copy.remove();
+  return width;
+}"""
+
+
+def picker_keeps_its_place(page: Page, opener) -> SimpleNamespace:
+    """A value's picker opened by the window's right edge is as wide as its choices make it (up
+    to the menu's cap), keeps 8 px from the edge, doesn't scroll sideways, and is where it was
+    after every scroll of the page: placing it again changes nothing."""
+    opener.click()
+    menu = page.locator(".pop:popover-open")
+    expect(menu.locator(".picker__item").first).to_be_visible()
+    settle(page)
+    menu.evaluate("(e) => Promise.all(e.getAnimations().map((a) => a.finished))")
+    at = opener.bounding_box()
+    window = page.evaluate("innerWidth")
+    placed = menu.evaluate(_PLACED)
+    own = menu.evaluate(_OWN_WIDTH)
+    assert at["x"] + own > window - 8, "the picker opens with room to spare: nothing is tested"
+    left = max(8, min(at["x"], window - own - 8))
+    bad = []
+    if abs(placed["width"] - own) > 0.5:
+        bad.append(f"{placed['width']:.0f} px wide, its own width {own:.0f} px")
+    if abs(placed["left"] - left) > 0.5 or placed["gap"] < 7.5:
+        bad.append(f"at {placed['left']:.0f} px, {placed['gap']:.0f} px from the window's edge")
+    if placed["sideways"] > 0:
+        bad.append(f"it scrolls {placed['sideways']} px sideways")
+    for scroll in range(1, 4):
+        page.evaluate(
+            "() => new Promise((done) => { document.dispatchEvent(new Event('scroll'));"
+            " requestAnimationFrame(() => requestAnimationFrame(done)); })"
+        )
+        now = menu.evaluate(_PLACED)
+        if now != placed:
+            bad.append(
+                f"scroll {scroll} moved it to {now['left']:.0f} px, {now['width']:.0f} px wide"
+            )
+    assert not bad, bad
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    return SimpleNamespace(width=placed["width"], gap=placed["gap"])
+
+
+def short_names(browser, base, world, who: str, session, ok, errors: list) -> None:
+    """The short-named project's head, with touch at every width that draws it: each name
+    takes its own tap and stays in its column, whole, a number's at its column's end. For an
+    editor, the value pickers of the last column, by the window's right edge."""
+    for width in (1440, 1024, 800):
+        size = {"width": width, "height": 900}
+        context = desk(browser, base, viewport=size, has_touch=True, storage_state=session)
+        page = context.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(f"/p/{world.short}")
+        settle(page)
+        heads_stay_in_their_columns(page, long=False)
+        tapped = heads_take_their_own_clicks(page, len(SHORT_FIELDS), touch=True)
+        heads_stay_in_their_columns(page, long=False)  # now with an arrow on the last
+        choose(page, "Clear sort", tap=True)
+        ok(
+            f"short-heads-{who}-{width}-touch",
+            f"{tapped} short column names each take their own tap, inside their columns",
+        )
+        context.close()
+    if who != "ada":
+        return
+    pickers = (
+        ("person", world.short, SHORT_FIELDS[-1][1]),
+        ("select", world.edge, EDGE_FIELD),
+    )
+    for width in (1440, 1024):
+        size = {"width": width, "height": 900}
+        context = desk(browser, base, viewport=size, storage_state=session)
+        page = context.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        for kind, project, name in pickers:
+            page.goto(f"/p/{project}")
+            settle(page)
+            opener = page.locator(f'.fval__pick[aria-label="{name}: choose"]').first
+            kept = picker_keeps_its_place(page, opener)
+            ok(
+                f"edge-picker-{kind}-{width}",
+                f"{kept.width:.0f} px wide, {kept.gap:.0f} px from the edge, still after 3 scrolls",
+            )
+        context.close()
+
+
 def long_names(browser: Browser, base: str, world: SimpleNamespace, ok, errors: list) -> None:
-    """The long-named project's head and sort menu, for Ada and for Bo, at every width. Each
-    signs in once (sign-in is rate limited) and every later context reuses that session."""
+    """The long-named project's head and sort menu, for Ada and for Bo, at every width, then
+    the short-named project's. Each signs in once (sign-in is rate limited) and every later
+    context reuses that session."""
     for who in ("ada", "bo"):
         signed_in = desk(browser, base)
         step10.sign_in(signed_in.new_page(), who)
@@ -352,7 +546,7 @@ def long_names(browser: Browser, base: str, world: SimpleNamespace, ok, errors: 
             page.goto(f"/p/{world.far}")
             settle(page)
             heads_stay_in_their_columns(page)
-            clicked = heads_take_their_own_clicks(page)
+            clicked = heads_take_their_own_clicks(page, 2, touch)
             heads_stay_in_their_columns(page)  # now with an arrow on the last
             choose(page, "Clear sort")
             ok(
@@ -379,6 +573,7 @@ def long_names(browser: Browser, base: str, world: SimpleNamespace, ok, errors: 
                 f"all {reached} arrows inside the sort menu, each reached at its centre",
             )
             context.close()
+        short_names(browser, base, world, who, session, ok, errors)
 
 
 # Step 14 ---------------------------------------------------------------------------------

@@ -3,11 +3,11 @@ slug: list-sort
 title: Sort the list, and remember each person's view
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/list-sort
 base: main
 current_phase: done
-last_updated: '2026-12-01'
+last_updated: '2026-12-02'
 phases:
 - id: P1
   name: The store, the order and the API pair
@@ -57,6 +57,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''sorting'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
   last_reviewed_commit: 50f027b
@@ -284,6 +285,21 @@ ask for.
         `/view/default` gets the same 403 naming the rule, and nothing changes. The mutant
         that reads the sort before asking the rule is red under it.
       - The templates don't change, so the goldens don't.
+- [x] *Added 2026-12-01 (review cycle 3 remediation, N1 and N3; P2 and P3 reopened):*
+      - N1: a popover is as wide as its choices, between its 200 and 280 px limits, wherever it
+        opens (`.pop { width: max-content }`). F6's one-column picker (`minmax(0, 1fr)`) took the
+        menu's smallest width to nothing, so its width followed the room left of where it stood:
+        by the window's right edge a value picker opened squeezed against the edge, and each
+        `place()` (every scroll) moved it 8 px left and widened it. Now `place()` measures the
+        same width each time and gives the same box: 262 and 280 px wide, 8 px from the edge, as
+        on `main`. The picker keeps its one column, so a long name still ends in an ellipsis
+        inside the 280 px cap and F6 stays closed. `cairn.js` doesn't change. Every popover
+        takes the rule (a value's picker, a column's menu, the sort chooser); none had a reason
+        to take its width from where it opened.
+      - N3: a number column's sort button draws its name at its own end (`justify-content:
+        flex-end`), so under a coarse pointer, where the button is at least 44 px wide, a short
+        number name sits at its column's end like a long one.
+      - The templates don't change, so the goldens don't.
 - **Verify:** `! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke`.
 - **Touches:** `src/cairn/web/routes/projects.py`, `src/cairn/web/routes/views.py`,
   `src/cairn/web/routes/__init__.py`, `src/cairn/web/routes/fields.py`,
@@ -347,6 +363,35 @@ ask for.
       sign-in allows ten tries in five minutes. On `7066d17`'s stylesheet all 18 checks are
       red; with the fix but without the coarse-pointer rule, the touch head check alone is red.
       Step 14 now takes about 30 s, up from about 11 s; the smoke stays inside CI's timeout.
+- [x] *Added 2026-12-01 (review cycle 3 remediation, N1, N2 and N3):*
+      - N2: a third project has five fields named in one to four letters, of both alignments
+        (a number, a text, a number, a select, a person). For Ada and for Bo, at 1440, 1024 and
+        800 px with touch, step 14 taps each column name at its centre and asserts the sort it
+        posts, and checks the head as for the long names, each short name drawn whole. The long
+        names' 1024 px touch check now taps too, rather than clicking.
+      - N3: in every head step 14 checks, a number column's name ends where its sort button's
+        content ends, and the column's last button (an editor's chevron, else the sort button)
+        ends at its track's end.
+      - N1: as Ada, at 1440 and 1024 px, step 14 opens the last column's person picker (it lists
+        someone with a long name) and, on a fourth project whose only column is a select with a
+        long choice, that picker. Each is as wide as the same menu with the whole window to its
+        right, sits where `place()` puts it, 8 px from the window's edge, doesn't scroll
+        sideways, and hasn't moved after each of three scroll events. The check first asserts
+        the picker opens by the edge, so it can't pass with room to spare.
+      - Each new check is red with the old rule planted on the fix, and green on it: without
+        the popover's width rule (`50f027b`'s), the picker opens 216 px wide, 0 px from the
+        edge, and three scrolls move it to 1216, 1208 and 1200 px; without the 44 px minimum on a
+        sort button, 75 points of "I"'s column reach "Id"'s button; without the end alignment,
+        "I" ends 28 px and "No." 10 px short of their buttons' ends. `50f027b`'s whole
+        stylesheet is red; `7066d17`'s picker (an `auto` track) is still red on F6's check.
+      - Step 14 alone now takes about 50 s, from 23 checks to 33; the smoke stays inside CI's
+        timeout.
+      - Gate: one run of P3's gate as TECH states it, plus `uv run pytest
+        tests/test_list_view.py tests/test_editing.py`, stands in for P2's gate (which holds
+        P3's steps and that run) and P3's.
+        The first run was red at smoke step 1 (the sign-in page never came): another cycle's
+        smoke had started on the same fixed ports while this run's pytest ran. Recorded as an
+        attempt; the gate was re-run from the start with nothing else on those ports, green.
 - **Verify:** `! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
   (the profile's full verify).
 - **Touches:** `tests/browser/sorting.py`, `tests/browser/smoke.py`, `AGENTS.md`.

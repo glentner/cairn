@@ -1139,7 +1139,7 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
 .list__arrow { flex: none; font-size: 12px; line-height: 1; }
 .list__col .list__sort + .list__col-btn { flex: none; margin: 0; padding: 2px 3px; }
 .list__col:hover .list__col-btn svg { opacity: 1; }
-.list__col--number .list__sort { max-width: 100%; margin-left: 0; }
+.list__col--number .list__sort { max-width: 100%; margin-left: 0; justify-content: flex-end; }
 /* A sorted list doesn't drag: its rows draw no grip; one that slipped through stays unseen,
    and keeps its slot, so the cells don't shift. */
 .list[data-sorted] .task-row__grip { visibility: hidden; }
@@ -1212,10 +1212,12 @@ input.fval__input { min-width: 0; text-overflow: ellipsis; }
 .fields--custom .fval__unit { padding: 0 var(--s1); }
 .fields--custom .fval--number input.fval__input { flex: 0 1 10em; text-align: left; }
 
-/* A popover: a picker's choices, a column's menu. Placed under its button by cairn.js. */
+/* A popover: a picker's choices, a column's menu. Placed under its button by cairn.js. It is as
+   wide as its choices (between the two limits) wherever it opens: a width that followed the
+   room left of it would shrink by the window's edge, and change each time it is placed. */
 .pop {
   position: fixed; inset: auto; margin: 0;
-  min-width: 200px; max-width: 280px; max-height: min(360px, 60vh);
+  width: max-content; min-width: 200px; max-width: 280px; max-height: min(360px, 60vh);
   overflow-y: auto;
   padding: 6px;
   color: var(--ink); background: var(--surface);
