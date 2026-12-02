@@ -53,8 +53,10 @@ needs caching; Cloudflare's defaults leave HTML alone.
 
 ### The client's address
 
-Sign-in, doors, API tokens and wrong keys at `/mcp` are rate-limited per client address (and
-sign-in per account too). Cairn reads the address itself (`cairn serve` turns uvicorn's own forwarded-header rewrite
+Sign-in, doors, and wrong keys at the token exchange and at `/mcp` are rate-limited per client
+address (and sign-in per account too). At the token exchange and `/mcp` only wrong keys count: a
+right key costs nothing, and wrong keys sent all at once meet the same limit as keys sent one
+at a time. Cairn reads the address itself (`cairn serve` turns uvicorn's own forwarded-header rewrite
 off): when the connection comes from a trusted proxy (`CAIRN_TRUSTED_PROXIES`) it believes
 `CF-Connecting-IP` (`CAIRN_CLIENT_IP_HEADER`); from anyone else it uses the peer's address.
 
@@ -84,8 +86,8 @@ publish port 8000 on the host, `*` is no longer fine: use the subnet.
 **If the origin is open,** Cairn still works, but anyone who reaches the server directly can
 send a different `CF-Connecting-IP` with every attempt, so the per-address limits can be
 dodged. The per-account sign-in limit still holds (ten tries per person per five minutes,
-however the name is typed), so passwords can't be guessed quickly; the door and token limits,
-which are per address, are the ones that weaken.
+however the name is typed), so passwords can't be guessed quickly; the door, token-exchange and
+`/mcp` limits, which are per address, are the ones that weaken.
 
 ## 4. The first admin
 

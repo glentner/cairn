@@ -20,8 +20,9 @@ There is no token to trade and nothing to refresh: the key itself is checked on 
 so revoking it takes effect on the next one (and walking a password-reset door revokes all of
 a person's keys). A missing, wrong or revoked key, or a disabled account, gets a `401`
 before any MCP is spoken; twenty wrong keys from one address within five minutes get that
-address a `429` for a few minutes. Only wrong keys count, so a client with the right key is
-never slowed, and nothing anyone sends can lock a key out.
+address a `429` for a few minutes. Only wrong keys count, per address: the right key costs
+nothing (though from an address at its limit it waits too), and nothing anyone sends can lock a
+key out. Wrong keys sent all at once meet the same limit as keys sent one at a time.
 
 A client's configuration, in the usual JSON shape (the key here is made up):
 

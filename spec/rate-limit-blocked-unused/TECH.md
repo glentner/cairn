@@ -3,15 +3,15 @@ slug: rate-limit-blocked-unused
 title: Drop the limiter's unused blocked()
 kind: refactor
 appetite: small
-status: in_progress
+status: in_review
 branch: refactor/rate-limit-blocked-unused
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: One way to count tries, said plainly, every limit unchanged
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -89,7 +89,7 @@ count in a client's terms, and every limit is shown unchanged. One phase: the co
 deletion, and the words and pins that prove it belong in the same commit.
 
 Tests first:
-- [ ] Add `tests/test_form_limits.py` as PLAN § 2 lays out: settings that trust any proxy,
+- [x] Add `tests/test_form_limits.py` as PLAN § 2 lays out: settings that trust any proxy,
   addresses A `192.0.2.10` and B `198.51.100.20` sent as `X-Forwarded-For` (and
   `203.0.113.1`–`.10` for the per-account test), `TRIES = 10` and `WINDOW = 300` written out
   (never read from `limits`), a stand-in clock patched over `limits.time`, one made-up person at
@@ -98,29 +98,29 @@ Tests first:
   few minutes, then try again.", the other address doesn't) and the window (still refused at
   exactly 300 s, back at 300.5 s). Door tries go to doors that don't exist, so only the door
   limit is met. No spec ids in the module; sections are named by behaviour.
-- [ ] Run it against the base's `limits.py`: only `test_the_limiter_offers_one_way_to_count_tries`
+- [x] Run it against the base's `limits.py`: only `test_the_limiter_offers_one_way_to_count_tries`
   is red (it finds `blocked`); the six pins are green, because R3 changes nothing.
 
 The change:
-- [ ] `src/cairn/auth/limits.py`: delete `blocked()` with its docstring. Reword `allow`'s and
+- [x] `src/cairn/auth/limits.py`: delete `blocked()` with its docstring. Reword `allow`'s and
   `forgive`'s docstrings and the comment above `TOKENS`/`MCP` as PLAN § 2 gives them. Touch no
   code: the `structure` gate compares the syntax tree with the base's.
-- [ ] `docs/api.md`, `docs/mcp.md`, `docs/deploy.md`, `docs/architecture.md`: the passages PLAN
+- [x] `docs/api.md`, `docs/mcp.md`, `docs/deploy.md`, `docs/architecture.md`: the passages PLAN
   § 2 names. The `words` gate requires, in `limits.py` and in each of the four docs, one phrase
   from each group (case-insensitive, line breaks read as spaces): "only wrong" or "only misses
   count"; "costs nothing"; "per address", "from one address" or "per client address"; "one at a
   time". It bans "blocked", "only failures are counted" and "without recording" in `limits.py`,
   "never slowed" in `docs/mcp.md`, and "doors, API tokens and" in `docs/deploy.md`.
-- [ ] Run the mutants PLAN § 4 lists against the new module (each threshold at 9 and 11, each
+- [x] Run the mutants PLAN § 4 lists against the new module (each threshold at 9 and 11, each
   window at 299 and 301 s, each key made constant, the account limit dropped, the refusal's words,
   the door's status) and confirm each is killed; restore the tree after each, and confirm it took
   effect before counting it. The plan's dry run killed 15 of 16; the survivor (a refusal that
   records a try) is killed by `tests/test_token_limits.py`'s window tests. Evidence in the
   worktree's ignored `.local/`.
-- [ ] Human checklist (no gate sees it): the reworded passages read plainly, in each page's own
+- [x] Human checklist (no gate sees it): the reworded passages read plainly, in each page's own
   register; they agree with each other and with `token.py` and `mcp.authenticate`; and
   `docs/mcp.md` no longer promises that a right key is never slowed.
-- [ ] Deferral ledger: walk this phase's body and the build's notes for "do not fix here", "known
+- [x] Deferral ledger: walk this phase's body and the build's notes for "do not fix here", "known
   limitation" or "left as a follow-up"; each needs an `issues/{slug}.md` from the `ISSUE.md`
   template and a `ROADMAP.md` entry (the security lane instead for anything sensitive). The plan
   filed one: `issues/mcp-limit-literal-coverage.md`, with its `ROADMAP.md` entry.
@@ -129,6 +129,31 @@ The change:
   host's noise (32 % between two base runs) swamps the change; the new module's own cases sum to
   3.6 s, about 3.5–4.5 % of the base, under the 10 % flag. Build re-measures back to back and
   quotes its own figures.
+- Build notes (2026-12-01):
+  - The new module ran red on the base for the stated reason only: 7 tests, 1 failure,
+    `test_the_limiter_offers_one_way_to_count_tries` finding the extra name `blocked`; the six
+    pins green. The structural gate run against the base's index: `structure`, `surface` and
+    `words` red, `tests-kept` and `spec-ids` ok.
+  - Mutants: 18 planted against the new module (each threshold at 9 and 11, each window at 299
+    and 301 s, each of the three keys made constant, the account limit dropped, the refusal's
+    words, the door's status), all killed (exit 1, 7 tests each). The known survivor, a refusal
+    that records a try, survives the new module and is killed by `tests/test_token_limits.py`
+    (16 tests). The gate's own teeth: `MCP` at 21, `forgive` popping the oldest, an edit to
+    `mcp.py`, a spec id in the new test and "never slowed" put back each turn it red; a comment
+    edit passes.
+  - Amendment: beyond the prototype's diff, two doc lines the new sentences pushed past the
+    docs' wrap width are reflowed (`docs/api.md` § Keys and tokens, `docs/architecture.md`
+    § The MCP). Prose wrapping only; the `words` gate reads line breaks as spaces.
+  - Suite time, `--junitxml`, one host, base and branch alternated (load average 4.5 rising to
+    9.2): base 612 tests in 76.2 s and 80.1 s; branch 619 in 86.7 s and 70.6 s. The new
+    module's seven cases sum to 1.7–2.7 s, about 2–3.5 % of the base.
+  - Human checklist: the four passages and the limiter's comment agree with `token.py` and
+    `mcp.authenticate` (reserve with `allow()` before the key is checked, `forgive()` for a right
+    one, a refused `allow()` records nothing); `docs/mcp.md` now says a right key waits too from
+    an address at its limit. A request with no key at all is refused before any slot is
+    reserved, which "only wrong keys count" already covers.
+  - Deferral ledger: nothing deferred by this build; the plan's seed
+    `issues/mcp-limit-literal-coverage.md` and its `ROADMAP.md` entry are on the branch.
 - **Verify:** the frontmatter's `verify:` — ruff check and format over the whole tree, the full
   pytest run, the browser smoke, then
   `spec/rate-limit-blocked-unused/verify/limiter-unchanged.py all`: `structure` (only

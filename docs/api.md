@@ -24,8 +24,9 @@ A wrong, unknown or revoked key, or a disabled account, gets the same 401. Twent
 from one address within five minutes get that address a 429, whatever key it sends, until the
 oldest of them are five minutes old. Only wrong tries count: a right exchange costs nothing,
 and wrong tries from elsewhere never hold up a right key, so nothing anyone sends can lock a key
-out. Revoking a key ends its tokens at once, and a new password ends every token. A browser's session cookie doesn't work here, and a token
-doesn't work on the web pages.
+out. Wrong tries sent all at once meet the same limit as tries sent one at a time. Revoking a
+key ends its tokens at once, and a new password ends every token. A browser's session cookie
+doesn't work here, and a token doesn't work on the web pages.
 
 ## What you can see
 
