@@ -223,6 +223,24 @@ options not taken are kept below for the record.
     - **Docs:** `docs/api.md` says so.
   - **(b)** Make the time independent of hidden matches. That means a different index design, so
     it is its own cycle.
+- **Q12 (2026-12-02, resolved: a; review cycle 3):** Q10's cap against R9, for long queries and
+  words of many tokens? **Ruled (a) by the foreman, under the maintainer's prior authorization.**
+  Review 3 found a 600 KB MCP query taking 0.8 s, and eight 11-token words taking 1.3 s.
+  - **(a) Ruled.** Only a query's first 1,024 characters are read. The cap counts what the index
+    searches: its tokens. A word is read as the index reads it, so `a.b` is the phrase of its two
+    tokens. Words are taken in order, each cut to 64 characters, skipping one whose reading
+    repeats an earlier one's, until eight tokens are taken. A word that would pass eight is cut
+    to the tokens that fit. A word that another word starts is kept: dropping it changes no
+    match, but it changes the order R5 gives. A plain query of single-token words is searched
+    exactly as Q10 says. `docs/api.md` says so.
+  - **(b)** Count words, not tokens, and widen R9 for words of many tokens.
+- **Q13 (2026-12-02, resolved: a; review cycle 3):** Which accents does R2 ignore? **Ruled (a) by
+  the foreman, under the maintainer's prior authorization;** seeded for the maintainer in
+  `issues/search-non-latin-accents.md`.
+  - **(a) Ruled.** The ones the index's tokenizer folds (unicode61, `remove_diacritics 2`): the
+    diacritics of Latin script. Marks of other scripts, such as the Greek tonos, are kept, so
+    `σισ` doesn't find "Σίσυφος". `docs/api.md` says so.
+  - **(b)** Fold every script's marks. That means a different tokenizer, so it is its own cycle.
 
 ## Related materials
 

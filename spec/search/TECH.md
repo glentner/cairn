@@ -3,7 +3,7 @@ slug: search
 title: Search everything — the index, /api/v1 and the MCP
 kind: feature
 appetite: big
-status: in_review
+status: blocked
 branch: feature/search
 base: main
 current_phase: done
@@ -63,10 +63,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ece0de7
+  last_reviewed_commit: 654a7cb
   verdict: changes-requested
-  blocked_reason: G1 cap before implied; G2 fold vs index; G3 map 008; G4 edit to main's 008; G5 case repeat pin
-  cycle: 2
+  blocked_reason: H1 long-query bound; H2 tokens count toward the cap; H3 keep implied words for R5; H5 three pins (Q12, Q13 ruled)
+  cycle: 3
 ---
 
 # TECH.md — Search everything: the index, `/api/v1` and the MCP

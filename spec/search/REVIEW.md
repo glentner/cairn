@@ -3,9 +3,72 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** ece0de7  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
+- **Reviewed commit:** 654a7cb  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
 - **Verdict:** changes-requested
-- **Cycle:** 2 of ≤3, scoped (cycle 1 at ad63102, below)
+- **Cycle:** 3 of ≤3, scoped (cycle 2 at ece0de7 and cycle 1 at ad63102, below)
+
+## Review cycle 3
+
+Scoped to cycle 2's findings, the foreman's fix for G3 and G4 (1bd7d4b) and the remediation
+(654a7cb). The evidence is in the worktree's gitignored `.local/review3/`.
+
+- **Gate:** green. ruff passes; pytest runs 862 tests with no failures; the smoke passes all 14
+  steps; the bench's worst max is 123.8 ms.
+- **Fixed in the class:** G1 (the first eight distinct words, through the route and the MCP), G2's
+  correctness (words read by the index's own tokenizer: no wrong drop in 5,998 fuzzed queries;
+  the ASCII path equals the tokenizer on 50,000 random strings), G3, G4, G5, and accent level 2
+  in all five kinds. Excerpts run only on rows already found, so their fold can't change what
+  matches or for whom.
+- **Mutants:** 101, with 93 killed. All of cycle 2's kills hold.
+
+### Findings
+
+#### [MEDIUM/CONFIRMED] H1: a very long MCP query is slow again
+
+- **Where:** `src/cairn/db/search.py`, `words()`. Each new non-ASCII word is read through the
+  tokenizer (about 24 µs), and a query whose words all read alike is read to its end.
+- **Failure scenario:** a 600 KB MCP query of case variants of one word takes 0.8 s, against R9's
+  200 ms. The route is unaffected: the request line is capped at about 16 KB.
+- **Routing:** bound what is read. Ruled as GOAL **Q12**: only the first 1,024 characters.
+
+#### [MEDIUM/CONFIRMED] H2: eight words of many tokens are slow
+
+- **Where:** `search.py`, the cap counts words, but a word of 64 characters can be a phrase of 8–13
+  tokens. Predates the remediation.
+- **Failure scenario:** eight words like `wéjo.fegefa.wéjo…` take 1.3 s on the bench database.
+- **Routing:** ruled as GOAL **Q12**: the cap counts tokens, eight in all.
+
+#### [MEDIUM/CONFIRMED] H3: dropping a word another starts changes R5's order
+
+- **Where:** `search.py`, the implied-word rule. It changes no match, but it changes which tier a
+  row ranks in.
+- **Failure scenario:** `rev review` ranks "Quarterly numbers" (notes "revenue review") above
+  "Revenue forecast", though only the second has every word in its title. The tests pinned the
+  rule, not R5.
+- **Routing:** keep such words (Q12). Pin R5 with that pair.
+
+#### [MEDIUM/CONFIRMED, ruled] H4: only Latin accents are ignored
+
+- `σισ` doesn't find "Σίσυφος". The index has always folded this way. Ruled as GOAL **Q13**: R2's
+  accents are the ones unicode61 folds; the rest is seeded for the maintainer.
+
+#### [LOW/CONFIRMED] H5: three reachable behaviours are unpinned
+
+- A word's tokens keep their order and repeats (`café.bar bar.café` is two words).
+- A page token is refused for a query that reads differently (`ada.pem` against `ada pem`, R10).
+- Reading words is safe under concurrent requests (the tokenizer's lock).
+- **Routing:** pin all three.
+
+### Noted, not routed
+
+- `cut-before-implied` survives; with implied words kept (Q12), it no longer has a meaning.
+- `trg-team-description-unwatched` stays equivalent.
+
+## Human-gate triggers (cycle 3)
+
+This is the last cycle. Under the maintainer's prior authorization, the foreman ruled Q12 and Q13,
+and routes H1–H3 and H5 to a third remediation and a scoped check. Anything the maintainer would
+change becomes a follow-up issue.
 
 ## Review cycle 2
 
