@@ -101,6 +101,10 @@ computes per column, which is where the next cycle's dragged widths will slot in
 - **Q:** "Free text gets a plain default with a cap": sized to its values? — **A:** No. A text
   value runs to 1000 characters, so sizing to values would put every text column at the cap; a
   fixed default is the plain reading (settled from the seed, 2026-12-02).
+- **Q:** R5 says "field cells hidden". Is that what a phone shows on `main`? — **A:** Not
+  exactly: on `main` a phone row hides its empty cells and shows the filled ones as pills on the
+  line under its title. R5's governing words are "as it does on `main`", and that layout is what
+  it holds (plan, 2026-12-02, from the plan's adversarial review).
 - **Q:** Does a column's name count toward its width? — **A:** No: the seed sizes a column from its
   longest *label*, and a column name already ends in an ellipsis with its full name on hover
   (settled from the seed, 2026-12-02).

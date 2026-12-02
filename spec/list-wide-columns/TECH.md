@@ -1,0 +1,162 @@
+---
+slug: list-wide-columns
+title: Let the list scroll sideways, with the task column pinned and columns sized to their content
+kind: feature
+appetite: small
+status: in_progress
+branch: feature/list-wide-columns
+base: main
+current_phase: P1
+last_updated: '2026-12-02'
+phases:
+- id: P1
+  name: Columns as wide as their labels
+  status: pending
+  satisfies:
+  - R2
+  - R3
+  depends_on: []
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_widths.py && uv run pytest && uv run python -m tests.browser.smoke'
+- id: P2
+  name: The pinned task column in an uncapped list, and its smoke step
+  status: pending
+  satisfies:
+  - R1
+  - R2
+  - R4
+  - R5
+  - R6
+  - R7
+  depends_on:
+  - P1
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''columns.columns('' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
+review:
+  last_reviewed_commit: ''
+  verdict: none
+  blocked_reason: ''
+  cycle: 0
+---
+
+# TECH.md — Let the list scroll sideways, with the task column pinned and columns sized to their content
+
+The **context engine and finite-state machine** for building this feature. The YAML
+frontmatter above is the resume ground-truth (read it from the cycle worktree with
+`uv run --no-project --with pyyaml python "$KB/bin/factory/next_phase.py" spec/list-wide-columns/TECH.md`);
+the per-phase checklists below are the work. `code-build` executes the next actionable phase,
+runs its `verify:` command, updates state via
+`uv run --no-project --with pyyaml python "$KB/bin/factory/set_phase.py" …`, and makes one atomic
+code+state commit.
+
+- **Vision / requirements (locked):** [`GOAL.md`](GOAL.md) — R-IDs are the contract.
+- **Authoritative design:** [`PLAN.md`](PLAN.md).
+- **Backing research:** none (lean path); PLAN § 4 holds the probes.
+
+## Conventions (apply to every phase)
+
+- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
+  is the constitution. Walk the sections of its § Invariants that this change touches; that is the
+  curated footgun checklist.
+- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
+  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
+  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
+  `landing`. Trailers follow the profile's `branch commits`.
+- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8).
+- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
+  harness, model, and variant.
+- A CLI/feature change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the
+  help text, docs, or generated files it names change **in the same commit**.
+- Goldens (`tests/golden/rows/`) that change on purpose are rewritten with
+  `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py` in a commit of their own (AGENTS.md
+  § Invariants 9), just before the phase commit; its body says what changed in them.
+- The smoke runs under the shared lock with the other cycles; its ports are 8791–8798.
+
+---
+
+## Phase P1 — Columns as wide as their labels
+**Satisfies:** R2, R3 · **Depends on:** —
+**Goal:** a project's field columns start as wide as their content, computed on the server, and a
+picked cell's full value is its accessible name.
+
+- [ ] `tests/test_list_widths.py` (new), red on base: on a seeded project, `fields.widths` gives
+      104 / 140 / 92 / 152 for date, datetime, number and text; a single select's width grows
+      with its widest label (archived options count; capitals count wider), takes the floor with
+      short labels and the cap with one longer than the cap; a multi select is wider than a single select with the
+      same labels; a team column follows the longest team name and a person column the longest
+      first name; a column with no labels takes the floor; the list page's `--field-cols` and
+      `--fields-w` carry those widths; an editable picked cell's button is named
+      `"<field>: <label>"` with a value (all of a multi select's labels) and `"<field>: choose"`
+      empty.
+- [ ] `src/cairn/db/fields.py`: `widths(conn, columns)` per PLAN § 2 (FLOOR 104, CAP 240,
+      8.5 / 7.2 px a character, a chrome table by type; one statement per kind present); `WIDTHS` keeps the
+      four fixed types; `Field.width` goes.
+- [ ] `src/cairn/web/routes/projects.py`: `list_context` adds `widths`.
+- [ ] `projects/list.html`: `--field-cols` and `--fields-w` from `widths`.
+- [ ] `components/field_value.html`: the pick button's name per the test; `tests/browser/sorting.py`'s
+      picker locator matches the `"<field>: "` prefix.
+- [ ] Goldens: rewrite only if a golden draws a picked cell with a value (the button's name), in
+      their own commit.
+- **Verify:** the profile's verify, with the new test first and the spec-id scan.
+- **Touches:** `src/cairn/db/fields.py`, `src/cairn/web/routes/projects.py`,
+  `src/cairn/web/templates/projects/list.html`, `src/cairn/web/templates/components/field_value.html`,
+  `tests/test_list_widths.py`, `tests/browser/sorting.py`, maybe `tests/golden/rows/`.
+
+## Phase P2 — The pinned task column in an uncapped list, and its smoke step
+**Satisfies:** R1, R2, R4, R5, R6, R7 · **Depends on:** P1
+**Goal:** the list fills its view and scrolls sideways with its task column, column names, section
+and lane heads and add rows in view; phones as today; smoke step 18 proves it.
+
+- [ ] `tests/browser/columns.py` (new), red on base: smoke step 18 on 127.0.0.1:8798 (unless
+      `--port`), seeded like step 16 (`step10.seed` plus a project with eight field columns of
+      every type, realistic labels and one select label longer than the cap, two sections, a
+      parent with subtasks opened in the editor's view; a grouped copy; a project without
+      fields). Checks per PLAN § 6: `overflows`, `labels-fit`, `pinned`, `heads-in-view`,
+      `drag-scrolled`, `lanes-in-view`, `medium`, `fills`, `phone`; no page errors.
+      `--shots`: `columns-desk-light`, `columns-desk-dark`, `columns-phone-light`.
+- [ ] `tests/test_list_widths.py`: every `--cols:` declaration in `cairn.css` names `[task-end]`.
+- [ ] `tests/browser/smoke.py` runs it as step 18 (docstring, `COLUMNS_PORT`, the step list, its `columns.columns(` call); `AGENTS.md`
+      § Commands names it, its module and port 8798, in the same commit.
+- [ ] `components/task_row.html` and `projects/list.html`: the grip, lead, checkbox and name (the
+      head's first four cells) inside `<span class="list__task">`; `.list--fields` goes.
+- [ ] `static/css/cairn.css`: `[task-end]` in every `--cols`; `.list` without its cap and one
+      title floor for every project list from 720 px; `--row-pad` and `--row-bg`; the `.list__task` rule from
+      720 px (sticky subgrid, reach-back, 2 px inset, opaque background); sticky, view-wide
+      section and lane heads and add rows; the view's container from 720 px; below 720 px the
+      wrapper is `display: contents` and the phone's four child placements name the wrapper's
+      children.
+- [ ] Goldens: rewritten for the wrapper, in their own commit before the phase commit.
+- [ ] `docs/architecture.md`: the layout paragraph says a project's list fills the view, scrolls
+      sideways with its task column pinned, and sizes field columns on the server
+      (`fields.widths`).
+- [ ] Deferral: `issues/list-wide-columns-focus-under-pin.md` from the `ISSUE.md` template, with its
+      `ROADMAP.md` entry (PLAN § 5).
+- [ ] Human checklist (no gate sees these; hand on the screenshots): the pinned edge reads well
+      while scrolling, light and dark (does it want a shadow?); the widths look right on a real
+      imported project; the drag image.
+- [ ] Deferral ledger: walk P1–P2's bodies and the commit bodies after the plan's last commit for
+      "do not fix here", "known limitation", "left as a follow-up" and the like (entries, not
+      headings); each has an `issues/{slug}.md` and a `ROADMAP.md` entry.
+- **Verify:** the profile's verify, with the step's presence check and the spec-id scan; the smoke
+  under the shared lock.
+- **Touches:** `src/cairn/web/templates/components/task_row.html`,
+  `src/cairn/web/templates/projects/list.html`, `src/cairn/web/static/css/cairn.css`,
+  `tests/browser/columns.py`, `tests/browser/smoke.py`,
+  `tests/golden/rows/`, `AGENTS.md`, `docs/architecture.md`, `issues/`, `ROADMAP.md`.
+
+---
+
+## How `code-build` drives this
+
+1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
+   `current_phase` pointer is reconciled against them).
+2. Pre-flight: the cycle worktree is clean, on `branch`, and `base` is reachable.
+3. Execute every `[ ]` in the phase (consult `PLAN.md` for detail).
+4. Run the phase's `verify:` command — never advance on a checkbox alone.
+5. Amend this file freely if reality diverges (regenerate frontmatter with `set_phase.py`; note the
+   amendment in the commit body). STOP and escalate only on a **`GOAL.md` contradiction**.
+6. Mark the phase `done`, advance `current_phase`, `--touch`; one `[{category}]` commit; stop and report.
