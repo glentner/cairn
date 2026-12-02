@@ -3,9 +3,39 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** 955c92e  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
-- **Verdict:** changes-requested
-- **Cycle:** 5, a scoped quick check after the last cycle (cycles 4, 3, 2 and 1 below)
+- **Reviewed commit:** 082882f  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
+- **Verdict:** approved, by ruling, after a LOW-only spot fix
+- **Cycle:** 6, a scoped quick check after the last cycle (cycles 5, 4, 3, 2 and 1 below)
+
+## Review cycle 6 (a scoped quick check) — approved by ruling (2026-12-02)
+
+Scoped to remediation 5 (9848adf..082882f): the J2 pins, GOAL Q14, and the
+`issues/search-time-budget.md` seed. The evidence is in the worktree's gitignored `.local/review6/`.
+
+- **Gate:** ruff and the format check pass; `tests/test_search.py` passes 72; the full suite runs
+  866 tests with no failures (100.8 s). The browser smoke wasn't needed: nothing touched the UI.
+- **J2 is fixed as named:** both of its mutants (substring, boundary ignored) now fail the chain
+  test, and both survive the tests at 9848adf, so the new asserts are what kill them.
+- **Q14 and the seed:** the ruling and the seed agree; R9's text is unchanged; the seed's shape,
+  timing and SQLite claims check out by running them.
+- **Mutants:** 25 hand-planted on `_prefix`, `every` and `some`. 20 killed; M19 and M20 equivalent
+  on every string (a brute-force check over 1,863,225 pairs found no difference); M14, M22 and M23
+  survive (K1).
+
+### [LOW/CONFIRMED] K1: the pins cover J2's two instances, not every token-boundary shape
+
+- **Where:** `tests/test_search.py`, `test_a_chain_of_prefixes_is_searched_by_its_ends`, guarding
+  `src/cairn/db/search.py` → `_prefix`. The code at 082882f is correct.
+- **Scenario:** under a mutant that lets a non-final token be a prefix (M14, M22), or that ignores the
+  token boundary with the guard on the stripped readings (M23), `v1.2 v10.20` or `v1.2 v120` returns a
+  task that doesn't match `v1.2`, twice. The suite passes either mutant.
+- **Graded:** the reviewer graded it MEDIUM as a partial remediation of a named finding, and allowed
+  LOW since the code is correct and the gap is R2 test coverage. The foreman grades it LOW.
+- **Resolved by a LOW-only spot fix** (code-review Step 6), under the maintainer's prior authorization
+  for this cycle: the reviewer's own pin (four asserts on `v1.2 v10.20` and `v1.2 v120`), which the
+  reviewer showed passes at 082882f and kills M14, M22, M23 and every other non-equivalent mutant
+  (`.local/review6/mutants/proposed-*.log`). Applied verbatim; ruff, the format check and
+  `tests/test_search.py` pass on it.
 
 ## Review cycle 5 (a scoped quick check)
 
