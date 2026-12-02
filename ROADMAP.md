@@ -158,6 +158,15 @@ sections live only in one browser.
 
 **Seed:** [`issues/section-groups.md`](issues/section-groups.md)
 
+### Group a list by a team field
+
+*Appetite: small*
+
+A team column can't be a list's grouping yet: the team field type and grouping land in separate
+cycles, and the second of them adds it.
+
+**Seed:** [`issues/group-by-team-field.md`](issues/group-by-team-field.md)
+
 ## Part II: next
 
 Small features a team will want soon.

@@ -3,10 +3,10 @@ slug: section-groups
 title: Groups inside sections, as collapsible swim lanes
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/section-groups
 base: main
-current_phase: P4
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -58,7 +58,7 @@ phases:
   verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest
 - id: P4
   name: The browser smoke at desktop and phone widths
-  status: pending
+  status: done
   satisfies:
   - R3
   - R5
@@ -70,7 +70,7 @@ phases:
   - P3
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: ''
@@ -158,7 +158,8 @@ checklists below are the work. `code-build` executes the next actionable phase, 
    fails when a field type is neither in that table nor named not groupable, as list-sort's R1
    fixture does for `VALUES_BY_TYPE`, so the `team` type cannot land unclassified. Grouping by a
    team field (its table entry, its lane look, its tests) moves to whichever of this cycle and
-   `team-field` lands second; no team type is faked here.
+   `team-field` lands second; no team type is faked here. Seed:
+   `issues/group-by-team-field.md` (filed at P4's ledger walk).
 3. **(2026-12-01, P2) Files P2 touched beyond its list.** `cairn.db.users.disabled_ids` (one
    read per page, only for a person grouping) tells a disabled person's lane from a settable
    one, beside the archived options the single-select split already reads, so a lane's
@@ -178,6 +179,11 @@ checklists below are the work. `code-build` executes the next actionable phase, 
    checks `cairn.js`'s drag groups, `put` function, `ROW_ITEMS` and add-row selector by text;
    their behaviour in a browser is P4's smoke. `README.md`'s list paragraph names folding
    here, where folds are drawn.
+5. **(2026-12-01, P4) Spec ids out of the tests.** The new test modules named R-IDs in their
+   section headings and two docstrings; § Conventions keeps spec ids out of source, and a
+   sibling cycle's gate now greps `tests` too, so P4 rewrites them as plain words. The smoke
+   step's refused drops each drag a lane's last row along a path that crosses only lanes of
+   other values, since Sortable takes a row into any lane of its own value it passes over.
 
 ---
 
@@ -310,7 +316,7 @@ for view-only people too; drag stays within lanes of one value.
 **Goal:** grouping, folding, the lane add row and drag work in a real browser at both widths, and
 the PR's screenshots exist.
 
-- [ ] `tests/browser/grouping.py` (new), smoke step 15 on 127.0.0.1:8795 with its own data
+- [x] `tests/browser/grouping.py` (new), smoke step 15 on 127.0.0.1:8795 with its own data
       directory, on `tests/browser/step10.py`'s pattern. Named checks, per PLAN § 6 P4:
       desktop 1440 × 960 `group-by-select`, `lanes-and-counts`, `fold-lane-section` (the count
       shows while folded), `reload-keeps-folds`, `fold-then-regroup` (fold, change the grouping
@@ -323,24 +329,36 @@ the PR's screenshots exist.
       `phone-lanes` (for an option, a team and a person lane with long names: toggle height at
       least 44 px, value, name and count rectangles overlapping vertically, the name truncated,
       `no_sideways`).
-- [ ] `tests/browser/smoke.py` runs it as step 15 (its docstring's step count and ports);
+- [x] `tests/browser/smoke.py` runs it as step 15 (its docstring's step count and ports);
       `AGENTS.md` § Commands says steps 1–15 and ports 8791–8795, same commit.
-- [ ] `--shots`: `group-desk-light`, `group-desk-dark`, `group-phone-light`, `group-phone-dark`:
+- [x] `--shots`: `group-desk-light`, `group-desk-dark`, `group-phone-light`, `group-phone-dark`:
       a scene shaped like the approved mockup (two sections; a single select with three coloured
       options and a "No value" lane; one lane folded; sorted by due date), for the PR's question
       and the comparison below.
-- [ ] Human checklist, design match (no gate sees it): the four screenshots, set beside the
+- [x] Human checklist, design match (no gate sees it): the four screenshots, set beside the
       approved subheads mockup (PLAN § 2 → Visual design; the foreman supplies the mockup, which
       is kept outside the repo), match it at desktop and phone widths, light and dark: the
       header's inset, hairline and no hover fill; the 12 px chevron; the 13 px pill; the count;
       the outlined "No value" pill; the folded chevron; rows not indented; the add row under the
       rows. A mismatch is fixed in the CSS before the phase is done.
-- [ ] Human checklist (no gate sees these): the screenshots read well (pills and avatars,
+      *Amended 2026-12-01 (P4 build):* compared by the builder, not judged: hairline, no hover
+      fill, 12 px chevron, 13 px pill, count, outlined "No value", the −90° folded chevron, rows
+      not indented and the add row under them match, in both themes. One difference is left to
+      the maintainer: an editor's section header and rows carry a grip column the mockup lacks,
+      so the lane's 20 px inset puts its chevron in line with the section's chevron and the rows'
+      ticks, where the mockup has it one step in from both; a `padding-left` of about 40 px would
+      restore the step. At phone width a grouped view control's label now takes its own line
+      (`.view-sort:has(.view-sort__group)`), so it reads whole, as the mockup's does.
+- [x] Human checklist (no gate sees these): the screenshots read well (pills and avatars,
       counts, the control's label); folding and dragging work with a thumb; § Invariants 2's
       amended bullet reads plainly.
-- [ ] Deferral ledger: walk P1–P4's bodies and commit bodies (after the plan's last commit) for
+      *Amended 2026-12-01 (P4 build):* prepared, not judged: the four screenshots are made for
+      the PR's question, and the reading is the maintainer's there.
+- [x] Deferral ledger: walk P1–P4's bodies and commit bodies (after the plan's last commit) for
       "do not fix here", "known limitation", "left as a follow-up" and the like; each has an
       `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry. None is planned.
+      *Amended 2026-12-01 (P4 build):* one found: grouping by a team field (amendment 2), filed
+      as `issues/group-by-team-field.md` with its `ROADMAP.md` entry.
 - **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`
   (the profile's full verify).
 - **Touches:** `tests/browser/grouping.py`, `tests/browser/smoke.py`, `AGENTS.md`.

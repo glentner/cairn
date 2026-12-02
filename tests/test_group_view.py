@@ -198,7 +198,7 @@ def value_name(b, key: str, title: str) -> str | None:
     return {"bo": "Bo Example", "cy": "Cy Example", "eve": "Eve Example"}.get(raw, raw)
 
 
-# R1, R3: lanes, drawn like their values -----------------------------------------------------------
+# lanes, drawn like their values -------------------------------------------------------------------
 
 
 def test_a_grouped_page_draws_a_lane_per_value_per_section(db, people, board, browser):
@@ -263,7 +263,7 @@ def test_the_page_order_is_the_apis(client, db, people, board, browser, sort):
         assert order(page) == [t["id"] for t in answer.json()], (key, sort)
 
 
-# R2, R8: the view control -------------------------------------------------------------------------
+# the view control ---------------------------------------------------------------------------------
 
 
 def group_items(page: str) -> list[tuple[str, str, bool]]:
@@ -309,8 +309,8 @@ def test_the_control_offers_exactly_the_groupings(db, people, board, browser, vi
 
 
 def test_a_grouping_that_isnt_the_lists_is_refused(db, people, board, browser):
-    """The view route refuses a grouping the list doesn't offer with R11's words, and keeps
-    nothing."""
+    """The view route refuses a grouping the list doesn't offer, in the words the API uses,
+    and keeps nothing."""
     b = board
     _, _, cy, _ = people
     sign_in(browser, "cy")
@@ -361,7 +361,7 @@ def test_only_an_editor_makes_the_projects_grouping(db, people, board, browser):
     assert views.default(db.read, b.project, "group") is None
 
 
-# R9: a stale grouping on the page -----------------------------------------------------------------
+# a stale grouping on the page ---------------------------------------------------------------------
 
 
 def test_a_stale_grouping_draws_the_default_then_none(db, people, board, browser):
@@ -389,7 +389,7 @@ def test_a_stale_grouping_draws_the_default_then_none(db, people, board, browser
     assert next(on for *_, on in group_items(page)) is True
 
 
-# R6: adding in a lane -----------------------------------------------------------------------------
+# adding in a lane ---------------------------------------------------------------------------------
 
 
 def history(db, task_id: int) -> list[tuple[str, object]]:
@@ -483,7 +483,7 @@ def test_a_lane_add_that_cant_be_made_leaves_nothing(db, people, board, browser,
     assert count() == before
 
 
-# R12: a view-only person --------------------------------------------------------------------------
+# a view-only person -------------------------------------------------------------------------------
 
 
 def test_a_view_only_person_sees_lanes_and_nothing_to_edit(db, people, board, browser):
@@ -502,7 +502,7 @@ def test_a_view_only_person_sees_lanes_and_nothing_to_edit(db, people, board, br
         assert "fval--still" in page and "data-sortable" not in page
 
 
-# R14: grouped asks the rule no more ---------------------------------------------------------------
+# grouped asks the rule no more --------------------------------------------------------------------
 
 
 def more_rows(db, b, start: int, stop: int) -> None:

@@ -26,7 +26,7 @@ NO_GROUP = "group: \"{}\" isn't one of this list's groupings."
 people = test_api.people
 bo_api = test_api.bo_api
 
-# Field types that never group (R2), by name. Every other type needs an entry in
+# Field types that never group, by name. Every other type needs an entry in
 # `grouping.FIELD_LANES`, and a value here, or the tests below fail.
 NOT_GROUPABLE = {"text", "number", "date", "datetime", "multi_select"}
 # A value per groupable type, for the fixture that groups by each one.
@@ -216,7 +216,7 @@ def value_of(lanes: Lanes, key: str, title: str) -> tuple[int, str] | None:
     return lanes.who[raw], name
 
 
-# R2: what the list groups by ------------------------------------------------------------------
+# what the list groups by --------------------------------------------------------------------------
 
 
 def test_every_field_type_is_groupable_or_named_not(lanes):
@@ -256,7 +256,7 @@ def test_the_choices_are_exactly_the_groupable_columns(client, db, lanes):
             assert all("group" in t for t in listed), key
 
 
-# R1, R4: lanes and their order -----------------------------------------------------------------
+# lanes and their order ----------------------------------------------------------------------------
 
 
 def test_every_task_lands_once_in_its_sections_lane(client, lanes):
@@ -360,7 +360,7 @@ def test_inside_a_lane_the_sort_decides(client, lanes):
     ]
 
 
-# R10: the answer's order and group, on both surfaces --------------------------------------------
+# the answer's order and group, on both surfaces ---------------------------------------------------
 
 
 def test_the_mcp_answers_what_the_api_does(client, browser, lanes):
@@ -434,7 +434,7 @@ def test_a_given_group_is_never_stored(client, settings, db, lanes):
     assert all("group" not in t for t in answer(client, lanes.auth, lanes.project))
 
 
-# R9: a grouping that no longer applies ---------------------------------------------------------
+# a grouping that no longer applies ----------------------------------------------------------------
 
 
 def test_a_stale_own_grouping_falls_back_to_the_default(client, browser, db, lanes):
@@ -498,7 +498,7 @@ def test_a_stale_default_answers_ungrouped(client, browser, db, lanes):
     assert all("group" in t for t in answer(client, lanes.auth, lanes.project))
 
 
-# R11: a group that isn't one of the list's --------------------------------------------------------
+# a group that isn't one of the list's -------------------------------------------------------------
 
 
 def test_a_group_that_isnt_one_of_the_lists_reads_the_same(client, browser, db, lanes):

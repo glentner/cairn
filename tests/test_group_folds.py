@@ -65,7 +65,7 @@ def post_fold(browser, project: int, section: str, lane: str | None, folded: boo
     return browser.post(fold_url(project), data, htmx=True)
 
 
-# R5: folds, kept on the server --------------------------------------------------------------------
+# folds, kept on the server ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("viewer", ["bo", "di"])
@@ -226,7 +226,7 @@ def test_deleting_a_section_forgets_its_folds_and_no_other(db, people, browser):
     assert folded_sections == set() and folded_lanes == set()
 
 
-# R7: drag inside lanes ----------------------------------------------------------------------------
+# drag inside lanes --------------------------------------------------------------------------------
 
 
 def rows_attrs(page: str) -> list[dict[str, str]]:

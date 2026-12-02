@@ -1881,6 +1881,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .view__header { flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
   .project__header .view__title { flex-wrap: wrap; min-width: 0; max-width: 100%; }
   .view-sort { max-width: min(260px, 60vw); }
+  .view-sort:has(.view-sort__group) { max-width: 100%; }  /* a grouped label takes the line */
   .mine__lede { margin-top: calc(-1 * var(--s2)); }
 
   /* The task as a full-screen sheet. It reaches 16 px past the right edge, again for the
