@@ -146,10 +146,14 @@ uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, 
 uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list, in Chromium
 uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
 uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-15, PASS or FAIL per step
+uv run python -m tests.bench.search                   # search's timings on a full-size database
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
 ```
 
 The browser smokes under `tests/browser/` drive a real headless Chromium through Playwright
 (a dev dependency; `uv run playwright install --only-shell chromium` once). pytest doesn't collect
-them. `AGENTS.md` holds the rules for changing any of this.
+them. The search bench (`tests/bench/search.py`) builds a database of the size search is held
+to (25,000 tasks, 100,000 comments) in a temporary directory, times searches through the app
+for three kinds of searcher, and fails at 200 ms; it also prints what the index costs a task
+save. pytest doesn't collect it either. `AGENTS.md` holds the rules for changing any of this.

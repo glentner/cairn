@@ -854,3 +854,33 @@ def test_search_describes_itself(found):
         STALE,
     ):
         assert phrase in api_doc, phrase
+
+
+# What keeps it fast --------------------------------------------------------------------------
+
+
+def test_search_streams_without_sorting(found):
+    """Each kind's statement, as `cairn.db.search` runs it for every tier, reads the index in
+    rowid order and stops at its limit: the plan scans the FTS table and never sorts."""
+    from cairn.db import search
+
+    conn = found.db.read
+    planned = 0
+    for kind in search.KINDS:
+        for admin in (False, True):
+            for tier in search.tiers(kind, admin=admin):
+                params = {
+                    "match": tier.match(["gamma", "de"]),
+                    "after": search.BEYOND,
+                    "done": int(tier.done),
+                    "me": found.bo,
+                    "n": 6,
+                }
+                plan = [
+                    r["detail"]
+                    for r in conn.execute("EXPLAIN QUERY PLAN " + search.STATEMENTS[kind], params)
+                ]
+                assert any(d.startswith("SCAN f VIRTUAL TABLE") for d in plan), (kind, plan)
+                assert not any("TEMP B-TREE" in d for d in plan), (kind, plan)
+                planned += 1
+    assert planned == 2 * (6 + 2 + 3 + 1) + 1 + 3
