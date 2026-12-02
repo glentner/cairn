@@ -39,10 +39,7 @@ Sections 2, 4, 5 and 6 apply to both.
 what each line does and mark the lines a site changes. It assumes:
 
 - **Cairn installed with its own Python 3.14** at the path in `ExecStart` (`/opt/cairn/.venv` in
-  the example), for instance a checkout of this repository and `uv sync --locked --no-dev
-  --no-editable`, with `UV_COMPILE_BYTECODE=1`. The interpreter must live outside `/home` and
-  `/root`, which the unit hides: uv downloads one into the installing user's home unless
-  `UV_PYTHON_INSTALL_DIR` points elsewhere (`/opt/cairn/python`, say).
+  the example). The interpreter must live outside `/home` and `/root`, which the unit hides.
 - **A system user `cairn`** with no login. systemd makes `/var/lib/cairn` for it, which holds what
   the container's volume holds, and must be on local disk.
 - **`/etc/cairn/cairn.env`**, owned by root, group `cairn`, mode `0640`, holding the settings of
@@ -61,20 +58,21 @@ what each line does and mark the lines a site changes. It assumes:
 `systemctl enable --now cairn` starts it, `curl -s http://127.0.0.1:8000/healthz` checks it, and
 `journalctl -u cairn` shows its log.
 
-Where sections 4 to 6 say to use the container's terminal, run the same command on the host as
-`cairn`, with the environment file loaded. This shell function does that; it sets `CAIRN_DATA`
-after loading the file, so the restore drill's `CAIRN_DATA=/tmp/drill` still lands in a scratch
-directory:
+Where sections 4 to 6 say to use the container's terminal, open a shell on the host as `cairn`
+with the environment file loaded, and run their commands there as written, the drill's
+`CAIRN_DATA=/tmp/drill` included:
 
 ```sh
-cairn() { sudo -u cairn sh -ac '. /etc/cairn/cairn.env && CAIRN_DATA=$0 &&
-  exec /opt/cairn/.venv/bin/cairn "$@"' "${CAIRN_DATA:-/var/lib/cairn}" "$@"; }
+sudo -u cairn sh
+set -a; . /etc/cairn/cairn.env; set +a
+PATH=/opt/cairn/.venv/bin:$PATH
 cairn invite --email you@example.org --admin
 ```
 
 The container-only steps translate directly. The backups to copy off the server are in
-`/var/lib/cairn/backups/`. A real restore is `systemctl stop cairn`, then `cairn restore
-/var/lib/cairn/backups/<file>.db`, then `systemctl start cairn`.
+`/var/lib/cairn/backups/`. A real restore is `systemctl stop cairn` from your own shell, then
+`cairn restore /var/lib/cairn/backups/<file>.db` in the `cairn` shell, then `systemctl start
+cairn`.
 
 ## 2. Environment variables
 
