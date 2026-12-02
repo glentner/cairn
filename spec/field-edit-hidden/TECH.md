@@ -3,7 +3,7 @@ slug: field-edit-hidden
 title: A field you can't reach answers as missing, on every route
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/field-edit-hidden
 base: main
 current_phase: done
