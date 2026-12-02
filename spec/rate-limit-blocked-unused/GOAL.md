@@ -40,8 +40,8 @@ outside the code can tell the change happened.
 
 ## Acceptance criteria (the contract)
 
-- **R1** — `RateLimit` SHALL have no method that nothing in `src/` or `tests/` calls.
-  [NEEDS CLARIFICATION: Q1, which callers count]
+- **R1** — `RateLimit` SHALL have no method that nothing in `src/` or `tests/` calls (a caller in
+  either counts; see Q1).
 - **R2** — Every docstring and comment in `src/cairn/auth/limits.py`, and every passage in
   `docs/` that says how `/mcp` or the token exchange counts tries, SHALL describe the behaviour a
   client sees: only wrong keys count, per address, a right key costs nothing, and a burst of
@@ -68,18 +68,14 @@ outside the code can tell the change happened.
 
 ## Clarifications
 
-- **Q1:** [NEEDS CLARIFICATION: the seed's draft R1 reads "no method without a caller in `src/`",
-  but `reset()` and `__len__` have callers only in `tests/`, so read literally it would remove the
-  test hooks that `tests/conftest.py` and the sweep tests depend on, and contradict R4. Which
-  callers count?
-  - **(a)** A caller in `src/` or `tests/` counts: only `blocked()` goes; `reset()` and `__len__`
-    stay as test support. **Recommended**: it matches the seed's own Problem ("no callers in
-    `src/` or `tests/`") and keeps R4 reachable without touching tests.
-  - **(b)** Only a caller in `src/` counts: `reset()` and `__len__` go too, and the tests that use
-    them are rewritten. This breaks R4 and widens a high-blast-radius change for no user-facing
-    gain.]
+- **Q1:** [- **Q1:** The seed's draft R1 read "no method without a caller in `src/`", but `reset()` and
+  `__len__` have callers only in `tests/`, so read literally it would remove the test hooks that
+  `tests/conftest.py` and the sweep tests depend on, and contradict R4. Which callers count?
+  **A:** (a) A caller in `src/` or `tests/` counts: only `blocked()` goes; `reset()` and `__len__`
+  stay as test support. The other option, (b), counted only `src/` callers and would have removed
+  both test hooks and rewritten their tests. (resolved 2026-12-01)
 
-## Related materials
+materials
 
 - Seed: `issues/rate-limit-blocked-unused.md` (found by the `token-key-id-lockout` remediation
   build, review cycle 1, 2026-12-01).
