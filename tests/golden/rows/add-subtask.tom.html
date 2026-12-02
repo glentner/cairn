@@ -9,6 +9,11 @@
 <div class="task-row" id="task-1" data-task-id="1" hx-swap-oob="true" hx-get="/t/1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
 <span>
 </span>
+<button class="task-row__lead task-row__chev" type="button" id="chev-1" aria-expanded="false" aria-label="Subtasks of Draft the call" hx-push-url="false" hx-post="/p/9/view/expanded/1" hx-vals='{"open": "1"}' hx-target="closest .task-branch" hx-swap="outerHTML">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
 <button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/1/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
