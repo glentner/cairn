@@ -52,8 +52,7 @@ milestone's pane, at desktop and phone widths, light and dark.
 - **R1** — WHERE the viewer may change a task's content (B19, § Invariants 2), its pane SHALL let
   them mark it a milestone and unmark it. WHERE they may not, the pane SHALL say whether it is a
   milestone as plain text, with no control. At 375 px the control's touch target SHALL be at least
-  44 × 44 px (B18). Marking or unmarking SHALL change nothing else about the task.
-  [NEEDS CLARIFICATION: Q2, who may mark a task a milestone.]
+  44 × 44 px (B18). Marking or unmarking SHALL change nothing else about the task (Q2).
 - **R2** — A milestone SHALL be drawn with a diamond in place of the round checkbox wherever task
   rows are drawn (a project's list, its subtask rows, a team's page, a person's page, My Tasks),
   in its pane, and in its line in a parent's pane. The diamond SHALL be its completion control,
@@ -66,8 +65,8 @@ milestone's pane, at desktop and phone widths, light and dark.
   A milestone with no such blocker SHALL show no count. A milestone's row SHALL carry this count
   in place of `task-dependencies`' "blocked" mark (its R5), never both.
 - **R4** — WHEN a person completes a milestone, Cairn SHALL complete it as it completes any task,
-  including `task-dependencies` R6's confirmation on the web while it has open blockers.
-  [NEEDS CLARIFICATION: Q1, whether a milestone completes by hand or by itself.]
+  by hand, including `task-dependencies` R6's confirmation on the web while it has open blockers
+  they can see. Completing or reopening a blocker SHALL never complete or reopen a milestone (Q1).
 - **R5** — WHEN a task is marked or unmarked a milestone, from the web, `/api/v1` or the MCP, Cairn
   SHALL write an activity row on the task in the same transaction (who, when, the before and after,
   `via_api`), and the task's history SHALL show it (§ Invariants 2).
@@ -108,22 +107,18 @@ milestone's pane, at desktop and phone widths, light and dark.
 
 ## Clarifications
 
-- **Q1:** [NEEDS CLARIFICATION: How does a milestone get completed?]
-  - **A (Recommended):** by hand, like any task. Ticking the diamond completes it, and while it
-    has open blockers the web asks first (`task-dependencies` R6). No new rule, and a person, not
-    Cairn, says the gate is passed.
-  - **B:** by itself. Completing its last open blocker completes it, and reopening one reopens it;
-    a milestone with no blockers is ticked by hand. A second writer of `completed_at`, with its
-    own activity row and a case for every edit that changes a blocker.
-  - **C:** by hand, but refused while it has open blockers. A new refusal on every completion
-    route, `/api/v1` and the MCP included.
-- **Q2:** [NEEDS CLARIFICATION: Who may mark a task a milestone?]
-  - **A (Recommended):** anyone who may change the task's content, under B19 as it stands (its
-    assignee, its owning team's members, the project editors of any of its homes, admins), as for
-    a dependency (`task-dependencies` Q2). No change to `editing.py`'s rules.
-  - **B:** only the project editors of one of its homes, and admins, as the seed's sketch read. A
-    new action in `can_edit`, a human-gate path.
-- **Shaping calls** (2026-12-02, overturnable at the gate):
+- **Q1:** How does a milestone get completed? — **A:** by hand, like any task. Ticking the
+  diamond completes it, and while it has open blockers the viewer can see, the web asks first
+  (`task-dependencies` R6). No new rule; a person, not Cairn, says the gate is passed. Written out
+  as R4. (Not chosen: it completes and reopens itself with its last blocker; it is refused while
+  blockers are open.) (resolved 2026-12-02, foreman's ruling at GOAL sign-off, as recommended)
+- **Q2:** Who may mark a task a milestone? — **A:** anyone who may change the task's content,
+  under B19 as it stands (its assignee, its owning team's members, the project editors of any of
+  its homes, admins), as for a dependency (`task-dependencies` Q2). No change to `editing.py`'s
+  rules. Written out as R1. (Not chosen: project editors of its homes and admins only.) (resolved
+  2026-12-02, foreman's ruling at GOAL sign-off, as recommended)
+- **Shaping calls,** all upheld at the gate (resolved 2026-12-02, foreman's ruling at GOAL
+  sign-off):
   - **A milestone is a task** with a yes/no mark, not a separate object (Outcome). The seed left
     the model to the plan; the governing decision (design for human understanding) prefers the
     concept Cairn already has. How the mark is stored is the plan's.
@@ -138,7 +133,8 @@ milestone's pane, at desktop and phone widths, light and dark.
   - **The seed's R4 (suggest a milestone from a due date) is a non-goal,** on the maintainer's own
     note in the seed.
 - **Earlier contracts.** `task-dependencies` R5 names four places task rows are drawn; a person's
-  page (landed since, in the search palette's cycle) draws them too, and R2 names it. R3 narrows
+  page (landed since, in the search palette's cycle) draws them too, and R2 names it (kept at the
+  gate, 2026-12-02; the same note goes to `task-dependencies`' plan). R3 narrows
   `task-dependencies` R5 for milestones only: their row carries the count, not the mark.
   `list-region-refresh` R1 holds by construction: a count is part of the row a load draws.
 
