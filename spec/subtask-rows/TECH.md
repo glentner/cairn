@@ -3,15 +3,15 @@ slug: subtask-rows
 title: Subtasks that expand in the list
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/subtask-rows
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: Expanded rows in the list
-  status: in_progress
+  status: done
   satisfies:
   - R1
   - R2
@@ -28,7 +28,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke
 - id: P2
   name: Working in subtask rows
-  status: in_progress
+  status: done
   satisfies:
   - R3
   - R4
@@ -269,6 +269,26 @@ code+state commit.
      at 543 tests, and the smoke's 16 steps). The wrapper, with its stack parent read as the
      pre-rebase tip `7a0ab88` as a diagnostic only, prints every `ok` against `e83f2ef`. P1 and
      P2 stay `in_progress` until the branch is restacked and the gate is run again.
+8. **(2026-12-02, integration after the restack) list-sort's head probes and the lead cell.**
+   The branch was restacked onto `feature/section-groups` (`4b869ad`, list-sort now on `main`),
+   and the goldens wrapper's base resolves to it (`ok base 4b869ad96dfc`). Every gate step up
+   to the smoke was green; the smoke went red at step 14, in two checks list-sort added after
+   this cycle was built. The cause was the probes' model, not the layout. Both read the head's
+   resolved `grid-template-columns` and paired the head's children with its tracks by index. The
+   head's `.list__lead` is `display: none` unless a row of the list has a chevron, and then the
+   grid lays out no track for it (`--cols` gains `var(--lead-w)` only under
+   `:has(.task-row__chev)`), so step 14's lists, which have no subtasks, have one child more
+   than tracks: the column probe refused the head (`{'tracks': 8, 'items': 9}`), and the
+   number-column probe paired each number column with the next column's track (`its column
+   160.0 px short of the track's end`, with `0.0 px` of slack inside its button, so the name
+   itself was where it belongs). Both probes now skip a cell drawn as nothing before pairing,
+   in `tests/browser/sorting.py`; no CSS, template or golden changed. With a chevron in the list
+   the lead cell is drawn and holds a track, so the pairing is the same as before. The fixed
+   number probe still has teeth: with `justify-content: flex-end` taken off
+   `.list__col--number .list__sort`, step 14 is red again. P1's and P2's gates, retuned in
+   amendment 7, ran once on the final tree: ruff, the format check, the wrapper, P1's and P2's
+   named selections together, the suite (876 tests) and the smoke's 16 steps, under the
+   shared lock.
 
 ---
 
