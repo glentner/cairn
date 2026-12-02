@@ -87,10 +87,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && git grep -qiF 'palette' -- README.md && git grep -qF 'tests.browser.palette' -- README.md && uv run pytest && uv run pytest -p no:cacheprovider tests/test_palette.py && uv run python -I spec/search-palette/verify/palette_checks.py P6 && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 8f79f47b049b4fa1eac30565cc16bc8e63f1429c
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — A search palette, and a page for each person
