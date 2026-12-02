@@ -45,7 +45,8 @@ the suite go red, however large that limit is. The exchange's behaviour does not
 - **R3** — WITH the exchange as it is on `main`, the profile's `verify` SHALL pass.
 - **R4** — The cycle SHALL change no file under `src/`; its diff against `main` touches tests,
   `spec/` and the seed's status only.
-- **R5** — [NEEDS CLARIFICATION: Q2, a bound on the tests' added run time.]
+- **R5** — The tests this cycle adds SHALL together take at most 5 s of `uv run pytest` wall
+  time, measured on the build's last commit on the development machine.
 
 ## Non-goals (no-gos)
 
@@ -57,6 +58,8 @@ the suite go red, however large that limit is. The exchange's behaviour does not
 - Rewriting or removing the existing example tests in `tests/test_token_limits.py`; they stay as
   they are, and R1–R2 add to them.
 - Dropping `RateLimit.blocked()` (`issues/rate-limit-blocked-unused.md`, the same module).
+- A guard against a limit keyed on anything else but the client address, such as one count of
+  wrong tries across all addresses (Q1). No seed is filed for it.
 
 ## Clarifications
 
@@ -64,21 +67,16 @@ the suite go red, however large that limit is. The exchange's behaviour does not
   R1 restates its first draft with the scale left to the plan; R2 restates its second as what the
   suite observably does under a planted limit, without naming how the test reaches that; R3–R4
   hold the cycle to tests only. Shaped here, pending sign-off.
-- **Q1 (2026-12-01, open):** [NEEDS CLARIFICATION: R2 names limits keyed on the key id. The
-  seed's draft R2 reached further: any limit keyed on something other than the client address,
-  such as one count of wrong tries across all addresses. Does R2 cover those too?]
-  - (A) Key id only, as the seed's title and the invariant's last clause say.
-  - (B) Any limit not keyed on the client address, as the invariant's "per address" says; R2
-    would then also be checked with a planted limit on all wrong tries across addresses.
-  - **Recommended: (A).** It keeps the small appetite and the seed's title. A limit across all
-    addresses is a different shape of mistake; if wanted, it is a follow-up seed.
-- **Q2 (2026-12-01, open):** [NEEDS CLARIFICATION: The profile has no test-time baseline, and a
-  test that sends many wrong tries could be slow. What bound holds the added tests?]
-  - (A) The tests this cycle adds SHALL together take at most 5 s of `uv run pytest` wall time,
-    measured on the build's last commit on the development machine.
-  - (B) No bound in the GOAL; review flags a slow test as a finding.
-  - **Recommended: (A).** A number review can check by running, and a cap that keeps a test of
-    "any size" from turning into a test that sends a million requests.
+- **Q1 (2026-12-01, foreman's ruling at GOAL sign-off):** R2 covers limits keyed on the key id
+  only, as the seed's title and the invariant's last clause say (option A). The seed's draft R2
+  reached further, to any limit keyed on something other than the client address, such as one
+  count of wrong tries across all addresses; that would be a follow-up seed, and none is filed.
+  Option (B), widening R2 to every limit not keyed on the address, was not taken.
+- **Q2 (2026-12-01, foreman's ruling at GOAL sign-off):** The profile has no test-time baseline,
+  and a test that sends many wrong tries could be slow. The tests this cycle adds take at most
+  5 s of `uv run pytest` wall time together (option A), written out as R5. It is a per-cycle
+  bound for these tests, not a suite budget. Option (B), no bound with review flagging a slow
+  test, was not taken.
 
 ## Related materials
 
