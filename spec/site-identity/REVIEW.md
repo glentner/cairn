@@ -92,3 +92,12 @@ landing.
 - None. F1 cites `layouts/app.html`, which is not on § Invariants' high-blast-radius list, and
   violates no `[human gate]` section. The one high-blast-radius file the diff touches,
   `src/cairn/web/__init__.py`, carries no finding.
+
+## Cycle 2 — foreman ruling and spot fix (2026-12-02)
+
+F1 (LOW) took code-review Step 6's LOW-only spot-fix route on the foreman's ruling. R1
+(`530137d`) escapes the name before stripping it from the title
+(`replace(" · " ~ site_name | e, "")` in `layouts/app.html`), pinned by
+`test_the_top_bar_drops_a_name_that_needs_escaping` (red on the reviewed commit, green after),
+and re-anchors the seed's `MANIFEST` reference to `manifest_for`. Gate on that tree: ruff and the
+format check clean; pytest 4,972 tests (subtests included), 0 failures. Verdict: approved.

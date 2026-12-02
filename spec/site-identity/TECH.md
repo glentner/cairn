@@ -3,7 +3,7 @@ slug: site-identity
 title: Name and colour each Cairn site, so installed copies can be told apart
 kind: feature
 appetite: small
-status: blocked
+status: in_review
 branch: feature/site-identity
 base: main
 current_phase: done
@@ -34,10 +34,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: 0e5c16fec6e922cfdd9d737fc5dad4933b2aa84f
-  verdict: changes-requested
-  blocked_reason: 'F1 (LOW): top bar keeps an HTML-escaped site name'
-  cycle: 1
+  last_reviewed_commit: 530137d928eacb2b2535c083d93993e4a9e8addb
+  verdict: approved
+  blocked_reason: ''
+  cycle: 2
 ---
 
 # TECH.md — Name and colour each Cairn site, so installed copies can be told apart
