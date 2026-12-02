@@ -1,6 +1,6 @@
 {% extends layout %}
 {% from "components/empty.html" import empty %}
-{% block title %}Link closed · Cairn{% endblock %}
+{% block title %}Link closed · {{ site_name }}{% endblock %}
 {% block main %}
 <div class="card">
   {{ empty("This link doesn't open anymore", "It may have been used, replaced, or expired. Ask whoever sent it for a new one.") }}

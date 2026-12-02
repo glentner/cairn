@@ -537,12 +537,15 @@ htmx.onLoad((root) => {
 
 // Phones and tablets (B18) -----------------------------------------------------------------
 
-// The top bar names the view after the page title (htmx sets it on each swap), and a task
-// sheet's back control names the list it returns to.
+// The top bar names the view after the page title (htmx sets it on each swap), less the
+// site's name every title ends with (the Apple web-app title carries it), and a task sheet's
+// back control names the list it returns to.
 function nameView() {
   const name = document.getElementById("topbar-title");
   if (!name) return;
-  name.textContent = document.title.replace(/ · Cairn$/, "");
+  const site = ` · ${document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content}`;
+  const title = document.title;
+  name.textContent = title.endsWith(site) ? title.slice(0, -site.length) : title;
   const back = document.querySelector("#pane .detail__back-label");
   if (back) back.textContent = name.textContent;
 }

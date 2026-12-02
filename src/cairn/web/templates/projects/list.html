@@ -27,7 +27,7 @@
 {%- endmacro %}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
-{% block title %}{{ project.name }} · Cairn{% endblock %}
+{% block title %}{{ project.name }} · {{ site_name }}{% endblock %}
 {% block main %}
 {% set may_change = can_edit(project.id, "project") %}
 <div class="project {{ project.colour | colour }}" data-nav-here="{{ here }}" data-project-id="{{ project.id }}"

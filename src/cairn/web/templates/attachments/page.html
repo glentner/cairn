@@ -1,7 +1,7 @@
 {# An attachment's viewer as a page of its own (a direct load, Open in new tab), with a way
    back to the task or project it hangs on. #}
 {% extends layout %}
-{% block title %}{{ item.name }} · Cairn{% endblock %}
+{% block title %}{{ item.name }} · {{ site_name }}{% endblock %}
 {% block main %}
 {% set back = "/t/%d" % item.target.id if item.target.kind == "task" else "/p/%d" % item.target.id %}
 <div class="attachment-page">

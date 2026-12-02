@@ -9,38 +9,44 @@ import json
 from litestar import Response
 from litestar.response import Template
 
+from cairn.config import Settings
 from cairn.web import assets
-from cairn.web.http import DB, get
+from cairn.web.http import DB, Config, get
 
-MANIFEST = {
-    "id": "/",
-    "name": "Cairn",
-    "short_name": "Cairn",
-    "description": "A soft, self-hosted project tracker for small teams.",
-    "start_url": "/",
-    "scope": "/",
-    "display": "standalone",
-    "theme_color": assets.THEME_LIGHT,
-    "background_color": assets.THEME_LIGHT,
-    # Chromium reads a dark-scheme override here; everyone else ignores it, and the
-    # theme-color metas in base.html carry both schemes to Safari.
-    "user_preferences": {
-        "color_scheme_dark": {
-            "theme_color": assets.THEME_DARK,
-            "background_color": assets.THEME_DARK,
-        }
-    },
-    "icons": [
-        {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
-        {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
-        {
-            "src": "/static/icons/icon-maskable-512.png",
-            "sizes": "512x512",
-            "type": "image/png",
-            "purpose": "maskable",
+
+def manifest_for(config: Settings) -> dict:
+    """The web app manifest: what an installed copy of this site is called and looks like."""
+    icons = assets.icons(config.site_colour)
+    return {
+        "id": "/",
+        "name": config.site_name,
+        "short_name": config.site_name,
+        "description": "A soft, self-hosted project tracker for small teams.",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "theme_color": assets.THEME_LIGHT,
+        "background_color": assets.THEME_LIGHT,
+        # Chromium reads a dark-scheme override here; everyone else ignores it, and the
+        # theme-color metas in base.html carry both schemes to Safari.
+        "user_preferences": {
+            "color_scheme_dark": {
+                "theme_color": assets.THEME_DARK,
+                "background_color": assets.THEME_DARK,
+            }
         },
-    ],
-}
+        "icons": [
+            {"src": f"{icons}icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": f"{icons}icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {
+                "src": f"{icons}icon-maskable-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "maskable",
+            },
+        ],
+    }
+
 
 PUBLIC = {"exclude_from_auth": True, "exclude_from_csrf": True}
 
@@ -53,21 +59,24 @@ def healthz(db: DB) -> dict[str, str | int]:
 
 
 @get("/manifest.webmanifest", **PUBLIC)
-def manifest() -> Response:
+def manifest(config: Config) -> Response:
     return Response(
-        json.dumps(MANIFEST, indent=2),
+        json.dumps(manifest_for(config), indent=2),
         media_type="application/manifest+json",
         headers={"Cache-Control": "no-cache"},
     )
 
 
 @get("/sw.js", **PUBLIC)
-def service_worker() -> Template:
+def service_worker(config: Config) -> Template:
     """The worker, rendered with this deploy's version and shell. Browsers check it for
     updates on every navigation, so it is never cached; its scope is the whole site."""
     return Template(
         "sw.js",
-        context={"cache": f"cairn-shell-{assets.VERSION}", "shell": assets.SHELL},
+        context={
+            "cache": f"cairn-shell-{assets.VERSION}",
+            "shell": assets.shell(config.site_colour),
+        },
         media_type="text/javascript",
         headers={"Cache-Control": "no-cache, max-age=0", "Service-Worker-Allowed": "/"},
     )

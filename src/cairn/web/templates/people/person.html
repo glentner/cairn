@@ -3,7 +3,7 @@
    is set by the route for an admin only. #}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
-{% block title %}{{ person.display_name }} · Cairn{% endblock %}
+{% block title %}{{ person.display_name }} · {{ site_name }}{% endblock %}
 {% block main %}
 <div class="team-page" data-nav-here="{{ here }}" data-list-url="{{ here }}">
   <header class="view__header">

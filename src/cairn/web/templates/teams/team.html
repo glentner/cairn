@@ -4,7 +4,7 @@
    Closing the pane comes back here (cairn.js: the pane closes to the list on screen). #}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
-{% block title %}{{ team.name }} · Cairn{% endblock %}
+{% block title %}{{ team.name }} · {{ site_name }}{% endblock %}
 {% block main %}
 <div class="team-page" data-nav-here="{{ here }}" data-list-url="{{ here }}">
   <header class="view__header">

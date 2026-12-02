@@ -40,6 +40,16 @@ example unit and a short section in `docs/deploy.md` saying what it assumes. The
 
 **Seed:** [`issues/deploy-systemd.md`](issues/deploy-systemd.md)
 
+### Name and colour each site, so installed copies can be told apart
+
+*Appetite: small*
+
+Several Cairn sites installed as apps all look alike: the same icon, all named "Cairn". An
+operator sets a site's name and one of Cairn's twelve colours, and the app's name, the tab's
+title, the sidebar and the icon's capstone carry them. Unset, a site looks as today.
+
+**Seed:** [`issues/site-identity.md`](issues/site-identity.md) · *status: adopted:site-identity*
+
 ### Let the list scroll sideways, with columns sized to their content
 
 *Appetite: small*
