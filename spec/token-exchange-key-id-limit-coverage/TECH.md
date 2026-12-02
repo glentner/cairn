@@ -3,15 +3,15 @@ slug: token-exchange-key-id-limit-coverage
 title: The suite holds the token exchange to its per-address limit, at any size
 kind: test
 appetite: small
-status: in_progress
+status: in_review
 branch: test/token-exchange-key-id-limit-coverage
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: No limit keyed on the key id, at any size
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -21,7 +21,7 @@ phases:
   depends_on: []
   parallel: true
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: sh spec/token-exchange-key-id-limit-coverage/verify/gate.sh full
 review:
   last_reviewed_commit: ''
@@ -93,12 +93,12 @@ code+state commit.
 **Goal:** three tests in `tests/test_token_limits.py` that turn the suite red for a limit keyed on
 the key id of any size, with nothing under `src/` changed.
 
-- [ ] Add the section from [`research/prototype.patch`](research/prototype.patch) to the end of
+- [x] Add the section from [`research/prototype.patch`](research/prototype.patch) to the end of
       `tests/test_token_limits.py`, after the sweep tests, with its imports (`sys`;
       `collections.deque`; `collections.abc.Mapping`, `Sized`; `types.MethodType`). The section
       comment is named for the behaviour, "No limit keyed on the key id, at any size". Keep the
       existing tests as they are.
-- [ ] The three tests, by these exact names, since the `time` mode and `verify/plants.py` find
+- [x] The three tests, by these exact names, since the `time` mode and `verify/plants.py` find
       them by name:
       `test_wrong_tries_from_many_addresses_dont_stop_the_right_key` (R1: 53 addresses × 19 wrong
       tries, 1,007 in all, on the frozen stand-in clock, then 200 from `A`);
@@ -109,24 +109,24 @@ the key id of any size, with nothing under `src/` changed.
       a walk from `cairn` module globals and `app.state`; what changed in round two must be a
       subset of what changed in round one; a precondition that round one changed an entry
       naming `A`'s address). All three are top-level functions, not methods in a class.
-- [ ] Keep the plant harness's sentinel as it is: `test_twenty_unknown_key_ids_stop_that_address`
+- [x] Keep the plant harness's sentinel as it is: `test_twenty_unknown_key_ids_stop_that_address`
       must pass under every plant.
-- [ ] No spec ids in the tests or comments. The `scope` mode scans every line this cycle adds to
+- [x] No spec ids in the tests or comments. The `scope` mode scans every line this cycle adds to
       `src/` and `tests/` for a capital R, P or Q followed by digits as a whole word, and goes red
       on one.
-- [ ] Nothing under `src/` changes. The `scope` mode lists the changed paths against the base,
+- [x] Nothing under `src/` changes. The `scope` mode lists the changed paths against the base,
       renames split, and goes red on any path outside `tests/`, `spec/`,
       `issues/token-exchange-key-id-limit-coverage.md` and `ROADMAP.md`.
-- [ ] Human check, which no gate sees: reread the section comment and the three docstrings against
+- [x] Human check, which no gate sees: reread the section comment and the three docstrings against
       § Invariants 4's wording ("limited by wrong tries, per address … no per-key-id limit").
       They should read as statements of that clause, in the file's plain voice, worded as
       hardening.
-- [ ] Deferral ledger: walk this phase's body and the build commit's body for "do not fix here",
+- [x] Deferral ledger: walk this phase's body and the build commit's body for "do not fix here",
       "known limitation", "left as a follow-up", "deferred" and "out of scope". Each one needs an
       `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry. PLAN § 5 records
       the shapes the structural tests don't see as named risks, not deferrals, so none is seeded.
       If one is, R4's path list must be amended first, as open question 2 says.
-- [ ] Stage by path, as code-build Step 6 says, then run the gate.
+- [x] Stage by path, as code-build Step 6 says, then run the gate.
 - **Verify:** `sh spec/token-exchange-key-id-limit-coverage/verify/gate.sh full`, after staging.
   It runs these modes in order and stops at the first red:
   - `staged`: no unstaged change and no untracked file in `src/` or `tests/`, because `suite` runs
