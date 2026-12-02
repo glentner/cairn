@@ -13,6 +13,7 @@ may change the field, and the rule's sentence (403) for someone who may not.
 
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -190,3 +191,89 @@ def test_a_field_in_reach_answers_as_before(db, people, world, reach, browser, s
     make_editor(db, w.conference, bo)
     sign_in(browser, "bo")
     assert answer(browser, "POST", f"/f/{w.stage}", {"name": "Phase"}, True)[0] == 204
+
+
+# Every route the app registers under /f/ and /o/ ------------------------------------------
+
+# The routes this walk must reach, so it can't pass by finding none.
+KNOWN = {
+    ("GET", "/f/{field_id:int}/edit"),
+    ("POST", "/f/{field_id:int}"),
+    ("POST", "/f/{field_id:int}/options"),
+    ("POST", "/o/{option_id:int}"),
+    ("POST", "/o/{option_id:int}/archive"),
+    ("POST", "/o/{option_id:int}/move"),
+}
+# Everything a library route might take, so a route that would change something tries to; a
+# GET gets it as its query string, `p` (the list the dialog was opened from) among it.
+EVERY_FORM = {
+    "name": "Peek",
+    "label": "Peek",
+    "colour": "coral",
+    "precision": "1",
+    "unit": "h",
+    "to": "down",
+    "restore": "1",
+    "p": "1",
+}
+# The parameters a library handler may take, each one the walk fills: anything else (a JSON
+# body, a header, another query parameter) is a way in the walk doesn't try, so it fails.
+FILLED = {"request", "db", "scope", "field_id", "option_id", "data", "p", "mine"}
+
+
+def library_routes(app) -> list[tuple[str, str, set[str]]]:
+    """Every (method, path, the handler's parameters) the app answers under `/f/` and `/o/`.
+    A route that isn't plain HTTP (ASGI, a websocket) can't be walked, so it fails here."""
+    found = []
+    for route in app.routes:
+        if not route.path.startswith(("/f/", "/o/")):
+            continue
+        handlers = getattr(route, "route_handlers", None)
+        assert handlers is not None, f"{route.path}: the walk can't reach a {type(route).__name__}"
+        for handler in handlers:
+            taken = set(handler.parsed_fn_signature.parameters)
+            for method in sorted(handler.http_methods):
+                found.append((method, route.path, taken))
+    return found
+
+
+@pytest.mark.parametrize("who", ["bo", "ada"])
+def test_every_library_route_answers_a_field_out_of_reach_as_missing(
+    client, db, world, reach, browser, who, subtests
+):
+    """Walk every route the app registers under `/f/` and `/o/`, so one added later that
+    answers a field outside the person's library differently from a missing one, or changes
+    it, fails here.
+
+    The walk sends one form (`EVERY_FORM`) and fills the handler parameters in `FILLED`; a
+    route that takes anything else fails until the walk learns to send it. A missing id must
+    reach the handler and be answered 404 (Litestar's own OPTIONS aside), and a field in the
+    library must not be, so a request the walk shapes wrong can't pass as "alike"."""
+    sign_in(browser, who)
+    walked = library_routes(client.app)
+    reachable = {"field_id": world.stage, "option_id": world.draft}
+    for method, path, taken in walked:
+        params = re.findall(r"\{(\w+):\w+\}", path)
+        probed = "field_id" if path.startswith("/f/") else "option_id"
+        assert params and params[0] == probed, f"{path}: the walk fills only {probed} first"
+        assert params == [probed], f"{path}: give this walk a value for {params[1:]}"
+        assert taken <= FILLED, f"{method} {path}: give this walk a value for {taken - FILLED}"
+        for htmx in (True, False):
+            missing = answer(browser, method, _fill(path, MISSING), EVERY_FORM, htmx)
+            if method != "OPTIONS":
+                assert missing[0] == 404, f"{method} {path}: the walk's request {missing}"
+            for ident in out_of_reach(reach, path):
+                url = _fill(path, ident)
+                with subtests.test(who=who, url=url, htmx=htmx):
+                    before = changes(db)
+                    assert answer(browser, method, url, EVERY_FORM, htmx) == missing
+                    assert changes(db) == before
+            if method != "OPTIONS":
+                url = _fill(path, reachable[probed])
+                reached = answer(browser, method, url, EVERY_FORM, htmx)
+                assert reached[0] != 404, f"{method} {url}: a field in reach answered 404"
+    assert {(m, p) for m, p, _ in walked} >= KNOWN
+
+
+def _fill(path: str, ident: int) -> str:
+    return re.sub(r"\{\w+:\w+\}", str(ident), path)

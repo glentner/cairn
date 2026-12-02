@@ -1002,6 +1002,11 @@ ADDING_REFUSED = {
         "Only this project's editors can change its columns.",
         403,
     ),
+    "not-an-editor-unseen-field": (
+        lambda w, bo: (w.conference, w.mood),
+        "Only this project's editors can change its columns.",
+        403,
+    ),
 }
 
 
@@ -1022,6 +1027,64 @@ def test_adding_refused(db, people, fields_world, surface, case):
     assert refused.error == expected
     if surface.name == "api":
         assert refused.status == status
+    assert unchanged(db) == before
+    assert activity_count(db) == logged
+
+
+def private_field(db, owner, name: str) -> tuple[int, int]:
+    """A private project of `owner`'s showing a text field they made: (project, field)."""
+    project = make_project(db, owner, f"{name}'s home", visibility="private")
+    with db.write() as conn:
+        made = fields.create(conn, name=name, type="text", created_by=owner.id)
+        fields.add_column(conn, project, made)
+    return project, made
+
+
+def test_a_field_outside_an_admins_library_is_not_found(db, people, fields_world, surface):
+    """Ada is an admin, but a field only Cy's private project shows is outside her library:
+    adding it, to her Inbox or to Conference, answers as a field that doesn't exist, and
+    nothing is shown or logged."""
+    ada, _bo, cy, _di = people
+    w = fields_world
+    _diary, weather = private_field(db, cy, "Weather")
+    ada_surface = surface("ada")
+    before, logged = unchanged(db), activity_count(db)
+
+    for project_id in (w.inbox[ada.id], w.conference):
+        missing = ada_surface.add_field(project_id, 999999)
+        refused = ada_surface.add_field(project_id, weather)
+        assert not refused.ok
+        assert refused.error == missing.error == "not found"
+        assert refused.status == missing.status
+        if surface.name == "api":
+            assert refused.status == 404
+    assert unchanged(db) == before
+    assert activity_count(db) == logged
+
+
+@pytest.mark.parametrize("who", ["bo", "ada"])
+def test_a_value_for_a_field_out_of_reach_is_refused_as_a_missing_id(
+    db, people, fields_world, surface, who
+):
+    """The task is also in Cy's private Diary, which shows Weather. Neither Bo, who may change
+    the task's values, nor Ada, an admin, can see Diary: Weather's id, its name and
+    `Weather #<id>` are each refused in the words an id that doesn't exist gets, naming the key
+    as it was sent."""
+    cy = people[2]
+    w = fields_world
+    diary, weather = private_field(db, cy, "Weather")
+    with db.write() as conn:
+        tasks.add_home(conn, w.owned, diary)
+    caller = surface(who)
+    before, logged = unchanged(db), activity_count(db)
+
+    missing = caller.update_task(w.owned, fields={"999999": "Peeked"})
+    assert not missing.ok
+    for key in (str(weather), "Weather", f"Weather #{weather}"):
+        refused = caller.update_task(w.owned, fields={key: "Peeked"})
+        assert not refused.ok, key
+        assert refused.error == missing.error.replace("999999", key)
+        assert refused.status == missing.status
     assert unchanged(db) == before
     assert activity_count(db) == logged
 

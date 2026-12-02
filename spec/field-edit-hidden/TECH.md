@@ -3,10 +3,10 @@ slug: field-edit-hidden
 title: A field you can't reach answers as missing, on every route
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/field-edit-hidden
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -24,7 +24,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && uv run pytest -p no:cacheprovider tests/test_field_reach.py::test_a_field_out_of_reach_answers_as_a_missing_one tests/test_field_reach.py::test_a_field_out_of_reach_is_left_as_it_was tests/test_field_reach.py::test_a_field_in_reach_answers_as_before tests/test_field_activity.py tests/test_editing.py tests/test_fields.py tests/test_row_html.py tests/test_field_tools.py
 - id: P2
   name: The walk over every /f/ and /o/ route, and the API and MCP pins
-  status: pending
+  status: done
   satisfies:
   - R5
   - R6
@@ -130,23 +130,24 @@ exactly as a missing one and changes nothing; a field in the library answers as 
 **Goal:** the suite walks every registered `/f/` and `/o/` route, so a later route that answers a
 field outside the library differently from a missing one fails; `/api/v1` and the MCP stay pinned.
 
-- [ ] `tests/test_field_reach.py`, section "Every route the app registers under /f/ and /o/":
+- [x] `tests/test_field_reach.py`, section "Every route the app registers under /f/ and /o/":
   `KNOWN`, `EVERY_FORM` (with `p`), `FILLED`, `library_routes` (fails on a route with no
   `route_handlers`, naming "the walk can't reach"), `_fill`, and
   `test_every_library_route_answers_a_field_out_of_reach_as_missing` with its failure messages
   exactly as the harness reads them: "the walk fills only", "give this walk a value for", "the
   walk's request", "a field in reach answered 404". Take it from `research/prototype.patch`.
-- [ ] `tests/test_field_tools.py`: `ADDING_REFUSED["not-an-editor-unseen-field"]`; `private_field`;
+- [x] `tests/test_field_tools.py`: `ADDING_REFUSED["not-an-editor-unseen-field"]`; `private_field`;
   `test_a_field_outside_an_admins_library_is_not_found`;
   `test_a_value_for_a_field_out_of_reach_is_refused_as_a_missing_id` (parametrized `bo`, `ada`).
   These are pins: confirm they pass on the base too.
-- [ ] Run `verify/walk_mutants.py` and keep its output in the commit body: the unplanted
+- [x] Run `verify/walk_mutants.py` and keep its output in the commit body: the unplanted
   precondition and thirteen `ok` lines.
 - [ ] **Human check (no gate sees it):** in `bin/throwaway.sh`, as someone who edits a project,
   open a field's dialog from the project's list and from My Tasks, rename it, and add, rename,
   recolour, move and archive an option; each takes. Record who checked and when in the phase's
   commit body, or leave it as an open item for review.
-- [ ] Deferral ledger: walk P1 and P2's bodies and the build's notes for "do not fix here",
+  *Build, 2026-12-01:* left open for review; no human has run it yet.
+- [x] Deferral ledger: walk P1 and P2's bodies and the build's notes for "do not fix here",
   "known limitation", "left as a follow-up" or "deferred"; each needs an `issues/` file and a
   `ROADMAP.md` entry (or the security lane, if sensitive). The plan defers nothing.
 - **Verify:** the frontmatter's `verify:` (the id grep, the mutant harness, the new tests by node
