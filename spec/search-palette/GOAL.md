@@ -237,6 +237,14 @@ one, and anything the maintainer wants changed becomes a follow-up issue.
     plan's. `/api/v1` keeps refusing session cookies.
   - **(b)** Open `/api/v1/search` to session cookies: a change to auth (§ Invariants § 4, a human
     gate) and to CSRF's reach, for one route.
+- **Q20 (2026-12-02, resolved: a; plan):** While the answer for new text is pending, what does R5's
+  "only results for its current text" allow? **Ruled by the foreman under the maintainer's prior
+  authorization.**
+  - **(a) Ruled.** The results for the earlier text may stay in view for that moment, marked busy
+    (`aria-busy`, dimmed) and inert: no click, tap or Enter acts on them, and once replaced they
+    are never shown again. Nothing for earlier text can be opened, and the list doesn't blink on
+    every keystroke.
+  - **(b)** Empty the list on every change and refill it when the answer lands.
 
 ## Related materials
 

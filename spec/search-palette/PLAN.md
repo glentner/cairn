@@ -513,6 +513,12 @@ it):
    - (b) Hold the field's edit unsaved while the palette is open: it would be lost if a result is
      opened, or saved later, out of the person's sight.
 
+**Ruled by the foreman (2026-12-02),** under the maintainer's prior authorization: all six as
+recommended, (a). On the first: search's remediation 3 (08c7ad1) put the 1,024-character bound
+and the eight-token cap in `index.words()`, so `searched(q)` is a thin door over it. The fifth is
+recorded as GOAL Q20. The fourth's docstring edit in `mcp.py` is covered by the prior
+authorization at review's human gate.
+
 **Risks:**
 
 - **The stack.** `feature/search` is in remediation; its `words()` and `search_for` may change, and
