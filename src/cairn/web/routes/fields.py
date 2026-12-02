@@ -49,9 +49,12 @@ def _int(value: str | None) -> int | None:
     return fields.parse_id((value or "").strip())
 
 
-def field_or_404(conn: sqlite3.Connection, field_id: int) -> Field:
+def field_or_404(conn: sqlite3.Connection, me: User, field_id: int) -> Field:
+    """A field in the person's library (`fields.usable`). One outside it answers exactly as one
+    that doesn't exist, for everyone, admins included: the editing rule is asked only of a
+    field the person can reach."""
     found = fields.get(conn, field_id)
-    if found is None:
+    if found is None or not fields.usable(conn, me.id, field_id):
         raise NotFoundException()
     return found
 
@@ -255,7 +258,7 @@ def edit_field(
     from My Tasks (`mine`) there is no list of columns to redraw."""
     conn = db.read
     back = None if mine else _back_to(request, conn, p)
-    fld = field_or_404(conn, field_id)
+    fld = field_or_404(conn, request.user, field_id)
     editing.require(conn, request.user, field_id, Action.FIELD)
     return _field_dialog(conn, fld, back)
 
@@ -265,7 +268,7 @@ def update_field(
     request: Request, db: DB, field_id: FromPath[int], data: Form
 ) -> Template | Response:
     """Rename a field, and for a number its places and unit; saved as each one changes."""
-    fld = field_or_404(db.read, field_id)
+    fld = field_or_404(db.read, request.user, field_id)
     editing.require(db.read, request.user, field_id, Action.FIELD)
     who = actor(request)
     try:
@@ -293,7 +296,7 @@ def add_option(
     request: Request, db: DB, field_id: FromPath[int], data: Form
 ) -> Template | Response:
     """A new option at the end, in the next colour round the wheel; answered as its line."""
-    fld = field_or_404(db.read, field_id)
+    fld = field_or_404(db.read, request.user, field_id)
     editing.require(db.read, request.user, field_id, Action.FIELD, "its options")
     if fld.type not in fields.SELECTS:
         raise NotFoundException()
@@ -308,10 +311,12 @@ def add_option(
 
 
 def option_or_404(conn: sqlite3.Connection, me: User, option_id: int) -> sqlite3.Row:
-    """An option of a field in the library, which the viewer may change (`Action.FIELD`)."""
+    """An option of a field in the person's library (as `field_or_404`), which they may change
+    (`Action.FIELD`)."""
     found = fields.option(conn, option_id)
-    if found is None or fields.get(conn, found["field_id"]) is None:
+    if found is None:
         raise NotFoundException()
+    field_or_404(conn, me, found["field_id"])
     editing.require(conn, me, found["field_id"], Action.FIELD, "its options")
     return found
 
@@ -377,7 +382,7 @@ def move_option(request: Request, db: DB, option_id: FromPath[int], data: Form) 
             )
     return fragment(
         "fields/options.html",
-        field=field_or_404(db.read, found["field_id"]),
+        field=field_or_404(db.read, request.user, found["field_id"]),
         options=fields.options(db.read, found["field_id"], archived=True),
         colours=COLOURS,
     )

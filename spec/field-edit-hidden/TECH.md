@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: fix/field-edit-hidden
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: Library routes resolve the field through the person's library
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -90,22 +90,27 @@ code+state commit.
 **Goal:** every `/f/{id}…` and `/o/{id}…` route answers a field outside the person's library
 exactly as a missing one and changes nothing; a field in the library answers as today.
 
-- [ ] `src/cairn/web/routes/fields.py`: `field_or_404(conn, me, field_id)` raises
+- [x] `src/cairn/web/routes/fields.py`: `field_or_404(conn, me, field_id)` raises
   `NotFoundException()` when `fields.get` finds nothing or `fields.usable(conn, me.id, field_id)`
   is false. Keep this exact line, which `verify/walk_mutants.py` plants against:
   `    if found is None or not fields.usable(conn, me.id, field_id):`. Docstring: a field outside
   the library answers as one that doesn't exist, for everyone, admins included; the editing rule
   is asked only of a field the person can reach.
-- [ ] `edit_field`, `update_field`, `add_option` pass `request.user`; keep `update_field`'s two
+- [x] `edit_field`, `update_field`, `add_option` pass `request.user`; keep `update_field`'s two
   opening lines as `    fld = field_or_404(db.read, request.user, field_id)` then
   `    editing.require(db.read, request.user, field_id, Action.FIELD)` (a harness anchor).
-- [ ] `option_or_404(conn, me, option_id)`: 404 for a missing option, then resolve its field with
+- [x] `option_or_404(conn, me, option_id)`: 404 for a missing option, then resolve its field with
   the exact line `    field_or_404(conn, me, found["field_id"])` (a harness anchor), then
   `editing.require` as now; its docstring says the option's field must be in the library.
   `move_option`'s answer re-reads the field with `field_or_404(db.read, request.user, …)`.
-- [ ] `tests/test_field_tools.py` line 35: reword the comment that carries spec ids ("The field
+- [x] `tests/test_field_tools.py` line 35: reword the comment that carries spec ids ("The field
   types and colours the tools take, written out rather than read from the code they check.").
-- [ ] `tests/test_field_reach.py` (new): the module docstring, `MISSING`, the route lists, the
+  *Amended at build (2026-12-01):* the line takes, word for word, the rewording a sibling
+  cycle (`field-unit-clear`) already made of it ("The field types and option colours a person
+  can pick, as the tools must offer them, written out rather than read from the code they
+  check."): the same meaning, and the two branches then change the line identically, so
+  they don't conflict at rebase.
+- [x] `tests/test_field_reach.py` (new): the module docstring, `MISSING`, the route lists, the
   `reach` fixture (Weather and Depth in Cy's private Diary; Spare and Note shown nowhere; Bo's
   Tent shown only by Diary), `out_of_reach`, `answer` (status, body, `hx-*` and `TELLING`
   headers; GET sends the form as its query), `changes`, and three tests:
@@ -113,7 +118,7 @@ exactly as a missing one and changes nothing; a field in the library answers as 
   the missing answer is a 404), `test_a_field_out_of_reach_is_left_as_it_was` (database dump,
   `data_version`, `field_activity` count), `test_a_field_in_reach_answers_as_before` (the rule's
   sentences written out literally). Take them from `research/prototype.patch`.
-- [ ] Confirm on the base that the first two tests fail and the third passes (stash the source
+- [x] Confirm on the base that the first two tests fail and the third passes (stash the source
   change, run, restore), and say so in the commit body.
 - **Verify:** the frontmatter's `verify:` (ruff, the id grep, the three tests by node id, and the
   neighbouring suites: field activity, editing, fields, row goldens, field tools).
