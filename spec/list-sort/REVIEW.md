@@ -86,3 +86,68 @@ their own commit, header markup only) hold. No operating-manual drift.
 ## Human-gate triggers
 
 None. No finding cites a high-blast-radius path. The migration and `mcp.py` carry no finding.
+
+## Review cycle 2 — changes-requested (2026-12-01)
+
+- **Reviewed commit:** 7066d17 · **Mode:** a fresh blind pass over the full spec-excluded diff,
+  with the R8 ruling given as contract.
+- **Cycle 1's F1–F4 are closed.** No spec ids remain. Each key offers both directions under the
+  manual order. Reset reaches only that person's sort on that project. Page ties keep the manual
+  order.
+- **Verification:**
+  - `pytest` exits 0 (433 tests).
+  - `drive.py` passes 105 of 105 checks against a GOAL-written oracle. It covers 56 sorts on four
+    surfaces (redraw, reload, API, MCP), an upgrade of a v6 database served by main's code, and five
+    people across three projects.
+  - Mutation sweep: 61 mutants, 55 killed, 1 equivalent, 4 survivors (F3, F4).
+
+### [MEDIUM/CONFIRMED] F5: a long number-field name in the head takes clicks meant for other heads (R7)
+
+- **Where:** `src/cairn/web/templates/projects/list.html:70-74` (the new sort-button heads), with
+  `cairn.css:1098` (`.list__col--number { justify-self: end; }`) and `cairn.css:1124-1125`.
+- **Failure scenario:** a right-aligned number head grows to its name's width and overlaps the
+  earlier heads. A click at the centre of "Due date" posts `field:3:asc`. That happens from 21
+  characters for an editor and 25 for a view-only person. Names may be up to 60. The overlap
+  exists on main, but there it only hid text; this change turns it into a wrong sort.
+- **Routing (the class):** every sortable head takes clicks only within its own column's track, at
+  every width and for every viewer and name length up to the limit. A head's label truncates
+  inside its track. Pin it in the smoke with a 60-character field name of each alignment, by
+  clicking each head at its centre with a real mouse and asserting the sort it posts.
+
+### [MEDIUM/CONFIRMED] F6: with a long field name, the chooser's ↑/↓ buttons sit outside the menu (R8, ruling)
+
+- **Where:** `cairn.css:1228` (`.picker { display: grid }`, an auto track), `cairn.css:1264-1265`
+  (`.picker__row`) and `cairn.css:1213-1215` (`.pop` at a 280 px max width with `overflow-y: auto`).
+- **Failure scenario:** a row's label never wraps or truncates, so its buttons spill 34–124 px
+  past the menu's edge. That starts at 28 characters on the phone and at 40 on desktop. Smoke
+  step 14's `thumb_sized` checks only size, and `tap()` scrolls into view, so that gate is hollow.
+- **Routing (the class):** every chooser row keeps both direction buttons fully inside the visible
+  menu, at every width, for names up to the limit. The label truncates, never the buttons. Pin it
+  with a hit test: `elementFromPoint` at each button's centre returns that button, with no scroll.
+  Run it at 1440, 393 and 375 px, with a 60-character field name.
+
+### [LOW/CONFIRMED] F7: the `start`, `completed` and `created` sorts are unpinned (R2)
+
+- **Where:** the `ranked` fixture (`tests/test_list_sort.py:89-137`) ranks every key the same way.
+- **Failure scenario:** these mutants survive:
+  - `o-start-due`: sorts by due date instead of start;
+  - `o-completed-created`: sorts by creation time instead of completion;
+  - `o-created-id`: sorts by id instead of creation time.
+- **Routing (the class):** a fixture in which every key ranks the tasks differently, so that a sort
+  by the wrong key fails for every key in R1. It needs two tasks created in the same second (ties),
+  and a task made first but finished last.
+
+### [LOW/CONFIRMED] F8: "403 before the sort is checked" on make-default is unpinned (R11)
+
+- **Where:** `src/cairn/web/routes/views.py:93-95`. Mutant `rv-default-parse-first` survives.
+- **Routing:** pin that a non-editor posting a bad, a missing or a valid sort gets the same 403
+  naming the rule, with nothing changed.
+
+### Scope notes (no routing)
+
+- Make-default also drops the editor's own sort. That is a recorded deviation in the plan.
+- `?sort=a&sort=b` uses the last value.
+
+## Human-gate triggers (cycle 2)
+
+None. F5 and F6 cite a template and CSS. F7 and F8 cite tests and a route that isn't on the list.
