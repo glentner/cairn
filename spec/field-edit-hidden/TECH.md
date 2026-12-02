@@ -3,7 +3,7 @@ slug: field-edit-hidden
 title: A field you can't reach answers as missing, on every route
 kind: fix
 appetite: small
-status: in_review
+status: blocked
 branch: fix/field-edit-hidden
 base: main
 current_phase: done
@@ -36,10 +36,10 @@ phases:
   hill: uphill
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run python -I spec/field-edit-hidden/verify/walk_mutants.py && uv run python -I spec/field-edit-hidden/remediation/C1-F1-F4-walk-mutants.py && uv run python -I spec/field-edit-hidden/remediation/C2-N1-walk-mutants.py && uv run pytest -p no:cacheprovider tests/test_field_reach.py::test_every_library_route_answers_a_field_out_of_reach_as_missing ''tests/test_field_tools.py::test_adding_refused[api-not-an-editor-unseen-field]'' ''tests/test_field_tools.py::test_adding_refused[mcp-not-an-editor-unseen-field]'' tests/test_field_tools.py::test_a_field_outside_an_admins_library_is_not_found tests/test_field_tools.py::test_a_value_for_a_field_out_of_reach_is_refused_as_a_missing_id && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
-  last_reviewed_commit: ddbb502
+  last_reviewed_commit: 6aae1c6
   verdict: changes-requested
-  blocked_reason: N1 walk comments overclaim
-  cycle: 2
+  blocked_reason: cycle 3 N3-1 (LOW, a comment) fixed by the foreman; the ship call is the maintainer's
+  cycle: 3
 ---
 
 # TECH.md — A field you can't reach answers as missing, on every route

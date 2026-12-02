@@ -3,9 +3,9 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** ddbb502  ·  **Base:** main (fe476d5)  ·  **Date:** 2026-12-02
+- **Reviewed commit:** 6aae1c6  ·  **Base:** main (fe476d5)  ·  **Date:** 2026-12-02
 - **Verdict:** changes-requested
-- **Cycle:** 2 of ≤3 (cycle 1 at cdc69c8, below)
+- **Cycle:** 3 of ≤3 (cycle 2 at ddbb502 and cycle 1 at cdc69c8, below)
 
 ## Verification run
 
@@ -91,3 +91,27 @@ killed survives. D12 and A04 are equivalent.
 - **Routing:** the same class as F4. Make the three comments say exactly what the walk sends, and
   drop `VARYING` or say what it would hide. Widening the walk is optional. Whatever stays
   unwidened is seeded as further hardening.
+
+## Review cycle 3 (scoped): 6aae1c6
+
+Scoped to N1's remediation: the walk widened and its comments rewritten. The evidence is in the
+worktree's gitignored `.local/review3/`.
+
+- **Gate:** green. ruff passes; pytest runs 4,310 tests with no failures in 95.4 s; the smoke passes
+  all 13 steps. `tests/test_field_reach.py` takes 15.6–16.0 s, up from about 12 s, from the third
+  htmx way.
+- **N1 is closed:** each comment and docstring was read against the code. Cycle 2's four planted
+  routes now fail the walk's comparison, and its two controls stay red. Three new routes, one per
+  widened axis (a POST's own query key, a branch on the current page, a handler-set header), fail
+  it too. A route keyed on an input the "doesn't try" list names passes, so the list is honest.
+- **No regression:** every earlier mutant is still killed but the one judged equivalent in cycle 1.
+- **A real server,** four invented people: 3,501 answers, none differing from a missing id's.
+
+### [LOW/CONFIRMED] N3-1: one comment says the walk sends no `Accept` header; it never does
+
+- **Where:** `tests/test_field_reach.py`, the comment on `FORMS` and `ACCEPTS`.
+- **Failure scenario:** a route that answered differently only to a request with no `Accept` header
+  would pass the walk, though the comment says the walk tries that way. Nothing on this branch does.
+- **Routing:** make the comment say what is sent. Sending no `Accept` is further hardening, seeded.
+- **Resolution:** the foreman made it exact, and tightened `_form_keys`' docstring to the literal
+  `hx-vals` keys it reads (a review note, not a finding).
