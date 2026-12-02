@@ -69,3 +69,12 @@ The evidence is in the worktree's gitignored `.local/review1/`.
 ## Human-gate triggers
 
 None. F1 cites `src/cairn/db/views.py` and a test, and neither is on the high-blast-radius list.
+
+## Review cycle 2 — approved (2026-12-01)
+
+- **Reviewed commit:** 7941ae5 · **Mode:** scoped to F1's remediation, run by the original reviewer,
+  under the maintainer's instruction to pace for session limits. `src/` is identical to e83f2ef.
+- **F1 is closed.** v05, t03 and s09 are each killed by the full suite (475 tests), each in exactly
+  its new test. `probe_v05.py` passes at HEAD. The new tests' expectations come from the contract,
+  and each guards against passing vacuously.
+- **Gate:** ruff check, ruff format and pytest exit 0 (475 tests). No new issue.

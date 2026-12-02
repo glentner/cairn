@@ -73,10 +73,10 @@ phases:
   hill: downhill
   verify: grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: e83f2ef
-  verdict: changes-requested
-  blocked_reason: F1 section-delete fold prefix unpinned
-  cycle: 1
+  last_reviewed_commit: 7941ae5
+  verdict: approved
+  blocked_reason: ''
+  cycle: 2
 ---
 
 # TECH.md — Groups inside sections, as collapsible swim lanes
