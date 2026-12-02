@@ -123,6 +123,11 @@ Gate rulings by the maintainer (2026-12-02), at GOAL sign-off:
 - **Q:** Nine criteria sit at the edge of the size circuit-breaker: one cycle, or a split?
   — **A:** One cycle (resolved 2026-12-02).
 - **Q:** Do the shaping calls below stand? — **A:** Upheld, all of them (resolved 2026-12-02).
+- **Q (plan):** Under R4, does a later good run also send an earlier backup whose own copy
+  failed, or only itself and the files the bucket lacks? — **A:** it sends every local good
+  backup the bucket lacks, oldest first, each after the files it names. One rule covers backups
+  and files alike, move what the bucket lacks, and it keeps the maintainer's "every copy"
+  ruling true after an outage. (resolved 2026-12-02, foreman's ruling at plan sign-off)
 
 Shaping calls (2026-12-02), upheld at sign-off:
 
