@@ -183,6 +183,7 @@ def list_context(
         "here": f"/p/{project['id']}",
         "attachment_count": attachments.count(conn, attachments.Target("project", project["id"])),
         "columns": columns,
+        "widths": fields.widths(conn, columns),
         "values": values,
         "sort": sort,
         "sort_own": own,

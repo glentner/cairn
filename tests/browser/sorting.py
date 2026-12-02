@@ -81,17 +81,18 @@ SHORT_FIELDS = (
     ("person", "By"),
 )
 LONG_PERSON = "Cyprian Maximilian Wolfgang-Montgomery Example"
-# A select as a project's only column, so its last, with a choice wider than the room by the edge.
+# A select as a project's only column, so its last. Its choices are short, so its column is
+# narrow and its picker (wider than any short choice) has less room than it needs by the edge.
 EDGE_PROJECT = "Venue contract"
 EDGE_FIELD = "Kind"
-EDGE_CHOICE = "Waiting on the venue's legal office to countersign the contract"
+EDGE_CHOICES = ("A", "Signed")
 
 
 def seed(data: Path) -> SimpleNamespace:
     """Step 10's people and projects, and Ada's long-named project: one section whose manual,
     due-date and budget orders all differ, and two fields with the longest names a field takes,
     a number right after the due date, then a text. Then a project whose fields have the
-    shortest names, the last a person; one whose only field is a select with a long choice; and
+    shortest names, the last a person; one whose only field is a narrow select; and
     someone with a long name, for the person's picker."""
     assert len(LONG_FIELD) == len(LONG_TEXT) == fields.NAME_MAX
     assert all(1 <= len(name) <= 4 for _, name in SHORT_FIELDS)
@@ -135,7 +136,7 @@ def seed(data: Path) -> SimpleNamespace:
             conn, name=EDGE_PROJECT, owner_id=world.ada, visibility="public", colour="lilac"
         )
         kind = fields.create(conn, name=EDGE_FIELD, type="single_select", created_by=world.ada)
-        for label in ("A", EDGE_CHOICE[: fields.LABEL_MAX]):
+        for label in EDGE_CHOICES:
             fields.add_option(conn, kind, label, "sky")
         fields.add_column(conn, edge, kind)
         tasks.create(conn, title="Sign the venue contract", created_by=world.ada, project_id=edge)
@@ -243,13 +244,18 @@ _HEAD = """() => {
   const gap = parseFloat(style.columnGap);
   const row = head.getBoundingClientRect();
   let x = row.left + head.clientLeft + parseFloat(style.paddingLeft);
-  const tracks = style.gridTemplateColumns.split(' ').map((width) => {
+  // Line names (`[task-end]`) aren't tracks.
+  const widths = style.gridTemplateColumns.split(' ').filter((w) => !w.startsWith('['));
+  const tracks = widths.map((width) => {
     const track = [x, x + parseFloat(width)];
     x = track[1] + gap;
     return track;
   });
   // A cell drawn as nothing (the chevrons' column, in a list with no subtasks) holds no track.
-  const items = [...head.children].filter((el) => getComputedStyle(el).display !== 'none');
+  // The task column's cells sit in its wrapper, a subgrid on the head's own tracks.
+  const items = [...head.children]
+    .flatMap((el) => (el.classList.contains('list__task') ? [...el.children] : [el]))
+    .filter((el) => getComputedStyle(el).display !== 'none');
   if (items.length !== tracks.length) return {tracks: tracks.length, items: items.length};
   const stolen = [];
   for (const dy of [-16, -8, 0, 8, 16]) {
@@ -306,7 +312,13 @@ def head_name(head) -> str:
 def heads_stay_in_their_columns(page: Page, long: bool = True) -> None:
     """No button in the head reaches into another column's track, and no point of a column's
     track reaches another column's button: a long name ends in an ellipsis inside its own, and
-    a short one is drawn whole. A number's name sits at its column's end."""
+    a short one is drawn whole. A number's name sits at its column's end. Measured with the
+    list scrolled back to its left edge: scrolled sideways, the task column is pinned over the
+    others on purpose."""
+    page.evaluate(
+        "() => new Promise((done) => { document.querySelector('.view').scrollLeft = 0;"
+        " requestAnimationFrame(() => requestAnimationFrame(done)); })"
+    )
     head = page.evaluate(_HEAD)
     assert head.get("columns"), head
     columns = head["columns"]
@@ -336,12 +348,15 @@ _NUMBERS = """() => {
   const style = getComputedStyle(head);
   const gap = parseFloat(style.columnGap);
   let x = head.getBoundingClientRect().left + head.clientLeft + parseFloat(style.paddingLeft);
-  const ends = style.gridTemplateColumns.split(' ').map((width) => {
+  const widths = style.gridTemplateColumns.split(' ').filter((w) => !w.startsWith('['));
+  const ends = widths.map((width) => {
     x += parseFloat(width) + gap;
     return x - gap;
   });
-  // As in the head probe: a cell drawn as nothing holds no track.
-  return [...head.children].filter((el) => getComputedStyle(el).display !== 'none')
+  // As in the head probe: a cell drawn as nothing holds no track, the task column's cells count.
+  return [...head.children]
+    .flatMap((el) => (el.classList.contains('list__task') ? [...el.children] : [el]))
+    .filter((el) => getComputedStyle(el).display !== 'none')
     .map((item, i) => [item, ends[i]])
     .filter(([item]) => item.classList.contains('list__col--number'))
     .map(([item, end]) => {
@@ -523,7 +538,7 @@ def short_names(browser, base, world, who: str, session, ok, errors: list) -> No
         for kind, project, name in pickers:
             page.goto(f"/p/{project}")
             settle(page)
-            opener = page.locator(f'.fval__pick[aria-label="{name}: choose"]').first
+            opener = page.locator(f'.fval__pick[aria-label^="{name}: "]').first
             kept = picker_keeps_its_place(page, opener)
             ok(
                 f"edge-picker-{kind}-{width}",

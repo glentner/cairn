@@ -32,13 +32,14 @@ uv run python -m tests.browser.sorting [--shots DIR]    # step 14 alone, sorting
 uv run python -m tests.browser.grouping [--shots DIR]   # step 15 alone, grouping a list
 uv run python -m tests.browser.subtasks [--shots DIR]   # step 16 alone, subtasks in a list
 uv run python -m tests.browser.palette [--shots DIR]    # the search palette's step alone
+uv run python -m tests.browser.columns [--shots DIR]    # step 18 alone, a list wider than its view
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
 uv run bin/site-icons.py                                # redraw icons/<colour>/ after an icon changes
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8797. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8798. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory

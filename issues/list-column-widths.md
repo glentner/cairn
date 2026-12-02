@@ -62,4 +62,6 @@ keys, so widths can be set without a mouse.
   shaping finds a reason to include them.
 - **Order.** Comes after `issues/list-wide-columns.md`, so the handles have a scrolled list to
   live in.
+- Must fix `list-wide-columns-focus-under-pin` (keyboard focus lands under the pinned column):
+  its R-IDs include that focus moved by keyboard lies wholly right of the pinned column.
 - **Found by:** the maintainer, 2026-12-02.

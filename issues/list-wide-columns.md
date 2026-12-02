@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:list-wide-columns
 kind: feature
 appetite: small
 lane: public
