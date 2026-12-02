@@ -51,7 +51,7 @@ from pygments.lexers import (
 from pygments.util import ClassNotFound
 
 from cairn import files
-from cairn.db import attachments, editing, tasks
+from cairn.db import attachments, editing
 from cairn.db.attachments import Target
 from cairn.db.editing import Action
 from cairn.db.users import User
@@ -71,7 +71,7 @@ from cairn.web.http import (
     post,
 )
 from cairn.web.routes.projects import project_or_404
-from cairn.web.routes.tasks import _pane_after, settle_rows, task_or_404
+from cairn.web.routes.tasks import _around, _pane_after, settle_rows, task_or_404
 
 ENVELOPE = 64 * 1024  # room in an upload's body for the form around the file
 FIELD_MAX = 4096  # a text field in an upload form (its name, the pane's hx-vals)
@@ -126,10 +126,10 @@ def _answer(
     context = section_context(conn, target)
     if target.kind == "task" and data.get("from") == "pane":
         pane = _pane_after(conn, request.user, target.id, data)
+        around = _around(conn, request, data, pane["detail"], "edit", pane)
         settle_rows(request, pane, target.id)
-        in_list = pane["detail"]["parent_id"] is None or pane["mine"]
         context |= {k: v for k, v in pane.items() if k not in context}
-        context["oob_row"] = tasks.row(conn, target.id) if in_list else None
+        context["oob_row"] = around.get("oob_row")  # where the list beside it draws the row
     if target.kind == "project":
         context["oob_clip"] = attachments.count(conn, target)
     return fragment("attachments/changed.html", **context)

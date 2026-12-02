@@ -11,7 +11,8 @@
    (`data-lane-any`). Grouped or not, the rows are drawn by one loop with one body, over the
    lanes or over one stand-in with no header. Sections and lanes draw folded from the person's
    folds (`section_folds`, `lane.folded`), kept on the server; a lane's `data-fold` is what
-   cairn.js posts to fold it. #}
+   cairn.js posts to fold it. Each row is drawn as its branch (components/task_branch.html,
+   from `branches`), with the subtasks the viewer opened under it; a branch is what drags. #}
 {% set sid = section.id if section else "" %}
 {% set rows_id = "rows-%s" % (sid or "loose") %}
 {% set folded = section and section.id in section_folds %}
@@ -51,7 +52,7 @@
       <div class="lane__body" id="body-{{ slot }}">
     {% endif %}
     <div class="rows" id="{{ here_id }}"{% if may_change and not list_sorted %} data-sortable-tasks{% endif %} data-section="{{ sid }}"{% if lane %} data-lane="{{ lane.token }}"{% elif lanes is not none %} data-lane-any{% endif %}>
-      {% for task in (lane.rows if lane else rows) %}{% include "components/task_row.html" %}{% endfor %}
+      {% for task in (lane.rows if lane else rows) %}{% with steps=branches[task.id] %}{% include "components/task_branch.html" %}{% endwith %}{% endfor %}
     </div>
     {% if lane %}
       {% if may_change and lane.settable %}

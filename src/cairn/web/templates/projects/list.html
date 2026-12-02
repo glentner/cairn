@@ -10,7 +10,11 @@
    The list is drawn in the order its viewer sees it (`sort`, from `list_context`): the sort
    control after the pills names it, and every viewer's column names sort by their column,
    the sorted one with an arrow. While it is sorted (`list_sorted`) nothing drags but sections:
-   rows have no grip and their containers no Sortable. #}
+   rows have no grip and their containers no Sortable.
+   The head's second cell (`.list__lead`) is the chevrons' column, laid out only while a row
+   has one (cairn.css). While "Show completed" is on, the list's `hx-vals` say so, so a
+   chevron's answer draws the completed subtasks too: the page's URL can't, once a pane has
+   pushed /t/<id>. #}
 {% macro sort_button(key, name, title=None) -%}
 {% set on = sort.key == key %}
 {% set posts = key ~ (":desc" if on and sort.direction == "asc" else ":asc") %}
@@ -62,10 +66,10 @@
   {% endif %}
 
   {% set fields_w = columns | sum(attribute="width") + 8 * columns | length %}
-  <div class="list{% if columns %} list--fields{% endif %}" hx-vals='{"p": "{{ project.id }}"}'{% if list_sorted %} data-sorted{% endif %}
+  <div class="list{% if columns %} list--fields{% endif %}" hx-vals='{"p": "{{ project.id }}"{% if completed %}, "completed": "1"{% endif %}}'{% if list_sorted %} data-sorted{% endif %}
        {%- if columns %} style="--field-cols: {{ columns | map(attribute='width') | join('px ') }}px; --fields-w: {{ fields_w }}px"{% endif %}>
     <div class="list__head">
-      <span></span><span></span>
+      <span></span><span class="list__lead"></span><span></span>
       <span class="list__col">{{ sort_button("title", "Task name") }}</span>
       <span class="list__col">{{ sort_button("assignee", "Assignee") }}</span>
       <span class="list__col">{{ sort_button("due", "Due date") }}</span>

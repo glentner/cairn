@@ -167,6 +167,35 @@ cycles, and the second of them adds it.
 
 **Seed:** [`issues/group-by-team-field.md`](issues/group-by-team-field.md)
 
+### Subtasks that expand in the list
+
+*Appetite: big*
+
+A task's subtasks can be seen and changed only one at a time in the pane; expand them in place as
+full, editable rows.
+
+**Seed:** [`issues/subtask-rows.md`](issues/subtask-rows.md)
+
+### Keep the list's URL when a row is edited in place
+
+*Appetite: small*
+
+Renaming or ticking a task in its row pushes the task's URL, so a reload opens its pane instead
+of the list.
+
+**Seed:** [`issues/row-controls-push-url.md`](issues/row-controls-push-url.md)
+
+### Redraw the list after an edit, instead of routing rows by hand
+
+*Appetite: medium*
+
+An edit's answer redraws the region the person is looking at, with the same code that draws the
+page, and morphs it in. What you see after an edit is what a reload would show. This retires
+hand-routed row updates and their console errors before dependencies and milestones put one
+task in several places.
+
+**Seed:** [`issues/list-region-refresh.md`](issues/list-region-refresh.md)
+
 ## Part II: next
 
 Small features a team will want soon.

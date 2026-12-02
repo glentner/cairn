@@ -6,7 +6,9 @@ home, because visibility is decided by homes alone.
 
 Subtasks are tasks with a `parent_id`. They carry a copy of their parent's homes, made at
 creation and kept in step whenever the parent gains or loses a home, so the one visibility rule
-covers them too; the list view shows top-level tasks only and the detail pane lists subtasks.
+covers them too. A project's list draws its top-level tasks, and under each task a person has
+opened (`cairn.db.views`' `expanded`) its subtasks, walked down in one statement (`beneath`);
+the detail pane lists them too.
 
 People (B10) are listed on a task as `involved` or `interested` in `task_person`. My Tasks is
 the tasks assigned to someone or owned by a team they're in (B9), as far as they can see.
@@ -21,6 +23,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
@@ -64,6 +67,37 @@ LIST_QUERY = (
 )
 
 
+# The subtask rows under a list's open rows, every level in one statement: from the drawn,
+# open top-level rows (`:roots`), down through open ids only (`:expanded`), keeping subtasks
+# that are live, shown by "Show completed" and homed in the project. A completed subtask isn't
+# walked while it is hidden, so what is under it hides with it. The rows are looked up as
+# `t.id IN (SELECT id FROM kid)`: written as a join to `kid`, SQLite chose a full scan of
+# `task`. `tests/test_projects.py` runs EXPLAIN QUERY PLAN on it and fails on a scan.
+BENEATH = (
+    """
+WITH RECURSIVE
+opened(id) AS (SELECT value FROM json_each(:expanded)),
+kid(id) AS (
+    SELECT s.id FROM task s
+     WHERE s.parent_id IN (SELECT value FROM json_each(:roots))
+       AND s.deleted_at IS NULL AND (:completed OR s.completed_at IS NULL)
+       AND EXISTS (SELECT 1 FROM task_home h WHERE h.task_id = s.id AND h.project_id = :project)
+    UNION
+    SELECT s.id FROM kid JOIN task s ON s.parent_id = kid.id
+     WHERE kid.id IN (SELECT id FROM opened)
+       AND s.deleted_at IS NULL AND (:completed OR s.completed_at IS NULL)
+       AND EXISTS (SELECT 1 FROM task_home h WHERE h.task_id = s.id AND h.project_id = :project)
+)
+"""
+    + _ROW_COLUMNS
+    + """  FROM task t
+  LEFT JOIN user u ON u.id = t.assignee_id
+  LEFT JOIN team tm ON tm.id = t.team_id
+ WHERE t.id IN (SELECT id FROM kid)
+"""
+)
+
+
 def _my_tasks_query(*, completed: bool) -> str:
     """My Tasks (B9): assigned to `:me`, or owned by a team `:me` is in, and visible to `:me`.
 
@@ -100,6 +134,17 @@ WITH mine(id) AS (
 
 MY_TASKS_OPEN = _my_tasks_query(completed=False)
 MY_TASKS_ALL = _my_tasks_query(completed=True)
+
+# Whether one task is among `:me`'s in My Tasks: the same two ways in and the same visibility
+# rule, by primary key. Done, it still counts: a row ticked on the page stays drawn until the
+# page reloads.
+IS_MINE = f"""
+SELECT 1 FROM task t
+ WHERE t.id = :task
+   AND (t.assignee_id = :me
+        OR t.team_id IN (SELECT m.team_id FROM team_member m WHERE m.user_id = :me))
+   AND {TASK_VISIBLE}
+"""
 
 # A team's open tasks that `:me` can see (the team page), soonest due first. The WHERE matches
 # the partial `task_team_open` index (team_id, due_date), which also gives the order.
@@ -138,10 +183,52 @@ def for_project(
     return conn.execute(LIST_QUERY, {"project": project_id, "completed": int(completed)}).fetchall()
 
 
+def beneath(
+    conn: sqlite3.Connection,
+    project_id: int,
+    roots: Iterable[int],
+    expanded: Iterable[int],
+    *,
+    completed: bool = False,
+) -> list[sqlite3.Row]:
+    """The subtask rows a project's list draws under its open rows, at every level, in no
+    particular order (the list orders them). `roots` are the drawn top-level rows that are
+    open, `expanded` every id the person has open. Nothing is read when no row is open."""
+    roots = sorted(set(roots))
+    if not roots:
+        return []
+    params = {
+        "project": project_id,
+        "roots": json.dumps(roots),
+        "expanded": json.dumps(sorted(set(expanded))),
+        "completed": int(completed),
+    }
+    return conn.execute(BENEATH, params).fetchall()
+
+
+def ancestors(conn: sqlite3.Connection, task_id: int) -> list[int]:
+    """The tasks above a task, its parent first, up to the top-level one; empty for a
+    top-level task."""
+    rows = conn.execute(
+        "WITH RECURSIVE up(id, depth) AS ("
+        "  SELECT parent_id, 1 FROM task WHERE id = ? AND parent_id IS NOT NULL"
+        "  UNION SELECT t.parent_id, up.depth + 1 FROM task t JOIN up ON t.id = up.id"
+        "   WHERE t.parent_id IS NOT NULL"
+        ") SELECT id FROM up ORDER BY depth",
+        (task_id,),
+    )
+    return [r[0] for r in rows]
+
+
 def mine(conn: sqlite3.Connection, user_id: int, *, completed: bool = False) -> list[sqlite3.Row]:
     """My Tasks: open ones first, by due date (undated last); completed ones only if asked."""
     query = MY_TASKS_ALL if completed else MY_TASKS_OPEN
     return conn.execute(query, {"me": user_id}).fetchall()
+
+
+def is_mine(conn: sqlite3.Connection, user_id: int, task_id: int) -> bool:
+    """Whether My Tasks lists `task_id` for `user_id` (`IS_MINE`)."""
+    return conn.execute(IS_MINE, {"me": user_id, "task": task_id}).fetchone() is not None
 
 
 def for_team(conn: sqlite3.Connection, user_id: int, team_id: int) -> list[sqlite3.Row]:

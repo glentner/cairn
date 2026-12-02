@@ -57,7 +57,7 @@ a fragment that draws task rows settles their answers in its handler (`http.sett
 `editing.can_edit_many`) before it renders; other templates ask the `can_edit(id, "task")`
 global, its arguments in `can_edit`'s order. AGENTS.md § Invariants 2 says which is which.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
-own view of a project's list (its sort, grouping and folds, `routes/views.py`) needs only visibility; a project's
+own view of a project's list (its sort, grouping, folds and open rows, `routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
@@ -75,6 +75,20 @@ as `FromPath[int]`. `request.user` is the signed-in `User`.
 `{% block main %}`; `page()` makes it the whole app shell on a direct load and only the block
 on an htmx request, so every URL loads by itself. A component (a row, a cell, the pane) is
 one partial under `templates/components/` and is returned alone with `fragment()`.
+A project's list draws each top-level task as its branch (`components/task_branch.html`):
+its row (`components/task_row.html`, whose second cell is the chevron, or an empty lead cell)
+and, under a task the person opened, its subtasks as rows of their own, at any depth. Which
+tasks a person opened is `expanded` in their view of the project (`cairn.db.views`); the rows
+under them come from one walk (`tasks.beneath`), and `routes/projects.py`'s `branch_steps`
+flattens each branch into open and close steps that the partial draws in one loop, so no depth
+recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back. An edit
+answers with the piece that asked and sends what changed around the task out of band:
+`routes/tasks.py`'s `_around` decides the pieces (the task's row, its parent's row, or its
+parent's branch when the live count crosses 0 and 1, a new subtask's branch, the parent pane's
+line, a trashed branch's removal), sending each only where the list beside the answer draws
+it (in My Tasks, a parent's row, or the row of a subtask ticked from its parent's pane, only
+when that task is one of the viewer's there, `tasks.is_mine`), and `tasks/oob.html` draws
+them, for `tasks/changed.html` and the pane's foot alike.
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their
@@ -133,7 +147,8 @@ CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
 uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
 uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list, in Chromium
 uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
-uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-15, PASS or FAIL per step
+uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
+uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-16, PASS or FAIL per step
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
 ```

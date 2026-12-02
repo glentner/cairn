@@ -1,0 +1,33 @@
+{# One task of a project's list and, where the viewer opened it, its subtasks beneath it, at any
+   depth: `steps`, from routes/projects.py's `branch_steps`, drawn by one loop with no recursion.
+   An `open` step starts the task's wrapper (`.task-branch`, what a drag moves and what its
+   chevron's answer replaces) and draws its row; a `shown` task then opens its kids
+   (`#kids-N`), each a branch of its own. A `close` step ends what its `open` began, and
+   under an open task's kids draws its "Add subtask…" row for whoever may change that task
+   (`data-add-subtask`, so `n` and quick-add pass it by for the section's own row). Indent
+   comes from the nesting (cairn.css), so the server sends no depth. Rows are never out of
+   band here; `branch_oob` puts the outermost wrapper out of band, for an answer that sends a
+   whole branch beside another piece. #}
+{% for step in steps %}
+{% if step.kind == "open" %}
+<div class="task-branch" id="branch-{{ step.task.id }}" data-task-id="{{ step.task.id }}"{% if loop.first and branch_oob %} hx-swap-oob="{{ branch_oob }}"{% endif %}>
+{% with task=step.task, is_open=step.shown, oob=False %}{% include "components/task_row.html" %}{% endwith %}
+{% if step.shown %}
+<div class="task-kids"><div class="task-kids__rows" id="kids-{{ step.task.id }}">
+{% endif %}
+{% else %}
+{% if step.shown %}
+</div>
+{% if can_edit(step.task.id, "task") %}
+<form class="add-task add-task--sub" data-add-subtask hx-post="/t/{{ step.task.id }}/subtasks" hx-vals='{"from": "branch"}'
+      hx-target="#kids-{{ step.task.id }}" hx-swap="beforeend"
+      hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+  <span class="add-task__plus" aria-hidden="true">+</span>
+  <input name="title" placeholder="Add subtask…" aria-label="New subtask of {{ step.task.title }}" autocomplete="off" required>
+</form>
+{% endif %}
+</div>
+{% endif %}
+</div>
+{% endif %}
+{% endfor %}

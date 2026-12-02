@@ -102,9 +102,10 @@ def listing(browser, project: int) -> str:
 
 
 def order(html: str, ids: dict[str, int]) -> list[str]:
-    """The titles of the rows a page draws, top to bottom."""
+    """The titles of the rows a page draws, top to bottom (by each row's id: a row's branch
+    carries its task id too)."""
     names = {task: title for title, task in ids.items()}
-    return [names[int(t)] for t in re.findall(r'data-task-id="(\d+)"', html) if int(t) in names]
+    return [names[int(t)] for t in re.findall(r'id="task-(\d+)"', html) if int(t) in names]
 
 
 def choose(browser, project: int, sort: str, route: str = "") -> str:

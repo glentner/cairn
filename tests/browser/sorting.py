@@ -248,7 +248,8 @@ _HEAD = """() => {
     x = track[1] + gap;
     return track;
   });
-  const items = [...head.children];
+  // A cell drawn as nothing (the chevrons' column, in a list with no subtasks) holds no track.
+  const items = [...head.children].filter((el) => getComputedStyle(el).display !== 'none');
   if (items.length !== tracks.length) return {tracks: tracks.length, items: items.length};
   const stolen = [];
   for (const dy of [-16, -8, 0, 8, 16]) {
@@ -339,7 +340,9 @@ _NUMBERS = """() => {
     x += parseFloat(width) + gap;
     return x - gap;
   });
-  return [...head.children].map((item, i) => [item, ends[i]])
+  // As in the head probe: a cell drawn as nothing holds no track.
+  return [...head.children].filter((el) => getComputedStyle(el).display !== 'none')
+    .map((item, i) => [item, ends[i]])
     .filter(([item]) => item.classList.contains('list__col--number'))
     .map(([item, end]) => {
       const sort = item.querySelector('.list__sort');
