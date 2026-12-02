@@ -35,7 +35,8 @@ src/cairn/
     │                   search (one function for the route and the MCP tool)
     ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
     ├── templates/      layouts/, components/ (one partial per component), and views
-    └── static/         cairn.css, cairn.js, vendored htmx and SortableJS; the mark (cairn.svg),
+    └── static/         cairn.css, cairn.js, palette.js (the search palette, Cmd/Ctrl+K), vendored
+                        htmx and SortableJS; the mark (cairn.svg),
                         icons/ (favicon and app icons), fonts/ (Nunito 800 and its OFL)
 ```
 
@@ -164,7 +165,8 @@ uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, 
 uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list, in Chromium
 uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
 uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
-uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-16, PASS or FAIL per step
+uv run python -m tests.browser.palette [--shots DIR]  # step 17, the search palette, in Chromium
+uv run python -m tests.browser.smoke [--shots DIR]    # every step, PASS or FAIL per step
 uv run python -m tests.bench.search                   # search's timings on a full-size database
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn

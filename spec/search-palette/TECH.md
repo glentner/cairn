@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/search-palette
 base: main
-current_phase: P3
+current_phase: P4
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -35,7 +35,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && git grep -qF '/palette' -- AGENTS.md && git grep -qF 'routes/palette.py' -- docs/architecture.md && uv run pytest && uv run pytest -p no:cacheprovider tests/test_palette.py::test_the_palette_shows_what_the_search_answers tests/test_palette.py::test_details_per_kind tests/test_palette.py::test_the_excerpt_shows_only_when_it_differs tests/test_palette.py::test_nothing_found_has_no_groups tests/test_palette.py::test_marks_follow_the_index_reading tests/test_palette.py::test_marks_stop_where_the_search_stops tests/test_palette.py::test_only_titles_and_excerpts_are_marked tests/test_palette.py::test_text_is_never_markup tests/test_palette.py::test_marks_are_elements_not_text tests/test_palette.py::test_more_ends_a_group_with_more tests/test_palette.py::test_one_kind_pages_with_its_cursor tests/test_palette.py::test_nothing_found_in_one_kind_has_no_group tests/test_palette.py::test_a_stale_page_token_is_a_bare_400 tests/test_palette.py::test_signed_out_is_401_not_a_redirect tests/test_palette.py::test_the_answer_is_never_cached tests/test_palette.py::test_the_api_still_refuses_a_session tests/test_search.py && uv run python -m tests.browser.smoke
 - id: P3
   name: Opening and closing the palette, everywhere
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -308,23 +308,23 @@ search and the MCP answer it as a person's `url`.
 **Goal:** On every app page, at every width, Cmd/Ctrl+K and a visible control open an empty
 palette with the hint; Esc, the chord or the close button close it, with focus back where it was.
 
-- [ ] `layouts/app.html`: the `#palette` dialog (PLAN § 2), and the top bar's control.
+- [x] `layouts/app.html`: the `#palette` dialog (PLAN § 2), and the top bar's control.
   `components/sidebar.html`: the sidebar's control. `components/task_detail.html`: the sheet
   bar's control, shown only where the pane is a full-screen sheet.
-- [ ] `static/js/palette.js`: the chord (capture phase, `navigator.platform`'s modifier,
+- [x] `static/js/palette.js`: the chord (capture phase, `navigator.platform`'s modifier,
   `preventDefault`, nothing more while another dialog is open), opening (the drawer closed first,
   focus remembered, empty, the hint, `showModal`, the box focused), closing (Esc, chord, button,
   backdrop; focus returned). `cairn.js`: expose the drawer's close if the palette needs it.
-- [ ] `assets.py`: `PALETTE`, in `SHELL`; `base.html`: its `<script defer>` after `cairn.js`.
-- [ ] `cairn.css`: a "Palette" section (wide card; full viewport below 720 px; safe areas; 16 px
+- [x] `assets.py`: `PALETTE`, in `SHELL`; `base.html`: its `<script defer>` after `cairn.js`.
+- [x] `cairn.css`: a "Palette" section (wide card; full viewport below 720 px; safe areas; 16 px
   box; 44 px targets); the controls at each width.
-- [ ] `tests/browser/palette.py` (PLAN § 2, "The smoke's palette step"): `PORT = 8797`, `seed`,
+- [x] `tests/browser/palette.py` (PLAN § 2, "The smoke's palette step"): `PORT = 8797`, `seed`,
   `palette(…)`, `main()`; `smoke.py`: import it, `PALETTE_PORT = 8797`, a `Smoke.step<N>` like
   `step14`, its line in the docstring's step and port lists. `AGENTS.md`: the
   `uv run python -m tests.browser.palette [--shots DIR]` command and 8797 in the smoke's ports;
   `README.md`'s smoke line and `docs/architecture.md`'s command block follow (`palette.js` in the
   map).
-- [ ] Labels this phase owes (each `  ok  <label>: <what>`; what each asserts):
+- [x] Labels this phase owes (each `  ok  <label>: <what>`; what each asserts):
   - `chord opens @wide`, `chord opens @phone`: `ControlOrMeta+k` from a list page opens
     `#palette`; the `role=combobox` box is focused and its value empty.
   - `chord in a field @wide`: with focus in a text field (quick add, or a comment box), the chord
@@ -359,7 +359,15 @@ palette with the hint; Esc, the chord or the close button close it, with focus b
     (`role=status`) reads `Search tasks, projects, people, teams and comments · ` plus `⌘K` when
     `navigator.platform` is Apple's, else `Ctrl+K`; no `role=option` shows.
   - `opens empty @wide`: type, close, reopen: the box is empty and the hint shows.
-- [ ] Then the goldens commit: the four `*-full` goldens rewritten (the shell's new markup), alone.
+- [x] Then the goldens commit: the four `*-full` goldens rewritten (the shell's new markup), alone.
+- **Build note (amendment):** the goldens commit rewrites ten goldens, not four: the six full
+  pages (`mine-full`, `project-list-full`, `team-full`, `person-full`, `task-full`,
+  `task-full-mine`) for the shell's dialog and controls, and the four pane fragments
+  (`add-home-mine`, `remove-home-mine`, `restore`, `restore-mine`) for the sheet bar's Search
+  control (PLAN § 5's risk on `task_detail.html`). Every hunk adds the palette's markup.
+  `cairn.js` is unchanged: opening closes an open drawer through its scrim, the drawer's own
+  close. On this branch the smoke runs the palette as step 16; the docs name it by module
+  and say "every step" where they counted steps.
 - **Verify:** the frontmatter's `verify:` (lint, format, spec ids, the docs greps, the port in
   `AGENTS.md` and the module, the suite, `tests/test_pwa.py` (the script is in `SHELL`) and the
   rights and goldens files, the frozen gate's P3 labels, the smoke last).

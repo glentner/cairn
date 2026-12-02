@@ -2,7 +2,9 @@
    "+ New project", admin and sign out. `nav` comes from page() on a full load. Links load the
    view with htmx (#view) and push the URL; cairn.js moves the highlight after each swap, and
    gives the mark's capstone the colour of the project in view (B17). Below ~1100 px (B18) it is
-   a drawer the top bar's mark opens, with its own close button (cairn.js → "The drawer"). #}
+   a drawer the top bar's mark opens, with its own close button (cairn.js → "The drawer").
+   Search opens the palette; it stays at the top as the sidebar scrolls (palette.js writes its
+   shortcut). #}
 {% set here = here or path %}
 <nav class="sidebar" id="sidebar" aria-label="Navigation">
   <div class="sidebar__top">
@@ -12,6 +14,9 @@
     </button>
   </div>
   {% if me %}
+  <button class="nav-item nav-item--button sidebar__search" type="button" aria-label="Search" data-open-palette>
+    <span class="emoji"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12.75 12.75L16.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span><span class="nav-item__label">Search</span><kbd data-palette-key></kbd>
+  </button>
   <a class="nav-item nav-item--me" href="/settings" data-nav="/settings" {% if here == "/settings" %}aria-current="page"{% endif %}>
     <span class="avatar {{ me.colour | colour }}">{{ me.display_name | initials }}</span>
     <span class="nav-item__label">{{ me.display_name }}</span>

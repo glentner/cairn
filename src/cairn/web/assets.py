@@ -32,6 +32,7 @@ HTMX = "/static/js/htmx.min.js?v=2.0.11"
 SORTABLE = "/static/js/Sortable.min.js?v=1.15.7"
 CSS = f"/static/css/cairn.css?v={VERSION}"
 JS = f"/static/js/cairn.js?v={VERSION}"
+PALETTE = f"/static/js/palette.js?v={VERSION}"
 
 ICONS = [
     "/static/icons/favicon.ico",
@@ -49,4 +50,4 @@ OFFLINE = "/offline"
 THEME_LIGHT = "#f6f5f3"
 THEME_DARK = "#161618"
 
-SHELL = [CSS, JS, HTMX, SORTABLE, "/static/fonts/nunito-800.woff2", *ICONS, OFFLINE]
+SHELL = [CSS, JS, PALETTE, HTMX, SORTABLE, "/static/fonts/nunito-800.woff2", *ICONS, OFFLINE]

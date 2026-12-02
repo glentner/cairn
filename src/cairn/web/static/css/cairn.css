@@ -1116,7 +1116,7 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
   box-shadow: var(--shadow-3);
 }
 .dialog[open] { animation: dialog-in var(--slow) var(--spring); }
-.dialog::backdrop {
+.dialog::backdrop, .palette::backdrop {
   background: rgba(0, 0, 0, 0.18);
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
@@ -1127,6 +1127,46 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
 }
 .dialog__card { padding: var(--s5); }
 .dialog fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+
+/* The search palette (palette.js): a card near the top on a wide screen, the whole screen on
+   a phone (Layout by width), the box at the top and the results scrolling inside it. Its
+   Search controls: the sidebar's stays in view as the sidebar scrolls; the top bar's, and a
+   phone sheet's, which covers the top bar. */
+.palette {
+  flex-direction: column;
+  width: min(40rem, 100% - 2rem);
+  max-height: 76vh;
+  margin: 12vh auto auto;
+  padding: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 0; border-radius: var(--r3);
+  box-shadow: var(--shadow-3);
+  overflow: hidden;
+}
+.palette[open] { display: flex; animation: dialog-in var(--slow) var(--spring); }
+.palette__bar {
+  display: flex; align-items: center; gap: var(--s2);
+  padding: var(--s2) var(--s2) var(--s2) var(--s4);
+  border-bottom: 1px solid var(--hairline);
+}
+input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
+.palette__all { align-self: flex-start; margin: var(--s2) var(--s2) 0; }
+.palette__all[hidden] { display: none; }
+.palette__status { margin: 0; padding: var(--s3) var(--s4); font-size: 14px; color: var(--ink-3); }
+.palette__status:empty { padding: 0; }
+.palette__results { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+.sidebar__search {
+  position: sticky; top: 0; z-index: 2;
+  flex: none;
+  margin-bottom: var(--s1);
+  color: var(--ink-3);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+.sidebar__search:hover { background: var(--surface); color: var(--ink); }
+.topbar__search { width: 44px; height: 44px; }
 
 .project-form__name { display: flex; gap: var(--s3); }
 .project-form__icon { flex: none; width: 76px; }
@@ -1835,7 +1875,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
    --keyboard (cairn.js) is how much of the page the on-screen keyboard covers. */
 
 /* Only narrower screens have these. */
-.topbar, .scrim, .sidebar__close, .detail__back, .fab { display: none; }
+.topbar, .scrim, .sidebar__close, .detail__back, .detail__search, .fab { display: none; }
 /* A row's assignee, due date and cells are its own columns on a wide screen. */
 .task-row__meta { display: contents; }
 .soft-table__actions { text-align: right; justify-content: flex-end; }
@@ -1975,6 +2015,17 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .detail__back svg { flex: none; width: 18px; height: 18px; }
   .detail__back-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .detail__back:active { background: var(--hover); }
+  .detail__search { display: inline-grid; }
+  .palette {
+    inset: 0;
+    width: 100%; height: 100dvh; max-width: none; max-height: none;
+    margin: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .palette[open] { animation: sheet-up var(--slow) var(--spring); }
   .fields__pair { flex-wrap: wrap; }
   .fields__pair input { flex: 1 1 8em; }
   .fields__pair input[type="time"] { width: auto; flex: 1 1 6em; }
