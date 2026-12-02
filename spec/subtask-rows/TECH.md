@@ -3,7 +3,7 @@ slug: subtask-rows
 title: Subtasks that expand in the list
 kind: feature
 appetite: big
-status: in_review
+status: blocked
 branch: feature/subtask-rows
 base: main
 current_phase: done
@@ -53,10 +53,10 @@ phases:
   hill: uphill
   verify: grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: 0881d32
+  last_reviewed_commit: d27177b
   verdict: changes-requested
-  blocked_reason: F1 depth-2 completed unpinned; F2 restore count unpinned; F3 My Tasks oob parent row
-  cycle: 1
+  blocked_reason: G1 My Tasks own row from a subtask line; G2 seeded
+  cycle: 2
 ---
 
 # TECH.md — Subtasks that expand in the list
