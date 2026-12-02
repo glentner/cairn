@@ -3,7 +3,7 @@ slug: mcp-field-tools
 title: Custom fields through the MCP and /api/v1
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/mcp-field-tools
 base: main
 current_phase: done

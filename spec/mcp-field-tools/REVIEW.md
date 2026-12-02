@@ -260,3 +260,8 @@ Each item survives the full suite (`mutants/sweep-full.log`):
   `field_ids` key that writes refuse, and the option `colour` schema that omits `null`. Fixing
   either changes the read shape, which this GOAL doesn't cover.
 - **The human gate** (`mcp.py`, cycles 1–3) needs the maintainer's sign-off before publish.
+
+## Human-gate sign-off (2026-12-01)
+
+The maintainer signed off on publishing after cycle 3's foreman verification. That covers the
+`mcp.py` triggers of cycles 1–3 and the deferral to `issues/field-ids-shared-names.md`.
