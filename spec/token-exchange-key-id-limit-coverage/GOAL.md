@@ -40,8 +40,11 @@ the suite go red, however large that limit is. The exchange's behaviour does not
 - **R2** — IF the exchange would refuse a right exchange from an address that has spent none of
   its own tries, because of wrong tries for the same key id made from other addresses, THEN
   `uv run pytest` SHALL fail, whatever number of such tries the refusal takes, and whether that
-  number counts wrong tries only or every try for the key id. Review checks this by planting such
-  a limit, one at a time, at 21, at 1,000 and at 1,000,000, and seeing the suite fail each time.
+  number counts wrong tries only, every try, or only the tries already refused for their address,
+  for any such limit kept the way Cairn keeps limits: a `RateLimit`, or state held on a `cairn`
+  module or on the app (amended 2026-12-01, see Clarifications). Review checks this by planting
+  such a limit, one at a time, at 21, at 1,000 and at 1,000,000, and seeing the suite fail each
+  time.
 - **R3** — WITH the exchange as it is on `main`, the profile's `verify` SHALL pass.
 - **R4** — The cycle SHALL change no file under `src/`; its diff against `main` touches tests,
   `spec/` and the seed's status only.
@@ -91,3 +94,9 @@ the suite go red, however large that limit is. The exchange's behaviour does not
 - `src/cairn/auth/` is a high-blast-radius path; this cycle only reads it.
 - In flight elsewhere (sort, groups, team field, subtask rows): this cycle touches none of the
   list page, `mcp.py`'s `list_tasks` or the migrations.
+
+- **Amendment (2026-12-01, ruled by the maintainer after review cycle 1):** R2's "whatever number"
+  could be read as "stored anywhere", and no finite test can close that. R2 now covers limits kept
+  the way Cairn keeps limits: a `RateLimit`, or state on a `cairn` module or on the app. It covers
+  three counting modes: wrong tries, every try, and refused tries. Storage elsewhere (a closure, a
+  class attribute, the framework's store, a database table) is out of scope.

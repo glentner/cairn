@@ -3,7 +3,7 @@ slug: token-exchange-key-id-limit-coverage
 title: The suite holds the token exchange to its per-address limit, at any size
 kind: test
 appetite: small
-status: in_review
+status: blocked
 branch: test/token-exchange-key-id-limit-coverage
 base: main
 current_phase: done
@@ -24,10 +24,10 @@ phases:
   hill: downhill
   verify: sh spec/token-exchange-key-id-limit-coverage/verify/gate.sh full
 review:
-  last_reviewed_commit: ''
-  verdict: none
-  blocked_reason: ''
-  cycle: 0
+  last_reviewed_commit: 9d57dbb
+  verdict: changes-requested
+  blocked_reason: F2 refused-tries count unseen; F3 clock; R2 amended
+  cycle: 1
 ---
 
 # TECH.md — The suite holds the token exchange to its per-address limit, at any size
