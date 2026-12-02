@@ -1,0 +1,276 @@
+diff --git a/docs/api.md b/docs/api.md
+index 47c42d4..f8d36cf 100644
+--- a/docs/api.md
++++ b/docs/api.md
+@@ -24,7 +24,7 @@ A wrong, unknown or revoked key, or a disabled account, gets the same 401. Twent
+ from one address within five minutes get that address a 429, whatever key it sends, until the
+ oldest of them are five minutes old. Only wrong tries count: a right exchange costs nothing,
+ and wrong tries from elsewhere never hold up a right key, so nothing anyone sends can lock a key
+-out. Revoking a key ends its tokens at once, and a new password ends every token. A browser's session cookie doesn't work here, and a token
++out. Wrong tries sent all at once meet the same limit as tries sent one at a time. Revoking a key ends its tokens at once, and a new password ends every token. A browser's session cookie doesn't work here, and a token
+ doesn't work on the web pages.
+ 
+ ## What you can see
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 7067a89..346524a 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -78,8 +78,9 @@ bodies are msgspec Structs in `cairn.web.api.schemas`, and `docs/api.md` is the
+ **The MCP (B20).** FastMCP's streamable-HTTP app is mounted at `/mcp` in the same Litestar
+ app (`cairn.web.mcp`), stateless and answering JSON, its session manager run inside Cairn's
+ lifespan. Every request carries the API key itself (`Bearer ck_<id>.<secret>`), checked like
+-the token exchange before any MCP; wrong keys count against `/mcp`'s own limit, per address,
+-as at the exchange. Each tool calls the same functions as `/api/v1` (`api.read`, `api.write`,
++the token exchange before any MCP; only wrong keys count against `/mcp`'s own limit, per address,
++as at the exchange: a right key costs nothing, and a burst of wrong keys meets the same limit as
++keys sent one at a time (`docs/mcp.md` says how). Each tool calls the same functions as `/api/v1` (`api.read`, `api.write`,
+ `api.attachments`, `api.fields`) as the key's owner, so visibility and `can_edit` decide and
+ changes log `via_api`. `/mcp` is outside CSRF and the session auth; `docs/mcp.md` is its guide.
+ 
+diff --git a/docs/deploy.md b/docs/deploy.md
+index 3d74e76..5ef0cf4 100644
+--- a/docs/deploy.md
++++ b/docs/deploy.md
+@@ -53,8 +53,10 @@ needs caching; Cloudflare's defaults leave HTML alone.
+ 
+ ### The client's address
+ 
+-Sign-in, doors, API tokens and wrong keys at `/mcp` are rate-limited per client address (and
+-sign-in per account too). Cairn reads the address itself (`cairn serve` turns uvicorn's own forwarded-header rewrite
++Sign-in, doors, and wrong keys at the token exchange and at `/mcp` are rate-limited per client
++address (and sign-in per account too). At the token exchange and `/mcp` only wrong keys count: a
++right key costs nothing, and wrong keys sent all at once meet the same limit as keys sent one
++at a time. Cairn reads the address itself (`cairn serve` turns uvicorn's own forwarded-header rewrite
+ off): when the connection comes from a trusted proxy (`CAIRN_TRUSTED_PROXIES`) it believes
+ `CF-Connecting-IP` (`CAIRN_CLIENT_IP_HEADER`); from anyone else it uses the peer's address.
+ 
+@@ -84,8 +86,8 @@ publish port 8000 on the host, `*` is no longer fine: use the subnet.
+ **If the origin is open,** Cairn still works, but anyone who reaches the server directly can
+ send a different `CF-Connecting-IP` with every attempt, so the per-address limits can be
+ dodged. The per-account sign-in limit still holds (ten tries per person per five minutes,
+-however the name is typed), so passwords can't be guessed quickly; the door and token limits,
+-which are per address, are the ones that weaken.
++however the name is typed), so passwords can't be guessed quickly; the door, token-exchange and
++`/mcp` limits, which are per address, are the ones that weaken.
+ 
+ ## 4. The first admin
+ 
+diff --git a/docs/mcp.md b/docs/mcp.md
+index aaed5d0..b8351cb 100644
+--- a/docs/mcp.md
++++ b/docs/mcp.md
+@@ -20,8 +20,9 @@ There is no token to trade and nothing to refresh: the key itself is checked on
+ so revoking it takes effect on the next one (and walking a password-reset door revokes all of
+ a person's keys). A missing, wrong or revoked key, or a disabled account, gets a `401`
+ before any MCP is spoken; twenty wrong keys from one address within five minutes get that
+-address a `429` for a few minutes. Only wrong keys count, so a client with the right key is
+-never slowed, and nothing anyone sends can lock a key out.
++address a `429` for a few minutes. Only wrong keys count, per address: the right key costs
++nothing (though from an address at its limit it waits too), and nothing anyone sends can lock a
++key out. Wrong keys sent all at once meet the same limit as keys sent one at a time.
+ 
+ A client's configuration, in the usual JSON shape (the key here is made up):
+ 
+diff --git a/src/cairn/auth/limits.py b/src/cairn/auth/limits.py
+index 2cba24e..b27389d 100644
+--- a/src/cairn/auth/limits.py
++++ b/src/cairn/auth/limits.py
+@@ -21,7 +21,8 @@ class RateLimit:
+         self._swept = time.monotonic()
+ 
+     def allow(self, key: str) -> bool:
+-        """Record an attempt for `key`; False once it has had too many in the window."""
++        """Record an attempt for `key`; False, recording nothing, once it has had too many in
++        the window, so a refused try never lengthens the wait."""
+         now = time.monotonic()
+         with self._lock:
+             if now - self._swept > self.seconds:
+@@ -34,18 +35,10 @@ class RateLimit:
+             seen.append(now)
+             return True
+ 
+-    def blocked(self, key: str) -> bool:
+-        """Whether `key` has had too many attempts in the window, without recording one: for
+-        `/mcp`, where every request carries the key, so only failures are counted."""
+-        now = time.monotonic()
+-        with self._lock:
+-            seen = self._seen.get(key)
+-            return bool(seen) and sum(now - t <= self.seconds for t in seen) >= self.attempts
+-
+     def forgive(self, key: str) -> None:
+         """Take back the newest attempt for `key`: a slot reserved with `allow()` before
+-        checking a secret, returned when the secret was right. Reserving first keeps
+-        concurrent requests from slipping past the limit between the check and the record."""
++        checking a secret, returned when the secret was right. Reserving first holds a burst of
++        concurrent wrong secrets to the same limit as wrong secrets sent one at a time."""
+         with self._lock:
+             seen = self._seen.get(key)
+             if seen:
+@@ -77,8 +70,10 @@ ACCOUNT = RateLimit(attempts=10, seconds=300)  # per person signed in as (else n
+ DOORS = RateLimit(attempts=10, seconds=300)
+ # Wrong API keys, per address: TOKENS at the token exchange, MCP at /mcp, apart so a miss at one
+ # never spends the other's tries. Only misses count (a right key costs nothing, and a standing
+-# /mcp connection sends its key on every request), and there's no per-key-id limit: a key's
+-# secret is 256 random bits, so such a limit would protect nothing and would let anyone who
+-# knows an id lock the real key out.
++# /mcp connection sends its key on every request). Each reserves a try before it checks the key
++# and hands it back for a right one, so a burst of wrong keys sent at once meets the same limit
++# as wrong keys sent one at a time. There's no per-key-id limit: a key's secret is 256 random
++# bits, so such a limit would protect nothing and would let anyone who knows an id lock the
++# real key out.
+ TOKENS = RateLimit(attempts=20, seconds=300)
+ MCP = RateLimit(attempts=20, seconds=300)
+diff --git a/tests/test_form_limits.py b/tests/test_form_limits.py
+new file mode 100644
+index 0000000..c63552e
+--- /dev/null
++++ b/tests/test_form_limits.py
+@@ -0,0 +1,148 @@
++"""The forms' limits: sign-in per address, sign-in per account, and doors per address.
++
++As in `test_token_limits.py`, these tests trust any proxy and send `X-Forwarded-For`, so two
++addresses are really two, and the numbers are written out as the docs state them, never read
++back from `limits`. The window is driven by a stand-in for the limits' clock. The token
++exchange's limit is pinned in `test_token_limits.py`, and `/mcp`'s in `test_mcp.py`.
++"""
++
++from __future__ import annotations
++
++import time
++
++import pytest
++
++from cairn.auth import limits, passwords
++from cairn.auth.limits import RateLimit
++from cairn.db import users
++from tests.conftest import make_settings
++from tests.test_projects import PASSWORD
++
++A = {"x-forwarded-for": "192.0.2.10"}
++B = {"x-forwarded-for": "198.51.100.20"}
++SLOW_DOWN = "Too many tries from here. Wait a few minutes, then try again."
++
++TRIES = 10  # per address (sign-in, doors) or per account, within the window, before a refusal
++WINDOW = 300  # seconds; a try leaves the window once it is more than this old
++
++
++@pytest.fixture
++def settings(tmp_path):
++    """Believe `X-Forwarded-For` from the test client, so each test can pick its address."""
++    return make_settings(tmp_path / "data", trusted_proxies="*")
++
++
++class Clock:
++    """Stands in for the `time` module inside `cairn.auth.limits` only."""
++
++    def __init__(self) -> None:
++        self.start = float(int(time.monotonic()))
++        self.now = self.start
++
++    def monotonic(self) -> float:
++        return self.now
++
++    def at(self, seconds: float) -> None:
++        self.now = self.start + seconds
++
++
++@pytest.fixture
++def clock(monkeypatch) -> Clock:
++    fake = Clock()
++    monkeypatch.setattr(limits, "time", fake)
++    return fake
++
++
++@pytest.fixture
++def ada(client):
++    with client.app.state.db.write() as conn:
++        users.create(
++            conn,
++            username="ada",
++            display_name="Ada Example",
++            email="ada@example.org",
++            password_hash=passwords.hash_password(PASSWORD),
++        )
++    return "ada"
++
++
++def sign_in(browser, login: str, password: str, address: dict):
++    data = {"login": login, "password": password}
++    return browser.post("/login", data, headers=address, follow_redirects=False)
++
++
++def door(browser, n: int, address: dict):
++    """A try at a door that doesn't exist: it counts, and the door limit is all it meets."""
++    data = {"email": "x@example.org", "code": "12345678"}
++    return browser.post(f"/door/no-such-door-{n}", data, headers=address)
++
++
++def refused(response) -> bool:
++    return response.status_code == 429 and SLOW_DOWN in response.text
++
++
++# The limiter's surface --------------------------------------------------------------------
++
++
++def test_the_limiter_offers_one_way_to_count_tries():
++    """Record a try with `allow()`, hand a right one back with `forgive()`; nothing else to
++    pick up by mistake. `reset()` and `len()` are there for the tests."""
++    public = {name for name in vars(RateLimit) if not name.startswith("_")}
++    assert public == {"allow", "forgive", "reset"}
++
++
++# Sign-in, per address -----------------------------------------------------------------------
++
++
++def test_ten_sign_ins_from_one_address_then_it_waits(browser):
++    for n in range(TRIES):  # a different name each time, so no account reaches its limit
++        assert sign_in(browser, f"nobody{n}", "x", A).status_code == 400
++    assert refused(sign_in(browser, "nobody-else", "x", A))
++    assert sign_in(browser, "nobody-else", "x", B).status_code == 400
++
++
++def test_the_sign_in_stop_holds_five_minutes_and_lifts_just_after(browser, clock):
++    for n in range(TRIES):
++        sign_in(browser, f"nobody{n}", "x", A)
++    clock.at(WINDOW)
++    assert refused(sign_in(browser, "nobody-else", "x", A))
++    clock.at(WINDOW + 0.5)
++    assert sign_in(browser, "nobody-else", "x", A).status_code == 400
++
++
++# Sign-in, per account -----------------------------------------------------------------------
++
++
++def test_ten_wrong_passwords_stop_an_account_from_every_address(browser, ada):
++    for n in range(TRIES):
++        address = {"x-forwarded-for": f"203.0.113.{n + 1}"}
++        assert sign_in(browser, ada, "not the password", address).status_code == 400
++    assert refused(sign_in(browser, ada, PASSWORD, B))
++
++
++def test_the_account_stop_holds_five_minutes_and_lifts_just_after(browser, ada, clock):
++    for n in range(TRIES):
++        sign_in(browser, ada, "not the password", {"x-forwarded-for": f"203.0.113.{n + 1}"})
++    clock.at(WINDOW)
++    assert refused(sign_in(browser, ada, PASSWORD, B))
++    clock.at(WINDOW + 0.5)
++    assert sign_in(browser, ada, PASSWORD, B).status_code in (302, 303)
++
++
++# Doors, per address -------------------------------------------------------------------------
++
++
++def test_ten_door_tries_from_one_address_then_it_waits(browser):
++    for n in range(TRIES):
++        assert door(browser, n, A).status_code == 403
++    assert refused(door(browser, TRIES, A))
++    assert door(browser, TRIES, B).status_code == 403
++
++
++def test_the_door_stop_holds_five_minutes_and_lifts_just_after(browser, clock):
++    for n in range(TRIES):
++        door(browser, n, A)
++    clock.at(WINDOW)
++    assert refused(door(browser, TRIES, A))
++    clock.at(WINDOW + 0.5)
++    assert door(browser, TRIES, A).status_code == 403

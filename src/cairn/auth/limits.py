@@ -21,7 +21,8 @@ class RateLimit:
         self._swept = time.monotonic()
 
     def allow(self, key: str) -> bool:
-        """Record an attempt for `key`; False once it has had too many in the window."""
+        """Record an attempt for `key`; False, recording nothing, once it has had too many in
+        the window, so a refused try never lengthens the wait."""
         now = time.monotonic()
         with self._lock:
             if now - self._swept > self.seconds:
@@ -34,18 +35,10 @@ class RateLimit:
             seen.append(now)
             return True
 
-    def blocked(self, key: str) -> bool:
-        """Whether `key` has had too many attempts in the window, without recording one: for
-        `/mcp`, where every request carries the key, so only failures are counted."""
-        now = time.monotonic()
-        with self._lock:
-            seen = self._seen.get(key)
-            return bool(seen) and sum(now - t <= self.seconds for t in seen) >= self.attempts
-
     def forgive(self, key: str) -> None:
         """Take back the newest attempt for `key`: a slot reserved with `allow()` before
-        checking a secret, returned when the secret was right. Reserving first keeps
-        concurrent requests from slipping past the limit between the check and the record."""
+        checking a secret, returned when the secret was right. Reserving first holds a burst of
+        concurrent wrong secrets to the same limit as wrong secrets sent one at a time."""
         with self._lock:
             seen = self._seen.get(key)
             if seen:
@@ -77,8 +70,10 @@ ACCOUNT = RateLimit(attempts=10, seconds=300)  # per person signed in as (else n
 DOORS = RateLimit(attempts=10, seconds=300)
 # Wrong API keys, per address: TOKENS at the token exchange, MCP at /mcp, apart so a miss at one
 # never spends the other's tries. Only misses count (a right key costs nothing, and a standing
-# /mcp connection sends its key on every request), and there's no per-key-id limit: a key's
-# secret is 256 random bits, so such a limit would protect nothing and would let anyone who
-# knows an id lock the real key out.
+# /mcp connection sends its key on every request). Each reserves a try before it checks the key
+# and hands it back for a right one, so a burst of wrong keys sent at once meets the same limit
+# as wrong keys sent one at a time. There's no per-key-id limit: a key's secret is 256 random
+# bits, so such a limit would protect nothing and would let anyone who knows an id lock the
+# real key out.
 TOKENS = RateLimit(attempts=20, seconds=300)
 MCP = RateLimit(attempts=20, seconds=300)
