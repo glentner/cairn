@@ -3,9 +3,42 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** 654a7cb  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
+- **Reviewed commit:** 08c7ad1  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
 - **Verdict:** changes-requested
-- **Cycle:** 3 of ≤3, scoped (cycle 2 at ece0de7 and cycle 1 at ad63102, below)
+- **Cycle:** 4, a scoped quick check after the last cycle (cycles 3, 2 and 1 below)
+
+## Review cycle 4 (a scoped quick check)
+
+Chosen by the foreman under the maintainer's prior authorization, after remediation 3 (08c7ad1).
+The evidence is in the worktree's gitignored `.local/review4/`.
+
+- **Gate:** green. ruff passes; pytest runs 865 tests with no failures; the smoke passes all 14
+  steps; the bench's worst max is 122.9 ms.
+- **H1 passes:** a 600 KB MCP query takes 6.2 ms (was 780 ms); every other size-driven path is
+  under 10 ms.
+- **H3 passes:** "Revenue forecast" ranks first for `rev review`, through the route and the MCP,
+  tasks and teams. Keeping a word another starts changes no match set in 1,500 fuzzed queries
+  across five kinds, and every changed ranking matches `docs/api.md`'s rule.
+- **H5 and Q13 pass.** A cut word's phrase matches Q12's text in 4,000 random queries; plain
+  queries match Q10 in 4,000.
+- **Mutants:** 113, with 111 killed: one equivalent (as before) and I2.
+
+### [HIGH/CONFIRMED] I1: a chain of prefixes passes R9's 200 ms
+
+- **Where:** `src/cairn/db/search.py`. Q12 keeps every word another starts, and each kept word
+  enters every tier statement up to three times.
+- **Failure scenario:** `w wéj wéjo f feg fege fegef fegefa`, the prefixes of the bench's two
+  commonest words, eight tokens, takes up to 215 ms for the searcher who sees nothing, grouped.
+  Dropping the words another starts gives the same matches in about 120 ms. The bench has no
+  such row, so the gate passed.
+- **Routing:** match by the words no other starts, which finds the same rows, and keep every word
+  only where R5's order needs it, the title tier. Add prefix-chain rows to the bench.
+
+### [LOW] I2: scrubbing before the cut would go unseen
+
+- The mutant that scrubs the whole query before the 1,024-character cut gives the same output for
+  every input and costs 89 ms per 16 MB, below what the timing test sees. The code scrubs after
+  the cut. Not routed.
 
 ## Review cycle 3
 
