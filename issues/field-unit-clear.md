@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:field-unit-clear
 kind: fix
 appetite: small
 lane: public
