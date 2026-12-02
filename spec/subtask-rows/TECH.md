@@ -25,7 +25,7 @@ phases:
   hammerable: false
   hill: uphill
   attempts: 2
-  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke
+  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke
 - id: P2
   name: Working in subtask rows
   status: done
@@ -39,7 +39,7 @@ phases:
   hammerable: false
   hill: uphill
   attempts: 2
-  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke
+  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke
 - id: P3
   name: The phone, the keyboard and the smoke
   status: done
@@ -51,7 +51,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke
+  verify: grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: d27177b
   verdict: changes-requested
@@ -289,6 +289,18 @@ code+state commit.
    amendment 7, ran once on the final tree: ruff, the format check, the wrapper, P1's and P2's
    named selections together, the suite (876 tests) and the smoke's 16 steps, under the
    shared lock.
+9. **(2026-12-02, integration on main) The goldens gate as frozen.** The branch was rebased
+   onto `main` (`aa1ae65`), which now holds list-sort and section-groups, so the stacked-base
+   wrapper (amendments 1 and 4) has done its job: every phase's `verify:`, in the frontmatter
+   (through `set_phase.py --verify-file`) and in its body, runs
+   `uv run python -I spec/subtask-rows/verify/goldens.py --expanded` again, exactly as the plan
+   froze it, and `spec/subtask-rows/remediation/stacked-base.py` is removed. Its base is
+   `git merge-base HEAD origin/main`, `aa1ae65`; on the rebased tree it prints every `ok`
+   (`ok base aa1ae659ff94`). Nothing else moved under the branch: ruff,
+   the format check and the suite (880 tests, none failing, including section-groups'
+   `tests/test_group_view.py`) are green on this base with no change, so no integration fix
+   was needed and no golden changed. The smoke ran with the cycle-2 remediation's gate on
+   the final tree (amendment 10).
 
 ---
 
@@ -348,7 +360,7 @@ for that person; one walk and one settle per page and per expansion.
 - [x] *Review cycle 1, F1 (amendment 7):* `tests/test_subtask_rows.py` pins "Show completed"
       off at depth 2 and below, and under a completed first-level subtask, in the page and the
       chevron's answer, with "Show completed" on bringing them back.
-- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke`
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke`
   (retuned in review cycle 1's remediation, amendment 7)
 - **Touches:** `src/cairn/db/views.py`, `src/cairn/db/tasks.py`, `src/cairn/web/routes/projects.py`,
   `src/cairn/web/routes/views.py`, `src/cairn/web/routes/tasks.py`, the four templates,
@@ -390,7 +402,7 @@ the parent.
       `tasks.is_mine` says the parent is the viewer's there (assigned, or a team's they are in,
       and visible); the task's own row is unchanged. Pinned from the row and the pane, both
       ways in; `docs/architecture.md`'s out-of-band sentence says so.
-- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke`
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke`
   (retuned in review cycle 1's remediation, amendment 7)
 - **Touches:** `src/cairn/web/routes/tasks.py`, `src/cairn/web/routes/attachments.py`, the
   templates above, `static/css/cairn.css`, `tests/`, `docs/architecture.md`.
@@ -441,7 +453,7 @@ screenshots exist.
       entry. None is planned. *Done (P3):* the walk found no deferral of this cycle's work; P3
       found one pre-existing defect, filed as `issues/row-controls-push-url.md` with its
       `ROADMAP.md` entry (amendment 6).
-- **Verify:** `grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke`
+- **Verify:** `grep -q 'subtasks' tests/browser/smoke.py && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && uv run ruff check . && uv run ruff format --check . && env -u CAIRN_GOLDEN uv run pytest && uv run python -m tests.browser.smoke`
   (the profile's full verify, with the goldens gate).
 - **Touches:** `static/css/cairn.css`, `tests/browser/subtasks.py`, `tests/browser/smoke.py`,
   `AGENTS.md`, `README.md`.
