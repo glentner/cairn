@@ -3,7 +3,7 @@ slug: mcp-limit-literal-coverage
 title: The suite holds /mcp's limit to the numbers its docs state
 kind: test
 appetite: small
-status: in_review
+status: done
 branch: test/mcp-limit-literal-coverage
 base: main
 current_phase: done
