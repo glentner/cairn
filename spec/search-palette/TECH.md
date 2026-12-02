@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/search-palette
 base: main
-current_phase: P5
+current_phase: P6
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -66,7 +66,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && uv run pytest && uv run pytest -p no:cacheprovider tests/test_palette.py tests/test_people.py tests/test_pwa.py && uv run python -I spec/search-palette/verify/palette_checks.py P4 && uv run python -m tests.browser.smoke
 - id: P5
   name: A comment result lands on its comment
-  status: pending
+  status: done
   satisfies:
   - R10
   depends_on:
@@ -474,10 +474,10 @@ tap open one at its URL with history pushed; a failure says so and tries again.
 **Goal:** `/t/<task>#comment-<id>`, opened from the palette or loaded directly, shows the comment in
 the pane's view with a mark the others don't carry, until the pane shows another task.
 
-- [ ] `cairn.js`: the mark keeper (PLAN § 2, "The comment anchor"), from `htmx.onLoad` and
+- [x] `cairn.js`: the mark keeper (PLAN § 2, "The comment anchor"), from `htmx.onLoad` and
   `htmx:afterSettle`. `cairn.css`: `.comment--target` (visible in both schemes) and the phone's
   `scroll-margin-top` under the sheet's bar.
-- [ ] Labels this phase owes:
+- [x] Labels this phase owes:
   - `comment in view @wide`, `comment in view @phone`: opened from the palette, the target
     comment's top is inside the pane's visible rectangle and below the sheet's sticky bar on the
     phone (the seeded task has enough comments that the target is out of view at the top).
@@ -490,6 +490,10 @@ the pane's view with a mark the others don't carry, until the pane shows another
   - `mark ends with task @wide`: opening another task in the pane leaves no comment marked.
   - `deleted comment @wide`: loading `/t/<task>#comment-<deleted id>` opens the task's pane, no
     comment marked, no page error and no toast.
+- **Build note (amendment):** the mark keeper remembers nothing: each run reads the pair from
+  the URL and marks the comment only while the pane shows that task. The URL moves on whenever
+  the pane opens another task, so "forgotten when the pane shows another task" holds without a
+  stored pair.
 - **Verify:** the frontmatter's `verify:` (lint, format, spec ids, the suite, the frozen gate's
   P3–P5 labels, the smoke last).
 - **Touches:** `src/cairn/web/static/js/cairn.js`, `src/cairn/web/static/css/cairn.css`,

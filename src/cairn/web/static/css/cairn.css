@@ -1575,6 +1575,11 @@ input.option-row__label:hover { background: var(--hover); }
 
 .comments__list { list-style: none; margin: 0; padding: 0; }
 .comment { padding: var(--s2) 0; border-bottom: 1px solid var(--hairline); }
+/* The comment a link named (cairn.js, markComment): tinted, with the accent's rule. */
+.comment--target {
+  margin-inline: calc(-1 * var(--s2)); padding-inline: var(--s2);
+  background: var(--selected); box-shadow: inset 3px 0 var(--accent); border-radius: 4px;
+}
 .comment__head { display: flex; align-items: center; gap: var(--s2); font-size: 13px; }
 .comment__edit { margin-left: auto; }
 .comment__edit, .comment__delete { opacity: 0.5; }
@@ -2029,6 +2034,8 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
     border-bottom: 1px solid var(--hairline);
   }
   .detail__bar .grow, .detail__close { display: none; }
+  /* A comment scrolled to stops below the sheet's sticky bar (44 px of controls and padding). */
+  .pane .comment { scroll-margin-top: calc(44px + var(--s2) * 3 + env(safe-area-inset-top)); }
   .detail__back {
     display: inline-flex; align-items: center; gap: 2px;
     min-width: 0; max-width: 55%; min-height: 44px;

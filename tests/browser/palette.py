@@ -271,6 +271,8 @@ def palette(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     going_there_at_wide(page_in(wide["ada"]), world, ok)
     when_search_fails(page_in(wide["bo"]), states["bo"], world, ok)
     results_on_the_phone(page_in(phone["bo"]), page_in(phone["ada"]), world, ok, shots)
+    comments_at_wide(page_in(wide["ada"]), world, ok, errors)
+    comments_on_the_phone(page_in(phone["bo"]), world, ok, shots)
 
     for context in (*wide.values(), *phone.values()):
         context.close()
@@ -804,6 +806,103 @@ def results_on_the_phone(page: Page, ada: Page, world: SimpleNamespace, ok, shot
         assert rows.nth(index).bounding_box()["height"] >= 44
     expect(ada.locator("#view")).to_contain_text("Not on a team.")
     ok("person page @phone", "a person result opens their page: name, teams, rows, no sideways")
+
+
+_TARGET = """(id) => {
+  const comment = document.getElementById(id).getBoundingClientRect();
+  const pane = document.getElementById('pane').getBoundingClientRect();
+  const bar = document.querySelector('#pane .detail__bar').getBoundingClientRect();
+  const sticky = getComputedStyle(document.querySelector('#pane .detail__bar')).position
+    === 'sticky';
+  const top = Math.max(pane.top, 0, sticky ? bar.bottom : 0);
+  return [comment.top, top, Math.min(pane.bottom, innerHeight)];
+}"""
+
+
+def marked(page: Page) -> list[str]:
+    return page.locator(".comment--target").evaluate_all("els => els.map((e) => e.id)")
+
+
+def lands(page: Page, world: SimpleNamespace, where: str) -> None:
+    """The pane shows the call for papers with Bo's quokka comment marked, and in view."""
+    target = f"comment-{world.quokka}"
+    expect(page.locator(f"#pane [data-task-id='{world.call}']")).to_have_count(1)
+    expect(page.locator(".comment--target")).to_have_count(1)
+    assert marked(page) == [target], marked(page)
+    page.wait_for_timeout(300)  # htmx's scroll, after the settle
+    top, above, below = page.evaluate(_TARGET, target)
+    assert above - 1 <= top < below, (where, top, above, below)
+
+
+def by_palette(page: Page, text: str) -> None:
+    chord(page)
+    opened(page)
+    search(page, text)
+    page.keyboard.press("Enter")
+    closed(page)
+    settle(page)
+
+
+def comments_at_wide(page: Page, world: SimpleNamespace, ok, errors: list[str]) -> None:
+    page.goto("/")
+    settle(page)
+    by_palette(page, "quokka")
+    page.wait_for_function(f"location.hash === '#comment-{world.quokka}'")
+    lands(page, world, "wide")
+    ok("comment in view @wide", "opened from the palette, the comment is in the pane's view")
+
+    page.goto(f"/t/{world.call}#comment-{world.quokka}")
+    settle(page)
+    lands(page, world, "wide, loaded")
+    ok("comment in view on load @wide", "loaded by its URL, the comment is in the pane's view")
+
+    colour = "(e) => getComputedStyle(e).backgroundColor"
+    target = page.locator(f"#comment-{world.quokka}").evaluate(colour)
+    other = page.locator(".comment:not(.comment--target)").first.evaluate(colour)
+    assert target != other, (target, other)
+    ok("one comment marked @wide", "exactly the target carries the mark, and it shows")
+
+    before = page.locator("#pane .comment").count()
+    page.fill("#pane .comment-form textarea", "Catering confirmed by phone")
+    page.locator("#pane .comment-form button[type=submit]").click()
+    expect(page.locator("#pane .comment")).to_have_count(before + 1)
+    settle(page)
+    assert marked(page) == [f"comment-{world.quokka}"], marked(page)
+    ok("mark kept on redraw @wide", "a comment added redraws the list; the mark stays put")
+
+    by_palette(page, "finished poster")
+    expect(page.locator(f"#pane [data-task-id='{world.poster}']")).to_have_count(1)
+    assert marked(page) == []
+    by_palette(page, "draft the call")
+    expect(page.locator(f"#pane [data-task-id='{world.call}']")).to_have_count(1)
+    assert page.evaluate("location.hash") == "" and marked(page) == []
+    ok("mark ends with task @wide", "another task in the pane, then the same task again: unmarked")
+
+    page.goto(f"/t/{world.call}#comment-{world.walrus}")
+    settle(page)
+    expect(page.locator(f"#pane [data-task-id='{world.call}']")).to_have_count(1)
+    page.wait_for_timeout(300)
+    assert marked(page) == [] and not errors, errors
+    assert not page.evaluate("document.getElementById('toast').matches(':popover-open')")
+    ok("deleted comment @wide", "a deleted comment's link opens its task: nothing marked, no error")
+
+
+def comments_on_the_phone(page: Page, world: SimpleNamespace, ok, shots) -> None:
+    page.goto("/")
+    settle(page)
+    control(page).tap()
+    opened(page)
+    search(page, "quokka")
+    page.locator("#palette-results [role=option]").first.tap()
+    closed(page)
+    settle(page)
+    lands(page, world, "phone")
+    step10.shoot(page, shots, "palette-phone-comment")
+    ok("comment in view @phone", "opened from the palette, below the sheet's bar")
+    page.goto(f"/t/{world.call}#comment-{world.quokka}")
+    settle(page)
+    lands(page, world, "phone, loaded")
+    ok("comment in view on load @phone", "loaded by its URL, below the sheet's bar")
 
 
 def main() -> int:
