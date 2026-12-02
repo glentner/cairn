@@ -218,6 +218,11 @@ never remove the old entry. Skills and templates cite this list and never copy i
   migration is never edited. A migration that would drop or rewrite stored data needs its own
   backup step, besides the automatic backup `migrate.py` takes before migrating a database that
   holds data (keep that backup).
+  A table other tables reference is never rebuilt in a migration, because foreign keys can't be
+  turned off inside its transaction. A CHECK that only widens is edited in place in
+  `sqlite_schema` under `PRAGMA writable_schema`, guarded so the migration fails unless the edit
+  landed, and followed in the same file by DDL that re-parses the schema and bumps its cookie:
+  `007_team_field.sql` is the example, and says why.
 - **Schema conventions** are stated once, in `001_initial.sql`'s header: `STRICT` tables,
   `INTEGER PRIMARY KEY`, instants as UTC text `YYYY-MM-DDTHH:MM:SSZ` (`cairn.db.now()`), dates
   `YYYY-MM-DD`. One representation per kind of value.

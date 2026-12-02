@@ -32,6 +32,8 @@ def field_value(fld: Field, value: Value | None) -> Any:
             return {"id": value.option["id"], "label": value.option["label"]}
         case "person":
             return {"id": value.person["id"], "name": value.person["display_name"]}
+        case "team":
+            return {"id": value.team["id"], "name": value.team["name"]} if value.team else None
     return value.text  # text, date ('YYYY-MM-DD'), datetime ('YYYY-MM-DDTHH:MM')
 
 

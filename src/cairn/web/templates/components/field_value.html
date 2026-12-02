@@ -1,7 +1,8 @@
 {# One task's value for one field, as a list cell shows it (`where` "row") or the pane does
    ("pane"). Text and numbers edit inline; a row's dates show relative words and open the
    browser's picker, the pane's are the plain inputs; selects and people open the popover
-   beside this element (components/field_cell.html). Needs `task_id`, `field`, `value`
+   beside this element (components/field_cell.html). A team shows as its pill, the markup the
+   owning team's view-only pill uses (components/team_field.html). Needs `task_id`, `field`, `value`
    (a fields.Value or none) and `where`; `value_oob` sends it out of band (fields/changed.html).
    For someone who can't change the task (B19, `can_edit(…, "task")`), the same value as plain
    text: no input, no picker button, no clear. #}
@@ -23,6 +24,7 @@
     {% if value.options | length > most %}<span class="pill pill--more" title="{{ value.options[most:] | map(attribute='label') | join(', ') }}">+{{ value.options | length - most }}</span>{% endif %}
   {% elif field.type == "person" and value.person %}<span class="avatar avatar--sm {{ value.person.colour | colour }}">{{ value.person.display_name | initials }}</span>
     <span class="fval__name" title="{{ value.person.display_name }}">{{ value.person.display_name.split()[0] if row else value.person.display_name }}</span>
+  {% elif field.type == "team" and value.team %}<span class="pill {{ value.team.colour | colour }}" title="{{ value.team.name }}">{{ value.team.name }}</span>
   {% else %}<span class="fval__empty">{{ empty_mark }}</span>
   {% endif %}
 {% elif field.type == "text" %}
@@ -63,6 +65,8 @@
   {% elif field.type == "person" and value and value.person %}
     <span class="avatar avatar--sm {{ value.person.colour | colour }}">{{ value.person.display_name | initials }}</span>
     <span class="fval__name" title="{{ value.person.display_name }}">{{ value.person.display_name.split()[0] if row else value.person.display_name }}</span>
+  {% elif field.type == "team" and value and value.team %}
+    <span class="pill {{ value.team.colour | colour }}" title="{{ value.team.name }}">{{ value.team.name }}</span>
   {% else %}
     <span class="fval__empty">{{ empty_mark }}</span>
   {% endif %}

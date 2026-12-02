@@ -106,10 +106,12 @@ A task carries `id`, `title`, `notes` (Markdown), `parent_id`, `assignee` and `t
 `fields: {name: value}` with `field_ids: {name: id}`. In a project's list, `section_id` and
 `section` are its place there, and `fields` are that project's columns; elsewhere they are the
 columns of every home you can see. A select's value is `{id, label}` (a list for multi
-select), a person's `{id, name}`, a date `YYYY-MM-DD`; unset is null (or `[]`).
+select), a person's or a team's `{id, name}`, a date `YYYY-MM-DD`; unset is null (or `[]`). A
+team field's value is a team by reference, not the task's owning `team`, so a renamed team reads
+with its new name.
 
 A field carries `id`, `name`, `type` (`text`, `number`, `date`, `datetime`, `single_select`,
-`multi_select` or `person`), `precision` and `unit` (a number's decimal places and unit, null
+`multi_select`, `person` or `team`), `precision` and `unit` (a number's decimal places and unit, null
 when it has no unit; null for every other type), and `options`: a select's live options in
 order, each `{id, label, colour}`, and `[]` for every other type. A project's fields are its
 columns, shared from one library: adding a field to a project is for its editors, and only a
@@ -163,15 +165,21 @@ share is a 400 naming a key for each that does work (`Name #<id>`, or the id), s
 those. A field in a project you can't see is none of the task's fields, by name or by id. Values
 are typed as a task reads them: text, a number, `YYYY-MM-DD`, a person's id (or the `{id, name}`
 object a task reads back), an option's id or its label (case and extra spaces aside; or the
-`{id, label}` object), a list of them for a multi select (which replaces the set):
+`{id, label}` object), a list of them for a multi select (which replaces the set), or a
+team's id, its `{id, name}` object, or its name (case and extra spaces aside; digits that are
+a team's id are that team, as an option's are). An id given as text is ASCII digits; other
+digits, such as `²`, are no id:
 `{"fields": {"Venue": "Hall B", "13": 7, "Stage": "Review", "Tags": ["Catering", 31]}}`. `null`
 clears any value, and `""` clears a text, number, date, date-and-time or person value, as it
-always has. A key
+always has; a team's only `null` clears. A key
 that names none of the task's fields, a label that names none of the field's live options
 (a blank one included) or more than one, an archived option, or a value of the wrong type (an
 object without its `id` or with other keys, a list for a field that holds one value, a number
 or `true` for text or a date) is a 400 naming the key (`fields: Stage: no option is labelled
-"Bloom".`), and nothing in the request is changed.
+"Bloom".`), and nothing in the request is changed. So is a team name no team has
+(`fields: Reviewed by: No team is called "Ops".`), a name two or more teams share (give the id
+then), an id no team has (`That team isn't here.`), and for a team field `""`, `true`, `1.5`
+or a list.
 `PATCH /projects/{id}` takes `name`, `icon`, `colour`, `visibility` and `archived`.
 `section_id` moves the task to the end of that section (in one of
 the task's projects); `"section_id": null` with `"project_id"` takes it out of its section

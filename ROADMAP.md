@@ -95,6 +95,33 @@ ambiguous. Key them all as `Name #<id>`.
 
 **Seed:** [`issues/field-ids-shared-names.md`](issues/field-ids-shared-names.md)
 
+### A custom field that holds a team
+
+*Appetite: big*
+
+A field type `team` beside `person`: one team, shown as its pill, apart from the owning team.
+
+**Seed:** [`issues/team-field.md`](issues/team-field.md) · *status: adopted:team-field*
+
+### Keep the backup taken before a migration
+
+*Appetite: small*
+
+The backup `migrate.py` takes before migrating sits beside the scheduled ones, and retention
+deletes it after `backup_keep` newer runs, though § Invariants § 3 says to keep it.
+
+**Seed:** [`issues/migration-backup-kept.md`](issues/migration-backup-kept.md)
+
+### Refuse, don't fail on, ids that only look like digits
+
+*Appetite: small*
+
+Text like `"²"` or 5000 digits passes `isdigit()` and then breaks `int()`. Custom-field values
+refuse it now; a number's places, a task's assignee and owning team, a few routes and the MCP's
+ids still answer 500 where they should refuse it.
+
+**Seed:** [`issues/field-value-id-parse.md`](issues/field-value-id-parse.md)
+
 ## Part II: next
 
 Small features a team will want soon.

@@ -49,8 +49,8 @@ PHONE = {"width": 393, "height": 852}  # §5 step 10
 
 def seed(data: Path) -> SimpleNamespace:
     """Made-up people and a made-up committee: Ada (an admin) owns two public projects; Bo is
-    on the Program committee, which owns one task; one project has a select and a number
-    column with values."""
+    on the Program committee, which owns one task; one project has a select, a number and a
+    team column with values."""
     data.mkdir(parents=True, exist_ok=True)
     hashed = passwords.hash_password(PASSWORD)
     with Database(data / "cairn.db") as db:
@@ -115,10 +115,13 @@ def seed(data: Path) -> SimpleNamespace:
             budget = fields.create(
                 conn, name="Budget", type="number", created_by=ada, settings={"unit": "$"}
             )
+            reviewed = fields.create(conn, name="Reviewed by", type="team", created_by=ada)
             fields.add_column(conn, workshop, stage)
             fields.add_column(conn, workshop, budget)
+            fields.add_column(conn, workshop, reviewed)
             fields.set_value(conn, call, fields.get(conn, stage), str(draft))
             fields.set_value(conn, hall, fields.get(conn, budget), "1200")
+            fields.set_value(conn, hall, fields.get(conn, reviewed), str(committee))
     return SimpleNamespace(
         ada=ada,
         bo=bo,
@@ -129,6 +132,7 @@ def seed(data: Path) -> SimpleNamespace:
         keynote=keynote,
         hall=hall,
         budget=budget,
+        reviewed=reviewed,
     )
 
 
@@ -320,6 +324,54 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         budget.press("Enter")
     assert answer.value.ok, answer.value.status
     ok("edited a custom field in the sheet")
+
+    # The team field's picker in the sheet: every team as its pill, each row a touch target.
+    team = page.locator(f"#fv-pane-{world.hall}-{world.reviewed} .fval__pick")
+    expect(team.locator(".pill", has_text="Program committee")).to_be_visible()
+    with page.expect_response(lambda r: f"/fields/{world.reviewed}/pick" in r.url):
+        team.tap()
+    items = page.locator(".pop:popover-open .picker__item")
+    expect(items.first).to_be_visible()
+    page.evaluate(  # measured once the popover's opening scale has run
+        "Promise.all(document.querySelector('.pop:popover-open')"
+        ".getAnimations({subtree: true}).map((a) => a.finished.catch(() => null)))"
+    )
+    expect(page.locator(".pop:popover-open .picker__item .pill")).to_have_text(
+        ["Program committee"]
+    )
+    rows = items.count()
+    for box in (items.nth(i).bounding_box() for i in range(rows)):
+        assert box and box["height"] >= 44, f"a team picker row is {box}"
+    no_sideways(page, "the team picker")
+    shoot(page, shots, "phone-team-picker-light")
+    page.evaluate("document.querySelector('.pop:popover-open').hidePopover()")
+    expect(page.locator(".pop:popover-open")).to_have_count(0)
+    ok(f"the team picker's {rows} rows are 44 px touch targets; it fits")
+
+    # The "+" dialog's Team kind. The list's "+" sits in its column head, which a phone
+    # folds away, so the dialog is asked for as that button asks for it.
+    with page.expect_response(lambda r: r.url.endswith(f"/p/{world.workshop}/fields/new")):
+        page.evaluate(
+            f"htmx.ajax('GET', '/p/{world.workshop}/fields/new',"
+            " {target: '#dialog', swap: 'innerHTML'})"
+        )
+    kind = page.locator("#dialog label.kind:has(input[value=team])")
+    expect(kind).to_be_visible()
+    page.evaluate(
+        "Promise.all(document.getElementById('dialog').getAnimations({subtree: true})"
+        ".map((a) => a.finished.catch(() => null)))"
+    )
+    expect(kind).to_contain_text("Team")
+    box = kind.bounding_box()
+    assert box["height"] >= 44, f"the Team kind is {box}"
+    wide = page.evaluate("(d => [d.scrollWidth, d.clientWidth])(document.getElementById('dialog'))")
+    assert wide[0] <= wide[1], f"the field dialog scrolls sideways: {wide}"
+    no_sideways(page, "the field dialog")
+    shoot(page, shots, "phone-field-kinds-light")
+    page.locator("#dialog .add-field button[aria-label=Close]").tap()
+    expect(page.locator("#dialog")).to_be_hidden()
+    expect(page.locator("#pane .detail")).to_be_visible()
+    ok("the field dialog's Team kind is a 44 px touch target; the dialog fits")
 
     # Complete the task from the sheet.
     done = page.locator("#pane .done-btn")

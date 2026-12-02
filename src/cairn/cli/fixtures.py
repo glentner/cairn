@@ -195,7 +195,8 @@ def fill(conn: sqlite3.Connection, password_hash: str, today: date | None = None
     decide, _ = make_field("decide", "Decide by", "date")
     meet, _ = make_field("meet", "Meeting", "datetime")
     owner, _ = make_field("owner", "Reviewer", "person")
-    for f in (stage, tags, budget, room, decide, meet, owner):
+    for_team, _ = make_field("for_team", "Reviewed by", "team")
+    for f in (stage, tags, budget, room, decide, meet, owner, for_team):
         fields.add_column(conn, symposium, f.id)
     for f in (stage, budget):
         fields.add_column(conn, sponsors, f.id)
@@ -203,6 +204,7 @@ def fill(conn: sqlite3.Connection, password_hash: str, today: date | None = None
         ("call", stage, str(review)),
         ("call", tags, f"{urgent}"),
         ("call", owner, str(p["ines"])),
+        ("call", for_team, str(program)),
         ("call", decide, day(-3)),
         ("keynote", stage, str(draft)),
         ("keynote", meet, f"{day(4)}T10:30"),

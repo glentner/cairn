@@ -97,8 +97,8 @@ Custom fields: a project shows fields from a shared library as columns. list_fie
 them; create_field makes one on a project, add_field_to_project shows a library field on
 another. A task's values are set with update_task(fields=…), by a field's id or its name as
 get_task's field_ids shows it (list_tasks shows only that project's fields); a select's option
-by id or label. Making or adding a column is for the project's editors, and admins; a task's
-values are its content.
+by id or label; a team by id or name. Making or adding a column is for the project's editors,
+and admins; a task's values are its content.
 
 Every id is an integer from these tools. Dates are YYYY-MM-DD. Every change you make is
 recorded in the task's history as made through the API.
@@ -262,7 +262,7 @@ Kind = Annotated[
     str,
     Field(
         description="The field's type: text, number, date, datetime (wall clock),"
-        " single_select, multi_select or person.",
+        " single_select, multi_select, person or team.",
         json_schema_extra={"enum": list(TYPES)},
     ),
 ]
@@ -376,7 +376,7 @@ def list_fields(
     """Custom fields. Without project_id, your library: the fields you may add to a project
     (ones you made, and ones a project you can see shows), by name. With project_id, that
     project's fields in column order. Each field has id, name, type (text, number, date,
-    datetime, single_select, multi_select or person), precision and unit (a number's decimal
+    datetime, single_select, multi_select, person or team), precision and unit (a number's decimal
     places and unit, else null), and options: a select's live options in order, each
     {id, label, colour}, else []. In update_task's fields, give an option by these labels or
     ids, and a field by its id or its name as get_task's field_ids shows it."""
@@ -464,19 +464,21 @@ def update_task(
                 ' of the task\'s fields share is refused, so give the id or "Name #<id>". A'
                 " value is text, a number, a date (YYYY-MM-DD), a select's option by id or"
                 " label (for a multi select, a list of them, which replaces the set), a"
-                ' person\'s id, or null to clear it ("" clears text, a number, a date, a date'
-                " and time or a person); a blank label or any other shape is refused."
+                " person's id, a team's id or its name (one team has; digits that are a"
+                ' team\'s id are that team), or null to clear it ("" clears text, a number, a'
+                " date, a date and time or a person; only null clears a team); a blank label"
+                " or name, or any other shape, is refused."
             ),
         ),
     ],
 ) -> dict[str, Any]:
     """Change a task: only the arguments you give change; to empty a field, name it in clear.
-    Its custom-field values are set through fields, by the names get_task's field_ids shows
-    and the labels a select's options have, or by ids. Its content (title, notes, dates,
-    custom-field values, completing) is for its assignee, its team's members and its projects'
-    editors; its assignee and team for its projects' editors only. If any part is refused,
-    nothing changes, and the refusal names the field it refused. Returns the task as get_task
-    does."""
+    Its custom-field values are set through fields, by the names get_task's field_ids shows,
+    the labels a select's options have and the names teams have, or by ids. Its content
+    (title, notes, dates, custom-field values, completing) is for its assignee, its team's
+    members and its projects' editors; its assignee and team for its projects' editors only.
+    If any part is refused, nothing changes, and the refusal names the field it refused.
+    Returns the task as get_task does."""
     c = caller()
     changes = _given(
         title=title,

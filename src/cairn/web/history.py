@@ -205,6 +205,8 @@ def _value(fld: Field, value: Any, names: _Names) -> str:
             return ", ".join(names.option(v) for v in value)
         case "person":
             return names.person(value)
+        case "team":
+            return names.team(value)
         case "date":
             return relative_date(value)
         case "datetime":

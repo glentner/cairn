@@ -11,13 +11,14 @@ answered 404 for anything the caller can't see; the action asks B19's rule
 owner's rights. Every change records itself in `cairn.db.activity` with `via_api`.
 
 A task's custom-field values are keyed by a field's id or by its name as the task's
-`field_ids` shows it, and a select's option is given by its id or its label, so a program or a
-model can use the names a person sees; ids mean exactly what they always have, so digits that
-are one of the task's fields' ids are that field first. Any other key `field_ids` shows reaches
-its field, but a bare name two of the task's fields share is refused, not guessed:
-`Name #<id>` or the id says which. A value of a shape its field's type doesn't take is refused
-too. `null` clears any value, and `""` a text, number, date, date-and-time or person value, as
-it always has; a blank select label names no option and is refused.
+`field_ids` shows it, a select's option by its id or its label, and a team by its id or its
+name, so a program or a model can use the names a person sees; ids mean exactly what they
+always have, so digits that are one of the task's fields' ids are that field first. Any other
+key `field_ids` shows reaches its field, but a bare name two of the task's fields share is
+refused, not guessed: `Name #<id>` or the id says which. A value of a shape its field's type
+doesn't take is refused too. `null` clears any value, and `""` a text, number, date,
+date-and-time or person value, as it always has; a blank select label names no option and is
+refused, and a team takes only `null` to clear.
 
 A change that can't be stored raises `tasks.Invalid`, which rolls the write back and answers
 400 with its message (`cairn.web.api`).
@@ -42,6 +43,7 @@ from cairn.db import (
     projects,
     sections,
     tasks,
+    teams,
     visibility,
 )
 from cairn.db.activity import Actor
@@ -156,9 +158,10 @@ def _set_values(
     conn: sqlite3.Connection, me: User, who: Actor, task_id: int, values: dict[str, Any]
 ) -> None:
     """Custom-field values, each typed as the task's `fields` reads it, keyed by a field's id
-    or its name as the task's `field_ids` shows it; a select's options by id or label.
+    or its name as the task's `field_ids` shows it; a select's options by id or label, a team
+    by id or name.
 
-    Labels become ids before `fields.set_value`, so the type checks, a multi select's
+    Labels and team names become ids before `fields.set_value`, so the type checks, a multi select's
     replacing and the history rows are the ones an edit in the browser writes. A refusal names
     the key as it was sent, and rolls back the whole request with the write it is in.
     """
@@ -184,8 +187,8 @@ def _field_for(key: str, shown: list[Field]) -> Field:
     reaches that field; then a name one field has; then `Name #<id>` for any of them.
     """
     by_id = {f.id: f for f in shown}
-    if _digits(key) and int(key) in by_id:
-        return by_id[int(key)]
+    if (ident := fields.parse_id(key)) in by_id:
+        return by_id[ident]
     named = [f for f in shown if f.name == key]
     if len(named) > 1:
         keys = " or ".join(f'"{_key_of(f, shown)}"' for f in named)
@@ -210,8 +213,9 @@ def _named(key: str, shown: list[Field]) -> Field | None:
     if len(named) == 1:
         return named[0]
     name, mark, ident = key.rpartition(" #")
-    if mark and _digits(ident) and int(ident) in by_id and by_id[int(ident)].name == name:
-        return by_id[int(ident)]
+    found = by_id.get(fields.parse_id(ident)) if mark else None
+    if found is not None and found.name == name:
+        return found
     return None
 
 
@@ -223,9 +227,12 @@ def _key_of(fld: Field, shown: list[Field]) -> str:
 
 
 def _by_id(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
-    """A select's value with each label turned into its option's id; any other value, and a
-    multi select's text (ids comma-joined, as before), as it came. A blank label names no
-    option, so it is refused rather than clearing."""
+    """A select's value with each label turned into its option's id, and a team field's name
+    into its team's id; any other value, and a multi select's text (ids comma-joined, as
+    before), as it came. A blank label or name names nothing, so it is refused rather than
+    clearing."""
+    if fld.type == "team":
+        return _team_for(conn, fld, value)
     if fld.type == "single_select":
         return _option_for(conn, fld, value)
     if fld.type == "multi_select" and isinstance(value, list):
@@ -245,7 +252,7 @@ def _option_for(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
         return value
     label = " ".join(value.split())
     every = fields.options(conn, fld.id, archived=True)
-    if _digits(label) and int(label) in {o["id"] for o in every}:
+    if fields.parse_id(label) in {o["id"] for o in every}:
         return value
     named = [o for o in every if _folded(o["label"]) == _folded(label)]
     live = [o["id"] for o in named if not o["archived_at"]]
@@ -258,8 +265,26 @@ def _option_for(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
     raise Invalid(f'no option is labelled "{label}".')
 
 
-def _digits(text: str) -> bool:
-    return text.isascii() and text.isdigit()
+def _team_for(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
+    """A team field's value. An id stays as it came: a number, the `{id, name}` object a task
+    reads back, or digits that are a team's id, as a select's option's digits are. Other text
+    is a name, matched against every team with case and extra spaces ignored
+    (`teams.named`); it must name exactly one. A blank one names no team and is refused, not
+    taken as a clear: only `null` clears a team."""
+    if not isinstance(value, str):
+        return value
+    name = " ".join(value.split())
+    if not name:
+        raise _wrong(fld)
+    team_id = fields.parse_id(name)
+    if team_id is not None and teams.get(conn, team_id) is not None:
+        return name
+    found = teams.named(conn, name)
+    if len(found) == 1:
+        return found[0]["id"]
+    if found:
+        raise Invalid(f'{len(found)} teams are called "{name}"; give the one you mean by its id.')
+    raise Invalid(f'No team is called "{name}".')
 
 
 def _folded(text: str) -> str:
@@ -276,21 +301,24 @@ TAKES = {
     "single_select": "an option's id or label",
     "multi_select": "a list of its options' ids or labels",
     "person": "a person's id",
+    "team": "a team's id or name",
 }
 READ_BACK = {
     "single_select": {"id", "label"},
     "multi_select": {"id", "label"},
     "person": {"id", "name"},
+    "team": {"id", "name"},
 }
 WORDS = ("text", "date", "datetime")  # these take text only: a number or true isn't one
+WHOLE = ("team",)  # an id only: 1.5 is a number but no team's id
 
 
 def _raw(fld: Field, value: Any) -> str:
     """A JSON value as the field editors send it, if it is a shape the field's type takes:
     `null` (which clears); text; a number, or an id, as a number or its digits; the `{id, …}`
-    object a task reads back for a select's option or a person; and for a multi select, a list
-    of those (or ids comma-joined, as before). Anything else is refused, so a mistaken shape
-    never clears or changes a value."""
+    object a task reads back for a select's option, a person or a team; and for a multi select,
+    a list of those (or ids comma-joined, as before). Anything else is refused, so a mistaken
+    shape never clears or changes a value."""
     if value is None:
         return ""
     if fld.type == "multi_select" and isinstance(value, list):
@@ -303,13 +331,19 @@ def _one(fld: Field, value: Any) -> str:
     field takes."""
     if isinstance(value, str):
         return value
-    if isinstance(value, int | float) and not isinstance(value, bool) and fld.type not in WORDS:
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    if number and fld.type not in WORDS and (isinstance(value, int) or fld.type not in WHOLE):
         return str(value)
     if isinstance(value, dict) and fld.type in READ_BACK:
         ident = value.get("id")
         if set(value) <= READ_BACK[fld.type] and type(ident) is int:
             return str(ident)
-    raise Invalid(f"this field takes {TAKES.get(fld.type, 'no value')}, or null to clear it.")
+    raise _wrong(fld)
+
+
+def _wrong(fld: Field) -> Invalid:
+    """The refusal of a value of a shape the field's type doesn't take, saying what it takes."""
+    return Invalid(f"this field takes {TAKES.get(fld.type, 'no value')}, or null to clear it.")
 
 
 def change_project(

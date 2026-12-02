@@ -81,6 +81,17 @@ def everything(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def named(conn: sqlite3.Connection, name: str) -> list[sqlite3.Row]:
+    """The teams called `name`, ignoring case and extra spaces, by id: names aren't unique.
+
+    Compared in Python with `casefold()`, because SQLite's `NOCASE` and `lower()` fold ASCII
+    only ("Straße" is "STRASSE"); the team list is short, and admins make it.
+    """
+    wanted = " ".join(name.split()).casefold()
+    rows = conn.execute(f"SELECT {_COLUMNS} FROM team t ORDER BY t.id").fetchall()
+    return [r for r in rows if r["name"].casefold() == wanted]
+
+
 def of_user(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
     """The teams someone is on, by name: the sidebar's Teams group."""
     return conn.execute(

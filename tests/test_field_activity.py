@@ -47,11 +47,11 @@ NEW_SCHEMA = {
 
 def test_upgrading_keeps_every_row_and_the_task_history(tmp_path, monkeypatch):
     settings = make_settings(tmp_path / "data")
-    up_to_5 = migrate.available()[:5]
+    up_to_5, up_to_6 = migrate.available()[:5], migrate.available()[:6]
     monkeypatch.setattr(migrate, "available", lambda: up_to_5)
     with Database(settings.database) as database:
         assert [m.name for m in migrate.migrate(database, settings.backups)][-1].startswith("005_")
-        monkeypatch.undo()
+        monkeypatch.setattr(migrate, "available", lambda: up_to_6)  # this upgrade, not later ones
         ada, bo, task, other = _fill_at_version_5(database)
         conn = database.read
         before_schema = _schema(conn)
@@ -72,6 +72,7 @@ def test_upgrading_keeps_every_row_and_the_task_history(tmp_path, monkeypatch):
         assert conn.execute("SELECT count(*) FROM field_activity").fetchone()[0] == 0
         assert _lines(conn, ada, task) == before_lines
         assert _lines(conn, bo, other)
+    monkeypatch.undo()
 
     # An app opened on the upgraded file shows each line in the task's pane, as before.
     from cairn.web import create_app
@@ -89,7 +90,8 @@ def test_upgrading_keeps_every_row_and_the_task_history(tmp_path, monkeypatch):
 
 def _fill_at_version_5(database: Database) -> tuple[int, int, int, int]:
     """People, a project, two tasks, a text and a select column, values, and their history,
-    written through `cairn.db` as the routes write them, a restore among them."""
+    written through `cairn.db` as the routes write them, a restore among them. The values go in
+    as version 5 wrote them: the store's own writer and reads name columns later versions add."""
     hashed = passwords.hash_password(PASSWORD)
     with database.write() as conn:
         ada, bo = (
@@ -128,15 +130,21 @@ def _fill_at_version_5(database: Database) -> tuple[int, int, int, int]:
         activity.task_edits(
             conn, bo_, before, tasks.update(conn, task, {"title": "Call for talks"})
         )
-        for fld, raw in ((fields.get(conn, venue), "Main hall"), (fields.get(conn, stage), draft)):
-            was = activity.raw(fld, fields.value(conn, task, fld.id))
-            fields.set_value(conn, task, fld, str(raw))
-            now = activity.raw(fld, fields.value(conn, task, fld.id))
-            activity.task(conn, bo_, task, f"field:{fld.id}", was, now)
+        for column, fid, stored in (
+            ("value_text", venue, "Main hall"),
+            ("option_id", stage, draft),
+        ):
+            conn.execute(
+                f"INSERT INTO task_value (task_id, field_id, {column}) VALUES (?, ?, ?)",
+                (task, fid, stored),
+            )
+            activity.task(conn, bo_, task, f"field:{fid}", None, stored)
         retitled = next(r for r in activity.of_task(conn, ada, task) if r["field"] == "title")
         history.put_back(conn, ada_, task, retitled)
-        fld = fields.get(conn, venue)
-        fields.set_value(conn, other, fld, "Annex")
+        conn.execute(
+            "INSERT INTO task_value (task_id, field_id, value_text) VALUES (?, ?, 'Annex')",
+            (other, venue),
+        )
         activity.task(conn, bo_, other, f"field:{venue}", None, "Annex")
     return ada, bo, task, other
 

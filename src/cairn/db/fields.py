@@ -1,14 +1,16 @@
 """Custom fields (B11): one shared library of fields, the columns a project shows, and values.
 
-A field has a name, one of seven types and its settings (JSON; a number's precision and unit).
+A field has a name, one of eight types and its settings (JSON; a number's precision and unit).
 Single and multi select fields have options, each a label, one of the twelve colours and a
 fractional position; an option is archived rather than deleted, so a task holding it keeps it.
 
 A project shows some library fields as columns (`project_field`, in order). Removing a column
 leaves every value where it is, because a value belongs to the task, not to the project: a
 field two of a task's projects both show has one value, seen in both. Values are stored one
-column per type, as the schema says; multi select keeps one row per chosen option in
-`task_value_option`. Clearing a value deletes its row(s), so "no value" is always "no row".
+column per type, as the schema says; a team, added in version 7, in `team_id` beside a person's
+`user_id`. Multi select keeps one row per chosen option in `task_value_option`. Clearing a value
+deletes its row(s), so "no value" is always "no row". A person or a team is kept by its id, so a
+rename shows on every task that holds it.
 
 Who may change a task's value is the editing rule's question (`cairn.db.editing`, `Action.TASK`:
 a value is the task's content); the fields a task's pane shows are those of its homes the viewer
@@ -37,9 +39,10 @@ TYPES = {
     "single_select": "Single select",
     "multi_select": "Multi select",
     "person": "Person",
+    "team": "Team",
 }
 SELECTS = ("single_select", "multi_select")
-PICKED = ("single_select", "multi_select", "person")  # edited through a small popover
+PICKED = ("single_select", "multi_select", "person", "team")  # edited through a small popover
 
 NAME_MAX = 60
 LABEL_MAX = 60
@@ -57,6 +60,7 @@ WIDTHS = {
     "single_select": 120,
     "multi_select": 164,
     "person": 116,
+    "team": 120,
 }
 _PREFIX_UNITS = ("$", "€", "£", "¥", "₹")  # currencies read before the number
 
@@ -111,6 +115,7 @@ class Value:
     number: float | None = None
     option: dict[str, Any] | None = None  # id, label, colour
     person: dict[str, Any] | None = None  # id, display_name, colour
+    team: dict[str, Any] | None = None  # id, name, colour
     options: list[sqlite3.Row] = field(default_factory=list)  # multi select: id, label, colour
 
     @property
@@ -396,10 +401,12 @@ def of_task(
 VALUES_QUERY = """
 SELECT v.task_id, v.field_id, v.value_text, v.value_number,
        o.id AS option_id, o.label, o.colour,
-       u.id AS user_id, u.display_name, u.colour AS user_colour
+       u.id AS user_id, u.display_name, u.colour AS user_colour,
+       tm.id AS team_id, tm.name AS team_name, tm.colour AS team_colour
   FROM task_value v
   LEFT JOIN field_option o ON o.id = v.option_id
   LEFT JOIN user u ON u.id = v.user_id
+  LEFT JOIN team tm ON tm.id = v.team_id
  WHERE v.task_id IN (SELECT value FROM json_each(:tasks))
    AND v.field_id IN (SELECT value FROM json_each(:fields))
 """
@@ -428,6 +435,7 @@ def values_of(
             number=r["value_number"],
             option=_look(r["option_id"], r["label"], r["colour"]) if r["option_id"] else None,
             person=_person(r) if r["user_id"] else None,
+            team=_team(r) if r["team_id"] else None,
         )
     for r in conn.execute(CHOSEN_QUERY, params):
         value = out.setdefault(r["task_id"], {}).setdefault(r["field_id"], Value())
@@ -445,6 +453,10 @@ def _look(option_id: int, label: str, colour: str) -> dict[str, Any]:
 
 def _person(r: sqlite3.Row) -> dict[str, Any]:
     return {"id": r["user_id"], "display_name": r["display_name"], "colour": r["user_colour"]}
+
+
+def _team(r: sqlite3.Row) -> dict[str, Any]:
+    return {"id": r["team_id"], "name": r["team_name"], "colour": r["team_colour"]}
 
 
 def set_value(conn: sqlite3.Connection, task_id: int, fld: Field, raw: str | None) -> None:
@@ -470,14 +482,21 @@ def set_value(conn: sqlite3.Connection, task_id: int, fld: Field, raw: str | Non
     if stored is None:
         conn.execute("DELETE FROM task_value WHERE task_id = ? AND field_id = ?", (task_id, fld.id))
     else:
-        row = {"value_text": None, "value_number": None, "option_id": None, "user_id": None}
+        row = {
+            "value_text": None,
+            "value_number": None,
+            "option_id": None,
+            "user_id": None,
+            "team_id": None,
+        }
         row.update(stored)
         conn.execute(
             "INSERT INTO task_value (task_id, field_id, value_text, value_number, option_id,"
-            " user_id) VALUES (:task, :field, :value_text, :value_number, :option_id, :user_id)"
+            " user_id, team_id) VALUES (:task, :field, :value_text, :value_number, :option_id,"
+            " :user_id, :team_id)"
             " ON CONFLICT (task_id, field_id) DO UPDATE SET value_text = excluded.value_text,"
             " value_number = excluded.value_number, option_id = excluded.option_id,"
-            " user_id = excluded.user_id",
+            " user_id = excluded.user_id, team_id = excluded.team_id",
             {"task": task_id, "field": fld.id, **row},
         )
     _touch(conn, task_id)
@@ -490,7 +509,8 @@ def toggle_option(conn: sqlite3.Connection, task_id: int, fld: Field, option_id:
     """
     if fld.type != "multi_select":
         raise Invalid("Only a multi select toggles.")
-    found = option(conn, int(option_id)) if str(option_id or "").strip().isdigit() else None
+    wanted = parse_id(str(option_id or "").strip())
+    found = option(conn, wanted) if wanted is not None else None
     if found is None or found["field_id"] != fld.id:
         raise Invalid("That isn't one of this field's options.")
     removed = conn.execute(
@@ -514,8 +534,8 @@ def _touch(conn: sqlite3.Connection, task_id: int) -> None:
 
 def _option_id(conn: sqlite3.Connection, fld: Field, raw: str) -> int:
     """An active option of this field, by id, or a gentle refusal."""
-    raw = raw.strip()
-    found = option(conn, int(raw)) if raw.isdigit() else None
+    option_id = parse_id(raw.strip())
+    found = option(conn, option_id) if option_id is not None else None
     if found is None or found["field_id"] != fld.id or found["archived_at"]:
         raise Invalid("That isn't one of this field's options.")
     return found["id"]
@@ -548,13 +568,35 @@ def _clean(conn: sqlite3.Connection, fld: Field, raw: str) -> dict[str, Any]:
             return {"option_id": _option_id(conn, fld, raw)}
         case "person":
             row = conn.execute(
-                "SELECT id FROM user WHERE id = ? AND disabled = 0",
-                (int(raw) if raw.isdigit() else -1,),
+                "SELECT id FROM user WHERE id = ? AND disabled = 0", (parse_id(raw),)
             ).fetchone()
             if row is None:
                 raise Invalid("That person isn't here.")
             return {"user_id": row["id"]}
+        case "team":
+            # Every team counts: teams are never archived or deleted.
+            found = conn.execute("SELECT id FROM team WHERE id = ?", (parse_id(raw),)).fetchone()
+            if found is None:
+                raise Invalid("That team isn't here.")
+            return {"team_id": found["id"]}
     raise Invalid("That field can't hold a value.")
+
+
+ID_MAX = 2**63 - 1  # SQLite's largest integer
+
+
+def parse_id(raw: str) -> int | None:
+    """The row id some text names, or None when it can name none, so a caller refuses it as it
+    refuses an id no row has: ASCII digits only ("²" passes `isdigit` but not `int`), leading
+    zeros allowed, up to SQLite's largest integer. The length is checked before `int()`, which
+    raises on more than 4300 digits, an error no route catches."""
+    if not (raw.isascii() and raw.isdigit()):
+        return None
+    digits = raw.lstrip("0") or "0"
+    if len(digits) > len(str(ID_MAX)):
+        return None
+    number = int(digits)
+    return number if number <= ID_MAX else None
 
 
 def parse_number(raw: str, unit: str = "") -> float:
