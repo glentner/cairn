@@ -363,11 +363,12 @@ def _around(
     `task` is the task as it is now; `event` is `edit`, `complete`, `add` (the task is the new
     subtask), `trash` or `restore`; `rows` is `row_context`'s answer (the list's project, kept
     only when it is a visible home, and the viewer's open rows). A row is drawn beside the
-    answer in My Tasks (the task's own row always, as before subtasks opened; its parent's
-    only when the parent is one of the viewer's there, `tasks.is_mine`, which a subtask's
-    parent often isn't), or in the project's list when the task is top-level or every task
-    above it is open (`expanded`, from the store, so a second tab can be a step behind; a
-    piece with no target is dropped). Nothing is sent for a row that isn't drawn:
+    answer in My Tasks when the task is one of the viewer's there (`tasks.is_mine`, which a
+    subtask's parent often isn't, nor a subtask whose line was ticked in its parent's pane),
+    except that the task's own row, changed from that row or from the task's own pane, is
+    sent as before subtasks opened; or in the project's list when the task is top-level or
+    every task above it is open (`expanded`, from the store, so a second tab can be a step
+    behind; a piece with no target is dropped). Nothing is sent for a row that isn't drawn:
 
     - the task's row, after a change that didn't come from it;
     - on trash, its branch's removal (`#branch-N`, or My Tasks' bare `#task-N`);
@@ -387,7 +388,10 @@ def _around(
 
     def is_drawn(task_id: int, *, own: bool = False) -> bool:
         if mine:
-            return own or tasks.is_mine(conn, request.user.id, task_id)
+            # A subtask line's task is another task than the pane's, so its row is drawn
+            # only where My Tasks lists it.
+            own_pane = own and came_from != "subtask"
+            return own_pane or tasks.is_mine(conn, request.user.id, task_id)
         return project is not None and all(a in opened for a in tasks.ancestors(conn, task_id))
 
     task_id, parent_id = task["id"], task["parent_id"]

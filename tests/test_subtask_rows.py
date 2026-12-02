@@ -800,13 +800,14 @@ def test_restoring_a_subtasks_completion_from_history_moves_its_parents_count(db
 
 
 def mine_post(browser, url: str, **data: str) -> str:
-    """A post from My Tasks, a row's or its pane's, as htmx sends it."""
+    """A post from My Tasks, a row's, its pane's or a pane's subtask line's, as htmx sends
+    it."""
     answer = browser.post(url, {"mine": "1", **data}, htmx=True)
     assert answer.status_code == 200, answer.text
     return answer.text
 
 
-@pytest.mark.parametrize("origin", ("row", "pane"))
+@pytest.mark.parametrize("origin", ("row", "pane", "subtask"))
 def test_my_tasks_gets_a_parents_row_only_where_it_shows_the_parent(db, browser, tree, origin):
     """Ivy's `child` is in her My Tasks and its parent, Asa's, isn't: completing it there sends
     no parent row, which would have nowhere to go. Once the parent is hers too, its row comes
@@ -823,6 +824,23 @@ def test_my_tasks_gets_a_parents_row_only_where_it_shows_the_parent(db, browser,
     sign_in(browser, "tom")
     html = mine_post(browser, f"/t/{t['owned_sub']}/complete", done="1", **{"from": origin})
     assert count_of(oob_row(html, t["owned"])) == "1/1"
+
+
+def test_my_tasks_gets_a_subtask_lines_row_only_where_it_shows_the_subtask(db, browser, tree):
+    """In a pane opened from My Tasks, ticking a subtask's line sends that subtask's row only
+    when My Tasks lists the subtask: Ivy's `child` comes back as a row, `child_b` (nobody's)
+    doesn't, which would have nowhere to go. The parent, hers here, gets its count either
+    way."""
+    w, t = tree, tree.tasks
+    with db.write() as conn:
+        tasks.update(conn, t["parent"], {"assignee_id": w.people["ivy"].id})
+    sign_in(browser, "ivy")
+    html = mine_post(browser, f"/t/{t['child_b']}/complete", done="1", **{"from": "subtask"})
+    assert f'id="task-{t["child_b"]}"' not in html
+    assert count_of(oob_row(html, t["parent"])) == "2/5"
+    html = mine_post(browser, f"/t/{t['child']}/complete", done="1", **{"from": "subtask"})
+    assert "is-done" in oob_row(html, t["child"])
+    assert count_of(oob_row(html, t["parent"])) == "3/5"
 
 
 def test_nothing_is_sent_for_rows_under_a_closed_grandparent(db, browser, tree):

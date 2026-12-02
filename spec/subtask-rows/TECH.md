@@ -3,7 +3,7 @@ slug: subtask-rows
 title: Subtasks that expand in the list
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/subtask-rows
 base: main
 current_phase: done
@@ -301,6 +301,44 @@ code+state commit.
    `tests/test_group_view.py`) are green on this base with no change, so no integration fix
    was needed and no golden changed. The smoke ran with the cycle-2 remediation's gate on
    the final tree (amendment 10).
+10. **(2026-12-02, review cycle 2 remediation) G1, G2.** Review cycle 2 (`d27177b`) found G1
+    (MEDIUM) and G2 (LOW). G1 has no R-ID; `_around` is P2's code, so it reopens P2.
+    - **G1:** in My Tasks, `_around` counted the task's own row as drawn from every origin, so
+      a subtask's line ticked in its parent's pane (`from=subtask`) sent the subtask's row even
+      when My Tasks doesn't list it, and htmx found no target. The class: an answer carries
+      out-of-band rows only for rows the requesting page draws, from every origin. The own row
+      now counts as drawn in My Tasks only from the task's own row or pane, as on `main`; from a
+      subtask line it asks `tasks.is_mine`, as a parent's row does. The row and pane origins are
+      unchanged, so `restore-mine.uma` (a frozen golden: a pane, opened from My Tasks, of a task
+      that isn't the viewer's, sends its own row) stays byte-identical, and no golden changed.
+      `tests/test_subtask_rows.py` runs the parent-row test from the subtask line too, and a new
+      test ticks two lines from a pane in My Tasks: the viewer's subtask comes back as a row,
+      one that isn't the viewer's doesn't, and the parent's count moves for both. The new test
+      is red on the code as built and green on the fix; a mutant restoring cycle 2's rule
+      (`g1`) is red. The reviewer's `probe_mine2.py` passes B2 (no row sent, no console error)
+      and A1, A2, B1 and D; C is G2's first case and still fails, as seeded.
+      `docs/architecture.md`'s out-of-band sentence names the subtask line.
+    - **G2:** not fixed here; seeded as `issues/oob-row-without-target.md` with its
+      `ROADMAP.md` entry: a row hidden by "Show completed" (My Tasks' completed parent, the
+      list's completed subtask unticked in the pane) and the pane of a task that isn't the
+      viewer's in My Tasks, on `main` already. Whether a row is drawn depends on the page's
+      life, so the database alone can't tell; the seed names the candidate fixes.
+    - **The gate:** P3's `verify:` as amendment 9 left it, plus P2's named selection, once on
+      the final tree, the smoke last and alone under the shared lock. Green: the grep, every
+      goldens `ok` against `aa1ae65`, ruff and the format check, P2's selection (220 tests),
+      the suite (882 tests, none skipped) and the smoke's 16 steps. That run stands in for
+      P1's, P2's and P3's gates: P1's and P2's add only their named selections, which the
+      suite runs.
+    - **Mutants:** the reviewer's cycle-2 sweep, re-run once on the committed tree with its four
+      anchors on the rewritten line (o15, n1, n2, n3) re-aimed at the same decision, plus `g1`
+      (cycle 2's own-row rule restored), which the new test kills. Every mutant killed before is
+      killed again; n7 is now killed too (the new test's own subtask, ticked from its line,
+      keeps its row). The survivors are cycle 1's (s2, s7, w3, w4, w5) and two judged
+      equivalent: n6 (`is_mine` without its visibility clause) because a subtask's homes mirror
+      its parent's and the routes 404 a task the viewer can't see, as the review found; n9 (a
+      trash in My Tasks asks `is_mine` for its own row) because every task My Tasks draws is
+      the viewer's, so it differs only for the pane of a task My Tasks doesn't list, which is
+      G2's third case, seeded in `issues/oob-row-without-target.md`.
 
 ---
 
@@ -402,6 +440,10 @@ the parent.
       `tasks.is_mine` says the parent is the viewer's there (assigned, or a team's they are in,
       and visible); the task's own row is unchanged. Pinned from the row and the pane, both
       ways in; `docs/architecture.md`'s out-of-band sentence says so.
+- [x] *Review cycle 2, G1 (amendment 10):* in My Tasks, a subtask line's task sends its row
+      only when `tasks.is_mine` says it is the viewer's; the own row from the task's row or
+      pane is unchanged. Pinned from the subtask line, for the subtask's row and the parent's.
+- [x] *Review cycle 2, G2 (amendment 10):* seeded as `issues/oob-row-without-target.md`.
 - **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke`
   (retuned in review cycle 1's remediation, amendment 7)
 - **Touches:** `src/cairn/web/routes/tasks.py`, `src/cairn/web/routes/attachments.py`, the

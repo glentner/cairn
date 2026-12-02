@@ -185,6 +185,15 @@ of the list.
 
 **Seed:** [`issues/row-controls-push-url.md`](issues/row-controls-push-url.md)
 
+### Send a row out of band only to a page that draws it
+
+*Appetite: small*
+
+An edit's answer can carry a row the page doesn't draw (one hidden by "Show completed", or the
+task of a pane opened from My Tasks that isn't the viewer's), and htmx logs an error.
+
+**Seed:** [`issues/oob-row-without-target.md`](issues/oob-row-without-target.md)
+
 ## Part II: next
 
 Small features a team will want soon.

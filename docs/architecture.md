@@ -86,9 +86,9 @@ answers with the piece that asked and sends what changed around the task out of 
 `routes/tasks.py`'s `_around` decides the pieces (the task's row, its parent's row, or its
 parent's branch when the live count crosses 0 and 1, a new subtask's branch, the parent pane's
 line, a trashed branch's removal), sending each only where the list beside the answer draws
-it (in My Tasks, a parent's row only when the parent is one of the viewer's there,
-`tasks.is_mine`), and `tasks/oob.html` draws them, for `tasks/changed.html` and the pane's
-foot alike.
+it (in My Tasks, a parent's row, or the row of a subtask ticked from its parent's pane, only
+when that task is one of the viewer's there, `tasks.is_mine`), and `tasks/oob.html` draws
+them, for `tasks/changed.html` and the pane's foot alike.
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their
