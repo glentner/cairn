@@ -70,6 +70,15 @@ sends; one sized above twenty would pass unnoticed.
 
 **Seed:** [`issues/token-exchange-key-id-limit-coverage.md`](issues/token-exchange-key-id-limit-coverage.md)
 
+### Pin `/mcp`'s limit by its stated numbers
+
+*Appetite: small*
+
+`/mcp`'s limit tests read their numbers from the limiter itself and fake a second address, so a
+change to its twenty, its window or its key would pass the suite.
+
+**Seed:** [`issues/mcp-limit-literal-coverage.md`](issues/mcp-limit-literal-coverage.md)
+
 ### Drop the limiter's unused `blocked()`
 
 *Appetite: small*
