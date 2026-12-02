@@ -7,6 +7,9 @@
 // The results are GET /palette's fragment (routes/palette.py): the search's own answer, marked.
 // Only an answer for the box's current text is ever shown or opened: while one is on its way
 // the results for the earlier text stay, dimmed and inert, and an Enter waits for it.
+//
+// A group's "More …" item shows that kind alone, a page at a time as the end of the list comes
+// near, until "All results" goes back to every kind.
 "use strict";
 
 (() => {
@@ -15,6 +18,7 @@
   const box = document.getElementById("palette-box");
   const list = document.getElementById("palette-results");
   const status = document.getElementById("palette-status");
+  const all = dialog.querySelector("[data-palette-all]");
 
   // Playwright's ControlOrMeta follows navigator.platform too, so the smoke presses this chord.
   const apple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -30,6 +34,9 @@
   let timer = 0;  // the wait after a keystroke
   let request = null;  // the AbortController of the one request out
   let held = null;  // the text an Enter pressed before its answer is waiting for
+  let kind = "";  // the one kind shown, or "" for every kind
+  let next = null;  // the shown answer's next page: its cursor, or null at the end
+  let paging = null;  // the AbortController of the next page's request
 
   // The search reads a query's first 1,024 characters, so only those are sent: the answer is
   // the same, and the request stays small. A lone surrogate (from a paste) can't be sent.
@@ -54,15 +61,33 @@
     option.setAttribute("aria-selected", "true");
     box.setAttribute("aria-activedescendant", option.id);
     option.scrollIntoView({ block: "nearest" });
+    if (option === options().at(-1)) more();
   }
 
   function show(answer) {
     clearTimeout(timer);
+    paging?.abort();
+    paging = null;
+    next = answer?.dataset.next ?? null;
     list.replaceChildren(...(answer ? answer.children : []));
     list.dataset.q = answer?.dataset.q ?? "";  // the text the shown results are for
     list.removeAttribute("aria-busy");
     box.setAttribute("aria-expanded", String(options().length > 0));
     highlight(options()[0]);
+    if (list.scrollHeight <= list.clientHeight) more();  // short of filling: no scroll will come
+  }
+
+  async function ask(params, signal) {
+    const response = await fetch(`/palette?${new URLSearchParams(params)}`, {
+      headers: { "HX-Request": "true" },  // signed out, a 401 rather than the sign-in page
+      redirect: "manual",
+      signal,
+    });
+    if (response.status !== 200) return response.status;
+    const parsed = document.createElement("template");
+    parsed.innerHTML = await response.text();
+    const root = parsed.content.firstElementChild;
+    return root?.matches("[data-palette]") ? root : null;
   }
 
   // Ask for the box's text; show the answer only if it is still the box's text.
@@ -76,25 +101,16 @@
       return;
     }
     const mine = (request = new AbortController());
+    const wanted = kind;
     let answer = null;
     try {
-      const response = await fetch(`/palette?${new URLSearchParams({ q: text })}`, {
-        headers: { "HX-Request": "true" },  // signed out, a 401 rather than the sign-in page
-        redirect: "manual",
-        signal: mine.signal,
-      });
-      if (response.status === 200) {
-        const parsed = document.createElement("template");
-        parsed.innerHTML = await response.text();
-        const root = parsed.content.firstElementChild;
-        if (root?.matches("[data-palette]")) answer = root;
-      }
+      answer = await ask(kind ? { q: text, kind } : { q: text }, mine.signal);
     } catch {
       if (mine.signal.aborted) return;  // a newer text asked instead
     }
     if (mine !== request || cut(box.value) !== text) return;
     request = null;
-    if (answer?.dataset.q !== text) {
+    if (answer?.dataset?.q !== text || answer.dataset.kind !== wanted) {
       show(null);
       say(FAILED);  // offline, a server error, a lapsed session: the next change tries again
       return;
@@ -104,10 +120,52 @@
     if (held === text) go(highlighted());
   }
 
+  // The shown kind's next page, added to its group. A 400 is a cursor gone stale: the end, said
+  // nowhere. Another failure says so, and the end reached again tries again.
+  async function more() {
+    if (!next || paging || pending()) return;
+    const q = list.dataset.q;
+    const mine = (paging = new AbortController());
+    let answer = null;
+    try {
+      answer = await ask({ q, kind, cursor: next }, mine.signal);
+    } catch {
+      if (mine.signal.aborted) return;  // a new first page took its place
+    }
+    if (mine !== paging) return;
+    paging = null;
+    if (answer === 400) {
+      next = null;
+    } else if (answer?.dataset?.q !== q) {
+      say(FAILED);
+    } else {
+      const group = list.querySelector("[role=group]");
+      for (const option of answer.querySelectorAll("[role=option]")) {
+        if (!document.getElementById(option.id)) group.append(option);  // never twice
+      }
+      next = answer.dataset.next ?? null;
+      say("");
+      if (list.scrollHeight <= list.clientHeight) more();
+    }
+  }
+
+  // Show one kind, or every kind again, for the box's text.
+  function only(wanted) {
+    kind = wanted;
+    all.hidden = !kind;
+    list.setAttribute("aria-busy", "true");
+    search();
+    box.focus();
+  }
+
   // Go to an option: close, then load its page as its link would, pushing its URL.
   function go(option) {
     held = null;
-    if (!option || option.dataset.more) return;
+    if (!option) return;
+    if (option.dataset.more) {
+      only(option.dataset.more);
+      return;
+    }
     const url = option.getAttribute("href");
     const pane = option.dataset.kind === "task" || option.dataset.kind === "comment";
     leaving = true;
@@ -131,6 +189,8 @@
     request?.abort();
     request = null;
     held = null;
+    kind = "";
+    all.hidden = true;
     show(null);
     dialog.showModal();
     box.focus();
@@ -156,6 +216,7 @@
 
   document.addEventListener("click", (event) => {
     if (event.target.closest("[data-open-palette]")) open();
+    else if (event.target.closest("[data-palette-all]")) only("");
     else if (event.target.closest("[data-close-palette]") || event.target === dialog) dialog.close();
   });
 
@@ -187,6 +248,12 @@
     event.preventDefault();
     if (!pending()) go(option);
   });
+
+  // Scrolled to within an item of the end, the next page comes.
+  list.addEventListener("scroll", () => {
+    const left = list.scrollHeight - list.scrollTop - list.clientHeight;
+    if (left <= (options().at(-1)?.offsetHeight ?? 0)) more();
+  }, { passive: true });
 
   // A press on an option keeps focus in the box, so a phone's keyboard stays up under it.
   list.addEventListener("pointerdown", (event) => {

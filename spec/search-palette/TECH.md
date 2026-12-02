@@ -3,7 +3,7 @@ slug: search-palette
 title: A search palette, and a page for each person
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/search-palette
 base: main
 current_phase: P6
@@ -77,7 +77,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && uv run pytest && uv run python -I spec/search-palette/verify/palette_checks.py P5 && uv run python -m tests.browser.smoke
 - id: P6
   name: The rest of a kind, and the cycle's close
-  status: pending
+  status: done
   satisfies:
   - R6
   depends_on:
@@ -504,13 +504,13 @@ the pane's view with a mark the others don't carry, until the pane shows another
 **Goal:** A group with more ends with an item that shows that kind alone, a page at a time to its
 end, with a way back; and the cycle's standing last-phase items.
 
-- [ ] `palette.js`: kind mode (PLAN § 2, "The rest of a kind"): `kind=` fetch, `data-next`
+- [x] `palette.js`: kind mode (PLAN § 2, "The rest of a kind"): `kind=` fetch, `data-next`
   paging on the highlight reaching the end, the scroll nearing it, or a page that doesn't fill the
   list; paging state owned by the answer's `q` and `kind` and reset by each first page; duplicate
   ids skipped; a 400 ends paging quietly; any other failure writes R14's line and retries;
   "All results"; a text change fetching the kind's first page; an empty first page shows
   `Nothing found.` with no heading.
-- [ ] Labels this phase owes:
+- [x] Labels this phase owes:
   - `more item @wide`: a group ends with a "more" option exactly when the search says more exist
     (a word matching more than 5 tasks, and one matching fewer).
   - `one kind in order @wide`: choosing the tasks' "more" (Enter) shows one group of tasks whose
@@ -531,21 +531,29 @@ end, with a way back; and the cycle's standing last-phase items.
     end again loads the page.
   - `nothing found in one kind @wide`: in kind mode, a text whose kind finds nothing shows
     `Nothing found.` and no heading.
-- [ ] `tests/test_palette.py`: anything kind mode needs server-side beyond P2's paging test.
-- [ ] `README.md`: the palette (Cmd/Ctrl+K and the control) and the person page among what Cairn
+- [x] `tests/test_palette.py`: anything kind mode needs server-side beyond P2's paging test.
+- [x] `README.md`: the palette (Cmd/Ctrl+K and the control) and the person page among what Cairn
   has; the smoke line names the palette step.
-- [ ] **Standing: the deferral ledger.** Walk every phase body above and every build amendment for
+- [x] **Standing: the deferral ledger.** Walk every phase body above and every build amendment for
   "do not fix here", "known limitation", "left as a follow-up", "deferred" and "seed" in prose and
   list items (never headings, never the factory's own amendment or triage lines); each such item
   has an `issues/<slug>.md` (from the `ISSUE.md` template, `status: unshaped`, `lane: public`) and a
   `ROADMAP.md` entry pointing at it. The plan filed none.
-- [ ] **Standing: suite time.** Report the suite's time and the smoke's (and the palette step's
+- [x] **Standing: suite time.** Report the suite's time and the smoke's (and the palette step's
   alone) against `main`, back to back on one host, in this phase's record.
-- [ ] **For a human (no gate can see these):** on a real phone, the palette with the on-screen
+- [x] **For a human (no gate can see these):** on a real phone, the palette with the on-screen
   keyboard up (the results above it), a tap on a result with the keyboard up, and the safe areas
   on a notched screen; Cmd+K on a Mac in
   Safari and Firefox; a screen reader on the hint, the nothing-found line and the highlighted
   option; the comment mark in both schemes.
+- **Build note:** `tests/test_palette.py` needed nothing more: kind mode reads only what P2's
+  paging, empty-kind and stale-cursor tests already pin (`data-kind`, `data-next`, the bare 400).
+  The deferral ledger walked every phase body and amendment: each "seed" is the smoke's test
+  data, and nothing was deferred, so no issue is filed. Suite time, back to back on one host
+  (2026-12-02): this branch 789 tests in 131.6 s; `main` (f05b1b5, which has moved on with more
+  tests) 832 in 139.7 s. The smoke under the lock: this branch 16 steps in 2 m 50 s, the
+  palette's step 39.9 s of it; `main` 16 steps in 2 m 24 s. The checks for a human above stand
+  as written; no gate saw them.
 - **Verify:** the frontmatter's `verify:` (lint, format, spec ids, the README greps, the suite,
   the palette tests, the frozen gate's every label, the smoke last).
 - **Touches:** `src/cairn/web/static/js/palette.js`, `src/cairn/web/static/css/cairn.css`,

@@ -31,7 +31,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 
 from cairn.db import Database, comments, connect, projects, tasks, users
 from cairn.web.api.search import GROUPS, search_for
-from cairn.web.routes.palette import HEADINGS
+from cairn.web.routes.palette import HEADINGS, PAGE
 from tests.browser import step10
 from tests.browser.sorting import desk, settle
 
@@ -273,6 +273,8 @@ def palette(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     results_on_the_phone(page_in(phone["bo"]), page_in(phone["ada"]), world, ok, shots)
     comments_at_wide(page_in(wide["ada"]), world, ok, errors)
     comments_on_the_phone(page_in(phone["bo"]), world, ok, shots)
+    one_kind_at_wide(page_in(wide["ada"]), world, ok, errors)
+    one_kind_on_the_phone(page_in(phone["bo"]), world, ok, shots)
 
     for context in (*wide.values(), *phone.values()):
         context.close()
@@ -903,6 +905,179 @@ def comments_on_the_phone(page: Page, world: SimpleNamespace, ok, shots) -> None
     settle(page)
     lands(page, world, "phone, loaded")
     ok("comment in view on load @phone", "loaded by its URL, below the sheet's bar")
+
+
+def pages(world: SimpleNamespace, who: str, text: str, kind: str) -> list[list[str]]:
+    """The search's one-kind answer for this person and text, page by page, as links."""
+    conn = connect(world.data / "cairn.db", readonly=True)
+    try:
+        me, cursor, found = users.get(conn, getattr(world, who)), None, []
+        while True:
+            page = search_for(conn, me, text, kind=kind, limit=PAGE, cursor=cursor)
+            found.append([hit.url for hit in page.results])
+            if not (cursor := page.next):
+                return found
+    finally:
+        conn.close()
+
+
+def links(page: Page) -> list[str]:
+    return page.locator("#palette-results a[role=option]").evaluate_all(
+        "els => els.map((e) => e.getAttribute('href'))"
+    )
+
+
+def to_end(page: Page) -> None:
+    """Scroll the results to their end, from their top: one scroll event that reaches the end."""
+    page.evaluate(
+        """async () => {
+          const list = document.getElementById('palette-results');
+          const frame = () => new Promise((done) => requestAnimationFrame(done));
+          list.scrollTop = 0;
+          await frame();
+          list.scrollTop = list.scrollHeight;
+          await frame();
+        }"""
+    )
+
+
+def choose_more(page: Page, kind: str) -> None:
+    """Down to the kind's "more" option, and Enter: that kind's first page, alone."""
+    for _ in range(40):
+        if page.locator(f"#palette-more-{kind}").get_attribute("aria-selected") == "true":
+            break
+        page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    page.wait_for_function(
+        "!document.getElementById('palette-results').hasAttribute('aria-busy')"
+        " && document.querySelectorAll('#palette-results [role=group]').length <= 1"
+    )
+
+
+def one_kind_at_wide(page: Page, world: SimpleNamespace, ok, errors: list[str]) -> None:
+    asked: list[str] = []
+    page.on("request", lambda r: asked.append(r.url) if "/palette?" in r.url else None)
+
+    def paged() -> list[str]:
+        return [url for url in asked if "cursor=" in url]
+
+    status = page.locator("#palette-status")
+    page.goto("/")
+    settle(page)
+    chord(page)
+    opened(page)
+
+    for text in ("lantern", "poster"):
+        search(page, text)
+        found = answer(world, "ada", text)
+        for kind, name in GROUPS.items():
+            has = page.locator(f"#palette-more-{kind}").count() == 1
+            assert has is getattr(found, name).more, (text, kind)
+    ok("more item @wide", "a group ends with More exactly when the search has more")
+
+    search(page, "lantern")
+    want = pages(world, "ada", "lantern", "task")
+    assert len(want) == 2 and len(want[0]) == PAGE, [len(p) for p in want]
+    choose_more(page, "task")
+    assert links(page) == want[0] and not paged()
+    expect(page.locator("[data-palette-all]")).to_be_visible()
+    for _ in range(PAGE - 1):
+        page.keyboard.press("ArrowDown")
+    expect(page.locator("#palette-results a[role=option]")).to_have_count(PAGE + len(want[1]))
+    ok("pages by highlight @wide", f"Down to the {PAGE}th result fetched the next page")
+
+    shown_now = page.evaluate(_GROUPS)
+    assert [heading for heading, _ in shown_now] == [HEADINGS["task"]]
+    assert links(page) == want[0] + want[1] and len(set(links(page))) == len(links(page))
+    ok("one kind in order @wide", f"Tasks alone, {len(links(page))} in the search's order, once")
+
+    before = len(paged())
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowDown")
+    to_end(page)
+    page.wait_for_timeout(300)
+    assert len(paged()) == before, paged()
+    ok("paging ends @wide", "at the end of the last page, reaching it again asks nothing")
+
+    page.locator("[data-palette-all]").click()
+    page.wait_for_function(
+        "!document.getElementById('palette-results').hasAttribute('aria-busy')"
+        " && document.querySelectorAll('#palette-results [role=group]').length > 1"
+    )
+    assert shown(page) == expected(world, "ada", "lantern")
+    expect(page.locator("[data-palette-all]")).to_be_hidden()
+    assert focused(page, "#palette-box")
+    ok("all kinds again @wide", "All results shows every kind for the same text")
+
+    choose_more(page, "task")
+    search(page, "lantern 1")
+    assert links(page) == pages(world, "ada", "lantern 1", "task")[0]
+    ok("retype in one kind @wide", "a new text in one kind shows that kind's first page for it")
+
+    search(page, "almanac")
+    expect(status).to_have_text(NOTHING)
+    expect(page.locator("#palette-results [role=group]")).to_have_count(0)
+    ok("nothing found in one kind @wide", "a text with no tasks says so, with no heading")
+
+    search(page, "lantern")
+    assert links(page) == want[0]
+    page.route("**/palette?*cursor=*", lambda r: r.fulfill(status=400, body="stale cursor text"))
+    before = len(paged())
+    to_end(page)
+    for _ in range(40):
+        if len(paged()) > before:
+            break
+        page.wait_for_timeout(50)
+    page.wait_for_timeout(200)
+    assert len(paged()) == before + 1, paged()
+    expect(status).to_have_text("")
+    expect(page.locator("#palette")).not_to_contain_text("stale cursor")
+    assert not page.evaluate("document.getElementById('toast').matches(':popover-open')")
+    assert links(page) == want[0]
+    to_end(page)
+    page.wait_for_timeout(300)
+    assert len(paged()) == before + 1, paged()
+    page.unroute("**/palette?*cursor=*")
+    ok("no page-token error @wide", "a 400 for a page ends paging and shows nothing of it")
+
+    search(page, "lantern ")  # a new text: a fresh first page, and paging again
+    page.route("**/palette?*cursor=*", lambda r: r.abort())
+    to_end(page)
+    expect(status).to_have_text(FAILED)
+    assert links(page) == want[0]
+    page.unroute("**/palette?*cursor=*")
+    to_end(page)
+    expect(page.locator("#palette-results a[role=option]")).to_have_count(PAGE + len(want[1]))
+    expect(status).to_have_text("")
+    ok("paging failure shown @wide", "a failed page says so, keeps the results, and tries again")
+    assert not errors, errors
+    page.keyboard.press("Escape")
+
+
+def one_kind_on_the_phone(page: Page, world: SimpleNamespace, ok, shots) -> None:
+    page.goto("/")
+    settle(page)
+    control(page).tap()
+    opened(page)
+    search(page, "lantern")
+    want = pages(world, "bo", "lantern", "task")
+    page.locator("#palette-more-task").tap()
+    page.wait_for_function(
+        "!document.getElementById('palette-results').hasAttribute('aria-busy')"
+        " && document.querySelectorAll('#palette-results [role=group]').length === 1"
+    )
+    assert links(page) == want[0]
+    step10.shoot(page, shots, "palette-phone-kind")
+    box = page.locator("#palette-results").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    for _ in range(30):
+        if len(links(page)) > len(want[0]):
+            break
+        page.mouse.wheel(0, 1500)
+        page.wait_for_timeout(100)
+    expect(page.locator("#palette-results a[role=option]")).to_have_count(sum(map(len, want)))
+    assert links(page) == [url for each in want for url in each]
+    ok("pages by scroll @phone", "More tasks, then scrolled to the end: the next page came")
 
 
 def main() -> int:
