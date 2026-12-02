@@ -4,9 +4,8 @@ This file pins those three. As in `test_token_limits.py`, these tests trust any 
 `X-Forwarded-For`, so two addresses are really two, and the numbers are written out, never read
 back from `limits`. They are the limiter's documented values, as the comment in `limits.py`
 gives them and, for the per-account ten, as `docs/deploy.md` states it. The window is driven by
-a stand-in for the limits' clock. The token exchange's limit is pinned in
-`test_token_limits.py`; `/mcp`'s numbers are not yet pinned
-(`issues/mcp-limit-literal-coverage.md`).
+a stand-in for the limits' clock. The token exchange's limit and `/mcp`'s are pinned in
+`test_token_limits.py`.
 """
 
 from __future__ import annotations
