@@ -1,0 +1,48 @@
+The gate dry run prototype (against 30ecab4): a stub tests/browser/palette.py that prints the
+owed labels (STUB_MODE green, drop, fail), and smoke.py importing it and calling
+palette.palette. It exercises verify/palette_checks.py only; it is not a palette.
+
+diff --git a/tests/browser/palette.py b/tests/browser/palette.py
+new file mode 100644
+index 0000000..9c7a61d
+--- /dev/null
++++ b/tests/browser/palette.py
+@@ -0,0 +1,17 @@
++"""Stub for the gate dry run only: prints the owed labels."""
++import os, sys, time
++LABELS = ['chord opens @wide', 'chord opens @phone', 'chord in a field @wide', 'chord prevents default @wide', 'esc closes @wide', 'chord closes @wide', 'focus returns @wide', 'no data or url change @wide', 'list keys stand down @wide', 'other dialog blocks chord @wide', 'confirm blocks chord @wide', 'control @wide', 'control after sidebar scroll @wide', 'control @phone', 'control over task sheet @phone', 'full screen @phone', 'hint @wide', 'hint @phone', 'opens empty @wide', 'results match search @wide', 'results match search @phone', 'result details @wide', 'marks @wide', 'literal text @wide', 'nothing found @wide', 'late answer dropped @wide', 'stale results inert @wide', 'enter waits for current text @wide', 'long text @wide', 'highlight moves and stops @wide', 'aria combobox @wide', 'results are links @wide', 'open by click @wide', 'open task @wide', 'open project @wide', 'open person @wide', 'open team @wide', 'open comment @wide', 'back returns @wide', 'open by tap @phone', 'back returns @phone', 'person page @phone', 'results scroll inside @phone', 'first result high @phone', 'targets 44px @phone', 'no sideways @phone', 'unavailable offline @wide', 'unavailable signed out @wide', 'unavailable server error @wide', 'retry on change @wide', 'comment in view @wide', 'comment in view @phone', 'comment in view on load @wide', 'comment in view on load @phone', 'one comment marked @wide', 'mark kept on redraw @wide', 'mark ends with task @wide', 'deleted comment @wide', 'more item @wide', 'one kind in order @wide', 'pages by highlight @wide', 'pages by scroll @phone', 'paging ends @wide', 'paging failure shown @wide', 'nothing found in one kind @wide', 'all kinds again @wide', 'retype in one kind @wide', 'no page-token error @wide']
++
++
++def palette(browser, base, world):
++    pass
++
++
++if __name__ == "__main__":
++    mode = os.environ.get("STUB_MODE", "green")
++    for label in LABELS:
++        if mode == "drop" and label == "paging failure shown @wide":
++            continue
++        print(f"  ok  {label}: stub")
++    if mode == "fail":
++        sys.exit(3)
+diff --git a/tests/browser/smoke.py b/tests/browser/smoke.py
+index d22ba86..afc196e 100644
+--- a/tests/browser/smoke.py
++++ b/tests/browser/smoke.py
+@@ -50,7 +50,7 @@ from fastmcp.client.transports import StreamableHttpTransport
+ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+ 
+ from tests import samples
+-from tests.browser import sorting, step10
++from tests.browser import palette, sorting, step10
+ 
+ MAIN, RESTORED, PHONE_PORT, SORTING_PORT = 8791, 8792, 8793, 8794
+ DESK = {"width": 1440, "height": 960}
+@@ -1532,3 +1532,7 @@ def main() -> int:
+ 
+ if __name__ == "__main__":
+     sys.exit(main())
++
++
++def _palette_step(browser, base, world):  # gate dry run only
++    return palette.palette(browser, base, world)
