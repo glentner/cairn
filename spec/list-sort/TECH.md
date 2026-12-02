@@ -3,7 +3,7 @@ slug: list-sort
 title: Sort the list, and remember each person's view
 kind: feature
 appetite: big
-status: in_review
+status: blocked
 branch: feature/list-sort
 base: main
 current_phase: done
@@ -58,10 +58,10 @@ phases:
   hill: uphill
   verify: grep -q 'sorting' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: none
-  blocked_reason: ''
-  cycle: 0
+  last_reviewed_commit: a43a9c6
+  verdict: changes-requested
+  blocked_reason: F1 R-ids in tests; F2 no direction under manual; F3 Reset reach unpinned; F4 page ties unpinned
+  cycle: 1
 ---
 
 # TECH.md — Sort the list, and remember each person's view
