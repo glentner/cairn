@@ -363,7 +363,9 @@ def _around(
     `task` is the task as it is now; `event` is `edit`, `complete`, `add` (the task is the new
     subtask), `trash` or `restore`; `rows` is `row_context`'s answer (the list's project, kept
     only when it is a visible home, and the viewer's open rows). A row is drawn beside the
-    answer in My Tasks, or in the project's list when the task is top-level or every task
+    answer in My Tasks (the task's own row always, as before subtasks opened; its parent's
+    only when the parent is one of the viewer's there, `tasks.is_mine`, which a subtask's
+    parent often isn't), or in the project's list when the task is top-level or every task
     above it is open (`expanded`, from the store, so a second tab can be a step behind; a
     piece with no target is dropped). Nothing is sent for a row that isn't drawn:
 
@@ -383,17 +385,17 @@ def _around(
     project = None if mine else rows.get("project")
     opened = rows.get("expanded", frozenset())
 
-    def is_drawn(task_id: int) -> bool:
+    def is_drawn(task_id: int, *, own: bool = False) -> bool:
         if mine:
-            return True
+            return own or tasks.is_mine(conn, request.user.id, task_id)
         return project is not None and all(a in opened for a in tasks.ancestors(conn, task_id))
 
     task_id, parent_id = task["id"], task["parent_id"]
     out: dict[str, Any] = {"drawn": []}
     if event == "trash":
-        if is_drawn(task_id):
+        if is_drawn(task_id, own=True):
             out["oob_remove"] = task_id
-    elif event in ("edit", "complete") and came_from != "row" and is_drawn(task_id):
+    elif event in ("edit", "complete") and came_from != "row" and is_drawn(task_id, own=True):
         out["oob_row"] = tasks.row(conn, task_id)
         out["drawn"].append(task_id)
     if parent_id is None:

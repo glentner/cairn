@@ -318,6 +318,40 @@ def test_show_completed_hides_completed_subtasks_and_counts_them(db, browser, tr
     assert t["binned_sub"] not in drawn(html)
 
 
+def test_show_completed_hides_completed_subtasks_at_every_depth(db, browser, tree):
+    """Two levels down, a completed subtask hides like one at the first level, and so does
+    what is under it; under a completed first-level subtask nothing draws. The page and the
+    chevron's answer agree, and "Show completed" brings them all back."""
+    w, t = tree, tree.tasks
+    owen = w.people["owen"].id
+    with db.write() as conn:
+
+        def sub(title: str, parent: int) -> int:
+            return tasks.create(conn, title=title, created_by=owen, parent_id=parent)
+
+        t["deep_open"] = sub("Brief the chairs", t["child"])
+        t["deep_done"] = sub("Book the chairs", t["child"])
+        tasks.set_done(conn, t["deep_done"], True)
+        t["under_deep_done"] = sub("Confirm the chairs", t["deep_done"])
+        t["under_done_sub"] = sub("Pay the deposit", t["done_sub"])
+    keep_open(db, w, "tom", "parent", "child", "deep_done", "done_sub")
+    hidden = {t[n] for n in ("deep_done", "under_deep_done", "done_sub", "under_done_sub")}
+    sign_in(browser, "tom")
+    for label, html in (
+        ("page", listing(browser, w)),
+        ("expand", expand(browser, w, t["parent"]).text),
+    ):
+        assert rows_in(Outline(html), f"kids-{t['child']}") == [t["deep_open"]], label
+        assert not hidden & set(drawn(html)), label
+    for label, html in (
+        ("page", listing(browser, w, "?completed=1")),
+        ("expand", expand(browser, w, t["parent"], data={"completed": "1"}).text),
+    ):
+        assert hidden <= set(drawn(html)), label
+        assert rows_in(Outline(html), f"kids-{t['deep_done']}") == [t["under_deep_done"]], label
+        assert rows_in(Outline(html), f"kids-{t['done_sub']}") == [t["under_done_sub"]], label
+
+
 def test_a_grouped_list_keeps_subtasks_under_their_parent(db, browser, tree):
     """Lanes group top-level tasks; a subtask never forms or joins a lane."""
     w, t = tree, tree.tasks
@@ -743,6 +777,52 @@ def test_a_closed_parent_gets_its_count_and_no_subtask_row(db, browser, tree):
     )
     assert count_of(oob_row(html, t["parent"])) == "2/5"
     assert oob_row(html, t["child"]) is None
+
+
+def test_restoring_a_subtasks_completion_from_history_moves_its_parents_count(db, browser, tree):
+    """Putting back "done" from the subtask's history is a completion like the checkbox: the
+    open parent's row comes back with its count, and the subtask's row with its tick."""
+    w, t = tree, tree.tasks
+    keep_open(db, w, "uma", "parent")
+    sign_in(browser, "uma")
+    url = f"/t/{t['child']}/complete"
+    html = post(browser, w, url, pane=t["child"], done="1", **{"from": "pane"})
+    assert count_of(oob_row(html, t["parent"])) == "2/5"
+    logged = db.read.execute(
+        "SELECT id FROM activity WHERE target_id = ? AND field = 'completed' ORDER BY id DESC",
+        (t["child"],),
+    ).fetchone()["id"]
+    back = f"/t/{t['child']}/history/{logged}/restore"
+    html = post(browser, w, back, pane=t["child"], **{"from": "pane"})
+    assert tasks.get(db.read, t["child"])["completed_at"] is None
+    assert count_of(oob_row(html, t["parent"])) == "1/5"
+    assert "is-done" not in oob_row(html, t["child"])
+
+
+def mine_post(browser, url: str, **data: str) -> str:
+    """A post from My Tasks, a row's or its pane's, as htmx sends it."""
+    answer = browser.post(url, {"mine": "1", **data}, htmx=True)
+    assert answer.status_code == 200, answer.text
+    return answer.text
+
+
+@pytest.mark.parametrize("origin", ("row", "pane"))
+def test_my_tasks_gets_a_parents_row_only_where_it_shows_the_parent(db, browser, tree, origin):
+    """Ivy's `child` is in her My Tasks and its parent, Asa's, isn't: completing it there sends
+    no parent row, which would have nowhere to go. Once the parent is hers too, its row comes
+    back with the count, and a parent the person's team owns counts the same."""
+    w, t = tree, tree.tasks
+    sign_in(browser, "ivy")
+    url = f"/t/{t['child']}/complete"
+    html = mine_post(browser, url, done="1", **{"from": origin})
+    assert f'id="task-{t["parent"]}"' not in html
+    with db.write() as conn:
+        tasks.update(conn, t["parent"], {"assignee_id": w.people["ivy"].id})
+    html = mine_post(browser, url, done="0", **{"from": origin})
+    assert count_of(oob_row(html, t["parent"])) == "1/5"
+    sign_in(browser, "tom")
+    html = mine_post(browser, f"/t/{t['owned_sub']}/complete", done="1", **{"from": origin})
+    assert count_of(oob_row(html, t["owned"])) == "1/1"
 
 
 def test_nothing_is_sent_for_rows_under_a_closed_grandparent(db, browser, tree):

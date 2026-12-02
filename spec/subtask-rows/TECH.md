@@ -3,15 +3,15 @@ slug: subtask-rows
 title: Subtasks that expand in the list
 kind: feature
 appetite: big
-status: blocked
+status: in_progress
 branch: feature/subtask-rows
 base: main
-current_phase: done
+current_phase: P1
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: Expanded rows in the list
-  status: done
+  status: in_progress
   satisfies:
   - R1
   - R2
@@ -24,11 +24,11 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  attempts: 1
-  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest
+  attempts: 2
+  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke
 - id: P2
   name: Working in subtask rows
-  status: done
+  status: in_progress
   satisfies:
   - R3
   - R4
@@ -38,8 +38,8 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  attempts: 1
-  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest
+  attempts: 2
+  verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke
 - id: P3
   name: The phone, the keyboard and the smoke
   status: done
@@ -239,6 +239,36 @@ code+state commit.
    the step loads the list by its URL rather than reloading; that is on `main` already, for
    every row, and is filed as `issues/row-controls-push-url.md` with its `ROADMAP.md` entry,
    not fixed here. `docs/architecture.md`'s command list names step 16 too.
+7. **(2026-12-02, review cycle 1 remediation) F1, F2, F3.** Review cycle 1 (`e30f321`) found
+   three LOW findings. F1 (R5) reopens P1; F2 (R4) and F3 (no R-ID; `_around` is P2's code)
+   reopen P2. They share `tests/test_subtask_rows.py`, so they land as one commit. Both reopened
+   phases are earlier than P3, so each `verify:` is its own plus what P3's adds (the smoke's
+   `grep` and the smoke itself). One combined run on the final tree stands in for all three:
+   P3's gate as TECH states it, plus P1's and P2's named pytest selections. The goldens gate
+   still runs through the stacked-base wrapper (amendment 1), unchanged.
+   - **F1:** a pin for "Show completed" at depth 2 and under a completed first-level subtask,
+     in the page and the chevron's answer. It is red on the reviewer's mutant w2 (the
+     recursive step's completed filter dropped) and green on the code as built.
+   - **F2:** a pin for a history restore of a subtask's completion moving the open parent's
+     count. It is red on the reviewer's mutant o13 (the restore's event forced to `edit`) and
+     green on the code as built.
+   - **F3:** in My Tasks, `_around` drew every row. A parent's row is now sent only when the
+     parent is in the viewer's My Tasks (`tasks.is_mine`: the My Tasks query's two ways in and
+     its visibility rule, one task by primary key; a done parent still counts, since a ticked
+     row stays drawn until the page reloads). The task's own row keeps its behaviour from the
+     base: `restore-mine.uma`, a frozen `*-mine.*` golden, draws the own row of a task outside
+     the viewer's My Tasks, and the goldens gate holds it byte-identical. No golden changed.
+     The pin is red on the code as built, green on the fix. The list's and the pane's parent
+     updates, and every golden, stay green under both.
+   - **The gate went red outside this work (attempt recorded on P1 and P2).** While the run was
+     in progress, `feature/section-groups` was rebased onto `feature/list-sort` (`eb9f27c`), so
+     `e83f2ef` is no longer its ancestor, and the wrapper's base, `git merge-base HEAD
+     feature/section-groups`, fell to `3ee2c38`, which lacks the stack: `FAIL base 3ee2c38619bd:
+     has no src/cairn/db/views.py; has no …/lane_value.html`. Every other step of the combined
+     run is green on this tree (ruff, both format checks, P1's and P2's selections, the suite
+     at 543 tests, and the smoke's 16 steps). The wrapper, with its stack parent read as the
+     pre-rebase tip `7a0ab88` as a diagnostic only, prints every `ok` against `e83f2ef`. P1 and
+     P2 stay `in_progress` until the branch is restacked and the gate is run again.
 
 ---
 
@@ -295,7 +325,11 @@ for that person; one walk and one settle per page and per expansion.
       `expand.tom` (a `prepare` that stores `expanded`); goldens rewritten (Conventions).
 - [x] `docs/architecture.md`: where it describes the list and rows, the branch partial, the
       steps and the `expanded` key, in this commit.
-- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest`
+- [x] *Review cycle 1, F1 (amendment 7):* `tests/test_subtask_rows.py` pins "Show completed"
+      off at depth 2 and below, and under a completed first-level subtask, in the page and the
+      chevron's answer, with "Show completed" on bringing them back.
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_projects.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke`
+  (retuned in review cycle 1's remediation, amendment 7)
 - **Touches:** `src/cairn/db/views.py`, `src/cairn/db/tasks.py`, `src/cairn/web/routes/projects.py`,
   `src/cairn/web/routes/views.py`, `src/cairn/web/routes/tasks.py`, the four templates,
   `static/css/cairn.css`, `static/js/cairn.js`, `tests/`, `docs/architecture.md`.
@@ -330,7 +364,14 @@ the parent.
       pane and from a My Tasks pane (a row there, never a branch), and a pane add with the parent
       open; goldens rewritten (Conventions).
 - [x] `docs/architecture.md`: the pane's out-of-band paragraph names `_around` and `tasks/oob.html`.
-- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest`
+- [x] *Review cycle 1, F2 (amendment 7):* `tests/test_subtask_rows.py` pins a history restore of
+      a subtask's completion: the open parent's count and the subtask's row come back.
+- [x] *Review cycle 1, F3 (amendment 7):* `_around` sends a parent's row in My Tasks only when
+      `tasks.is_mine` says the parent is the viewer's there (assigned, or a team's they are in,
+      and visible); the task's own row is unchanged. Pinned from the row and the pane, both
+      ways in; `docs/architecture.md`'s out-of-band sentence says so.
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/remediation/stacked-base.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke`
+  (retuned in review cycle 1's remediation, amendment 7)
 - **Touches:** `src/cairn/web/routes/tasks.py`, `src/cairn/web/routes/attachments.py`, the
   templates above, `static/css/cairn.css`, `tests/`, `docs/architecture.md`.
 

@@ -135,6 +135,17 @@ WITH mine(id) AS (
 MY_TASKS_OPEN = _my_tasks_query(completed=False)
 MY_TASKS_ALL = _my_tasks_query(completed=True)
 
+# Whether one task is among `:me`'s in My Tasks: the same two ways in and the same visibility
+# rule, by primary key. Done, it still counts: a row ticked on the page stays drawn until the
+# page reloads.
+IS_MINE = f"""
+SELECT 1 FROM task t
+ WHERE t.id = :task
+   AND (t.assignee_id = :me
+        OR t.team_id IN (SELECT m.team_id FROM team_member m WHERE m.user_id = :me))
+   AND {TASK_VISIBLE}
+"""
+
 # A team's open tasks that `:me` can see (the team page), soonest due first. The WHERE matches
 # the partial `task_team_open` index (team_id, due_date), which also gives the order.
 # `tests/test_teams.py` runs EXPLAIN QUERY PLAN on it and fails on a scan of `task`.
@@ -213,6 +224,11 @@ def mine(conn: sqlite3.Connection, user_id: int, *, completed: bool = False) -> 
     """My Tasks: open ones first, by due date (undated last); completed ones only if asked."""
     query = MY_TASKS_ALL if completed else MY_TASKS_OPEN
     return conn.execute(query, {"me": user_id}).fetchall()
+
+
+def is_mine(conn: sqlite3.Connection, user_id: int, task_id: int) -> bool:
+    """Whether My Tasks lists `task_id` for `user_id` (`IS_MINE`)."""
+    return conn.execute(IS_MINE, {"me": user_id, "task": task_id}).fetchone() is not None
 
 
 def for_team(conn: sqlite3.Connection, user_id: int, team_id: int) -> list[sqlite3.Row]:
