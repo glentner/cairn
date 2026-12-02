@@ -236,7 +236,7 @@ def _person(me: User, row: sqlite3.Row, found: list[str]) -> schemas.PersonHit:
         id=row["id"],
         title=row["display_name"],
         excerpt=index.excerpt(shown, found),
-        url=None,
+        url=f"/people/{row['id']}",
         username=row["username"],
         **({"email": row["email"]} if me.is_admin else {}),
     )

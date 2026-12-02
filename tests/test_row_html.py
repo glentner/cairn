@@ -3,14 +3,14 @@
 Three things are kept here, so a change to how pages get their editing answers can be graded
 against what the pages drew before it, not against itself:
 
-- **Golden HTML** (`tests/golden/rows/<view>.<viewer>.html`): the project list, a team's page
-  and My Tasks for an admin, a team member and a view-only person, one full page of each, a
-  task opened beside its list, and every fragment that redraws a row (or a row's cell), each
-  for one viewer in one fixed world. A response is normalised before it is compared, and in
-  one way only: the CSRF token, the asset version (`?v=`), relative times and the history's
-  instants (stamped by SQLite's clock) become constants, then runs of whitespace become one
-  space and whitespace between tags goes. The files keep one tag per line for reading; the
-  line breaks are not part of what is compared.
+- **Golden HTML** (`tests/golden/rows/<view>.<viewer>.html`): the project list, a team's page,
+  a person's page and My Tasks for an admin, a team member and a view-only person, one full
+  page of each, a task opened beside its list, and every fragment that redraws a row (or a
+  row's cell), each for one viewer in one fixed world. A response is normalised before it is
+  compared, and in one way only: the CSRF token, the asset version (`?v=`), relative times and
+  the history's instants (stamped by SQLite's clock) become constants, then runs of whitespace
+  become one space and whitespace between tags goes. The files keep one tag per line for
+  reading; the line breaks are not part of what is compared.
 - **The rule's answers** (`tests/golden/rows/rights.json`): `editing.can_edit` for every
   person, every target and every action that applies to it, by name.
 - **The answers a page uses:** every answer the template global gives during a request is
@@ -326,10 +326,10 @@ def assert_the_rules(db, seen: list[tuple[Any, Any, str, bool]], html: str) -> N
 
 
 def test_every_answer_a_list_page_uses_is_the_rules(client, browser, db, world):
-    """Every person, on every project list, team page and My Tasks they can open."""
+    """Every person, on every project list, team page, Asa's page and My Tasks they can open."""
     w = world
     urls = [f"/p/{i}" for i in w.projects.values()]
-    urls += [f"/teams/{i}" for i in w.teams.values()] + ["/"]
+    urls += [f"/teams/{i}" for i in w.teams.values()] + ["/", asa(w)]
     opened = asked = 0
     for person in w.people:
         sign_in(browser, person)
@@ -505,6 +505,10 @@ def crew(w: SimpleNamespace, *_: Any) -> str:
     return f"/teams/{w.teams['crew']}"
 
 
+def asa(w: SimpleNamespace, *_: Any) -> str:
+    return f"/people/{w.people['asa'].id}"
+
+
 def task_url(name: str, suffix: str = "") -> Callable[..., str]:
     return lambda w, *_: f"/t/{w.tasks[name]}{suffix}"
 
@@ -513,9 +517,11 @@ CASES = (
     # The three list pages, as htmx asks for them, and once each in full.
     *(Case(f"project-list.{who}", htmx_get(conference)) for who in ("ada", "tom", "oz")),
     *(Case(f"team.{who}", htmx_get(crew)) for who in ("ada", "tom", "oz")),
+    *(Case(f"person.{who}", htmx_get(asa)) for who in ("ada", "tom", "oz")),
     *(Case(f"mine.{who}", htmx_get(lambda w: "/")) for who in ("ada", "tom", "asa", "ivy", "oz")),
     Case("project-list-full.tom", full_get(conference)),
     Case("team-full.tom", full_get(crew)),
+    Case("person-full.tom", full_get(asa)),
     Case("mine-full.tom", full_get(lambda w: "/")),
     # A task opened beside its list, on a direct load.
     Case("task-full.tom", full_get(task_url("owned"))),

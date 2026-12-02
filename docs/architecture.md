@@ -27,7 +27,8 @@ src/cairn/
     ├── assets.py       the static shell and its version, for pages and the service worker
     ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
     ├── routes/         one module per area, each ending in ROUTES = [...]; views.py, how
-    │                   each person sees a list, and the list redrawn as the page shows it
+    │                   each person sees a list, and the list redrawn as the page shows it;
+    │                   people.py, a person's page (templates/people/), as teams.py a team's
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token,
     │                   attachments, fields (the field library and a project's columns),
     │                   search (one function for the route and the MCP tool)

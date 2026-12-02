@@ -464,7 +464,7 @@ def search(
     before archived, then newest first.
 
     Every result has kind, id, title, excerpt (plain text around the match) and url (the page's
-    path; null for a person, who has no page yet). A task adds homes (the projects you can see
+    path). A task adds homes (the projects you can see
     it in), completed and parent ({id, title} or null); a project archived and visibility; a
     person username (and email, to an admin); a comment task ({id, title}) and author
     ({id, name}). get_task reads a task in full."""

@@ -283,7 +283,7 @@ class Hit(Struct, tag_field="kind"):
     id: int
     title: str
     excerpt: str
-    url: str | None  # root-relative; None for a person, who has no page yet
+    url: str  # root-relative
 
 
 class TaskHit(Hit, tag="task"):

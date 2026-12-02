@@ -223,7 +223,7 @@ Every result carries `kind` (`task`, `project`, `person`, `team` or `comment`), 
 display name, or a comment's task's title. `excerpt` is plain text around the first word
 that matched (Markdown's marks left out, `…` where it was cut), or the title itself when the
 match is there. `url` is the result's page, from the site's root: `/t/41`, `/p/3`,
-`/teams/2`, `/t/41#comment-9`; a person has no page yet, so theirs is null. Besides those:
+`/teams/2`, `/people/5`, `/t/41#comment-9`. Besides those:
 
 - a **task**: `homes` (the projects you can see it in, as a task's `homes`), `completed`, and
   `parent` (`{id, title}`, or null for a top-level task, and for a parent you can't see or in

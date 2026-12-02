@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/search-palette
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: The person page, and a person's url
-  status: pending
+  status: done
   satisfies:
   - R11
   - R12
@@ -181,22 +181,22 @@ code+state commit.
 **Goal:** `/people/<id>` shows a person, their teams and their open tasks the viewer can see; the
 search and the MCP answer it as a person's `url`.
 
-- [ ] `src/cairn/db/tasks.py`: `for_assignee(conn, me, person_id)`, `TEAM_TASKS` with
+- [x] `src/cairn/db/tasks.py`: `for_assignee(conn, me, person_id)`, `TEAM_TASKS` with
   `t.assignee_id = :person` in place of `t.team_id = :team` (PLAN § 2, "The person page").
-- [ ] `src/cairn/web/routes/people.py`: `GET /people/{person_id:int}`; 404 for a missing or
+- [x] `src/cairn/web/routes/people.py`: `GET /people/{person_id:int}`; 404 for a missing or
   disabled person, to anyone; `teams.of_user`, `for_assignee`, `settle(…)`, `visible_homes_of`;
   `email` only for an admin viewer; `page(…, mine=True, here=f"/people/{id}")`. Register it in
   `routes/__init__.py`.
-- [ ] `templates/people/person.html`, modelled on `teams/team.html` (heading, username, email when
+- [x] `templates/people/person.html`, modelled on `teams/team.html` (heading, username, email when
   given, team chips linking `/teams/<id>`, rows, empty state, `data-list-url`).
-- [ ] `src/cairn/web/api/search.py` `_person`: `url=f"/people/{row['id']}"`.
+- [x] `src/cairn/web/api/search.py` `_person`: `url=f"/people/{row['id']}"`.
   `src/cairn/web/api/schemas.py`: the `url` comment (no "no page yet"). `src/cairn/web/mcp.py`:
   the `search` docstring's "null for a person, who has no page yet" becomes the page's path —
   **docstring only; this is a high-blast-radius path** (§ Invariants), so the commit body says so.
-- [ ] `docs/api.md` § Search: a person's url is `/people/<id>` (an example among the others);
+- [x] `docs/api.md` § Search: a person's url is `/people/<id>` (an example among the others);
   drop the "no page yet" sentence. `docs/architecture.md`: name `routes/people.py` and
   `templates/people/` in the map.
-- [ ] `tests/test_people.py` (modelled on `tests/test_polish.py`'s team-page tests, with its
+- [x] `tests/test_people.py` (modelled on `tests/test_polish.py`'s team-page tests, with its
   `people` fixture), each test named in `verify:`:
   - `test_a_person_page_shows_who_they_are_and_their_teams`: name, username, each team as a link
     to `/teams/<id>`.
@@ -212,14 +212,19 @@ search and the MCP answer it as a person's `url`.
     `HX-Request`; signed out, a redirect to sign in.
   - `test_the_read_uses_the_open_assignee_index`: `EXPLAIN QUERY PLAN` of `for_assignee` searches
     `task` by `task_assignee_open`, no `SCAN t` (as `tests/test_polish.py`'s team read).
-- [ ] `tests/test_search.py::test_a_person_links_to_their_page`: grouped and one-kind answers,
+- [x] `tests/test_search.py::test_a_person_links_to_their_page`: grouped and one-kind answers,
   through `/api/v1` and the MCP tool, give `/people/<id>`; update the existing person-hit
   assertion (`"url": None`).
-- [ ] `tests/test_row_rights.py`: a `"person"` entry in `PAGES` (and a branch in `more_rows` that
+- [x] `tests/test_row_rights.py`: a `"person"` entry in `PAGES` (and a branch in `more_rows` that
   assigns rows to one person), so the statement-count test covers the page.
   `tests/test_row_html.py`: cases `person.ada`, `person.tom`, `person.oz`, `person-full.tom`, and
   `/people/<id>` in `test_every_answer_a_list_page_uses_is_the_rules` (its count follows).
-- [ ] Then the goldens commit: the four new `person*` goldens, alone.
+- [x] Then the goldens commit: the four new `person*` goldens, alone.
+- **Build note (amendment):** `for_assignee`'s statement and `TEAM_TASKS` come from one
+  builder, `_open_tasks(where)` in `src/cairn/db/tasks.py`, so the two pages' reads differ only
+  in their predicate by construction rather than by a copied statement. `schemas.Hit.url`
+  narrowed to `str`. The statement-count test's person page is Oz's, viewed by Asa (Oz holds no
+  matrix rows, so the drawn count is exactly the added rows); the goldens' person is Asa.
 - **Verify:** the frontmatter's `verify:` (lint, format, spec ids, no "no page yet" in `src/` or
   `docs/`, the docs greps, the suite, the named tests and both rights files, the smoke last).
 - **Touches:** `src/cairn/db/tasks.py`, `src/cairn/web/routes/people.py`,
