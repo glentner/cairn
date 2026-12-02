@@ -253,6 +253,45 @@ def test_a_grouped_page_draws_a_lane_per_value_per_section(db, people, board, br
         assert '<input type="hidden" name="group"' not in later
 
 
+def test_person_lanes_run_by_name_not_by_when_the_person_was_made(
+    client, db, people, board, browser
+):
+    """The board's people were made in name order, so one more, Abe, is made last and named
+    first: as the assignee and the Lead of a Program task, his lanes still come first on the
+    page, by name, with "No value" last, and the page's order is the API's."""
+    from cairn.db import users
+
+    b = board
+    write = b.ids["Write the call"]
+    with db.write() as conn:
+        abe = users.create(
+            conn,
+            username="abe",
+            display_name="Abe Example",
+            email="abe@example.org",
+            password_hash="x",
+        )
+        tasks.update(conn, write, {"assignee_id": abe})
+        fields.set_value(conn, write, fields.get(conn, b.lead), str(abe))
+    assert abe > max(b.who.values())
+    titles = {v: k for k, v in b.ids.items()}
+    names = {"assignee": "Abe Example", f"field:{b.lead}": "Abe Example"}
+    api = api_for(client, browser, "bo")
+    sign_in(browser, "bo")
+    for key in ("assignee", f"field:{b.lead}"):
+        page = choose(browser, b.project, group=key)
+        program = [
+            names[key] if lane.tasks[0] == write else value_name(b, key, titles[lane.tasks[0]])
+            for lane in lanes_of(page)
+            if lane.section == str(b.where["Program"])
+        ]
+        named = [name for name in program if name]
+        assert len(named) == 3 and program[0] == "Abe Example", (key, program)
+        assert program == [*sorted(named, key=str.casefold), None], (key, program)
+        answer = api("GET", f"/projects/{b.project}/tasks?group={key}")
+        assert order(page) == [task["id"] for task in answer.json()], key
+
+
 def test_a_header_draws_its_value_as_it_is_drawn_elsewhere(db, people, board, browser):
     """An option's lane draws the option's colour pill, a team's the team's (owning team and a
     team column alike), a person's their avatar and name; "No value" an outlined pill."""

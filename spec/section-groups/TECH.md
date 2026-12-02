@@ -246,6 +246,12 @@ checklists below are the work. `code-build` executes the next actionable phase, 
    Each reopened phase's gate is its own plus P4's grep and smoke; one run of P1's and P2's
    named test files and then P4's gate as written stood in for both. The two phases commit
    together: they share this amendment and that run.
+10. **(2026-12-02, review cycle 4, a scoped check) Foreman: one test, tests only.** The check's F1
+   (R4, LOW): the page's board makes Bo, Cy and Eve in name order, so a page-only re-sort of person
+   lanes by id (its mutant pgPI) passed all 806 tests; the API test already pinned it. A new test
+   in `tests/test_group_view.py` makes Abe last and names him first, gives him a Program task's
+   assignee and Lead, and checks that both person groupings draw his lane first on the page, by
+   name, "No value" last, in the API's order. It is the check's own probe, kept as a test.
 
 ---
 
