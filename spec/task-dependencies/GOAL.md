@@ -141,6 +141,16 @@ project's list with a marked row, at desktop and phone widths, light and dark.
   plan stops). — **A:** the plan is written against its signed-off PLAN and TECH; this cycle's
   build starts only once it is on `main`, and rebases onto it first. (resolved 2026-12-02,
   foreman's note at plan)
+- **Q5:** The confirm reads the open-blocker count from the page's last draw; may a tick go by a
+  count that changed since? — **A:** yes. A blocker added or completed elsewhere after the draw
+  shows at the next redraw or reload, as every other mark in Cairn does. (resolved 2026-12-02,
+  foreman's ruling at plan sign-off, as recommended)
+- **Q6:** What does naming a task as its own blocker do (only reachable over the API or the MCP)?
+  — **A:** it is refused with a 400, "A task can't wait on itself.", and changes nothing.
+  (resolved 2026-12-02, foreman's ruling at plan sign-off, as recommended)
+- **Q7:** The confirm's OK button is the existing soft confirm's red one. — **A:** kept as it is;
+  "Complete anyway" overrides a warning, and one confirm style serves the app. No code.
+  (resolved 2026-12-02, foreman's ruling at plan sign-off, as recommended)
 
 ## Related materials
 
