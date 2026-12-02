@@ -362,6 +362,11 @@ def test_a_chain_of_prefixes_is_searched_by_its_ends():
     assert index.some(index.words("bee ee")) == '("bee"* OR "ee"*)'
     assert index.every(index.words("ab a.b")) == '("ab"* "a.b"*)'
     assert index.some(index.words("ab a.b")) == '("ab"* OR "a.b"*)'
+    # A word's tokens before its last are whole: `v1.2` starts neither `v10.20` nor `v120`.
+    assert index.every(index.words("v1.2 v10.20")) == '("v1.2"* "v10.20"*)'
+    assert index.some(index.words("v1.2 v10.20")) == '("v1.2"* OR "v10.20"*)'
+    assert index.every(index.words("v1.2 v120")) == '("v1.2"* "v120"*)'
+    assert index.some(index.words("v1.2 v120")) == '("v1.2"* OR "v120"*)'
 
 
 def test_a_query_is_read_to_its_first_1024_characters(client):
