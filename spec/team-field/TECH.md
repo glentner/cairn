@@ -3,7 +3,7 @@ slug: team-field
 title: A custom field that holds a team
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/team-field
 base: main
 current_phase: done
@@ -22,7 +22,7 @@ phases:
   hammerable: false
   hill: uphill
   attempts: 1
-  verify: test -f src/cairn/db/migrations/006_field_activity.sql && grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_upgrading_to_7_keeps_every_row tests/test_team_field.py::test_the_migration_fails_whole_when_the_check_doesnt_match tests/test_fields.py::test_a_list_loads_its_values_in_set_queries tests/test_team_field.py::test_team_values_cost_the_same_reads_for_2_and_40_tasks tests/test_team_field.py::test_the_web_refuses_a_team_that_isnt_there tests/test_team_field.py::test_a_team_value_is_not_the_owning_team tests/test_team_field.py::test_a_team_value_is_logged_and_restored tests/test_fixtures.py tests/test_team_field.py::test_the_web_refuses_digits_no_id_can_be && grep -q 'Additive only' src/cairn/db/migrations/007_team_field.sql && grep -q 'writable_schema' AGENTS.md && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
+  verify: test -f src/cairn/db/migrations/006_field_activity.sql && grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_upgrading_to_7_keeps_every_row tests/test_team_field.py::test_the_migration_fails_whole_when_the_check_doesnt_match tests/test_fields.py::test_a_list_loads_its_values_in_set_queries tests/test_team_field.py::test_team_values_cost_the_same_reads_for_2_and_40_tasks tests/test_team_field.py::test_the_web_refuses_a_team_that_isnt_there tests/test_team_field.py::test_a_team_value_is_not_the_owning_team tests/test_team_field.py::test_a_team_value_is_logged_and_restored tests/test_fixtures.py tests/test_team_field.py::test_the_web_refuses_digits_no_id_can_be tests/test_team_field.py::test_a_zero_padded_id_is_that_id && grep -q 'Additive only' src/cairn/db/migrations/007_team_field.sql && grep -q 'writable_schema' AGENTS.md && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name tests/test_team_field.py::test_an_options_digits_are_its_id_before_a_label && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
 - id: P2
   name: The team field on the web
   status: done
@@ -51,7 +51,7 @@ phases:
   hammerable: false
   hill: uphill
   attempts: 1
-  verify: grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_a_team_value_reads_and_writes_through_the_api tests/test_team_field.py::test_a_bad_team_value_is_refused_through_the_api tests/test_team_field.py::test_a_team_value_through_the_api_is_not_the_owning_team tests/test_team_field.py::test_team_value_changes_through_the_api_are_marked tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name && grep -q "a team's id" docs/api.md && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
+  verify: grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_a_team_value_reads_and_writes_through_the_api tests/test_team_field.py::test_a_bad_team_value_is_refused_through_the_api tests/test_team_field.py::test_a_team_value_through_the_api_is_not_the_owning_team tests/test_team_field.py::test_team_value_changes_through_the_api_are_marked tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name tests/test_team_field.py::test_a_zero_padded_id_is_that_id tests/test_team_field.py::test_an_options_digits_are_its_id_before_a_label && grep -q "a team's id" docs/api.md && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name tests/test_team_field.py::test_an_options_digits_are_its_id_before_a_label && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
 - id: P4
   name: Team fields through the MCP's field tools and update_task
   status: done
@@ -66,7 +66,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
+  verify: grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name tests/test_team_field.py::test_an_options_digits_are_its_id_before_a_label && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
 review:
   last_reviewed_commit: d5d6b7f
   verdict: changes-requested
@@ -237,6 +237,14 @@ Then the code:
     the MCP sentence says the MCP sets values and fails with a generic error.
   - Gate: P1's own plus the new test and P4's additions (P4's amendment says which run stood in).
 
+- **Remediation (review cycle 2, 2026-12-01).** Reopened for N3 (`parse_id`'s leading-zero
+  strip unpinned) and N5 (two slips in the seed). Pins and text only; no production code.
+  - [x] `test_a_zero_padded_id_is_that_id`: a person's and a team's id padded to 24 characters
+    set that value on the web and through `/api/v1`.
+  - [x] `issues/field-value-id-parse.md` names `cairn.db.tasks.clean` (not `clean_changes`) and
+    adds `routes/fields._list`'s `HX-Current-URL` task id, which a huge id turns into a 500.
+  - Gate: P1's cycle-1 gate plus the new test (P4's cycle-2 amendment says which run stood in).
+
 ## Phase P2 — The team field on the web
 **Satisfies:** R1, R3, R4 · **Depends on:** P1
 **Goal:** a person can make a team field in the dialog, see each value as the team's pill in the
@@ -358,6 +366,16 @@ Then the code:
     one line, the docs' words unchanged, and the gate re-run from the start.
   - Gate: P3's own plus the new tests and P4's additions.
 
+- **Remediation (review cycle 2, 2026-12-01).** Reopened for N1 (the `Name #<id>` key's parse
+  unpinned), N2 ("an option's digits are its id before any label" unpinned), N3 through
+  `/api/v1`, and N4. Pins and docs only; no production code.
+  - [x] `test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp` also sends
+    `Stage #<digits>` as a key: refused as none of the task's fields, on both surfaces.
+  - [x] `test_an_options_digits_are_its_id_before_a_label`: an option labelled with another
+    option's id; the digits name the option with that id, on both surfaces.
+  - [x] `docs/api.md`: an id given as text is ASCII digits, and other digits are no id.
+  - Gate: P3's cycle-1 gate plus the new tests.
+
 ## Phase P4 — Team fields through the MCP's field tools and update_task
 **Satisfies:** R2, R5, R6, R7, R8 (their MCP write halves) · **Depends on:** P3
 **Goal:** `create_field` and its route make a team field, `list_fields` and its routes report one
@@ -431,6 +449,16 @@ Then the code:
     new tests and on the fixed one: the 2**63 bound dropped (F2), a name tried before an id
     (F3), and `PRAGMA writable_schema = OFF` deleted (F4). The new F1 tests are red on the
     reviewed tree, 9 of 9.
+
+- **Remediation (review cycle 2, 2026-12-01).** Reopened for N1 and N2 through the MCP: the new
+  tests run both surfaces, so its gate adds `test_an_options_digits_are_its_id_before_a_label`
+  (N1's rows ride in a test it already runs).
+  - [x] P1, P3 and P4 share `tests/test_team_field.py` and commit together. The gate ran once
+    on the final tree, as in cycle 1: P4's `verify:` byte for byte, then the steps only P1's or
+    P3's run, each once.
+  - [x] Each pin seen red against the review's surviving mutant and green without it, on HEAD
+    with the new tests: the `Name #<id>` key back to a bare `int()` (N1), a label tried before
+    an option's id (N2), and the zeros counted toward an id's length (N3).
 
 ---
 

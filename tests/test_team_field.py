@@ -1214,9 +1214,10 @@ def test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp(
         assert not answer.ok, (kind, value)
         assert answer.error == f"fields: {key}: {_refused_as(kind, raw, listed=listed)}", kind
         assert answer.status in (400, None)
-    answer = ada.update_task(w.owned, title="Renamed", fields={raw: "Volunteers"})
-    assert answer.error == f"fields: {raw} isn't one of this task's fields."
-    assert answer.status in (400, None)
+    for key in (raw, f"Stage #{raw}"):  # a key of those digits, and a `Name #<id>` key
+        answer = ada.update_task(w.owned, title="Renamed", fields={key: "Volunteers"})
+        assert answer.error == f"fields: {key} isn't one of this task's fields."
+        assert answer.status in (400, None)
 
     assert unchanged(db) == before  # not the title, not a value, not a log row
     assert tasks.get(db.read, w.owned)["title"] == "Draft the call"
@@ -1233,3 +1234,45 @@ def test_digits_that_are_a_teams_id_are_that_team_before_a_name(db, people, worl
 
     assert answer.ok, answer.error
     assert team_of(db, w.owned, reviewed) == w.committee != named_like_an_id
+
+
+def test_an_options_digits_are_its_id_before_a_label(db, people, world, surface):
+    """Digits that are one of a select's options' ids name that option, even when another
+    option is labelled with those digits, as a team's digits are its id first."""
+    w = world
+    with db.write() as conn:
+        labelled_like_an_id = fields.add_option(conn, w.stage, str(w.draft), "sand")
+
+    answer = surface("ada").update_task(w.owned, fields={"Stage": str(w.draft)})
+
+    assert answer.ok, answer.error
+    held = fields.value(db.read, w.owned, w.stage)
+    assert held.option["id"] == w.draft != labelled_like_an_id
+
+
+def test_a_zero_padded_id_is_that_id(client, db, people, world, browser):
+    """Leading zeros don't count toward an id's length: an id padded to 24 characters, past
+    the 19 digits of SQLite's largest integer, is still that id, on the web and through
+    `/api/v1`."""
+    w = world
+    made = id_fields(db, w)
+    bo = people[1]
+
+    def padded(number: int) -> str:
+        return str(number).zfill(24)
+
+    sign_in(browser, "ada")
+    assert set_value(browser, w.owned, made["person"], padded(bo.id)).status_code == 200
+    assert set_value(browser, w.owned, made["team"], padded(w.volunteers)).status_code == 200
+    assert fields.value(db.read, w.owned, made["person"]).person["id"] == bo.id
+    assert team_of(db, w.owned, made["team"]) == w.volunteers
+
+    api = api_for(client, browser, "ada")
+    changed = api(
+        "PATCH",
+        f"/tasks/{w.stray}",
+        {"fields": {"Lead": padded(bo.id), "Reviewed by": padded(w.committee)}},
+    )
+    assert changed.status_code == 200, changed.text
+    assert fields.value(db.read, w.stray, made["person"]).person["id"] == bo.id
+    assert team_of(db, w.stray, made["team"]) == w.committee

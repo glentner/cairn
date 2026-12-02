@@ -32,7 +32,9 @@ ids and team ids). These sites still parse ids the old way. They are read from t
 driven:
 
 - `cairn.db.fields.clean_settings`: a number field's places;
-- `cairn.db.tasks` (`clean_changes`): a task's assignee and owning team, from the web's form;
+- `cairn.db.tasks.clean`: a task's assignee and owning team, from the web's form;
+- `cairn.web.routes.fields._list`: the task id in `HX-Current-URL` (`_PANE_URL`, then
+  `int(match[1])`), which a huge id turns into a 500;
 - `cairn.web.routes.tasks._int`, `cairn.web.routes.teams.add_member`, and
   `cairn.web.routes.projects` (`_sibling`, the editor picker);
 - `cairn.web.mcp.path_id`: a tool's id given as digits.

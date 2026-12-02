@@ -167,7 +167,8 @@ are typed as a task reads them: text, a number, `YYYY-MM-DD`, a person's id (or 
 object a task reads back), an option's id or its label (case and extra spaces aside; or the
 `{id, label}` object), a list of them for a multi select (which replaces the set), or a
 team's id, its `{id, name}` object, or its name (case and extra spaces aside; digits that are
-a team's id are that team, as an option's are):
+a team's id are that team, as an option's are). An id given as text is ASCII digits; other
+digits, such as `²`, are no id:
 `{"fields": {"Venue": "Hall B", "13": 7, "Stage": "Review", "Tags": ["Catering", 31]}}`. `null`
 clears any value, and `""` clears a text, number, date, date-and-time or person value, as it
 always has; a team's only `null` clears. A key
