@@ -68,10 +68,10 @@ phases:
   hill: uphill
   verify: grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team tests/test_team_field.py::test_digits_no_id_can_be_are_refused_through_the_api_and_the_mcp tests/test_team_field.py::test_digits_that_are_a_teams_id_are_that_team_before_a_name tests/test_team_field.py::test_an_options_digits_are_its_id_before_a_label && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
 review:
-  last_reviewed_commit: d5d6b7f
-  verdict: changes-requested
-  blocked_reason: N1-N3 pins; N4 doc clause; N5 seed text
-  cycle: 2
+  last_reviewed_commit: ded2218
+  verdict: approved
+  blocked_reason: ''
+  cycle: 3
 ---
 
 # TECH.md — A custom field that holds a team

@@ -125,3 +125,24 @@ and field keys, and it refuses only crafted input, with nothing changed. **Routi
 ## Human-gate triggers (cycle 2)
 
 None.
+
+## Review cycle 3 — approved (2026-12-01)
+
+- **Reviewed commit:** ded2218 · **Mode:** a foreman verification scoped to N1–N5, under the
+  maintainer's instruction to pace for session limits. The remediation changes no production code:
+  `git diff d5d6b7f ded2218 -- src` is empty. So cycle 2's full drive of `parse_id` on every surface
+  (154 of 154) still holds.
+- **N1–N3 are closed.** The builder's red/green runs use the reviewer's own mutants verbatim:
+  - C6: exit 1, `tests=6`, failures=2;
+  - O1: exit 1, `tests=2`, failures=2;
+  - P4: exit 1, `tests=1`, failures=1.
+
+  All three are green without their mutant. The foreman re-ran `tests/test_team_field.py` and
+  `tests/test_field_tools.py` on ded2218: green.
+- **N4 and N5 are closed.** `docs/api.md` states the ASCII-digits rule, and the seed's text is
+  corrected.
+- **Gate:** the builder's run on ded2218 exited 0, with 512 tests plus 173 subtests and the smoke at
+  13 of 13.
+- **Human gate:** none of cycles 1–3 is on a high-blast-radius path. The maintainer signed off
+  migration 007's design at the plan gate, and CI's container job runs it on the production image's
+  SQLite.
