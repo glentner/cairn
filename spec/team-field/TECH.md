@@ -3,7 +3,7 @@ slug: team-field
 title: A custom field that holds a team
 kind: feature
 appetite: big
-status: in_review
+status: blocked
 branch: feature/team-field
 base: main
 current_phase: done
@@ -67,10 +67,10 @@ phases:
   hill: uphill
   verify: grep -q 'def create_field' src/cairn/web/mcp.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_team_field.py::test_create_field_makes_a_team_field tests/test_team_field.py::test_list_fields_reports_a_team_field tests/test_team_field.py::test_update_task_sets_a_team_value tests/test_team_field.py::test_update_task_refuses_a_bad_team_value tests/test_team_field.py::test_a_team_value_through_the_mcp_is_not_the_owning_team && uv run python -m tests.browser.smoke && grep -q "a team's id" docs/mcp.md
 review:
-  last_reviewed_commit: ''
-  verdict: none
-  blocked_reason: ''
-  cycle: 0
+  last_reviewed_commit: ca63cde
+  verdict: changes-requested
+  blocked_reason: F1 >4300-digit 500; F2/F3/F4 unpinned; F5 seed prose
+  cycle: 1
 ---
 
 # TECH.md — A custom field that holds a team
