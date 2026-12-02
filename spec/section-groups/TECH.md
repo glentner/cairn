@@ -3,7 +3,7 @@ slug: section-groups
 title: Groups inside sections, as collapsible swim lanes
 kind: feature
 appetite: big
-status: in_review
+status: blocked
 branch: feature/section-groups
 base: main
 current_phase: done
@@ -73,10 +73,10 @@ phases:
   hill: downhill
   verify: grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: 4b869ad
+  last_reviewed_commit: 3bc982c
   verdict: changes-requested
-  blocked_reason: F1 team lane name order unpinned (fixtures in name order)
-  cycle: 3
+  blocked_reason: cycle 4 quick check F1 (LOW) pinned by the foreman in e9accae; the ship call is the maintainer's
+  cycle: 4
 ---
 
 # TECH.md — Groups inside sections, as collapsible swim lanes

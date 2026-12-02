@@ -116,3 +116,34 @@ at desktop and phone widths. This is seeded separately.
 
 **Ship decision:** this was cycle 3. The maintainer chose a fix plus a quick scoped check
 (2026-12-02).
+
+## Review cycle 4 — changes-requested, one LOW, pinned by the foreman (2026-12-02)
+
+A scoped quick check of cycle 3's F1, chosen by the maintainer after cycle 3.
+
+- **Reviewed commit:** 3bc982c · **Base:** main (e2b054b) · evidence in `.local/review4/`.
+- **Gate:** ruff passes; pytest runs 806 tests with no failures; the smoke passes all 15 steps
+  (step 15 runs 17 grouping checks).
+- **F1 of cycle 3 is closed:** tl2 is red on the API test and on the page test. Each named kind
+  (owning team, team column, assignee, person column) has a red order mutant for each of id
+  order, first appearance, case and "No value" first, killed by an order assertion, not a crash.
+  Cycle 3's 21 killed mutants are all still killed; tl8 still survives, as judged then.
+
+### [LOW/CONFIRMED] F1: on the page, person lanes by id can't be told from by name
+
+- **Where:** `tests/test_group_view.py`, the board fixture. It makes Bo, Cy and Eve in name
+  order, so the page's new order assertion separates id order from name order for the team kinds
+  only.
+- **Failure scenario:** mutant pgPI re-sorts only the page's person lanes by id after the shared
+  splitter, and passes all 806 tests. A project whose people weren't made in name order would draw
+  its assignee and person-column lanes out of name order. The API's order is pinned (asI, pcI red).
+- **Routing:** pin a person made last and named first on the page.
+- **Resolution:** the foreman kept the check's probe as a test (e9accae): Abe is made last and
+  holds a Program task's assignee and Lead, and both person groupings draw his lane first, by
+  name, in the API's order. pgPI is red against it: `E AssertionError: ('assignee', ['Bo Example',
+  'Eve Example', 'Abe Example', None])`, 213 tests.
+
+### Noted, not routed
+
+- pgPC (the page alone sorts person lanes by raw name, case-sensitive) changes nothing on the
+  board's names. Case is pinned through the API for every kind.
