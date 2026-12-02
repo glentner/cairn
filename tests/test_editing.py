@@ -22,6 +22,7 @@ from cairn.db import (
     sections,
     tasks,
     users,
+    views,
 )
 from cairn.db.editing import Action
 from tests.test_api import bearer, mint
@@ -108,7 +109,8 @@ def api_for(client, browser, username: str):
 def edit_controls(html: str) -> list[str]:
     """The edit affordances a fragment offers, by kind; empty when it is read-only."""
     patterns = {
-        "post": r'hx-post="(?!/t/\d+/comments")',
+        # Commenting, and your own view of a list, are anyone's who can see it.
+        "post": r'hx-post="(?!/t/\d+/comments"|/p/\d+/view(/reset)?")',
         "input": r"<input\b",
         "select": r"<select\b",
         "textarea": r'<textarea\b(?![^>]*name="body")',
@@ -428,14 +430,17 @@ def test_a_field_is_changed_by_an_editor_of_any_project_you_can_see_showing_it(
 
 
 def test_a_non_editor_reads_plain_text(db, people, world, browser):
-    _ada, _, _cy, _ = people
+    _ada, _, cy, _ = people
     w = world
     with db.write() as conn:
         fields.set_value(conn, w.stray, fields.get(conn, w.venue), "Hall A")
         tasks.update(conn, w.stray, {"due_date": "2026-12-24", "notes": "Call **first**."})
+        # A sort of her own, so the page carries every button of her own view.
+        views.set_own(conn, w.conference, cy.id, "sort", "due:asc")
     sign_in(browser, "cy")
     listing = main_part(browser.get(f"/p/{w.conference}", headers=HTMX).text)
     assert "Book the hall" in listing and "Hall A" in listing and "View only" in listing
+    assert "Reset to the project's view" in listing and "Clear sort" in listing
     assert edit_controls(listing) == []
     pane = browser.get(f"/t/{w.stray}", headers=HTMX).text
     assert "Book the hall" in pane and "<strong>first</strong>" in pane
@@ -695,8 +700,9 @@ def test_editing_queries_use_indexes(db, people, world):
 # Every write route asks the rule ------------------------------------------------------------
 
 # Unsafe routes that don't ask `can_edit`, each for a reason: signing in and out, the doors,
-# your own settings, theme and keys, making a project of your own, and adding to your own
-# Inbox. Routes guarded by `admins_only` (all of /admin) are allowed by that guard, found below.
+# your own settings, theme and keys, making a project of your own, adding to your own Inbox,
+# and your own view of a project. Routes guarded by `admins_only` (all of /admin) are allowed
+# by that guard, found below.
 ALLOWED = {
     ("POST", "/login"),
     ("POST", "/logout"),
@@ -709,6 +715,8 @@ ALLOWED = {
     ("POST", "/projects"),
     ("POST", "/inbox/tasks"),
     ("POST", "/api/v1/auth/token"),
+    ("POST", "/p/{project_id:int}/view"),
+    ("POST", "/p/{project_id:int}/view/reset"),
 }
 # Routes whose rule lets anyone who can see the task through: commenting.
 ANYONE_WHO_SEES = {
@@ -795,6 +803,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         "option": str(w.draft),
         "type": "text",
         "url": "https://example.org/c",
+        "sort": "due:asc",
     }
     v1 = "/api/v1"
     bodies = {  # a body each API write would take, were it allowed
@@ -855,6 +864,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     for path in ("/t/{task_id:int}/attachments", "/api/v1/tasks/{task_id:int}/attachments"):
         assert ("POST", path) in checked
     assert ("POST", "/a/{attachment_id:int}/trash") in checked
+    assert ("POST", "/p/{project_id:int}/view/default") in checked
     for comment_route in (  # editing and deleting a comment, on the pages and through the API
         ("POST", "/c/{comment_id:int}"),
         ("POST", "/c/{comment_id:int}/delete"),

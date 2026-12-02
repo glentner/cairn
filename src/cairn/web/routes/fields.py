@@ -26,10 +26,8 @@ the viewer can see the task, and that the field is one of its visible homes' col
 
 from __future__ import annotations
 
-import re
 import sqlite3
 from typing import Any
-from urllib.parse import parse_qs, urlparse
 
 from litestar import Request, Response
 from litestar.exceptions import NotFoundException
@@ -42,10 +40,9 @@ from cairn.db.fields import Field
 from cairn.db.users import User
 from cairn.web.filters import COLOURS
 from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post, settle
-from cairn.web.routes.projects import project_or_404, project_page
-from cairn.web.routes.tasks import _pane_shows, _refuse, pane_context, task_or_404
-
-_PANE_URL = re.compile(r"^/t/(\d+)$")
+from cairn.web.routes.projects import project_or_404
+from cairn.web.routes.tasks import _pane_shows, _refuse, task_or_404
+from cairn.web.routes.views import current_list
 
 
 def _int(value: str | None) -> int | None:
@@ -59,26 +56,6 @@ def field_or_404(conn: sqlite3.Connection, field_id: int) -> Field:
     return found
 
 
-def _list(request: Request, conn: sqlite3.Connection, project: sqlite3.Row) -> Template:
-    """The project's list, redrawn after a column changed, as the page shows it now.
-
-    The list keeps "show completed" from the page's URL, and a pane open on one of the
-    project's tasks (`/t/<id>`) stays open beside it.
-    """
-    current = urlparse(request.headers.get("hx-current-url", ""))
-    completed = parse_qs(current.query).get("completed", [""])[0] in ("1", "true")
-    extra: dict[str, Any] = {}
-    if (match := _PANE_URL.match(current.path)) and visibility.can_see_task(
-        conn, request.user.id, int(match[1])
-    ):
-        task = tasks.get(conn, int(match[1]))
-        context = pane_context(conn, request.user, task, back=project["id"])
-        if context["back"]["id"] == project["id"]:
-            extra = {**context, "open_id": task["id"]}
-            completed = completed or bool(task["completed_at"])
-    return project_page(request, conn, project, completed=completed, **extra)
-
-
 def _to_list(template: Template) -> Template:
     """Send a redrawn list to the view, whatever element asked (a dialog, a menu)."""
     template.headers.update({"HX-Retarget": "#view", "HX-Reswap": "innerHTML"})
@@ -88,7 +65,7 @@ def _to_list(template: Template) -> Template:
 @get("/p/{project_id:int}/list")
 def refresh_list(request: Request, db: DB, project_id: FromPath[int]) -> Template:
     """The list alone, as the page shows it: what a closing field dialog asks for."""
-    return _list(request, db.read, project_or_404(db.read, request.user, project_id))
+    return current_list(request, db.read, project_or_404(db.read, request.user, project_id))
 
 
 # Columns ----------------------------------------------------------------------------------
@@ -152,7 +129,7 @@ def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) 
                 )
     except tasks.Invalid as error:
         return _add_dialog(request, db.read, project, values=data, error=str(error))
-    return _to_list(_list(request, db.read, project))
+    return _to_list(current_list(request, db.read, project))
 
 
 def make_field(
@@ -227,7 +204,7 @@ def remove_column(
         if field_id in _columns(conn, project_id):
             fields.remove_column(conn, project_id, field_id)
             activity.project(conn, actor(request), project_id, "column", {"field": field_id})
-    return _to_list(_list(request, db.read, project))
+    return _to_list(current_list(request, db.read, project))
 
 
 @post("/p/{project_id:int}/fields/{field_id:int}/move")
@@ -243,7 +220,7 @@ def move_column(
             fields.move_column(conn, project_id, field_id, step)
             after = _columns(conn, project_id)
             activity.project(conn, actor(request), project_id, "column_order", before, after)
-    return _to_list(_list(request, db.read, project))
+    return _to_list(current_list(request, db.read, project))
 
 
 # A field and its options: the field's dialog ------------------------------------------------

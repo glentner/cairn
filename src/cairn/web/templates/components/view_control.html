@@ -1,0 +1,63 @@
+{# The list's order, in the project's header, for every viewer: one button naming it ("Manual
+   order", or the sort and an arrow) that opens a menu of every sort (`sort_choices`). In
+   manual order each sort is a row with an ↑ and a ↓ button, so one pick sorts either way;
+   while sorted each is one item posting its key ascending, under which come the two
+   directions and "Clear sort". "Reset to the project's view" shows while the viewer has a sort
+   of their own (`sort_own`), and, for the project's editors only (`may_change`), "Make this
+   the project's view", which makes the order they see the project's default. A person's own
+   sort needs no right (routes/views.py); the rest of the context comes from `list_context`,
+   settled before rendering. #}
+{% set view_url = "/p/%d/view" % project.id %}
+{% set direction = "ascending" if sort.direction == "asc" else "descending" %}
+<button class="btn btn--small btn--quiet view-sort{% if list_sorted %} is-sorted{% endif %}" type="button" popovertarget="view-{{ project.id }}"
+        title="{{ 'Sorted by %s, %s' % (sort_name, direction) if list_sorted else 'In manual order' }}">
+  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M2.5 10.5L5 13l2.5-2.5M11 13V3M8.5 5.5L11 3l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  {% if list_sorted %}
+  <span class="view-sort__label">{{ sort_name }}</span><span class="view-sort__arrow">{{ "↑" if sort.direction == "asc" else "↓" }}</span><span class="sr-only">, {{ direction }}</span>
+  {% else %}
+  <span class="view-sort__label">Manual order</span>
+  {% endif %}
+</button>
+<div class="pop pop--menu" popover id="view-{{ project.id }}" aria-label="Sort the list">
+  <div class="picker">
+    {% for key, name in sort_choices %}
+    {% if list_sorted %}
+    <button class="picker__item{% if sort.key == key %} is-on{% endif %}" type="button" hx-post="{{ view_url }}" hx-vals='{"sort": "{{ key }}:asc"}'
+            hx-target="#view" hx-swap="innerHTML"><span class="picker__label">{{ name }}</span>
+      <svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>
+    </button>
+    {% else %}
+    <div class="picker__row" role="group" aria-label="{{ name }}"><span class="picker__label">{{ name }}</span>
+      {% for value, arrow, word in (("asc", "↑", "ascending"), ("desc", "↓", "descending")) %}
+      <button class="picker__dir" type="button" hx-post="{{ view_url }}" hx-vals='{"sort": "{{ key }}:{{ value }}"}'
+              hx-target="#view" hx-swap="innerHTML" aria-label="{{ name }}, {{ word }}" title="{{ name }}, {{ word }}">{{ arrow }}</button>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% endfor %}
+    {% if list_sorted %}
+    <div class="picker__foot picker">
+      {% for value, name in (("asc", "Ascending"), ("desc", "Descending")) %}
+      <button class="picker__item{% if sort.direction == value %} is-on{% endif %}" type="button" hx-post="{{ view_url }}" hx-vals='{"sort": "{{ sort.key }}:{{ value }}"}'
+              hx-target="#view" hx-swap="innerHTML"><span class="picker__label">{{ name }}</span>
+        <svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>
+      </button>
+      {% endfor %}
+      <button class="picker__item" type="button" hx-post="{{ view_url }}" hx-vals='{"sort": "manual"}'
+              hx-target="#view" hx-swap="innerHTML">Clear sort</button>
+    </div>
+    {% endif %}
+    {% if sort_own or may_change %}
+    <div class="picker__foot picker">
+      {% if sort_own %}
+      <button class="picker__item picker__item--quiet" type="button" hx-post="{{ view_url }}/reset"
+              hx-target="#view" hx-swap="innerHTML">Reset to the project's view</button>
+      {% endif %}
+      {% if may_change %}
+      <button class="picker__item picker__item--quiet" type="button" hx-post="{{ view_url }}/default" hx-vals='{"sort": "{{ sort }}"}'
+              hx-target="#view" hx-swap="innerHTML" title="What everyone without a sort of their own sees">Make this the project's view</button>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>

@@ -83,11 +83,11 @@ def team_of(db, task_id: int, field_id: int) -> int | None:
 
 def test_upgrading_to_7_keeps_every_row(tmp_path, monkeypatch):
     settings = make_settings(tmp_path / "data")
-    up_to_6 = migrate.available()[:6]
+    up_to_6, up_to_7 = migrate.available()[:6], migrate.available()[:7]
     monkeypatch.setattr(migrate, "available", lambda: up_to_6)
     with Database(settings.database) as database:
         assert [m.name for m in migrate.migrate(database, settings.backups)][-1].startswith("006_")
-        monkeypatch.undo()
+        monkeypatch.setattr(migrate, "available", lambda: up_to_7)  # version 7, and no further
         made = _fill_at_version_6(database)
         conn = database.read
         before_schema = _schema(conn)

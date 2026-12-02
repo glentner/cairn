@@ -1,0 +1,105 @@
+"""How a person sees a project's list: their own sort, kept on the server, and the project's
+default view, which its editors set.
+
+A person's own view is theirs alone (`cairn.db.views`): picking, changing or clearing a sort,
+or going back to the project's view, needs only that they can see the project, changes no one
+else's list and writes no activity, because it changes nothing about the project. Making a sort
+(or the manual order) the project's view is a change to the project: it asks `cairn.db.editing`
+first, is refused with a 403 naming the rule, and writes one activity row in the same
+transaction. Every route asks `cairn.db.visibility` before anything else, so a project the
+person can't see answers 404 like one that doesn't exist.
+
+Each answers with the list as the page shows it now (`current_list`), which the column routes
+in `routes/fields.py` use too.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from litestar import Request, Response
+from litestar.response import Template
+
+from cairn.db import activity, editing, fields, ordering, tasks, views, visibility
+from cairn.db.editing import Action
+from cairn.db.ordering import Sort
+from cairn.web.http import DB, Form, FromPath, actor, post
+from cairn.web.routes.projects import project_or_404, project_page
+from cairn.web.routes.tasks import _refuse, pane_context
+
+_PANE_URL = re.compile(r"^/t/(\d+)$")
+DEFAULT_VIEW = "its default view"
+
+
+def current_list(request: Request, conn: sqlite3.Connection, project: sqlite3.Row) -> Template:
+    """The project's list, redrawn as the page shows it now.
+
+    The list keeps "show completed" from the page's URL, and a pane open on one of the
+    project's tasks (`/t/<id>`) stays open beside it.
+    """
+    current = urlparse(request.headers.get("hx-current-url", ""))
+    completed = parse_qs(current.query).get("completed", [""])[0] in ("1", "true")
+    extra: dict[str, Any] = {}
+    if (match := _PANE_URL.match(current.path)) and visibility.can_see_task(
+        conn, request.user.id, int(match[1])
+    ):
+        task = tasks.get(conn, int(match[1]))
+        context = pane_context(conn, request.user, task, back=project["id"])
+        if context["back"]["id"] == project["id"]:
+            extra = {**context, "open_id": task["id"]}
+            completed = completed or bool(task["completed_at"])
+    return project_page(request, conn, project, completed=completed, **extra)
+
+
+def _sort(conn: sqlite3.Connection, project_id: int, data: dict[str, str]) -> Sort:
+    """The sort a request names, if it is one of this list's (`tasks.Invalid` if not)."""
+    return ordering.parse(data.get("sort", ""), fields.columns(conn, project_id))
+
+
+@post("/p/{project_id:int}/view")
+def set_view(
+    request: Request, db: DB, project_id: FromPath[int], data: Form
+) -> Template | Response:
+    """Pick, change or clear (`manual`) the sort of your own view of a project."""
+    project = project_or_404(db.read, request.user, project_id)
+    try:
+        sort = _sort(db.read, project_id, data)
+    except tasks.Invalid as error:
+        return _refuse(error)
+    with db.write() as conn:
+        views.set_own(conn, project_id, request.user.id, "sort", str(sort))
+    return current_list(request, db.read, project)
+
+
+@post("/p/{project_id:int}/view/reset")
+def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template:
+    """Back to the project's view: drop your own settings, so you follow it from now on."""
+    project = project_or_404(db.read, request.user, project_id)
+    with db.write() as conn:
+        views.reset(conn, project_id, request.user.id)
+    return current_list(request, db.read, project)
+
+
+@post("/p/{project_id:int}/view/default")
+def set_default_view(
+    request: Request, db: DB, project_id: FromPath[int], data: Form
+) -> Template | Response:
+    """Make a sort, or the manual order, the project's view: what everyone without a sort of
+    their own sees. The editor who makes it follows it too, so their own sort goes."""
+    project = project_or_404(db.read, request.user, project_id)
+    editing.require(db.read, request.user, project_id, Action.PROJECT, DEFAULT_VIEW)
+    try:
+        sort = _sort(db.read, project_id, data)
+    except tasks.Invalid as error:
+        return _refuse(error)
+    with db.write() as conn:
+        before = views.set_default(conn, project_id, "sort", str(sort), ordering.MANUAL)
+        activity.project(conn, actor(request), project_id, "sort", before, str(sort))
+        views.drop_own(conn, project_id, request.user.id, ["sort"])
+    return current_list(request, db.read, project)
+
+
+ROUTES = [set_view, reset_view, set_default_view]

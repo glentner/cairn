@@ -1,7 +1,8 @@
 {# One section of the list: a soft, collapsible header, its rows, and an add-task row. The
    loose tasks above the first section use it too, with no header; their add row shows only
    while the project has no sections. For someone who isn't a project editor (`may_change`,
-   set by projects/list.html) the name is plain text and there is no grip, menu or add row. #}
+   set by projects/list.html) the name is plain text and there is no grip, menu or add row.
+   While the list is sorted (`list_sorted`) its rows don't drag, for anyone; the section does. #}
 {% set sid = section.id if section else "" %}
 {% set rows_id = "rows-%s" % (sid or "loose") %}
 <section class="section{% if not section %} section--loose{% endif %}"{% if section %} id="section-{{ sid }}" data-section-id="{{ sid }}"{% endif %}>
@@ -25,7 +26,7 @@
   </header>
   {% endif %}
   <div class="section__body" id="body-{{ sid or 'loose' }}">
-    <div class="rows" id="{{ rows_id }}"{% if may_change %} data-sortable-tasks{% endif %} data-section="{{ sid }}">
+    <div class="rows" id="{{ rows_id }}"{% if may_change and not list_sorted %} data-sortable-tasks{% endif %} data-section="{{ sid }}">
       {% for task in rows %}{% include "components/task_row.html" %}{% endfor %}
     </div>
     {% if may_change and (section or not groups) %}

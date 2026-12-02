@@ -260,7 +260,7 @@ def add_task(
         task=tasks.row(db.read, task_id),
         project=projects.get(db.read, project_id),
         fresh=True,
-        **columns_context(db.read, project_id, [task_id]),
+        **columns_context(db.read, project_id, [task_id], request.user),
     )
 
 
@@ -344,8 +344,8 @@ def row_context(
     conn: sqlite3.Connection, me: User, data: dict[str, str], task_ids: list[int | None]
 ) -> dict[str, Any]:
     """What a redrawn row needs besides the task: in a project's list (`p`), the project (its
-    editors get the grip) and its field columns with the task's values in them, so the row
-    keeps its cells. My Tasks has none.
+    editors get the grip, unless the viewer's list is sorted) and its field columns with the
+    task's values in them, so the row keeps its cells. My Tasks has none.
 
     `p` comes from the client, so it counts only when it names one of the task's homes the
     viewer can see; anything else would render another project's columns and values.
@@ -360,7 +360,7 @@ def row_context(
         return {"columns": [], "values": {}}
     return {
         "project": projects.get(conn, project_id),
-        **columns_context(conn, project_id, [t for t in task_ids if t is not None]),
+        **columns_context(conn, project_id, [t for t in task_ids if t is not None], me),
     }
 
 

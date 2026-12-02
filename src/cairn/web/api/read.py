@@ -14,7 +14,7 @@ import sqlite3
 from litestar import Request
 from litestar.exceptions import NotFoundException
 
-from cairn.db import projects, sections, tasks, teams, users
+from cairn.db import fields, ordering, projects, sections, tasks, teams, users
 from cairn.db.users import User
 from cairn.web.api import schemas, shape
 from cairn.web.http import DB, FromPath, FromQuery, get
@@ -118,18 +118,35 @@ def one_project_shape(conn: sqlite3.Connection, project_id: int) -> schemas.Proj
 
 @get("/projects/{project_id:int}/tasks")
 def project_tasks(
-    request: Request, db: DB, project_id: FromPath[int], completed: FromQuery[bool] = False
+    request: Request,
+    db: DB,
+    project_id: FromPath[int],
+    completed: FromQuery[bool] = False,
+    sort: FromQuery[str | None] = None,
 ) -> list[schemas.Task]:
-    return tasks_of_project(db.read, request.user, project_id, completed=completed)
+    return tasks_of_project(db.read, request.user, project_id, completed=completed, sort=sort)
 
 
 def tasks_of_project(
-    conn: sqlite3.Connection, me: User, project_id: int, *, completed: bool = False
+    conn: sqlite3.Connection,
+    me: User,
+    project_id: int,
+    *,
+    completed: bool = False,
+    sort: str | None = None,
 ) -> list[schemas.Task]:
     """A project's top-level tasks in the order the list shows them: those with no section,
-    then each section's in turn."""
+    then each section's in turn, each section's tasks by `sort` (`cairn.db.ordering`), else
+    in the caller's own view of the list. A given sort orders this answer only; it is never
+    stored."""
     project_or_404(conn, me, project_id)
+    columns = fields.columns(conn, project_id)
+    if sort is None:
+        by, _ = ordering.current(conn, project_id, me.id, columns)
+    else:
+        by = ordering.parse(sort, columns)
     rows = tasks.for_project(conn, project_id, completed=completed)
+    rows = ordering.ordered(conn, rows, by, columns)
     order = [None] + [s["id"] for s in sections.of_project(conn, project_id)]
     rank = {section_id: i for i, section_id in enumerate(order)}
     rows = sorted(rows, key=lambda r: rank.get(r["section_id"], len(order)))  # stable

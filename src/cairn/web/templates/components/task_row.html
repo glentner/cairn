@@ -4,13 +4,14 @@
    viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1. When the
    row is narrow the chips fold to dots, then to the first dot and "+N" (cairn.css).
    In a project's list, its field `columns` follow the due date, filled from `values`.
-   B19: the grip shows only to the `project`'s editors; the title, checkbox and cells are
+   B19: the grip shows only to the `project`'s editors, and only while the viewer's list is in
+   its manual order (`list_sorted` false: a sorted list doesn't drag); the title, checkbox and cells are
    controls only for someone who may change the task's content, and plain text otherwise.
    `.task-row__meta` holds the assignee, due date and field cells: columns on a wide screen
    (it is `display: contents` there), and on a phone (B18) one compact line under the title,
    where the cells read as pills and a tap opens the sheet to edit them. #}
 {% set may_task = can_edit(task.id, "task") %}
-{% set may_move = not mine and project is defined and project and can_edit(project.id, "project") %}
+{% set may_move = not mine and project is defined and project and can_edit(project.id, "project") and not list_sorted %}
 {% set open_url = "/t/%d?mine=1" % task.id if mine else "/t/%d" % task.id %}
 <div class="task-row{% if task.completed_at %} is-done{% endif %}{% if open_id == task.id %} is-open{% endif %}{% if fresh %} is-fresh{% endif %}"
      id="task-{{ task.id }}" data-task-id="{{ task.id }}"{% if oob %} hx-swap-oob="true"{% endif %}

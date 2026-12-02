@@ -6,7 +6,20 @@
    settings, the column menus and "+", section names and menus, add-section, add-task and
    dragging. Everyone else reads the same list as plain text.
    On a phone (B18) the round quick-add button at the bottom right focuses the first add-task
-   row (cairn.js); like those rows, it is only there for the project's editors. #}
+   row (cairn.js); like those rows, it is only there for the project's editors.
+   The list is drawn in the order its viewer sees it (`sort`, from `list_context`): the sort
+   control after the pills names it, and every viewer's column names sort by their column,
+   the sorted one with an arrow. While it is sorted (`list_sorted`) nothing drags but sections:
+   rows have no grip and their containers no Sortable. #}
+{% macro sort_button(key, name, title=None) -%}
+{% set on = sort.key == key %}
+{% set posts = key ~ (":desc" if on and sort.direction == "asc" else ":asc") %}
+<button class="list__sort{% if on %} is-sorted{% endif %}" type="button" hx-post="/p/{{ project.id }}/view" hx-vals='{"sort": "{{ posts }}"}'
+        hx-target="#view" hx-swap="innerHTML" aria-label="Sort by {{ name }}, {{ 'descending' if posts.endswith(':desc') else 'ascending' }}"{% if title %} title="{{ title }}"{% endif %}>
+  {{- caller() if caller else name -}}
+  {%- if on %}<span class="list__arrow" aria-hidden="true">{{ "↑" if sort.direction == "asc" else "↓" }}</span>{% endif -%}
+</button>
+{%- endmacro %}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
 {% block title %}{{ project.name }} · Cairn{% endblock %}
@@ -24,6 +37,7 @@
       <span class="pill" title="Everyone on this server can see it; its editors change it">Public</span>
       {% endif %}
       {% if not may_change %}<span class="pill c-slate project__readonly" title="Only this project's editors can change it">{% include "components/lock.html" %}View only</span>{% endif %}
+      {% include "components/view_control.html" %}
     </div>
     <div class="grow"></div>
     {% with project_id=project.id, count=attachment_count, oob=False %}{% include "components/project_clip.html" %}{% endwith %}
@@ -48,17 +62,18 @@
   {% endif %}
 
   {% set fields_w = columns | sum(attribute="width") + 8 * columns | length %}
-  <div class="list{% if columns %} list--fields{% endif %}" hx-vals='{"p": "{{ project.id }}"}'
+  <div class="list{% if columns %} list--fields{% endif %}" hx-vals='{"p": "{{ project.id }}"}'{% if list_sorted %} data-sorted{% endif %}
        {%- if columns %} style="--field-cols: {{ columns | map(attribute='width') | join('px ') }}px; --fields-w: {{ fields_w }}px"{% endif %}>
     <div class="list__head">
-      <span></span><span></span><span>Task name</span><span>Assignee</span><span>Due date</span>
+      <span></span><span></span>
+      <span class="list__col">{{ sort_button("title", "Task name") }}</span>
+      <span class="list__col">{{ sort_button("assignee", "Assignee") }}</span>
+      <span class="list__col">{{ sort_button("due", "Due date") }}</span>
       {% for field in columns %}
       <span class="list__col list__col--{{ field.type }}">
-        {% if not may_change %}
-        <span class="list__col-name" title="{{ field.name }} · {{ field.type_label }}">{{ field.name }}</span>
-        {% else %}
-        <button class="list__col-btn" type="button" popovertarget="col-{{ field.id }}" title="{{ field.name }} · {{ field.type_label }}">
-          <span class="list__col-name">{{ field.name }}</span>
+        {% call sort_button("field:%d" % field.id, field.name, "%s · %s" % (field.name, field.type_label)) %}<span class="list__col-name">{{ field.name }}</span>{% endcall %}
+        {% if may_change %}
+        <button class="list__col-btn" type="button" popovertarget="col-{{ field.id }}" aria-label="{{ field.name }} column menu" title="{{ field.name }} column">
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="pop pop--menu" popover id="col-{{ field.id }}" aria-label="{{ field.name }} column">

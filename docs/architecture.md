@@ -11,6 +11,7 @@ src/cairn/
 │   ├── migrate.py      numbered .sql files, PRAGMA user_version, a backup before migrating data
 │   ├── visibility.py   who sees what (B8); editing.py, who changes what (B19)
 │   ├── activity.py     the activity log: one row per field changed
+│   ├── views.py        view settings, per project and person; ordering.py, a list's sort
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
 │   └── migrations/     001_initial.sql holds the whole schema and its conventions
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
@@ -22,7 +23,8 @@ src/cairn/
     ├── http.py         route decorators, page()/fragment(), Form, DB/Config dependencies
     ├── assets.py       the static shell and its version, for pages and the service worker
     ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
-    ├── routes/         one module per area, each ending in ROUTES = [...]
+    ├── routes/         one module per area, each ending in ROUTES = [...]; views.py, how
+    │                   each person sees a list, and the list redrawn as the page shows it
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token,
     │                   attachments, fields (the field library and a project's columns)
     ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
@@ -53,7 +55,9 @@ appears only where the route will take it; anything else renders as plain text. 
 a fragment that draws task rows settles their answers in its handler (`http.settle`, from
 `editing.can_edit_many`) before it renders; other templates ask the `can_edit(id, "task")`
 global, its arguments in `can_edit`'s order. AGENTS.md § Invariants 2 says which is which.
-`tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask.
+`tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
+own view of a project's list (its sort, `routes/views.py`) needs only visibility; a project's
+default view is a project change (AGENTS.md § Invariants 2).
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
 field, before and after as JSON, `via_api`) in the same transaction, one line per mutation:
@@ -126,7 +130,8 @@ uv sync
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
 uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
-uv run python -m tests.browser.smoke [--shots DIR]    # §5 steps 1-13, PASS or FAIL per step
+uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list, in Chromium
+uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-14, PASS or FAIL per step
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
 ```

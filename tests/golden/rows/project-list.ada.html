@@ -6,6 +6,64 @@
 </span>
 <h1>Conference</h1>
 <span class="pill" title="Everyone on this server can see it; its editors change it">Public</span>
+<button class="btn btn--small btn--quiet view-sort" type="button" popovertarget="view-9" title="In manual order">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M5 3v10M2.5 10.5L5 13l2.5-2.5M11 13V3M8.5 5.5L11 3l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+<span class="view-sort__label">Manual order</span>
+</button>
+<div class="pop pop--menu" popover id="view-9" aria-label="Sort the list">
+<div class="picker">
+<div class="picker__row" role="group" aria-label="Due date">
+<span class="picker__label">Due date</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Due date, ascending" title="Due date, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Due date, descending" title="Due date, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Task name">
+<span class="picker__label">Task name</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "title:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Task name, ascending" title="Task name, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "title:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Task name, descending" title="Task name, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Assignee">
+<span class="picker__label">Assignee</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Assignee, ascending" title="Assignee, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Assignee, descending" title="Assignee, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Owning team">
+<span class="picker__label">Owning team</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "team:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Owning team, ascending" title="Owning team, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "team:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Owning team, descending" title="Owning team, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Start date">
+<span class="picker__label">Start date</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "start:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Start date, ascending" title="Start date, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "start:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Start date, descending" title="Start date, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Created">
+<span class="picker__label">Created</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "created:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Created, ascending" title="Created, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "created:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Created, descending" title="Created, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Completed">
+<span class="picker__label">Completed</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "completed:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Completed, ascending" title="Completed, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "completed:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Completed, descending" title="Completed, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Venue">
+<span class="picker__label">Venue</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:1:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Venue, ascending" title="Venue, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:1:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Venue, descending" title="Venue, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Stage">
+<span class="picker__label">Stage</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Stage, ascending" title="Stage, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Stage, descending" title="Stage, descending">↓</button>
+</div>
+<div class="picker__foot picker">
+<button class="picker__item picker__item--quiet" type="button" hx-post="/p/9/view/default" hx-vals='{"sort": "manual"}' hx-target="#view" hx-swap="innerHTML" title="What everyone without a sort of their own sees">Make this the project's view</button>
+</div>
+</div>
+</div>
 </div>
 <div class="grow">
 </div>
@@ -29,12 +87,20 @@
 </span>
 <span>
 </span>
-<span>Task name</span>
-<span>Assignee</span>
-<span>Due date</span>
+<span class="list__col">
+<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "title:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Task name, ascending">Task name</button>
+</span>
+<span class="list__col">
+<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Assignee, ascending">Assignee</button>
+</span>
+<span class="list__col">
+<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Due date, ascending">Due date</button>
+</span>
 <span class="list__col list__col--text">
-<button class="list__col-btn" type="button" popovertarget="col-1" title="Venue · Text">
+<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:1:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Venue, ascending" title="Venue · Text">
 <span class="list__col-name">Venue</span>
+</button>
+<button class="list__col-btn" type="button" popovertarget="col-1" aria-label="Venue column menu" title="Venue column">
 <svg viewBox="0 0 12 12" aria-hidden="true">
 <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
@@ -48,8 +114,10 @@
 </div>
 </span>
 <span class="list__col list__col--single_select">
-<button class="list__col-btn" type="button" popovertarget="col-2" title="Stage · Single select">
+<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Stage, ascending" title="Stage · Single select">
 <span class="list__col-name">Stage</span>
+</button>
+<button class="list__col-btn" type="button" popovertarget="col-2" aria-label="Stage column menu" title="Stage column">
 <svg viewBox="0 0 12 12" aria-hidden="true">
 <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

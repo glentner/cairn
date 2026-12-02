@@ -1094,8 +1094,11 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
    sticky, since .view is the scroller both ways); the title keeps at least ~260px. */
 .list--fields { max-width: none; min-width: calc(580px + var(--fields-w)); }
 
+/* A column's name stays inside its column, however long: it ends in an ellipsis, so a click
+   lands on the column it is drawn over. A number's name sits at the end, over its values. */
 .list__col { min-width: 0; }
-.list__col--number { justify-self: end; }
+.list__col--number { text-align: end; }
+.list__col--number:has(.list__col-btn) { justify-content: flex-end; }
 .list__col--number .list__col-btn { margin: 0 -2px 0 0; }
 .list__col-btn {
   display: inline-flex; align-items: center; gap: 4px;
@@ -1112,6 +1115,34 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
 .list__col-btn:hover svg, .list__col-btn:focus-visible svg { opacity: 1; }
 .list__add-field { width: 24px; height: 24px; justify-self: center; }
 .list__add-field svg { width: 12px; height: 12px; }
+
+/* The list's order: the header's control names it and opens every sort; in the head, each
+   column's name sorts by it (any viewer), the sorted one with an arrow, and an editor's field
+   keeps its menu on the chevron beside its name. */
+.view-sort { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; }
+.view-sort svg { flex: none; width: 14px; height: 14px; }
+.view-sort__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-sort__arrow { flex: none; }
+.view-sort.is-sorted { color: var(--ink); }
+.list__col:has(.list__col-btn) { display: flex; align-items: center; gap: 2px; }
+.list__sort {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-width: 0; max-width: calc(100% + 6px);
+  margin-left: -6px; padding: 2px 6px;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit;
+  background: none; border: 0; border-radius: 6px;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.list__sort:hover { background: var(--hover); color: var(--ink); }
+.list__sort.is-sorted { color: var(--ink); }
+.list__arrow { flex: none; font-size: 12px; line-height: 1; }
+.list__col .list__sort + .list__col-btn { flex: none; margin: 0; padding: 2px 3px; }
+.list__col:hover .list__col-btn svg { opacity: 1; }
+.list__col--number .list__sort { max-width: 100%; margin-left: 0; justify-content: flex-end; }
+/* A sorted list doesn't drag: its rows draw no grip; one that slipped through stays unseen,
+   and keeps its slot, so the cells don't shift. */
+.list[data-sorted] .task-row__grip { visibility: hidden; }
 
 /* A cell: one line, never wider than its column; long values end in an ellipsis. */
 .fcell { position: relative; display: flex; align-items: center; min-width: 0; }
@@ -1181,10 +1212,12 @@ input.fval__input { min-width: 0; text-overflow: ellipsis; }
 .fields--custom .fval__unit { padding: 0 var(--s1); }
 .fields--custom .fval--number input.fval__input { flex: 0 1 10em; text-align: left; }
 
-/* A popover: a picker's choices, a column's menu. Placed under its button by cairn.js. */
+/* A popover: a picker's choices, a column's menu. Placed under its button by cairn.js. It is as
+   wide as its choices (between the two limits) wherever it opens: a width that followed the
+   room left of it would shrink by the window's edge, and change each time it is placed. */
 .pop {
   position: fixed; inset: auto; margin: 0;
-  min-width: 200px; max-width: 280px; max-height: min(360px, 60vh);
+  width: max-content; min-width: 200px; max-width: 280px; max-height: min(360px, 60vh);
   overflow-y: auto;
   padding: 6px;
   color: var(--ink); background: var(--surface);
@@ -1197,7 +1230,9 @@ input.fval__input { min-width: 0; text-overflow: ellipsis; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
 .pop--menu { min-width: 180px; }
 
-.picker { display: grid; gap: 2px; }
+/* One column, as wide as the menu: a long name ends in an ellipsis rather than pushing the
+   rest of its row out of sight. */
+.picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .picker__item {
   display: flex; align-items: center; gap: var(--s2);
   width: 100%; min-height: 32px;
@@ -1232,6 +1267,18 @@ input.fval__input { min-width: 0; text-overflow: ellipsis; }
   transform: rotate(-45deg);
 }
 .picker__foot { margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--hairline); }
+/* A sort offered from the manual order: its name, then a button for each direction. */
+.picker__row { display: flex; align-items: center; gap: 2px; min-height: 32px; padding-left: var(--s2); }
+.picker__row .picker__label { flex: 1; }
+.picker__dir {
+  flex: none; display: inline-grid; place-items: center;
+  width: 32px; height: 32px;
+  font: inherit; line-height: 1; color: var(--ink-2);
+  background: none; border: 0; border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.picker__dir:hover, .picker__dir:focus-visible { background: var(--hover); color: var(--ink); }
 .picker__none { margin: 0; padding: var(--s2); color: var(--ink-3); }
 
 /* The add-a-field dialog. */
@@ -1802,6 +1849,8 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
       calc(var(--s4) + env(safe-area-inset-left));
   }
   .view__header { flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
+  .project__header .view__title { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .view-sort { max-width: min(260px, 60vw); }
   .mine__lede { margin-top: calc(-1 * var(--s2)); }
 
   /* The task as a full-screen sheet. It reaches 16 px past the right edge, again for the
@@ -1966,6 +2015,8 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .tab { display: inline-flex; align-items: center; justify-content: center; }
   .icon-btn, .btn.icon-btn, .option-row .icon-btn { width: 44px; height: 44px; min-height: 44px; }
   .picker__item, .kind, .option-row, .subtask, .segmented span { min-height: 44px; }
+  .picker__row { min-height: 44px; }
+  .picker__dir { width: 44px; height: 44px; }
   .fields--custom .fval__pick, .fields--custom .fval__btn, select.chip-add, .chip { min-height: 36px; }
   .add-task input, .add-section input { min-height: 44px; }
   .swatch { width: 34px; height: 34px; }
@@ -1976,6 +2027,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
     width: 44px; height: 44px; transform: translate(-50%, -50%);
     border-radius: 50%;
   }
+  .view-sort { min-width: 44px; }
   .chip:has(.chip__x) { min-height: 44px; }
   .chip .chip__x { width: 36px; height: 36px; }
 
@@ -2014,4 +2066,14 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 }
 @media (pointer: coarse) {
   .att__btn { opacity: 0.7; }
+  /* Where the list's head shows, its sort buttons and chevrons get a 44 px ring. A sort button
+     is at least that wide, and a chevron wide enough that its ring ends in the gap: no ring
+     reaches into the next column. */
+  .list__sort, .list__col-btn { position: relative; }
+  .list__sort { min-width: 44px; }
+  .list__col .list__sort + .list__col-btn { padding: 2px 10px; }
+  .list__sort::before, .list__col-btn::before {
+    content: ""; position: absolute; top: 50%; left: 50%;
+    width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%);
+  }
 }

@@ -317,12 +317,29 @@ def list_projects() -> list[dict[str, Any]]:
 
 
 @tool(read_only=True)
-def list_tasks(project_id: ProjectId, include_completed: Completed = False) -> list[dict[str, Any]]:
+def list_tasks(
+    project_id: ProjectId,
+    include_completed: Completed = False,
+    sort: Annotated[
+        str | None,
+        Field(
+            description='The order: "manual" (the order people dragged the tasks into), or a'
+            ' key with an optional direction, "<key>", "<key>:asc" or "<key>:desc". Keys: due,'
+            ' title, assignee, team, start, created, completed, and "field:<id>" for one of the'
+            " project's custom-field columns (its id from a task's field_ids). Leave it out"
+            " for your own view of the list: your sort, else the project's, else manual."
+        ),
+    ] = None,
+) -> list[dict[str, Any]]:
     """A project's top-level tasks in the order its list shows them: those in no section, then
-    each section's in turn. Each task carries section_id and section (its place in this
-    project) and the project's custom fields, besides what my_tasks gives."""
+    each section's in turn, each section's tasks in your view's order or by the sort given
+    (tasks with no value for it last, ties in the manual order). Each task carries section_id
+    and section (its place in this project) and the project's custom fields, besides what
+    my_tasks gives."""
     c = caller()
-    return plain(read.tasks_of_project(c.db.read, c.user, project_id, completed=include_completed))
+    return plain(
+        read.tasks_of_project(c.db.read, c.user, project_id, completed=include_completed, sort=sort)
+    )
 
 
 @tool(read_only=True)

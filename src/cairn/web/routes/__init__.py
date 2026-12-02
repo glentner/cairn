@@ -13,6 +13,7 @@ from cairn.web.routes import (
     system,
     tasks,
     teams,
+    views,
 )
 
 ROUTES = [
@@ -26,4 +27,5 @@ ROUTES = [
     *tasks.ROUTES,
     *fields.ROUTES,
     *attachments.ROUTES,
+    *views.ROUTES,
 ]
