@@ -143,11 +143,16 @@ mark opens the sidebar as a drawer, and the pane as a sheet from the right; narr
 720: one column, the task as a full-screen sheet with a back control, rows folding their meta
 under the title, quick-add floating) and the touch rules (44 px targets, 16 px fields, nothing
 only on hover, `env(safe-area-inset-*)` at every edge). A new template is built for both from
-the start. `/manifest.webmanifest`, `/sw.js` and `/offline` (`routes/system.py`) are public;
-the worker precaches only `assets.shell(…)`, by `assets.VERSION`, and never a page, a fragment
-or an API answer. A site's name (`CAIRN_SITE_NAME`) ends every page title and names the installed
-app; its colour (`CAIRN_SITE_COLOUR`) picks the copy of the icons the pages, the manifest and the
-worker name (`assets.icons(colour)`). A browser session lasts 30 days and renews itself, a day at a time, in one
+the start. From 720 px a list fills its view; a project's list keeps a floor for its titles, so
+one with many field columns scrolls sideways, with each line's task column (`.list__task`) and
+its section and lane heads and add rows pinned at the view's left edge. Each field column starts
+as wide as what it holds (`fields.widths`: dates, numbers and text by type, a column of labels by
+its widest label), set on the list as `--field-cols`. `/manifest.webmanifest`, `/sw.js` and
+`/offline` (`routes/system.py`) are public; the worker precaches only `assets.shell(…)`, by
+`assets.VERSION`, and never a page, a fragment or an API answer. A site's name
+(`CAIRN_SITE_NAME`) ends every page title and names the installed app; its colour
+(`CAIRN_SITE_COLOUR`) picks the copy of the icons the pages, the manifest and the worker name
+(`assets.icons(colour)`). A browser session lasts 30 days and renews itself, a day at a time, in one
 response hook (`auth/sessions.py` → `renew_session`), with the `session_epoch` check intact.
 
 **Feel.** Colours are the twelve pastel names (`sky`, `lilac`, … `slate`); `{{ name | colour }}`
@@ -171,6 +176,7 @@ uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list,
 uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
 uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
 uv run python -m tests.browser.palette [--shots DIR]  # step 17, the search palette, in Chromium
+uv run python -m tests.browser.columns [--shots DIR]  # step 18, a list wider than its view, in Chromium
 uv run python -m tests.browser.smoke [--shots DIR]    # every step, PASS or FAIL per step
 uv run python -m tests.bench.search                   # search's timings on a full-size database
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee

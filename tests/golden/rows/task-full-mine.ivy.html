@@ -166,6 +166,7 @@
 <div class="section__body" id="body-mine-later">
 <div class="rows">
 <div class="task-row is-open" id="task-5" data-task-id="5" hx-get="/t/5?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/5?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
+<span class="list__task">
 <span>
 </span>
 <button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/5/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
@@ -182,6 +183,7 @@
 </span>
 <span>Conference</span>
 </a>
+</span>
 </span>
 </span>
 <span class="task-row__meta">

@@ -17,7 +17,8 @@ and are listed under *Settled questions*).
 
 ## Part I: now
 
-In order, top first. The first eight are the maintainer's order of 2026-12-02; after them come
+In order, top first. The first eight are the maintainer's order of 2026-12-02, with the header
+fix found while building the sideways scroll placed after the column widths; after them come
 gaps in what Cairn already does.
 
 ### Space the project dialog's labels
@@ -67,6 +68,15 @@ Drag a column name's edge to set its width. Widths are kept like sort and group-
 default that editors set, and each person's own, which follows them from device to device.
 
 **Seed:** [`issues/list-column-widths.md`](issues/list-column-widths.md)
+
+### Keep the project header in view when the list scrolls sideways
+
+*Appetite: small*
+
+A project's list wider than its view scrolls sideways, and the project header (its name, sharing,
+the list's controls) scrolls off with it. The header should stay where it is.
+
+**Seed:** [`issues/list-header-scrolls-off.md`](issues/list-header-scrolls-off.md)
 
 ### Redraw the list after an edit, instead of routing rows by hand
 
@@ -214,6 +224,28 @@ A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are
 `text-overflow` ignores. Other pills may share it.
 
 **Seed:** [`issues/team-pill-ellipsis.md`](issues/team-pill-ellipsis.md)
+
+- 2026-12-02: a field value's pills, in a list cell and in the pane, now end in an ellipsis; the
+  row's owning-team pill in a wide view still clips.
+
+### Bring a focused cell out from under the pinned task column
+
+*Appetite: small*
+
+Shift-tabbing back through a list scrolled sideways can leave focus on a cell under the pinned task
+column. A `scroll-padding-inline-start` fixes it once the task column has a width of its own, so
+the column-widths cycle takes it on as a must-fix.
+
+**Seed:** [`issues/list-wide-columns-focus-under-pin.md`](issues/list-wide-columns-focus-under-pin.md)
+
+### Fail the browser smoke on a logged console error
+
+*Appetite: small*
+
+The smoke's steps fail on an uncaught page error but not on a `console.error`, so a swap error the
+page survives passes unseen. Every step should fail on either. The list-redraw cycle may take it on.
+
+**Seed:** [`issues/smoke-console-error.md`](issues/smoke-console-error.md)
 
 ## Part II: next
 
