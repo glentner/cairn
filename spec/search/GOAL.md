@@ -241,6 +241,18 @@ options not taken are kept below for the record.
     diacritics of Latin script. Marks of other scripts, such as the Greek tonos, are kept, so
     `σισ` doesn't find "Σίσυφος". `docs/api.md` says so.
   - **(b)** Fold every script's marks. That means a different tokenizer, so it is its own cycle.
+- **Q14 (2026-12-02, resolved: b; review cycle 5):** A shape of common words that passes R9's
+  bound? **Ruled (b) by the maintainer;** seeded in `issues/search-time-budget.md`. Review 5
+  found four two-token phrases of the bench's commonest words, each ending in a common
+  one-letter token (`wéjo.w wéjo.f wéjo.l fegefa.w`), taking up to 209 ms for the searcher who
+  sees nothing, grouped. Reviews 3, 4 and 5 each found a new slowest shape.
+  - **(a)** Fix this shape now, in this cycle.
+  - **(b) Ruled. Ship search, with the time budget seeded.** R9 holds on every bench row and on
+    every shape reviews 1 to 5 timed, except this phrase family, which tops out at about 209 ms
+    and is left to the seed. The seed adds a per-search time budget: a search that runs past it
+    stops its remaining work and answers what it has, marked incomplete, so R9 holds for every
+    query by construction. R9's text is unchanged.
+  - **(c)** Build the time budget now, in this cycle.
 
 ## Related materials
 

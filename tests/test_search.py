@@ -356,6 +356,12 @@ def test_a_chain_of_prefixes_is_searched_by_its_ends():
     # Words that don't start one another are all written.
     assert index.every(["ada", "pem"]) == '("ada"* "pem"*)'
     assert index.some(["ada", "pem"]) == '("ada"* OR "pem"*)'
+    # A word inside another that doesn't start it (`ee` in `bee`) starts nothing; nor does a
+    # word that differs from another only where the index splits it (`ab` and `a.b`).
+    assert index.every(index.words("bee ee")) == '("bee"* "ee"*)'
+    assert index.some(index.words("bee ee")) == '("bee"* OR "ee"*)'
+    assert index.every(index.words("ab a.b")) == '("ab"* "a.b"*)'
+    assert index.some(index.words("ab a.b")) == '("ab"* OR "a.b"*)'
 
 
 def test_a_query_is_read_to_its_first_1024_characters(client):

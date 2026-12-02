@@ -167,6 +167,15 @@ cycles, and the second of them adds it.
 
 **Seed:** [`issues/group-by-team-field.md`](issues/group-by-team-field.md)
 
+### A time budget for every search
+
+*Appetite: small*
+
+A few queries of common words still pass search's 200 ms bound, and each review has found a new
+one. A search past its budget stops and answers what it has, marked incomplete.
+
+**Seed:** [`issues/search-time-budget.md`](issues/search-time-budget.md)
+
 ## Part II: next
 
 Small features a team will want soon.
