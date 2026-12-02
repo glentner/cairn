@@ -183,7 +183,7 @@ def test_add_and_remove_homes_from_the_pane(db, people, browser):
     # Removing the home the list shows takes the row off the list, out of band.
     removed = browser.post(f"/t/{task}/homes/{club}/remove", {"p": str(club)}, htmx=True)
     assert removed.status_code == 200
-    assert oob(removed.text, f"task-{task}", "delete")
+    assert f'hx-swap-oob="delete:#branch-{task},#task-{task}"' in removed.text  # its branch goes
     assert home_ids(db, task) == {fair}
     assert f'hx-push-url="/p/{fair}"' in removed.text  # the pane now returns to the fair
 
@@ -535,7 +535,8 @@ def test_the_team_shows_as_a_pill_in_the_row_and_pane(db, people, browser):
     task = make_task(db, ada, club, "Turn the compost")
     sign_in(browser, "ada")
 
-    edited = browser.post(f"/t/{task}", {"from": "pane", "team_id": str(crew)}, htmx=True)
+    beside = {"from": "pane", "p": str(club)}  # the list beside the pane, as the pane sends it
+    edited = browser.post(f"/t/{task}", {**beside, "team_id": str(crew)}, htmx=True)
     assert oob(edited.text, f"task-{task}") and "task-row__team c-butter" in edited.text
     pane = browser.get(f"/t/{task}", headers=HTMX).text
     assert re.search(r'class="pill-select has-value c-butter"', pane)

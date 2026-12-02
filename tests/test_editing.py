@@ -110,7 +110,7 @@ def edit_controls(html: str) -> list[str]:
     """The edit affordances a fragment offers, by kind; empty when it is read-only."""
     patterns = {
         # Commenting, and your own view of a list, are anyone's who can see it.
-        "post": r'hx-post="(?!/t/\d+/comments"|/p/\d+/view(/reset)?")',
+        "post": r'hx-post="(?!/t/\d+/comments"|/p/\d+/view(?:/reset|/expanded/\d+)?")',
         "input": r"<input\b",
         "select": r"<select\b",
         "textarea": r'<textarea\b(?![^>]*name="body")',
@@ -437,9 +437,15 @@ def test_a_non_editor_reads_plain_text(db, people, world, browser):
         tasks.update(conn, w.stray, {"due_date": "2026-12-24", "notes": "Call **first**."})
         # A sort of her own, so the page carries every button of her own view.
         views.set_own(conn, w.conference, cy.id, "sort", "due:asc")
+        # A subtask she opened, so its row and its chevron are on the page too.
+        sub = tasks.create(conn, title="Ask the caterer", created_by=_ada.id, parent_id=w.stray)
+        fields.set_value(conn, sub, fields.get(conn, w.venue), "Hall B")
+        views.set_own(conn, w.conference, cy.id, "expanded", [w.stray])
     sign_in(browser, "cy")
     listing = main_part(browser.get(f"/p/{w.conference}", headers=HTMX).text)
     assert "Book the hall" in listing and "Hall A" in listing and "View only" in listing
+    assert f'id="kids-{w.stray}"' in listing and "Ask the caterer" in listing
+    assert f"/view/expanded/{w.stray}" in listing and "Hall B" in listing
     assert "Reset to the project's view" in listing and "Clear sort" in listing
     assert edit_controls(listing) == []
     pane = browser.get(f"/t/{w.stray}", headers=HTMX).text
@@ -718,6 +724,8 @@ ALLOWED = {
     ("POST", "/p/{project_id:int}/view"),
     ("POST", "/p/{project_id:int}/view/reset"),
     ("POST", "/p/{project_id:int}/view/fold"),  # your own view of a project: its folds
+    # your own view of a project: the rows you opened
+    ("POST", "/p/{project_id:int}/view/expanded/{task_id:int}"),
 }
 # Routes whose rule lets anyone who can see the task through: commenting.
 ANYONE_WHO_SEES = {

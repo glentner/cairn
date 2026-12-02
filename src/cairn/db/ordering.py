@@ -104,14 +104,21 @@ def resolve(stored: Any, columns: Sequence[Field]) -> Sort | None:
 
 
 def current(
-    conn: sqlite3.Connection, project_id: int, user_id: int, columns: Sequence[Field]
+    conn: sqlite3.Connection,
+    project_id: int,
+    user_id: int,
+    columns: Sequence[Field],
+    *,
+    view: views.View | None = None,
 ) -> tuple[Sort, bool]:
     """The sort a person sees, and whether they have a sort setting of their own.
 
     Their own sort if the list can still use it, else the project's default if it can, else
-    the manual order.
+    the manual order. `view` is the person's `views.effective` when the caller has read it
+    already, so a request reads the store once.
     """
-    view = views.effective(conn, project_id, user_id)
+    if view is None:
+        view = views.effective(conn, project_id, user_id)
     own = "sort" in view.own
     sort = resolve(view.values.get("sort"), columns)
     if sort is None and own:

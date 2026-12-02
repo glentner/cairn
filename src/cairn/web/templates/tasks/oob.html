@@ -1,0 +1,12 @@
+{# The pieces around a changed task, out of band, as routes/tasks.py → _around decides them:
+   a trashed branch's removal (`delete` takes a selector list, so My Tasks' bare row goes
+   too), the task's row, its parent's row or (when its live count crossed 0 and 1) whole
+   branch, a subtask added from the pane at the end of its open parent's kids, and the
+   parent pane's line for the task. Rows inside a branch are never out of band themselves. #}
+{% if oob_remove %}<div hx-swap-oob="delete:#branch-{{ oob_remove }},#task-{{ oob_remove }}"></div>{% endif %}
+{% if oob_row %}{% with task=oob_row, oob=True %}{% include "components/task_row.html" %}{% endwith %}{% endif %}
+{% if oob_parent_branch %}{% with steps=oob_parent_branch, branch_oob="true", just_done=False %}{% include "components/task_branch.html" %}{% endwith %}
+{% elif oob_parent_row %}{% with task=oob_parent_row, oob=True, just_done=False %}{% include "components/task_row.html" %}{% endwith %}{% endif %}
+{% if oob_kid %}<div hx-swap-oob="beforeend:#kids-{{ oob_kid_parent }}">{% with steps=oob_kid, branch_oob=False, fresh=True %}{% include "components/task_branch.html" %}{% endwith %}</div>{% endif %}
+{% if oob_sub_line %}{% with sub=oob_sub_line, sub_oob=True %}{% include "components/subtask.html" %}{% endwith %}{% endif %}
+{% if oob_sub_append %}<div hx-swap-oob="beforeend:#subtasks-{{ oob_sub_append[0] }}">{% with sub=oob_sub_append[1], sub_oob=False %}{% include "components/subtask.html" %}{% endwith %}</div>{% endif %}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from itertools import pairwise
 
@@ -246,7 +247,13 @@ def test_add_edit_and_complete_through_the_routes(db, people, browser):
 
     edited = browser.post(
         f"/t/{task}",
-        {"from": "pane", "assignee_id": str(bo.id), "due_date": "2030-05-01", "due_time": "09:30"},
+        {
+            "from": "pane",
+            "p": str(club),  # the list beside the pane, as the pane sends it
+            "assignee_id": str(bo.id),
+            "due_date": "2030-05-01",
+            "due_time": "09:30",
+        },
         htmx=True,
     )
     assert edited.status_code == 200
@@ -331,7 +338,7 @@ def test_trash_and_restore(db, people, browser):
 
     trashed = browser.post(f"/t/{task}/trash", {"p": str(club)}, htmx=True)
     assert "in the trash" in trashed.text
-    assert oob(trashed.text, f"task-{task}", "delete")
+    assert f'hx-swap-oob="delete:#branch-{task},#task-{task}"' in trashed.text  # its branch goes
     assert titles(db, club) == []
     assert browser.get(f"/t/{task}").status_code == 200  # still openable, to restore it
 
@@ -345,13 +352,15 @@ def test_subtasks_live_in_the_pane(db, people, browser):
     parent = make_task(db, ada, club, "Spring fair")
     sign_in(browser, "ada")
 
-    added = browser.post(f"/t/{parent}/subtasks", {"title": "Bake scones"}, htmx=True)
+    beside = {"p": str(club)}  # the list beside the pane, as the pane sends it
+    added = browser.post(f"/t/{parent}/subtasks", {**beside, "title": "Bake scones"}, htmx=True)
     sub = int(re.search(r'id="subtask-(\d+)"', added.text)[1])
-    assert oob(added.text, f"task-{parent}")
-    assert titles(db, club) == ["Spring fair"]  # subtasks stay out of the list
+    assert oob(added.text, f"branch-{parent}")  # its first: the parent's branch, with a chevron
+    assert titles(db, club) == ["Spring fair"]  # subtasks stay out of the list's top level
     assert visibility.can_see_task(db.read, bo.id, sub)  # they share the parent's homes
 
-    done = browser.post(f"/t/{sub}/complete", {"done": "1", "from": "subtask"}, htmx=True)
+    data = {**beside, "done": "1", "from": "subtask"}
+    done = browser.post(f"/t/{sub}/complete", data, htmx=True)
     assert f'id="subtask-{sub}"' in done.text and "is-checked" in done.text
     assert "1/1" in done.text  # the parent's row, out of band
     assert "Spring fair" in browser.get(f"/t/{sub}", headers=HTMX).text  # back to the parent
@@ -426,3 +435,39 @@ def test_list_view_query_uses_indexes(db, people):
     check = f"SELECT 1 FROM task t WHERE t.id = :task AND {visibility.TASK_VISIBLE}"
     steps = plan(db.read, check, {"task": 1, "me": ada.id})
     assert not [s for s in steps if s.startswith("SCAN")], steps
+
+
+def test_the_subtask_walk_uses_indexes(db, people):
+    """The walk under a list's open rows is index searches only, with the planner's statistics
+    and without: no scan of a table under any alias (its own queue, `kid`, and `json_each`
+    are not tables), the parent index used, and no sort. Written as a join to `kid`, the
+    rows' lookup scanned `task` once statistics were there."""
+    ada, bo = people
+    club, other = make_project(db, ada, "Garden club"), make_project(db, ada, "Orchard")
+    with db.write() as conn:
+        parents = []
+        for i in range(50):
+            parent = tasks.create(conn, title=f"Task {i}", created_by=ada.id, project_id=club)
+            middle = tasks.create(conn, title=f"Step {i}", created_by=ada.id, parent_id=parent)
+            leaf = tasks.create(conn, title=f"Leaf {i}", created_by=ada.id, parent_id=middle)
+            tasks.update(conn, leaf, {"assignee_id": (ada, bo)[i % 2].id})
+            parents += [parent, middle]
+            noise = tasks.create(conn, title=f"Noise {i}", created_by=ada.id, project_id=other)
+            tasks.create(conn, title=f"Under {i}", created_by=ada.id, parent_id=noise)
+        conn.execute("ANALYZE")
+        params = {
+            "project": club,
+            "roots": json.dumps(parents[::2]),
+            "expanded": json.dumps(parents),
+            "completed": 0,
+        }
+        planned = {"with statistics": plan(conn, tasks.BENEATH, params)}
+    planned["without"] = plan(db.read, tasks.BENEATH, params)  # opened before ANALYZE
+
+    for how, steps in planned.items():
+        allowed = re.compile(r"SCAN (kid|json_each)\b")
+        scans = [s for s in steps if s.startswith("SCAN") and not allowed.match(s)]
+        assert not scans, f"full scan in the subtask walk, {how}: {steps}"
+        assert any("task_parent" in s for s in steps), steps
+        assert any(s.startswith("SEARCH t USING INTEGER PRIMARY KEY") for s in steps), steps
+        assert not any("TEMP B-TREE" in s for s in steps), f"the walk sorts, {how}: {steps}"

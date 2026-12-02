@@ -13,8 +13,11 @@ There are two kinds of key:
 - **List state** is personal only: it is never in `view_default`, has no default, and a reset
   leaves it alone. `section_folds` holds the ids of the sections a person folded, and
   `group_folds` the lanes, each `"<section id|none>/<grouping key>/<value id|none>"` (one
-  lane in one section). Each is a JSON array changed one entry at a time by `mark`, inside
-  the write, so two tabs can't lose each other's folds; a key's own `prune` keeps it bounded.
+  lane in one section). `expanded` holds the ids of the tasks a person opened in the list to
+  show their subtasks, at any depth, sorted. Each is a JSON array changed one entry at a time
+  by `mark`, inside the write, so two tabs can't lose each other's changes; a key's own
+  `prune` keeps it bounded: the folds by the project's live sections and a cap, `expanded` by
+  the project's live tasks alone, so no open row is ever dropped to a cap.
 
 Adding a key needs no migration: a key is lowercase letters and `_` (the tables check only
 that), its value is JSON, and it joins `VIEW_KEYS` if it has a project default. A stored value
@@ -38,6 +41,7 @@ from cairn.db import now, sections
 VIEW_KEYS = ("sort", "group")
 SECTION_FOLDS = "section_folds"
 GROUP_FOLDS = "group_folds"
+EXPANDED = "expanded"
 FOLD_CAP = 500  # entries per fold key; the oldest go first
 
 Prune = Callable[[sqlite3.Connection, list[Any]], list[Any]]
@@ -69,6 +73,16 @@ def effective(conn: sqlite3.Connection, project_id: int, user_id: int) -> View:
         values={r["key"]: json.loads(r["value"]) for r in rows},
         own=frozenset(r["key"] for r in rows if r["own"]),
     )
+
+
+def expanded(view: View) -> frozenset[int]:
+    """The tasks a person has open in a project's list. Anything else stored there (an id
+    that isn't a number) is ignored, never an error; ids the list doesn't draw just never
+    match a row."""
+    stored = view.values.get(EXPANDED)
+    if not isinstance(stored, list):
+        return frozenset()
+    return frozenset(e for e in stored if isinstance(e, int) and not isinstance(e, bool))
 
 
 def set_own(conn: sqlite3.Connection, project_id: int, user_id: int, key: str, value: Any) -> None:
@@ -171,6 +185,26 @@ def live_sections(project_id: int) -> Prune:
     def prune(conn: sqlite3.Connection, entries: list[Any]) -> list[Any]:
         live = {s["id"] for s in sections.of_project(conn, project_id)}
         return [e for e in entries if (sid := _section_of(e)) is None or sid in live]
+
+    return prune
+
+
+def live_tasks(project_id: int) -> Prune:
+    """`expanded`'s prune: keep the ids of tasks that are live and homed in the project, sorted
+    and once each, so the list stays bounded by the project's own tasks."""
+
+    def prune(conn: sqlite3.Connection, entries: list[Any]) -> list[Any]:
+        ids = sorted({e for e in entries if isinstance(e, int) and not isinstance(e, bool)})
+        live = {
+            r[0]
+            for r in conn.execute(
+                "SELECT h.task_id FROM task_home h JOIN task t ON t.id = h.task_id"
+                " WHERE h.project_id = ? AND h.task_id IN (SELECT value FROM json_each(?))"
+                "   AND t.deleted_at IS NULL",
+                (project_id, json.dumps(ids)),
+            )
+        }
+        return [e for e in ids if e in live]
 
     return prune
 

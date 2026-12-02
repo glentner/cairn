@@ -1,4 +1,5 @@
-"""How a person sees a project's list: their own sort and grouping, kept on the server, and the
+"""How a person sees a project's list: their own sort and grouping, the sections and lanes they
+folded and the tasks they opened to show their subtasks, kept on the server, and the
 project's default view, which its editors set.
 
 A person's own view is theirs alone (`cairn.db.views`): picking, changing or clearing a sort or
@@ -11,7 +12,8 @@ writes one activity row per setting that changed, in the same transaction. Every
 like one that doesn't exist.
 
 Each answers with the list as the page shows it now (`current_list`), which the column routes
-in `routes/fields.py` use too.
+in `routes/fields.py` use too; a fold answers nothing, and opening or closing a task answers
+with its branch.
 """
 
 from __future__ import annotations
@@ -29,9 +31,9 @@ from cairn.db import activity, editing, fields, grouping, ordering, tasks, views
 from cairn.db.editing import Action
 from cairn.db.grouping import Group
 from cairn.db.ordering import Sort
-from cairn.web.http import DB, Form, FromPath, actor, post
-from cairn.web.routes.projects import project_or_404, project_page
-from cairn.web.routes.tasks import _refuse, pane_context
+from cairn.web.http import DB, Form, FromPath, actor, fragment, post, settle
+from cairn.web.routes.projects import branch_context, project_or_404, project_page
+from cairn.web.routes.tasks import _refuse, pane_context, task_or_404
 
 _PANE_URL = re.compile(r"^/t/(\d+)$")
 DEFAULT_VIEW = "its default view"
@@ -175,4 +177,38 @@ def fold_view(request: Request, db: DB, project_id: FromPath[int], data: Form) -
     return Response(None, status_code=204)
 
 
-ROUTES = [set_view, reset_view, set_default_view, fold_view]
+@post("/p/{project_id:int}/view/expanded/{task_id:int}")
+def expand_view(
+    request: Request, db: DB, project_id: FromPath[int], task_id: FromPath[int], data: Form
+) -> Template:
+    """Open a task in your own view of a project's list, to show its subtasks beneath it
+    (`open` 1), or close it (anything else); answered with its branch, drawn as the list draws
+    it.
+
+    A project you can't see, a task you can't see or that doesn't exist, and a task that is
+    in the trash or has no home in this project all answer 404, before anything is written,
+    whether opening or closing. "Show completed" comes from the request (`completed`), which
+    the list sends while it is on: the page's URL can't say, once a pane has pushed /t/<id>.
+    """
+    conn = db.read
+    project = project_or_404(conn, request.user, project_id)
+    task = task_or_404(conn, request.user, task_id)
+    if task["deleted_at"] is not None or tasks.home(conn, task_id, project_id) is None:
+        raise NotFoundException()
+    with db.write() as write:
+        views.mark(
+            write,
+            project_id,
+            request.user.id,
+            views.EXPANDED,
+            task_id,
+            data.get("open") == "1",
+            prune=views.live_tasks(project_id),
+        )
+    completed = data.get("completed") in ("1", "true")
+    context = branch_context(conn, project, request.user, task_id, completed=completed)
+    settle(request, tasks=context.pop("drawn"), project=project_id)
+    return fragment("components/task_branch.html", **context)
+
+
+ROUTES = [set_view, reset_view, set_default_view, fold_view, expand_view]

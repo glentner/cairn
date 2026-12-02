@@ -783,6 +783,54 @@ input.task-row__title:focus { background: var(--surface); }
 .task-row__open:focus-visible { opacity: 1; }
 .task-row__open svg { width: 12px; height: 12px; }
 
+/* Subtasks in a project's list: a chevron before the checkbox opens a task's subtasks beneath
+   it (components/task_branch.html). Its column (`--lead-w`) is laid out only while the list
+   has a chevron, so a list without subtasks keeps today's grid; with it, every row keeps its
+   checkbox in one column, an empty lead cell standing in. Each level of `.task-kids` sets
+   `--indent`, one step deeper up to a cap; a row there pads its left by it, which the title's
+   `1fr` absorbs, so only the grip, chevron, checkbox and title move and every column to the
+   right stays under its name. */
+.list:not(.list--mine) { --lead-w: 20px; --indent-step: 28px; --indent-cap: 112px; }
+.task-row__lead, .list__lead { display: none; }
+.task-row__chev {
+  place-items: center; justify-self: center;
+  width: 22px; height: 22px; padding: 0;
+  color: var(--ink-3); background: none; border: 0; border-radius: 6px;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+.task-row__chev:hover { background: var(--hover); color: var(--ink); }
+.task-row__chev svg { width: 12px; height: 12px; transition: transform var(--mid) var(--spring); }
+.task-row__chev[aria-expanded="true"] svg { transform: rotate(90deg); }
+@media (min-width: 720px) {
+  .list:not(.list--mine):has(.task-row__chev) {
+    --cols: 16px var(--lead-w) 28px minmax(0, 1fr) 156px 112px var(--field-cols,) 28px;
+  }
+  .list:not(.list--mine):has(.task-row__chev) :is(.task-row__lead, .list__lead) { display: block; }
+  .list:not(.list--mine):has(.task-row__chev) .task-row__chev { display: inline-grid; }
+  .list:not(.list--mine):has(.task-row__chev) :is(.section__body, .lane__body) > .add-task {
+    padding-left: calc(var(--s2) + 16px + var(--s2) + var(--lead-w) + var(--s2));
+  }
+  .list--fields:has(.task-row__chev) {
+    min-width: calc(580px + var(--fields-w) + var(--lead-w) + var(--s2));
+  }
+}
+.task-kids { --indent: min(var(--indent-step), var(--indent-cap)); }
+.task-kids .task-kids { --indent: min(2 * var(--indent-step), var(--indent-cap)); }
+.task-kids .task-kids .task-kids { --indent: min(3 * var(--indent-step), var(--indent-cap)); }
+.task-kids .task-kids .task-kids .task-kids { --indent: var(--indent-cap); }
+.list:not(.list--mine) .task-kids .task-row { padding-left: calc(var(--s2) + var(--indent)); }
+/* The "Add subtask…" row closes an open task's kids, its "+" under their checkboxes. */
+.list:not(.list--mine) .task-kids > .add-task--sub {
+  margin: 0 calc(-1 * var(--s2));
+  padding-left: calc(var(--s2) + var(--indent) + 16px + var(--s2));
+}
+@media (min-width: 720px) {
+  .list:not(.list--mine):has(.task-row__chev) .task-kids > .add-task--sub {
+    padding-left: calc(var(--s2) + var(--indent) + 16px + var(--s2) + var(--lead-w) + var(--s2));
+  }
+}
+
 /* While dragging (SortableJS's classes). */
 .is-ghost { opacity: 0.35; background-color: var(--selected); }
 .is-chosen { cursor: grabbing; }
@@ -1766,6 +1814,9 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 }
 @container view (max-width: 640px) {
   .list:not(.list--mine) { --cols: 16px 28px minmax(0, 1fr) 104px 84px var(--field-cols,) 28px; }
+  .list:not(.list--mine):has(.task-row__chev) {
+    --cols: 16px var(--lead-w) 28px minmax(0, 1fr) 104px 84px var(--field-cols,) 28px;
+  }
   .list:not(.list--mine) .task-row__team { display: inline-block; max-width: 72px; }
   .project__header { flex-wrap: wrap; row-gap: var(--s2); }
 }
@@ -2083,6 +2134,41 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .task-row input.fval__input, .fields select, .fields input, select.chip-add,
   input.option-row__label, .comment-form textarea {
     font-size: 16px;
+  }
+}
+/* Subtask rows by touch and on a phone (B18): the chevron's column is 44 px and its ring fills
+   it, beside the checkbox's ring. On a phone the indent steps are smaller and stop at two, and
+   a list with a chevron gains its column in the phone's row grid, every placement moved by
+   one; a list without one keeps today's grid. */
+@media (pointer: coarse), (max-width: 719.98px) {
+  .list:not(.list--mine) { --lead-w: 44px; }
+  .task-row__chev { position: relative; width: 44px; height: 28px; }
+  .task-row__chev::before {
+    content: ""; position: absolute; top: 50%; left: 50%;
+    width: 44px; height: 44px; transform: translate(-50%, -50%);
+    border-radius: 50%;
+  }
+}
+@media (max-width: 719.98px) {
+  .list:not(.list--mine) { --indent-step: 16px; --indent-cap: 32px; }
+  .list:not(.list--mine):has(.task-row__chev) .task-row {
+    grid-template-columns: var(--lead-w) 28px minmax(0, 1fr) auto;
+  }
+  .list:not(.list--mine):has(.task-row__chev) .task-row > .task-row__lead {
+    display: block; grid-column: 1; grid-row: 1 / 3; align-self: center;
+  }
+  .list:not(.list--mine):has(.task-row__chev) .task-row > .task-row__chev { display: inline-grid; }
+  .list:not(.list--mine):has(.task-row__chev) .task-row > .tick { grid-column: 2; }
+  .list:not(.list--mine):has(.task-row__chev) :is(.task-row__name, .task-row__meta) { grid-column: 3; }
+  .list:not(.list--mine):has(.task-row__chev) .task-row > :first-child { grid-column: 4; }
+  .list:not(.list--mine):has(.task-row__chev) :is(.section__body, .lane__body) > .add-task {
+    padding-left: calc(var(--lead-w) + var(--s2));
+  }
+  .list:not(.list--mine) .task-kids > .add-task--sub {
+    padding-left: calc(var(--s2) + var(--indent) + var(--s2));
+  }
+  .list:not(.list--mine):has(.task-row__chev) .task-kids > .add-task--sub {
+    padding-left: calc(var(--s2) + var(--indent) + var(--lead-w) + var(--s2));
   }
 }
 @media (max-width: 719.98px) {

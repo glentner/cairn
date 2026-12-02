@@ -1,4 +1,5 @@
-"""The list view: a project's sections and tasks; new and edited projects; sections; editors.
+"""The list view: a project's sections and tasks, and the subtasks a person opened under them;
+new and edited projects; sections; editors.
 
 Every handler that touches a project or a section first asks `cairn.db.visibility` whether
 the signed-in person can see it, and answers 404 when not, so a private project's URL never
@@ -11,7 +12,9 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from typing import Any
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
 
 from litestar import Request, Response
 from litestar.exceptions import NotFoundException
@@ -57,12 +60,72 @@ def section_or_404(conn: sqlite3.Connection, me: User, section_id: int) -> sqlit
     return section
 
 
+@dataclass(frozen=True)
+class Step:
+    """One step of drawing a branch: `open` before a task's row, `close` after everything
+    under it. `shown` when its subtasks are drawn (it is open and has live subtasks)."""
+
+    kind: Literal["open", "close"]
+    task: sqlite3.Row
+    depth: int
+    shown: bool
+
+
+def branch_steps(
+    task: sqlite3.Row, kids: Mapping[int, Sequence[sqlite3.Row]], opened: Collection[int]
+) -> list[Step]:
+    """A task's branch as flat steps, its subtasks (`kids`, by parent, in order) drawn under
+    it where it is `opened`, to any depth. An explicit stack, not recursion, so no depth makes
+    Python or the template recurse; a task met twice is drawn once."""
+    steps: list[Step] = []
+    seen: set[int] = set()
+    stack: list[tuple[sqlite3.Row, int, bool]] = [(task, 0, False)]
+    while stack:
+        node, depth, closing = stack.pop()
+        shown = node["id"] in opened and bool(node["subtask_count"])
+        if closing:
+            steps.append(Step("close", node, depth, shown))
+            continue
+        if node["id"] in seen:
+            continue
+        seen.add(node["id"])
+        steps.append(Step("open", node, depth, shown))
+        stack.append((node, depth, True))
+        if shown:
+            stack.extend((kid, depth + 1, False) for kid in reversed(kids.get(node["id"], ())))
+    return steps
+
+
+def subtask_rows(
+    conn: sqlite3.Connection,
+    project_id: int,
+    roots: Sequence[sqlite3.Row],
+    opened: Collection[int],
+    *,
+    completed: bool,
+) -> list[sqlite3.Row]:
+    """The subtask rows under the open ones of `roots`, at every level, in one statement,
+    sorted by id: the manual order, and the order ties keep under a sort."""
+    open_roots = [r["id"] for r in roots if r["id"] in opened and r["subtask_count"]]
+    walked = tasks.beneath(conn, project_id, open_roots, opened, completed=completed)
+    return sorted(walked, key=lambda r: r["id"])
+
+
+def by_parent(rows: Sequence[sqlite3.Row]) -> dict[int, list[sqlite3.Row]]:
+    """Subtask rows by their parent, each parent's in the order given."""
+    kids: dict[int, list[sqlite3.Row]] = defaultdict(list)
+    for row in rows:
+        kids[row["parent_id"]].append(row)
+    return kids
+
+
 def list_context(
     conn: sqlite3.Connection, project: sqlite3.Row, me: User, *, completed: bool = False
 ) -> dict[str, Any]:
     """What the list template needs: tasks under their sections, in the order the viewer sees
     the list (`cairn.db.ordering`), split into lanes when the viewer's list is grouped
-    (`cairn.db.grouping`), and what the view control shows.
+    (`cairn.db.grouping`), the subtasks of the rows the viewer opened, and what the view
+    control shows.
 
     The list query already returns rows grouped by section id and in position order. A sort
     reorders those rows as one flat list, and bucketing them keeps each row's place, so
@@ -71,14 +134,24 @@ def list_context(
     field columns and every row's values come in a few set queries of their own, read before
     sorting, which may sort and group by them. Each section is `(section, rows, lanes)`, its
     lanes None while the list isn't grouped.
+
+    The person's view is read once, for the sort, the grouping, the folds and the open rows.
+    Subtasks under open rows come from one walk, whatever the depth; they are ordered in one
+    call (in id order first) and grouped by parent, so each parent's keep the sort among
+    themselves, and they never form or join a lane. `branches` is each top-level row's steps
+    (`branch_steps`), and `subtask_ids` every subtask row drawn.
     """
     columns = fields.columns(conn, project["id"])
     view = views.effective(conn, project["id"], me.id)
-    sort, own = ordering.current(conn, project["id"], me.id, columns)
+    sort, own = ordering.current(conn, project["id"], me.id, columns, view=view)
     group, group_own = grouping.current(conn, project["id"], me.id, columns, view=view)
+    opened = views.expanded(view)
     rows = tasks.for_project(conn, project["id"], completed=completed)
-    values = fields.values_of(conn, [r["id"] for r in rows], [f.id for f in columns])
+    subs = subtask_rows(conn, project["id"], rows, opened, completed=completed)
+    drawn = [r["id"] for r in rows] + [r["id"] for r in subs]
+    values = fields.values_of(conn, drawn, [f.id for f in columns])
     rows = ordering.ordered(conn, rows, sort, columns, values)
+    kids = by_parent(ordering.ordered(conn, subs, sort, columns, values))
     grouped: dict[int | None, list[sqlite3.Row]] = defaultdict(list)
     for row in rows:
         grouped[row["section_id"]].append(row)
@@ -103,6 +176,8 @@ def list_context(
         "loose_lanes": split(None, grouped[None]),
         "sections": [(s, part, split(s["id"], part)) for s, part in parts],
         "section_folds": set(view.values.get(views.SECTION_FOLDS) or []),
+        "branches": {row["id"]: branch_steps(row, kids, opened) for row in rows},
+        "subtask_ids": [r["id"] for r in subs],
         "completed": completed,
         "is_empty": not rows and not parts,
         "here": f"/p/{project['id']}",
@@ -121,18 +196,48 @@ def list_context(
     }
 
 
+def branch_context(
+    conn: sqlite3.Connection, project: sqlite3.Row, me: User, task_id: int, *, completed: bool
+) -> dict[str, Any]:
+    """What `components/task_branch.html` needs to draw one task's branch as the list does:
+    the subtasks the viewer opened under it, walked, ordered and grouped as `list_context`
+    does, the project's columns with every drawn row's values, and whether the list is
+    sorted. `drawn` is every task id the branch draws. The person's view is read once."""
+    columns = fields.columns(conn, project["id"])
+    view = views.effective(conn, project["id"], me.id)
+    sort, _ = ordering.current(conn, project["id"], me.id, columns, view=view)
+    opened = views.expanded(view)
+    top = tasks.row(conn, task_id)
+    subs = subtask_rows(conn, project["id"], [top], opened, completed=completed)
+    drawn = [task_id, *(r["id"] for r in subs)]
+    values = fields.values_of(conn, drawn, [f.id for f in columns])
+    kids = by_parent(ordering.ordered(conn, subs, sort, columns, values))
+    return {
+        "steps": branch_steps(top, kids, opened),
+        "project": project,
+        "columns": columns,
+        "values": values,
+        "list_sorted": not sort.manual,
+        "drawn": drawn,
+    }
+
+
 def columns_context(
     conn: sqlite3.Connection, project_id: int, task_ids: list[int], me: User
 ) -> dict[str, Any]:
     """What a row of a project's list needs besides the task, when it is drawn alone: the
-    project's field columns and these tasks' values in them (B11), and whether the viewer's
-    list is sorted, which takes the grip away (nothing drags a sorted list)."""
+    project's field columns and these tasks' values in them (B11), whether the viewer's list
+    is sorted, which takes the grip away (nothing drags a sorted list), and which tasks the
+    viewer has open (`expanded`), so a redrawn row's chevron stays as it was. The person's
+    view is read once."""
     columns = fields.columns(conn, project_id)
-    sort, _ = ordering.current(conn, project_id, me.id, columns)
+    view = views.effective(conn, project_id, me.id)
+    sort, _ = ordering.current(conn, project_id, me.id, columns, view=view)
     return {
         "columns": columns,
         "values": fields.values_of(conn, task_ids, [f.id for f in columns]),
         "list_sorted": not sort.manual,
+        "expanded": views.expanded(view),
     }
 
 
@@ -143,7 +248,7 @@ def project_page(
     rows = [*context["loose"], *(row for _, part, _ in context["sections"] for row in part)]
     settle(
         request,
-        tasks=[row["id"] for row in rows],
+        tasks=[*(row["id"] for row in rows), *context["subtask_ids"]],
         project=project["id"],
         fields=[field.id for field in context["columns"]],
     )

@@ -46,7 +46,8 @@ EDITING = str(SRC / "db" / "editing.py")
 TEMPLATES = SRC / "web" / "templates"
 
 # The task pane and what it alone draws: these still ask the rule while they render. A row
-# (`components/task_row.html`) is never the pane's, even inside the pane's out-of-band copy.
+# or a branch of rows (`components/task_branch.html`) is never the pane's, even inside the
+# pane's out-of-band copy.
 PANE = (
     "components/task_detail.html",
     "components/detail_title.html",
@@ -65,7 +66,7 @@ PANE = (
     "attachments/changed.html",
     "fields/picker.html",
 )
-ROW = "components/task_row.html"
+ROW = ("components/task_row.html", "components/task_branch.html")
 
 
 @pytest.fixture(autouse=True)
@@ -112,7 +113,7 @@ def shown(templates: tuple[str, ...]) -> str:
 
 def is_the_panes(templates: tuple[str, ...]) -> bool:
     on = lambda name: any(t.endswith(name) for t in templates)  # noqa: E731
-    return any(on(name) for name in PANE) and not on(ROW)
+    return any(on(name) for name in PANE) and not any(on(name) for name in ROW)
 
 
 @contextmanager
