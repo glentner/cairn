@@ -3,7 +3,7 @@ slug: field-edit-hidden
 title: A field you can't reach answers as missing, on every route
 kind: fix
 appetite: small
-status: blocked
+status: in_review
 branch: fix/field-edit-hidden
 base: main
 current_phase: done
@@ -34,7 +34,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run python -I spec/field-edit-hidden/verify/walk_mutants.py && uv run python -I spec/field-edit-hidden/remediation/C1-F1-F4-walk-mutants.py && uv run pytest -p no:cacheprovider tests/test_field_reach.py::test_every_library_route_answers_a_field_out_of_reach_as_missing ''tests/test_field_tools.py::test_adding_refused[api-not-an-editor-unseen-field]'' ''tests/test_field_tools.py::test_adding_refused[mcp-not-an-editor-unseen-field]'' tests/test_field_tools.py::test_a_field_outside_an_admins_library_is_not_found tests/test_field_tools.py::test_a_value_for_a_field_out_of_reach_is_refused_as_a_missing_id && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run python -I spec/field-edit-hidden/verify/walk_mutants.py && uv run python -I spec/field-edit-hidden/remediation/C1-F1-F4-walk-mutants.py && uv run python -I spec/field-edit-hidden/remediation/C2-N1-walk-mutants.py && uv run pytest -p no:cacheprovider tests/test_field_reach.py::test_every_library_route_answers_a_field_out_of_reach_as_missing ''tests/test_field_tools.py::test_adding_refused[api-not-an-editor-unseen-field]'' ''tests/test_field_tools.py::test_adding_refused[mcp-not-an-editor-unseen-field]'' tests/test_field_tools.py::test_a_field_outside_an_admins_library_is_not_found tests/test_field_tools.py::test_a_value_for_a_field_out_of_reach_is_refused_as_a_missing_id && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
   last_reviewed_commit: ddbb502
   verdict: changes-requested
@@ -122,6 +122,8 @@ exactly as a missing one and changes nothing; a field in the library answers as 
   kind in `fields.TYPES` shown only by Diary, plus Spare and Note shown nowhere, and gives each
   select among them an option in use and an archived one; it fails when a kind has no field.
   `answer` compares every header but `date`. See P2's remediation item.
+  *Remediation, review cycle 2 (2026-12-02):* `answer` compares every header, `Date`
+  included, and takes the htmx headers to send. See P2's cycle-2 item.
 - [x] Confirm on the base that the first two tests fail and the third passes (stash the source
   change, run, restore), and say so in the commit body.
 - **Verify:** the frontmatter's `verify:` (ruff, the id grep, the three tests by node id, and the
@@ -173,7 +175,28 @@ field outside the library differently from a missing one fails; `/api/v1` and th
   (an `X-` header, `Cache-Control`, `ETag`, `Vary`), only under a JSON `Accept`, only for one
   form key, or only with no form. *Gate retune (adds):* P2's `verify:` runs the checker right
   after the frozen harness; every other step is unchanged.
-- **Verify:** the frontmatter's `verify:` (the id grep, the mutant harness, the cycle-1 checker,
-  the new tests by node id, then the profile's full verify).
+- [x] **Remediation, review cycle 2 (N1, R7), tests only.** The production code is unchanged.
+  The walk's comments now say exactly what it sends, and the walk sends more of what a page
+  can:
+  - every key: the templates' form keys (each `name` and each `hx-vals` key), the keys
+    `cairn.js` posts on a drop (`project`, `section`, `above`, `below`), and every query-string
+    key a template, `cairn.js` or a route module writes into a link (`?key=`); a GET gets them
+    as its query string, any other method as its body and again as its query string;
+  - every htmx way: none, `HX-Request` with `HX-Current-URL` (a page the person sees), and
+    those with `HX-History-Restore-Request`;
+  - every header: `VARYING` is gone. The test client adds no `Date`, so `answer` compares every
+    header, `Date` included, and a `Date` a handler sets is seen. This replaces cycle 1's
+    "every response header but `date`" above.
+  The comment on `FILLED` lists, item by item, what the walk doesn't try: other keys, some
+  keys without the rest or other values, a body that isn't a form, htmx's other headers and
+  any other header a handler reads itself, another `HX-Current-URL`, other cookies.
+  Checker `remediation/C2-N1-walk-mutants.py` (review cycle 2, N1) copies the index like the
+  cycle-1 checker and plants six routes that differ from a missing id's answer only for a drag
+  key, a query-string key on a GET, a query-string key on a POST, `HX-Current-URL`, a history
+  restore, or a `Date` header the handler sets. All six pass the reviewed walk (`ddbb502`) and
+  fail the widened one. *Gate retune (adds):* P2's `verify:` runs it right after the cycle-1
+  checker; every other step is unchanged.
+- **Verify:** the frontmatter's `verify:` (the id grep, the mutant harness, the cycle-1 and
+  cycle-2 checkers, the new tests by node id, then the profile's full verify).
 - **Touches:** `tests/test_field_reach.py`, `tests/test_field_tools.py`,
   `spec/field-edit-hidden/remediation/`.

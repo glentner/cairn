@@ -14,6 +14,7 @@ may change the field, and the rule's sentence (403) for someone who may not.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
@@ -108,28 +109,31 @@ def out_of_reach(reach, path: str) -> list[int]:
     return reach.fields if path.startswith("/f/") else reach.options
 
 
-# The headers that differ between any two answers, whatever was asked: the clock's. Every
-# other header is compared.
-VARYING = frozenset({"date"})
-
-
 def answer(
-    browser, method: str, url: str, form: dict, htmx: bool, accept: str | None = None
+    browser,
+    method: str,
+    url: str,
+    form: dict,
+    htmx: bool | Mapping[str, str],
+    accept: str | None = None,
+    query: dict | None = None,
 ) -> tuple:
     """What a request is answered with, as a person (or a probe) sees it, by any method: its
-    status, body and every header but the clock's (`VARYING`). A GET carries the form as its
-    query string; `accept`, when given, is sent as the `Accept` header."""
-    headers = dict(HTMX) if htmx else {}
+    status, body and every header, each one compared (the test client adds no `Date`, so
+    nothing differs between two answers unless the app made it differ).
+
+    `htmx` is True for `HX-Request` alone, or the htmx headers to send. A GET carries the form
+    as its query string; any other method sends it as the body, and `query`, when given, as
+    its query string. `accept`, when given, is sent as the `Accept` header."""
+    headers = dict(HTMX if htmx is True else htmx or {})
     if accept is not None:
         headers["accept"] = accept
     if method == "GET":
         response = browser.get(url, params=form, headers=headers)
     else:
         headers["x-csrftoken"] = browser.csrf()
-        response = browser.client.request(method, url, data=form, headers=headers)
-    told = sorted(
-        (name, value) for name, value in response.headers.multi_items() if name not in VARYING
-    )
+        response = browser.client.request(method, url, data=form, params=query, headers=headers)
+    told = sorted(response.headers.multi_items())
     return response.status_code, response.text, told
 
 
@@ -230,11 +234,18 @@ KNOWN = {
 }
 
 
+WEB = Path(cairn.web.__file__).parent
+
+# The keys `cairn.js` posts when a row or a section is dropped in a new place (its `dropped`
+# calls): written out, since they're built in script, not named in a template.
+DRAG_KEYS = {"project", "section", "above", "below"}
+
+
 def _form_keys() -> set[str]:
-    """Every key a page of the app sends in a form: each field its templates name and each key
-    of their `hx-vals`. The CSRF token is left out: the walk sends it as a header."""
+    """The keys the templates name: each `input`, `select`, `textarea` and `button` `name`,
+    and each key of an `hx-vals`. The CSRF token is left out: the walk sends it as a header."""
     keys = set()
-    for page in Path(cairn.web.__file__).parent.glob("templates/**/*.html"):
+    for page in WEB.glob("templates/**/*.html"):
         text = page.read_text()
         keys.update(re.findall(r"<(?:input|select|textarea|button)\b[^>]*?\bname=\"(\w+)\"", text))
         for vals in re.findall(r"hx-vals='([^']*)'", text):
@@ -242,9 +253,21 @@ def _form_keys() -> set[str]:
     return keys - {"_csrf_token"}
 
 
-# Everything a library route might take: the field dialog's keys with values that would change
-# something, and every other key the app's forms send. A GET gets it as its query string, `p`
-# (the list the dialog was opened from) among it.
+def _query_keys() -> set[str]:
+    """The query-string keys written into a link: each `?key=` or `&key=` in the templates,
+    `cairn.js` and the route modules."""
+    keys = set()
+    for source in [*WEB.glob("templates/**/*.html"), WEB / "static/js/cairn.js"]:
+        keys.update(re.findall(r"[?&](\w+)=", source.read_text()))
+    for source in WEB.glob("routes/*.py"):
+        keys.update(re.findall(r"[?&](\w+)=", source.read_text()))
+    return keys
+
+
+# The keys the walk sends: the field dialog's with values that would change something, and
+# the templates' form keys, the drag keys and the query-string keys above, each as "1". A GET
+# gets them as its query string, `p` (the list the dialog was opened from) among them; any
+# other method gets them as its body and again as its query string.
 DIALOG_FORM = {
     "name": "Peek",
     "label": "Peek",
@@ -255,16 +278,42 @@ DIALOG_FORM = {
     "restore": "1",
     "p": "1",
 }
-EVERY_FORM = {**dict.fromkeys(_form_keys(), "1"), **DIALOG_FORM}
-# The ways the walk asks, each through htmx and on a direct load: with every key above and
-# with none, and accepting whatever comes, a page, or JSON.
+EVERY_FORM = {
+    **dict.fromkeys(_form_keys() | DRAG_KEYS | _query_keys(), "1"),
+    **DIALOG_FORM,
+}
+# The ways the walk asks: with every key above and with none, and accepting whatever comes, a
+# page, or JSON (`Accept` absent, `text/html`, `application/json`).
 FORMS = {"every key": EVERY_FORM, "no keys": {}}
 ACCEPTS = (None, "text/html", "application/json")
+
+
+def htmx_ways(page: str) -> dict[str, Mapping[str, str]]:
+    """The htmx headers the walk sends, each way: none (a direct load); `HX-Request` and
+    `HX-Current-URL` (`page`), as htmx sends them on every request; and those with
+    `HX-History-Restore-Request`, as htmx sends them to restore a page from history."""
+    htmx = {**HTMX, "hx-current-url": page}
+    return {
+        "direct": {},
+        "htmx": htmx,
+        "history restore": {**htmx, "hx-history-restore-request": "true"},
+    }
+
+
 # The parameters a library handler may take, each one the walk fills: a handler that takes any
 # other (a JSON body, a header or query parameter of its own) fails until the walk learns to
-# send it. What the walk doesn't try: a form key no page of the app sends, some of the keys
-# without the rest, and a request header other than htmx's and `Accept` that a handler reads
-# for itself.
+# send it.
+#
+# What the walk doesn't try:
+# - a key that no template names, `cairn.js` doesn't post (other than the drag keys) and no
+#   link writes into a query string;
+# - some of the keys without the rest, or a key with a value other than the one above;
+# - a body that isn't a form (JSON, a file upload);
+# - htmx's other headers (`HX-Target`, `HX-Trigger`, `HX-Trigger-Name`, `HX-Prompt`,
+#   `HX-Boosted`), and any request header other than htmx's three above and `Accept` that a
+#   handler reads for itself through `request`;
+# - an `HX-Current-URL` other than the one page each person sees, or cookies other than the
+#   session's.
 FILLED = {"request", "db", "scope", "field_id", "option_id", "data", "p", "mine"}
 
 
@@ -292,28 +341,29 @@ def test_every_library_route_answers_a_field_out_of_reach_as_missing(
     answers a field outside the person's library differently from a missing one, or changes
     it, fails here.
 
-    The walk asks each route every way in `FORMS` and `ACCEPTS`, through htmx and not, and
-    fills the handler parameters in `FILLED`; a route that takes anything else fails until the
-    walk learns to send it. Each way, a missing id must reach the handler and be answered 404
-    (Litestar's own OPTIONS aside), and a field in the library must not be, so a request the
-    walk shapes wrong can't pass as "alike"."""
+    The walk asks each route every way in `FORMS`, `ACCEPTS` and `htmx_ways`, and fills the
+    handler parameters in `FILLED`; a route that takes anything else fails until the walk
+    learns to send it. The comment on `FILLED` lists what it doesn't try. Each way, a missing
+    id must reach the handler and be answered 404 (Litestar's own OPTIONS aside), and a field
+    in the library must not be, so a request the walk shapes wrong can't pass as "alike"."""
     sign_in(browser, who)
     walked = library_routes(client.app)
     reachable = {"field_id": world.stage, "option_id": world.draft}
+    ways = htmx_ways(f"http://127.0.0.1:8000/p/{world.conference}")
     for method, path, taken in walked:
         params = re.findall(r"\{(\w+):\w+\}", path)
         probed = "field_id" if path.startswith("/f/") else "option_id"
         assert params and params[0] == probed, f"{path}: the walk fills only {probed} first"
         assert params == [probed], f"{path}: give this walk a value for {params[1:]}"
         assert taken <= FILLED, f"{method} {path}: give this walk a value for {taken - FILLED}"
-        for (keys, form), accept, htmx in product(FORMS.items(), ACCEPTS, (True, False)):
-            asked = (form, htmx, accept)
+        for (keys, form), accept, (way, htmx) in product(FORMS.items(), ACCEPTS, ways.items()):
+            asked = (form, htmx, accept, form or None)
             missing = answer(browser, method, _fill(path, MISSING), *asked)
             if method != "OPTIONS":
                 assert missing[0] == 404, f"{method} {path}: the walk's request {missing}"
             for ident in out_of_reach(reach, path):
                 url = _fill(path, ident)
-                with subtests.test(who=who, url=url, keys=keys, accept=accept, htmx=htmx):
+                with subtests.test(who=who, url=url, keys=keys, accept=accept, way=way):
                     before = changes(db)
                     assert answer(browser, method, url, *asked) == missing
                     assert changes(db) == before
