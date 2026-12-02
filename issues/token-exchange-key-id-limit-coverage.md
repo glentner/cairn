@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:token-exchange-key-id-limit-coverage
 kind: test
 appetite: small
 lane: public
