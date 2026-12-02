@@ -292,7 +292,11 @@ def update_field(
     editing.require(db.read, request.user, field_id, Action.FIELD)
     who = actor(request)
     try:
-        settings = {**fld.settings, **fields.clean_settings(fld.type, {**fld.settings, **data})}
+        # A number's cleaned settings are all of its settings, and no unit is no `unit` key, so
+        # they replace the stored ones: merged over them, an emptied unit came back.
+        settings = fld.settings
+        if fld.type == "number":
+            settings = fields.clean_settings(fld.type, {**fld.settings, **data})
         with db.write() as conn:
             old = fields.get(conn, field_id)
             fields.update(conn, field_id, name=data.get("name", fld.name), settings=settings)

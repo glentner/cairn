@@ -3,15 +3,15 @@ slug: field-unit-clear
 title: A number field's unit can be cleared
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/field-unit-clear
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-01'
 phases:
 - id: P1
   name: An emptied unit replaces the stored one, logged and shown everywhere
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -25,7 +25,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && sh spec/field-unit-clear/verify/no-spec-ids.sh
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && sh spec/field-unit-clear/verify/no-spec-ids.sh && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests
 review:
   last_reviewed_commit: ''
   verdict: none
@@ -98,40 +98,54 @@ code+state commit.
 key, shows bare numbers on every surface, and the library's log records the unit going to none.
 Every other save behaves as on the base.
 
-- [ ] Write `tests/test_field_unit.py` first (the prototype's copy is in
+- [x] Write `tests/test_field_unit.py` first (the prototype's copy is in
       `research/prototype.patch`) and run it on the unchanged tree: the four cases of
       `test_emptying_the_unit_shows_bare_numbers_everywhere` and
       `test_emptying_the_unit_logs_it_going_to_none` (`empty` and `spaces`) fail at their
       post-save assertion; the six pins pass. Name sections and tests by behaviour, with no spec
       ids (the gate's `no-spec-ids.sh` reads the cycle's added lines under `src/` and `tests/`
       for `\b[RPQ][0-9]+\b`).
-- [ ] `src/cairn/web/routes/fields.py`, `update_field`: replace the outer merge. For a number,
+- [x] `src/cairn/web/routes/fields.py`, `update_field`: replace the outer merge. For a number,
       `settings = fields.clean_settings(fld.type, {**fld.settings, **data})`; for any other type,
       `settings = fld.settings`. A comment says why: a number's cleaned settings are all of its
       settings and no unit is no `unit` key, so they replace the stored ones. Keep the inner
       merge (stored, then form): it is what keeps places and unit when a save leaves them out.
       Never store `"unit": null` (PLAN § 2).
-- [ ] `src/cairn/db/fields.py`, `clean_settings`: docstring only, stating that it returns a
+- [x] `src/cairn/db/fields.py`, `clean_settings`: docstring only, stating that it returns a
       number's whole settings, with the unit left out when empty, which is how a number has none.
       No code change there.
-- [ ] Leave the logging lines in `update_field` as they are: they already log
+- [x] Leave the logging lines in `update_field` as they are: they already log
       `(old.settings.get("unit"), new.settings.get("unit"))` in the same transaction.
-- [ ] Goldens: none change. If `tests/test_row_html.py` goes red, stop: the fix has reached
+- [x] `tests/test_field_tools.py`: reword the comment above `TYPES` to say by behaviour what
+      the lists are, with no spec ids (foreman's ruling; amendment below).
+- [x] Goldens: none change. If `tests/test_row_html.py` goes red, stop: the fix has reached
       rendering it shouldn't, and goldens are never rewritten to make this phase pass.
-- [ ] Docs: none change (PLAN § 2, Docs). `docs/api.md` and `docs/mcp.md` already say a number
+- [x] Docs: none change (PLAN § 2, Docs). `docs/api.md` and `docs/mcp.md` already say a number
       with no unit lists it as null.
-- [ ] Deferral ledger (last phase): walk this phase's body and the build commit bodies for
+- [x] Deferral ledger (last phase): walk this phase's body and the build commit bodies for
       "do not fix here", "known limitation", "left as a follow-up" and like phrases, and confirm
       each has an `issues/{slug}.md` seed and a `ROADMAP.md` entry. None is expected.
-- [ ] **Human check (no gate sees it):** on a dev server, open a number field's dialog from a
-      project's list, set a unit, then empty the box and tab away; close the dialog and see the
-      list redraw with bare numbers, and the task pane likewise.
-- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && sh spec/field-unit-clear/verify/no-spec-ids.sh`.
+- [ ] **Human check (no gate sees it), open for the maintainer:** on a dev server, open a number
+      field's dialog from a project's list, set a unit, then empty the box and tab away; close the
+      dialog and see the list redraw with bare numbers, and the task pane likewise.
+- **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && sh spec/field-unit-clear/verify/no-spec-ids.sh && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests`.
   Stage per code-build's staging rule (`$KB/skill/code-build.md` → Step 6) before the run: the
   spec-id scan reads the working tree against `${GATE_BASE:-$(git merge-base HEAD origin/main)}`,
   so a new file must be staged to be seen.
 - **Touches:** `src/cairn/web/routes/fields.py`, `src/cairn/db/fields.py`,
-  `tests/test_field_unit.py`.
+  `tests/test_field_unit.py`, `tests/test_field_tools.py` (one comment, amendment below).
+
+**Amendment (build, 2026-12-01): the spec-id comment on the base, by the foreman's ruling.**
+PLAN § 5 open question 1 asked the foreman to rule on the one spec id already on `main`, the
+comment at `tests/test_field_tools.py:35` ("GOAL R3 and Q5", from an earlier cycle). The foreman
+ruled that this phase rewords it: the comment now describes the lists by behaviour (the field
+types and option colours a person can pick, as the tools must offer them). Two changes follow:
+- an added item, done in this phase: reword that comment, with no spec id;
+- the gate adds the whole-tree check `! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests` after the
+  added-lines scan, set with `set_phase.py --verify-file`. The added-lines scan stays, as planned;
+  its header comment's note that the cycle leaves that line alone is now out of date, and is left
+  as the plan-time record. The PLAN § 3 deviation row and open question 1 stand as written; this
+  amendment answers them.
 
 ---
 
