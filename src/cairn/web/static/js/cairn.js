@@ -307,6 +307,21 @@ function markCurrent() {
 
 document.addEventListener("htmx:afterSettle", markCurrent);
 
+// A comment's link (/t/<task>#comment-<id>, from the search palette or loaded directly) marks
+// that comment while the pane shows its task, through redraws of its comments, until the URL
+// moves on. htmx (or the browser, on a load) scrolls it into view. Not `:target`, which
+// pushState never updates. A comment deleted since is simply not there: nothing is marked.
+function markComment() {
+  const task = location.pathname.match(/^\/t\/(\d+)$/)?.[1];
+  const shown = document.querySelector("#pane [data-task-id]")?.dataset.taskId;
+  const id = task && task === shown && location.hash.startsWith("#comment-") ? location.hash.slice(1) : null;
+  document.querySelectorAll(".comment").forEach((comment) => {
+    comment.classList.toggle("comment--target", comment.id === id);
+  });
+}
+
+document.addEventListener("htmx:afterSettle", markComment);
+
 // Closing the pane returns to the list on screen as it stands, "show completed" and all:
 // the list names its own URL (`data-list-url`), so the close button asks for that one.
 document.addEventListener("htmx:configRequest", (event) => {
@@ -517,6 +532,7 @@ htmx.onLoad((root) => {
   if (!root.querySelectorAll) return;
   sortables(root);
   markCurrent();
+  markComment();
 });
 
 // Phones and tablets (B18) -----------------------------------------------------------------

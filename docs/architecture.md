@@ -14,7 +14,8 @@ src/cairn/
 │   ├── views.py        view settings, per project and person; ordering.py, a list's sort
 │   │                   and grouping.py, its lanes inside each section
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
-│   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts
+│   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts,
+│   │                   and the palette's marks
 │   └── migrations/     001_initial.sql holds the whole schema and its conventions; 009 the search
 │                       index (FTS5) and the triggers that keep it current
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
@@ -27,13 +28,16 @@ src/cairn/
     ├── assets.py       the static shell and its version, for pages and the service worker
     ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
     ├── routes/         one module per area, each ending in ROUTES = [...]; views.py, how
-    │                   each person sees a list, and the list redrawn as the page shows it
+    │                   each person sees a list, and the list redrawn as the page shows it;
+    │                   people.py, a person's page (templates/people/), as teams.py a team's
+    │                   palette.py, the search palette's answer (templates/palette/)
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token,
     │                   attachments, fields (the field library and a project's columns),
     │                   search (one function for the route and the MCP tool)
     ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
     ├── templates/      layouts/, components/ (one partial per component), and views
-    └── static/         cairn.css, cairn.js, vendored htmx and SortableJS; the mark (cairn.svg),
+    └── static/         cairn.css, cairn.js, palette.js (the search palette, Cmd/Ctrl+K), vendored
+                        htmx and SortableJS; the mark (cairn.svg),
                         icons/ (favicon and app icons), fonts/ (Nunito 800 and its OFL)
 ```
 
@@ -77,7 +81,10 @@ write's own transaction, so no writer calls anything for it; AGENTS.md § Invari
 what would bypass them. Everything that decides whether a row may be shown (visibility, the
 trash, deleted comments, disabled people) is read from the base tables when searching, in the
 statement that applies the limit (`cairn.db.search`), so a project going private needs no
-reindex. `api.search.search_for` shapes the answer for `GET /api/v1/search`.
+reindex. `api.search.search_for` shapes the answer for `GET /api/v1/search`, the MCP's
+`search` tool and the palette's `GET /palette` (`routes/palette.py`), which marks each title
+and excerpt by `cairn.db.search.highlight`: FTS5's `highlight()`, the index's tokenizer and
+the search's own MATCH.
 
 **Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
 thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values
@@ -160,7 +167,8 @@ uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, 
 uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list, in Chromium
 uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
 uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
-uv run python -m tests.browser.smoke [--shots DIR]    # steps 1-16, PASS or FAIL per step
+uv run python -m tests.browser.palette [--shots DIR]  # step 17, the search palette, in Chromium
+uv run python -m tests.browser.smoke [--shots DIR]    # every step, PASS or FAIL per step
 uv run python -m tests.bench.search                   # search's timings on a full-size database
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn

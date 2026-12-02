@@ -249,7 +249,7 @@ The mark's stones are generated; study 2 asks for a human redraw before Cairn is
 Cmd+K (Ctrl+K), and a control on the phone, open one box over the search; a person result opens
 a new page for that person.
 
-**Seed:** [`issues/search-palette.md`](issues/search-palette.md)
+**Seed:** [`issues/search-palette.md`](issues/search-palette.md) · *status: adopted:search-palette*
 
 ### Search time that doesn't grow with hidden matches
 
@@ -277,6 +277,15 @@ Search ignores only the accents of Latin script, the ones its index folds: `σι
 "Σίσυφος". Folding every script's marks needs a different tokenizer and a rebuilt index.
 
 **Seed:** [`issues/search-non-latin-accents.md`](issues/search-non-latin-accents.md)
+
+### The palette on a signed-in person's error pages
+
+*Appetite: small*
+
+A stale link loaded directly lands a signed-in person on a bare 403 or 404 page, with no Search
+control and no Cmd+K (Ctrl+K); decide whether that page offers the palette or stays bare.
+
+**Seed:** [`issues/palette-on-error-pages.md`](issues/palette-on-error-pages.md)
 
 ## Part IV: not scheduled
 

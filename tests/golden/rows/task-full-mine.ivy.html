@@ -25,6 +25,8 @@
 </script>
 <script src="/static/js/cairn.js?v=" defer>
 </script>
+<script src="/static/js/palette.js?v=" defer>
+</script>
 </head>
 <body hx-headers='{"x-csrftoken": "CSRF"}'>
 <div class="app">
@@ -37,6 +39,12 @@
 </svg>
 </button>
 <span class="topbar__title" id="topbar-title">My Tasks</span>
+<button class="icon-btn topbar__search" type="button" aria-label="Search" title="Search" data-open-palette>
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<circle cx="8.75" cy="8.75" r="5.25" fill="none" stroke="currentColor" stroke-width="1.6"/>
+<path d="M12.75 12.75L16.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
+</button>
 </header>
 <nav class="sidebar" id="sidebar" aria-label="Navigation">
 <div class="sidebar__top">
@@ -54,6 +62,17 @@
 </svg>
 </button>
 </div>
+<button class="nav-item nav-item--button sidebar__search" type="button" aria-label="Search" data-open-palette>
+<span class="emoji">
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<circle cx="8.75" cy="8.75" r="5.25" fill="none" stroke="currentColor" stroke-width="1.6"/>
+<path d="M12.75 12.75L16.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
+</span>
+<span class="nav-item__label">Search</span>
+<kbd data-palette-key>
+</kbd>
+</button>
 <a class="nav-item nav-item--me" href="/settings" data-nav="/settings" >
 <span class="avatar c-sage">IE</span>
 <span class="nav-item__label">Ivy Example</span>
@@ -208,6 +227,12 @@
 </span> Mark complete </button>
 <div class="grow">
 </div>
+<button class="icon-btn detail__search" type="button" aria-label="Search" title="Search" data-open-palette>
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<circle cx="8.75" cy="8.75" r="5.25" fill="none" stroke="currentColor" stroke-width="1.6"/>
+<path d="M12.75 12.75L16.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
+</button>
 <button class="icon-btn detail__close" type="button" data-close-pane aria-label="Close" title="Close (Esc)" hx-get="/" hx-target="#view" hx-swap="innerHTML" hx-push-url="/">
 <svg viewBox="0 0 20 20" aria-hidden="true">
 <path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
@@ -389,6 +414,21 @@
 <button class="btn btn--danger-solid" type="submit" value="ok" data-confirm-ok>OK</button>
 </div>
 </form>
+</dialog>
+<dialog class="palette" id="palette" aria-label="Search">
+<div class="palette__bar">
+<input class="palette__box" id="palette-box" type="text" role="combobox" aria-controls="palette-results" aria-expanded="false" aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Search">
+<button class="icon-btn palette__close" type="button" data-close-palette aria-label="Close search" title="Close (Esc)">
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<path d="M6 6l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
+</button>
+</div>
+<button class="btn btn--quiet palette__all" type="button" data-palette-all hidden>All results</button>
+<p class="palette__status" id="palette-status" role="status" aria-live="polite">
+</p>
+<div class="palette__results" id="palette-results" role="listbox" aria-label="Results">
+</div>
 </dialog>
 <div class="toast" id="toast" popover="manual" role="status" aria-live="polite">
 </div>

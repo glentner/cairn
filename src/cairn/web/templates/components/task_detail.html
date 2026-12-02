@@ -8,7 +8,8 @@
    Everyone else reads plain text. The history at the foot is everyone's to read; project
    editors can restore a previous value from it.
    On a phone (B18) the pane is a full-screen sheet: the back control at the top left closes
-   it (as the close button does wider), and cairn.js names it after the list behind.
+   it (as the close button does wider), and cairn.js names it after the list behind. The sheet
+   covers the top bar, so its bar has the Search control there (the palette, palette.js).
    Attachments (B22) sit under the notes; on a wide screen a file dropped on the pane uploads
    it, and the pane's left edge is a handle that drags its width (B21, cairn.js). #}
 {% set may_task = can_edit(detail.id, "task") %}
@@ -26,6 +27,9 @@
     </button>
     {% include "components/done_button.html" %}
     <div class="grow"></div>
+    <button class="icon-btn detail__search" type="button" aria-label="Search" title="Search" data-open-palette>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12.75 12.75L16.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
     {% if not detail.deleted_at and may_trash %}
     <button class="icon-btn" type="button" aria-label="Move to trash" title="Move to trash"
             hx-post="/t/{{ detail.id }}/trash" hx-target="#pane" hx-swap="innerHTML">

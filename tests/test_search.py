@@ -644,6 +644,16 @@ def test_hidden_matches_change_nothing(client):
 # What is left out, and what is marked --------------------------------------------------------
 
 
+def test_a_person_links_to_their_page(found):
+    w = found
+    for name in ("api", "mcp"):
+        for who in ("ada", "bo"):
+            caller = w.doors[name][who]
+            (grouped,) = caller.search("birch").data["people"]["results"]
+            (alone,) = caller.search("birch", kind="person").data["results"]
+            assert grouped["url"] == alone["url"] == f"/people/{w.bo}", (name, who)
+
+
 def test_trashed_deleted_and_disabled_are_left_out(found):
     w = found
     for who in ("ada", "bo"):
@@ -909,7 +919,7 @@ def test_each_result_carries_its_fields(found):
             "id": w.bo,
             "title": "Bo Birch",
             "excerpt": "Bo Birch",
-            "url": None,
+            "url": f"/people/{w.bo}",
             "username": "bo",
         }
         assert bo.get("email") == ("bo@example.org" if who == "ada" else None)

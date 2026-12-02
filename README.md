@@ -17,7 +17,9 @@ team field, folding away any section or lane, and opening a task to show its sub
 as rows of their own, to any depth (all remembered for each person across devices, with a default
 view the project's editors set), scoped editing with
 an activity log,
-attachments and links, invite links bound to an email, scheduled backups, a JSON API and an MCP
+attachments and links, a search palette (Cmd/Ctrl+K, or the Search control) that finds tasks,
+projects, people, teams and comments as you type, a page for each person with their teams and
+open tasks, invite links bound to an email, scheduled backups, a JSON API and an MCP
 server for assistants. It works on a phone and installs to the home screen.
 
 Cairn began as the tracker for one conference's organising committee, which is still a fine use
@@ -72,9 +74,10 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
 **Smoke:** `uv run python -m tests.browser.smoke [--shots DIR]` runs the design's acceptance path
-(§5, steps 1–13), sorting a list (step 14), grouping one (step 15) and opening subtasks in one
-(step 16) in headless Chromium on 127.0.0.1:8791–8796 and prints PASS or FAIL per step
-(`uv run playwright install --only-shell chromium` once).
+(§5, steps 1–13), sorting a list (step 14), grouping one (step 15), opening subtasks in one
+(step 16) and the search palette (step 17) in headless Chromium on 127.0.0.1:8791–8797 and
+prints PASS or FAIL per step (`uv run playwright install --only-shell chromium` once). The
+palette's step runs alone as `uv run python -m tests.browser.palette [--shots DIR]`.
 
 [AGENTS.md](AGENTS.md) holds the rules the code rests on and how changes are made;
 [ROADMAP.md](ROADMAP.md) and [issues/](issues/) the work ahead.

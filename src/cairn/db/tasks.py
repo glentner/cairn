@@ -146,21 +146,28 @@ SELECT 1 FROM task t
    AND {TASK_VISIBLE}
 """
 
-# A team's open tasks that `:me` can see (the team page), soonest due first. The WHERE matches
-# the partial `task_team_open` index (team_id, due_date), which also gives the order.
-# `tests/test_teams.py` runs EXPLAIN QUERY PLAN on it and fails on a scan of `task`.
-TEAM_TASKS = (
-    _ROW_COLUMNS
-    + f"""     , pt.title AS parent_title
+
+def _open_tasks(where: str) -> str:
+    """The open tasks `where` picks that `:me` can see, soonest due first: a team's page and a
+    person's. With `where` on `team_id` or `assignee_id`, the WHERE matches the partial
+    `task_team_open` or `task_assignee_open` index (the column, due_date), which also gives the
+    order; the tests run EXPLAIN QUERY PLAN on both and fail on a scan of `task`."""
+    return (
+        _ROW_COLUMNS
+        + f"""     , pt.title AS parent_title
   FROM task t
   LEFT JOIN user u ON u.id = t.assignee_id
   LEFT JOIN team tm ON tm.id = t.team_id
   LEFT JOIN task pt ON pt.id = t.parent_id
- WHERE t.team_id = :team AND t.deleted_at IS NULL AND t.completed_at IS NULL
+ WHERE {where} AND t.deleted_at IS NULL AND t.completed_at IS NULL
    AND {TASK_VISIBLE}
  ORDER BY t.due_date IS NULL, t.due_date, t.due_time IS NULL, t.due_time, t.id
 """
-)
+    )
+
+
+TEAM_TASKS = _open_tasks("t.team_id = :team")
+ASSIGNED_TASKS = _open_tasks("t.assignee_id = :person")
 
 _DETAIL = """
 SELECT t.*, u.display_name AS assignee_name, u.colour AS assignee_colour,
@@ -234,6 +241,12 @@ def is_mine(conn: sqlite3.Connection, user_id: int, task_id: int) -> bool:
 def for_team(conn: sqlite3.Connection, user_id: int, team_id: int) -> list[sqlite3.Row]:
     """A team's open tasks, as far as `user_id` can see them (B8), soonest due first."""
     return conn.execute(TEAM_TASKS, {"team": team_id, "me": user_id}).fetchall()
+
+
+def for_assignee(conn: sqlite3.Connection, user_id: int, person_id: int) -> list[sqlite3.Row]:
+    """The open tasks assigned to `person_id`, as far as `user_id` can see them, soonest due
+    first."""
+    return conn.execute(ASSIGNED_TASKS, {"person": person_id, "me": user_id}).fetchall()
 
 
 def row(conn: sqlite3.Connection, task_id: int) -> sqlite3.Row | None:

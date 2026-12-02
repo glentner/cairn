@@ -154,6 +154,7 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
     assigned to Ivy, in sections and loose, some with a value. The Floor's page and Oz's My
     Tasks (Oz is on the Floor): its tasks at the top level, some assigned to Asa (so editable
     for her and view-only otherwise), a subtask, and a sub-subtask held only by the Floor.
+    Oz's page: the same mix, every row assigned to Oz.
     """
     with db.write() as conn:
         for k in range(start, stop):
@@ -172,6 +173,8 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
                     fields.set_value(conn, made, fields.get(conn, w.fields["venue"]), f"Room {k}")
                 continue
             floor = {"team_id": w.extra["floor"]}
+            if page == "person":  # every row Oz's, so all of them are on his page
+                floor["assignee_id"] = w.people["oz"].id
 
             def top(title: str) -> int:
                 return tasks.create(
@@ -188,7 +191,7 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
                     tasks.update(conn, top(f"Shift {k}"), floor)
                 case 1:
                     made = top(f"Shift {k}")
-                    tasks.update(conn, made, {**floor, "assignee_id": w.people["asa"].id})
+                    tasks.update(conn, made, {"assignee_id": w.people["asa"].id, **floor})
                 case 2:
                     tasks.update(conn, sub(f"Shift {k}", top(f"Carrier {k}")), floor)
                 case 3:
@@ -218,6 +221,7 @@ PAGES = {
     "project": ("ted", lambda w: f"/p/{w.extra['rows']}"),
     "team": ("asa", lambda w: f"/teams/{w.extra['floor']}"),
     "mine": ("oz", lambda w: "/"),
+    "person": ("asa", lambda w: f"/people/{w.people['oz'].id}"),
 }
 
 
