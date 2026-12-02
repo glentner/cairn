@@ -29,6 +29,7 @@ src/cairn/
     ├── routes/         one module per area, each ending in ROUTES = [...]; views.py, how
     │                   each person sees a list, and the list redrawn as the page shows it;
     │                   people.py, a person's page (templates/people/), as teams.py a team's
+    │                   palette.py, the search palette's answer (templates/palette/)
     ├── api/            the JSON API under /api/v1: msgspec schemas, shape, read, write, token,
     │                   attachments, fields (the field library and a project's columns),
     │                   search (one function for the route and the MCP tool)
@@ -78,7 +79,9 @@ write's own transaction, so no writer calls anything for it; AGENTS.md § Invari
 what would bypass them. Everything that decides whether a row may be shown (visibility, the
 trash, deleted comments, disabled people) is read from the base tables when searching, in the
 statement that applies the limit (`cairn.db.search`), so a project going private needs no
-reindex. `api.search.search_for` shapes the answer for `GET /api/v1/search`.
+reindex. `api.search.search_for` shapes the answer for `GET /api/v1/search`, the MCP's
+`search` tool and the palette's `GET /palette` (`routes/palette.py`), which marks each title
+and excerpt with FTS5's `highlight()`, the index's tokenizer and the search's own MATCH.
 
 **Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
 thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values

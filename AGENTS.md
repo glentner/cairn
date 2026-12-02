@@ -300,6 +300,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   every edge.
 - **The service worker precaches only `assets.SHELL`, by `assets.VERSION`,** and never a page, a
   fragment or an API answer. `/a/` (attachments) is left to the network.
+- **The search palette reads the search only through `/palette`** (`routes/palette.py`), which
+  calls the same `search_for` as `/api/v1/search` and the MCP tool and adds nothing of its own
+  but the marks; `/api/v1` still refuses a session cookie.
 - Vendored scripts and fonts only; nothing is loaded from a CDN at runtime.
 - Known limitation, declined: no colours in browsers without `light-dark()` (releases from before
   early 2024). Cairn doesn't chase older browsers until someone using one reports it →

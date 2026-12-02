@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/search-palette
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -23,7 +23,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ! git grep -nF 'no page yet' -- src docs && git grep -qF '/people/' -- docs/api.md && git grep -qF 'people.py' -- docs/architecture.md && uv run pytest && uv run pytest -p no:cacheprovider tests/test_people.py::test_a_person_page_shows_who_they_are_and_their_teams tests/test_people.py::test_it_lists_their_open_visible_tasks_soonest_first tests/test_people.py::test_rows_offer_only_the_viewers_edits tests/test_people.py::test_the_email_shows_to_an_admin_only tests/test_people.py::test_a_missing_or_disabled_person_is_404_to_anyone tests/test_people.py::test_it_loads_by_itself_and_as_a_swap tests/test_people.py::test_the_read_uses_the_open_assignee_index tests/test_search.py::test_a_person_links_to_their_page tests/test_row_rights.py tests/test_row_html.py && uv run python -m tests.browser.smoke
 - id: P2
   name: The palette's answer, from the search's own function
-  status: pending
+  status: done
   satisfies:
   - R3
   - R4
@@ -239,21 +239,21 @@ search and the MCP answer it as a person's `url`.
 **Goal:** `GET /palette` answers the search's results for the signed-in person as the fragment PLAN
 § 2 defines, every title and excerpt marked by the index's own reading of the query.
 
-- [ ] `src/cairn/web/api/search.py`: `searched(q)`, and `search_for` takes its words from it
+- [x] `src/cairn/web/api/search.py`: `searched(q)`, and `search_for` takes its words from it
   (PLAN § 2, deviation 3). No other change to the search.
-- [ ] `src/cairn/web/routes/palette.py`: `GET /palette` (`q`, `kind`, `cursor`); `search_for` with
+- [x] `src/cairn/web/routes/palette.py`: `GET /palette` (`q`, `kind`, `cursor`); `search_for` with
   the default limit, or `PAGE = 20` with a kind; `Invalid` → a bare 400; `Cache-Control:
   no-store`; `fragment(…, "palette/results.html", …)`. `mark(texts, found)` with FTS5
   `highlight()` on a private in-memory table (`cairn.db.search.TOKENIZER`, MATCH
   `cairn.db.search.some(found)`), sentinels `\x01`/`\x02`, NUL scrubbed, escaped before marking.
-- [ ] `templates/palette/results.html`: exactly PLAN § 2's markup (root `data-palette`, `data-q`,
+- [x] `templates/palette/results.html`: exactly PLAN § 2's markup (root `data-palette`, `data-q`,
   `data-kind`, `data-next`, `data-none`; groups `role=group` labelled by their heading; options
   `<a role=option id=palette-<kind>-<id> href=url data-kind>`; the "more" option
   `id=palette-more-<kind> data-more=<kind>`; per-kind details).
-- [ ] `AGENTS.md` § Invariants § 8: one line, the palette reads the search only through `/palette`,
+- [x] `AGENTS.md` § Invariants § 8: one line, the palette reads the search only through `/palette`,
   which calls `search_for` and adds nothing of its own. `docs/architecture.md`: `routes/palette.py`
   and `templates/palette/`.
-- [ ] `tests/test_palette.py`, each test named in `verify:`:
+- [x] `tests/test_palette.py`, each test named in `verify:`:
   - `test_the_palette_shows_what_the_search_answers`: for several texts and for an admin and a
     member, the fragment's groups (in order, empty ones absent) and each group's option ids and
     hrefs, in order, equal `search_for`'s answer for the same person and text; a private
@@ -289,6 +289,13 @@ search and the MCP answer it as a person's `url`.
   - `test_the_answer_is_never_cached`: `Cache-Control: no-store`.
   - `test_the_api_still_refuses_a_session`: `/api/v1/search` with a session cookie and no key is
     still 401 (Q19).
+- **Build note (amendment):** no `searched(q)`. Search's remediation put the 1,024-character
+  read and the eight-token cap in `cairn.db.search.words()` (PLAN § 5, first question), so
+  `searched` would only have returned `index.words(q)`: one more name for a reader to follow
+  and nothing it decides. The palette marks with `index.words(q)`, the call `search_for`
+  makes, and `api/search.py` is unchanged; `test_marks_stop_where_the_search_stops` pins
+  the marks to `index.words(q)`'s matches. The route's `mark()` returns a map from each text
+  to its marked HTML, which the template reads by the hit's title and excerpt.
 - **Verify:** the frontmatter's `verify:` (lint, format, spec ids, the docs greps, the suite, the
   named tests and `tests/test_search.py`, the smoke last). No browser check yet: nothing in the
   shell calls the route.

@@ -1,0 +1,33 @@
+{# The palette's answer (routes/palette.py), read by static/js/palette.js and the smoke: a group
+   per kind with results, in the search's order, each result a link to its page; a group with
+   more ends with an option that shows the rest of its kind. `marked` maps a title or excerpt to
+   its escaped, marked text. #}
+<div data-palette data-q="{{ q }}" data-kind="{{ kind }}"{% if next %} data-next="{{ next }}"{% endif %}{% if not groups %} data-none{% endif %}>
+  {% for kind, hits, more in groups %}
+  <div class="palette__group" role="group" aria-labelledby="palette-g-{{ kind }}">
+    <div class="palette__heading" id="palette-g-{{ kind }}" role="presentation">{{ headings[kind] }}</div>
+    {% for hit in hits %}
+    <a class="palette__item" role="option" id="palette-{{ kind }}-{{ hit.id }}" href="{{ hit.url }}" data-kind="{{ kind }}" aria-selected="false">
+      <span class="palette__title">{{ marked[hit.title] }}</span>
+      {% if hit.excerpt != hit.title %}<span class="palette__excerpt">{{ marked[hit.excerpt] }}</span>{% endif %}
+      <span class="palette__meta">
+        {%- if kind == "task" -%}
+          {% for home in hit.homes %}{% if not loop.first %} · {% endif %}{{ home.project }}{% endfor %}
+          {%- if hit.completed %} <span class="palette__mark">Done</span>{% endif %}
+        {%- elif kind == "comment" -%}
+          by {{ hit.author.name }}
+        {%- elif kind == "person" -%}
+          {{ hit.username }}{% if hit.email %} · {{ hit.email }}{% endif %}
+        {%- elif kind == "project" -%}
+          {% if hit.archived %}<span class="palette__mark">Archived</span>{% endif %}
+          {%- if hit.visibility == "private" %} <span class="palette__mark">Private</span>{% endif %}
+        {%- endif -%}
+      </span>
+    </a>
+    {% endfor %}
+    {% if more %}
+    <div class="palette__item palette__item--more" role="option" id="palette-more-{{ kind }}" data-more="{{ kind }}" aria-selected="false">More {{ headings[kind] | lower }}</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
