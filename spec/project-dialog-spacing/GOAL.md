@@ -47,14 +47,19 @@ dialog or the switch changes.
   the same gap between it and the Emoji and Name boxes above it as the "Who can see it" label has
   between it and the colour swatches above it, in both themes and at desktop and phone widths.
 - **R3** — The theme switch in Settings SHALL look and behave as it does on `main`.
+- **R4** — WHEN Admin → Teams shows a team form, the "Colour" label SHALL have the same gap between
+  it and the Name and Description boxes above it as the form keeps between Name and Description,
+  in both themes and at desktop and phone widths. *(Added 2026-12-02, foreman's ruling at review.)*
 
 ## Non-goals (no-gos)
 
-- **Other forms and dialogs.** The team form's colour swatches (`admin/team_colours.html`) and the
-  field dialog (`fields/add.html`) keep their spacing; a defect found there is seeded, not fixed
-  here.
-- **Restyling the switch.** Its pill, its sizes and its 44 px touch targets on a phone stay as
-  they are; only where the label sits relative to it changes.
+- **Other forms and dialogs.** The field dialog (`fields/add.html`) keeps its spacing, and so do
+  the team form's swatches themselves; a defect found elsewhere is seeded, not fixed here. The
+  team form's gap above "Colour" is R4's (amended 2026-12-02, foreman's ruling at review).
+- **Restyling the switch.** Its choices, their sizes and their 44 px touch targets on a phone stay
+  as they are; only where the label sits relative to it changes. The pill around them takes the
+  `.segmented` component's own padding, as the Settings theme switch does (amended 2026-12-02,
+  foreman's ruling at review).
 - **What the controls do or how they're announced.** They stay radios grouped under their label,
   and saving the dialog behaves as today.
 
@@ -63,6 +68,17 @@ dialog or the switch changes.
 None open. The seed's scope (the two labels, both themes, desktop and phone) is kept as written;
 R3 turns its note to check other `.segmented` uses into a contract. Shape gate pre-ruled by the
 foreman for this small fix (2026-12-02).
+
+- **2026-12-02, foreman's ruling at review (cycle 1, F1).** The visibility pill follows the
+  `.segmented` component's own padding (3 px), matching the Settings theme switch. Its zero
+  padding on `main` was a cascade accident (`.dialog fieldset { padding: 0 }` outranking
+  `.segmented`), not a rule about dialogs. The non-goal *Restyling the switch* no longer promises
+  the pill's old size. No code change for F1.
+- **2026-12-02, foreman's ruling at review (cycle 1, seeded observation).** The team form in
+  Admin → Teams has the same defect by the same cause: `.team-form fieldset { margin: 0 }`
+  outranks the form's `.stack` gap, so "Colour" touches the boxes above it (0 px). It is fixed
+  in this cycle by the same construction as the dialog's rule, and R4 is added for it; the
+  non-goal *Other forms and dialogs* is narrowed to match.
 
 ## Related materials
 

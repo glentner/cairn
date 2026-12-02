@@ -1050,7 +1050,8 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
 .task-row__chips .chip { flex: 0 1 auto; }
 
 /* Admin → Teams. */
-.team-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+/* As in the dialog: the fieldset drops the browser's frame, and its gap above comes from the form. */
+.team-form fieldset { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
 .team-form__row { display: flex; gap: var(--s3); flex-wrap: wrap; }
 .team-form__row .field { margin: 0; min-width: 200px; }
 .team-list { display: grid; gap: var(--s3); }

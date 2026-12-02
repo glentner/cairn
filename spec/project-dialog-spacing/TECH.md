@@ -3,7 +3,7 @@ slug: project-dialog-spacing
 title: The project dialog's labels sit clear of their controls
 kind: fix
 appetite: small
-status: blocked
+status: in_review
 branch: fix/project-dialog-spacing
 base: main
 current_phase: done
@@ -16,6 +16,7 @@ phases:
   - R1
   - R2
   - R3
+  - R4
   depends_on: []
   parallel: false
   hammerable: false
@@ -88,7 +89,7 @@ code+state commit.
 ---
 
 ## Phase P1 — The visibility label above its pill, and Colour's gap from the stack
-**Satisfies:** R1, R2, R3 · **Depends on:** —
+**Satisfies:** R1, R2, R3, R4 · **Depends on:** —
 **Goal:** in the new-project and settings dialog, "Who can see it" sits above the switch's pill
 and "Colour" has the dialog's field gap above it, in both themes and both widths; Settings'
 theme switch renders as on the base.
@@ -118,3 +119,41 @@ theme switch renders as on the base.
   `${GATE_BASE:-$(git merge-base HEAD origin/main)}`. The smoke binds shared fixed ports: run it
   under the foreman's shared lock where sibling cycles run.
 - **Touches:** `src/cairn/web/templates/projects/form.html`, `src/cairn/web/static/css/cairn.css`.
+
+### R1 — remediation of review cycle 1 (2026-12-02)
+
+P1 reopened (`in_progress`, top status `in_progress`) from `blocked`, and its `satisfies` widened
+to R4. Two foreman's rulings at review, recorded in `GOAL.md` § Clarifications the same day:
+
+- **F1 (LOW), ruling (b).** The visibility pill follows the `.segmented` component's own padding
+  (3 px), matching the Settings theme switch; `main`'s zero padding was a cascade accident. The
+  non-goal *Restyling the switch* is reworded so it no longer promises the pill's old size. No
+  code change for F1.
+- **The team form's same defect, fixed now by the same construction.** Review's seeded
+  observation: Admin → Teams' "Colour" sits 0 px under the Name/Description row because
+  `.team-form fieldset { margin: 0 }` (0,1,1) outranks `.stack > * + *` (0,1,0). R4 is added to
+  the GOAL for it, and the non-goal *Other forms and dialogs* narrowed to match. No seed is
+  filed: the observation is fixed in this cycle, not carried.
+
+Class sweep (Step 2.3): the defining property is "a fieldset rule that resets the block margin,
+so the form's stack gap can't reach the fieldset". `cairn.css` holds two fieldset margin resets,
+`.dialog fieldset` (fixed in P1) and `.team-form fieldset`; no other stylesheet in
+`src/cairn/web/static/` has a fieldset rule. The theme form's fieldset sits in no `.stack` and
+keeps its look (R3's gate).
+
+- [x] `src/cairn/web/static/css/cairn.css`: `.team-form fieldset` resets `margin-inline` only,
+      with a one-line comment, as `.dialog fieldset` does. `margin-inline` stays because the
+      browser's own fieldset margin is inline (2 px), so deleting the reset would move the
+      swatches.
+- [x] `verify/dialog_layout.py` gains a `team` check (both themes, desktop and phone): on Admin →
+      Teams, the gap from the Name/Description row down to the new-team form's "Colour" equals
+      the gap between Name and Description (12 px; horizontal at desktop, vertical once the row
+      wraps on a phone) and is more than zero. Seen red on the pre-fix stylesheet first: all four
+      `team` cases `above Colour 0.0px, fields 12.0px`, every other check ok.
+- [x] Before/after measured with a throwaway probe and screenshots (worktree `.local/`): gap
+      above Colour 0.0 → 12.0 px in light and dark, desktop and phone; the gap below Colour
+      (16 px, to the actions) and the swatches' inline margin (0 px) unchanged. A team card's
+      edit form, the same include under the same rule, measures 12.0 px above Colour too; its
+      right-aligned Cancel/Save row keeps its template's own `margin-top: 0`, as on `main`.
+- **Gate run for R1:** ruff check and format check, `uv run pytest`, the spec gate (port 8911),
+  then the browser smoke once under the foreman's shared lock, on the same tree.

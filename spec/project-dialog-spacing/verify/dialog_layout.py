@@ -12,7 +12,9 @@ iPhone) widths, opens the new-project dialog and a project's settings dialog and
           down to "Who can see it", and is more than zero;
   theme   Settings' theme switch renders pixel-identical with this tree's stylesheet and with the
           base's (the base's cairn.css served in its place by route), and its template is the
-          base's; picking "Dark", then "System", saves and checks each.
+          base's; picking "Dark", then "System", saves and checks each;
+  team    on Admin -> Teams, the gap from the Name/Description row down to the new-team form's
+          "Colour" equals the gap between Name and Description, and is more than zero.
 
 Each check prints `ok <check> <case>` or `FAIL <check> <case>: <measurements>`, with its
 measurements either way; the exit status is 1 if any failed. The base is
@@ -60,6 +62,15 @@ MEASURE = """() => {
     colourLegend: rect(colour.querySelector('legend')), name: rect(name),
     colourFieldset: rect(colour),
   };
+}"""
+
+TEAM = """() => {
+  const form = document.querySelector('form.team-form');
+  const r = (sel) => form.querySelector(sel).getBoundingClientRect();
+  const [name, about] = [r('.team-form__row .field'), r('.team-form__row .field + .field')];
+  const wrapped = about.top >= name.bottom;
+  return {colour: r('fieldset legend').top - r('.team-form__row').bottom,
+          fields: wrapped ? about.top - name.bottom : about.left - name.right};
 }"""
 
 # The dialog's opening animation done (the loading cairn loops forever, so finite ones only).
@@ -136,6 +147,13 @@ def theme_switch(page: Page, case: str, base_css: str) -> None:
     report("theme", case, mine == theirs, f"{len(mine)} and {len(theirs)} bytes, base's CSS")
 
 
+def team_form(page: Page, case: str) -> None:
+    page.goto("/admin/teams")
+    m = page.evaluate(TEAM)
+    passed = m["colour"] > 0 and abs(m["colour"] - m["fields"]) < 0.5
+    report("team", case, passed, f"above Colour {m['colour']:.1f}px, fields {m['fields']:.1f}px")
+
+
 def pick_theme(page: Page, value: str) -> None:
     with page.expect_response("**/settings/theme"):
         page.locator(f"#theme-form label:has(input[value={value}])").click()
@@ -177,6 +195,7 @@ def main() -> int:
                     theme_switch(page, f"{scheme}-{width}", base_css)
                     pick_theme(page, "dark")
                     pick_theme(page, "system")  # back, so the next case gets its own scheme
+                    team_form(page, f"{scheme}-{width}")
                     context.close()
             browser.close()
     print(f"dialog_layout: {'FAILED ' + ', '.join(failures) if failures else 'all ok'}")
