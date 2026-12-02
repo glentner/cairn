@@ -3,7 +3,7 @@ slug: list-wide-columns
 title: Let the list scroll sideways, with the task column pinned and columns sized to their content
 kind: feature
 appetite: small
-status: in_progress
+status: in_review
 branch: feature/list-wide-columns
 base: main
 current_phase: done
@@ -39,10 +39,10 @@ phases:
   attempts: 2
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''columns.columns('' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
-  last_reviewed_commit: 7a596c2b4dabcd904d1022ccb9b5023558e17c8f
-  verdict: changes-requested
-  blocked_reason: 'review 1: F1 focus under pin (MEDIUM), F2-F3 doc lines (LOW)'
-  cycle: 1
+  last_reviewed_commit: 3ac0d7683dfa47b7fc40d29bfe33c96a81355e1f
+  verdict: approved
+  blocked_reason: ''
+  cycle: 2
 ---
 
 # TECH.md — Let the list scroll sideways, with the task column pinned and columns sized to their content

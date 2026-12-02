@@ -143,3 +143,28 @@ None. No CONFIRMED finding cites a path on § Invariants' high-blast-radius list
 
 Changes requested: `code cairn build` for F1–F3, unless the foreman rules F1's deferral to its
 seed, which leaves F2 and F3 (both LOW, doc and seed lines) for a spot fix.
+
+## Cycle 2 — foreman ruling and spot fix
+
+- **Reviewed commit:** 3ac0d7683dfa47b7fc40d29bfe33c96a81355e1f  ·  **Date:** 2026-12-02
+- **Verdict:** approved, by the foreman's ruling on the spot-fix path (no second blind pass).
+  The cycle counter moved to 2 with it; there is no separate flag for a ruled approval.
+
+Rulings (also in `GOAL.md` § Clarifications and `TECH.md` § Remediation R1):
+
+1. **F1** is deferred to `list-column-widths` as a must-fix there: a `scroll-padding-inline-start`
+   fixes it by construction once that cycle gives the task column a CSS width. The seed
+   `issues/list-wide-columns-focus-under-pin.md` and its `ROADMAP.md` entry stay; the widths
+   seed's Notes name it.
+2. **F2, F3** are fixed: the team-pill note is corrected and re-anchored; `README.md` and
+   `docs/architecture.md` name step 18 and port 8798; step 18's medium-width comment is right.
+3. **The pinned edge** now has a static hairline (`var(--hairline)`) on its right edge. Seen on
+   step 18's `columns-desk-light.png` and `columns-desk-dark.png` at 1280 px, scrolled to the
+   right end: a faint line in both themes where the status pills go under the task column, in
+   the head as on every row.
+4. **Seeds:** S2 as `issues/list-header-scrolls-off.md`, S1 as `issues/smoke-console-error.md`,
+   each with a `ROADMAP.md` entry.
+
+Verification on 3ac0d76: ruff and format clean; `uv run pytest` 4935 tests, no failure or error;
+step 18 alone on port 8971 with `--shots` passed (9 checks); the full smoke under the shared
+lock passed all 17 steps.
