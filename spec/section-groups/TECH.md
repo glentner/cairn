@@ -3,7 +3,7 @@ slug: section-groups
 title: Groups inside sections, as collapsible swim lanes
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/section-groups
 base: main
 current_phase: done
