@@ -3,7 +3,7 @@ slug: search-palette
 title: A search palette, and a page for each person
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/search-palette
 base: main
 current_phase: P6
