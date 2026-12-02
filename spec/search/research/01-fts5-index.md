@@ -22,11 +22,11 @@ medians; a server may be 2–3x slower.
 - `Résumé`→`resume`, `ÉCOLE`/`école`→`ecole`, `naïve façade`→`naive facade`, `İstanbul`→`istanbul`,
   `ǘ`→`u`. Query `resume`, `RÉSU`, `ecole` and decomposed (NFD) input all match. R2 holds.
 - Separators: everything but letters, digits (and some marks/private-use). `don't`→`don t`,
-  `co-op`→`co op`, `snake_case`→`snake case`, `ada.lovelace`→`ada lovelace`,
+  `co-op`→`co op`, `snake_case`→`snake case`, `ada.pembry`→`ada pembry`,
   `ada@example.org`→`ada example org`, `v2.1`→`v2 1`, `2026-12-01`→`2026 12 01`, emoji dropped,
-  `c++`/`c#`→`c`. So `lovelace`, `example`, `org` and `12` are word starts — the default
+  `c++`/`c#`→`c`. So `pembry`, `example`, `org` and `12` are word starts — the default
   separators already give R2 for usernames and emails; adding tokenchars (`.`, `@`, `_`) would
-  *break* `lovelace` finding `ada.lovelace`. Keep the default.
+  *break* `pembry` finding `ada.pembry`. Keep the default.
 - Known limits (acceptable, note in `docs/api.md`): diacritics are folded for Latin only — Greek
   `σίσυφος` keeps its accent so `σισ` misses; `ß` doesn't fold to `ss`; CJK runs aren't segmented
   (`東京タワー` is one token: `東京` finds it, `タワー` doesn't). Markdown syntax is separators, so
@@ -53,9 +53,9 @@ def match(text: str) -> str | None:
   `isalnum` and unicode61 disagree on ~53k code points (mostly unassigned, private-use, symbols,
   combining marks); harmless for the same reason.
 - Quoting a word lets SQLite tokenize it with the index's own tokenizer, so query and index can't
-  drift. A word holding a separator becomes a phrase whose last token is a prefix: `ada.lov` finds
-  "ada.lovelace", `co-op` finds "co-op" (not "coop"), `ada@ex` finds the email. Edge: `a.lov`
-  misses "ada.lovelace" (only the last token is a prefix). Accept; it reads as "these words in
+  drift. A word holding a separator becomes a phrase whose last token is a prefix: `ada.pem` finds
+  "ada.pembry", `co-op` finds "co-op" (not "coop"), `ada@ex` finds the email. Edge: `a.pem`
+  misses "ada.pembry" (only the last token is a prefix). Accept; it reads as "these words in
   this order".
 - Splitting on whitespace uses `str.split()`, which splits NBSP and U+3000 too (probed).
 

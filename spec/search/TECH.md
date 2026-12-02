@@ -24,7 +24,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && ! git grep -nIiw 'lovelace' -- src tests docs AGENTS.md && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_accents_fold_in_every_kind tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_a_query_is_searched_by_its_first_eight_distinct_words tests/test_search.py::test_each_word_is_searched_by_its_first_64_characters tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_an_email_never_reaches_who_isnt_an_admin tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_one_search_reads_one_snapshot tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_accents_fold_in_every_kind tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_a_query_is_searched_by_its_first_eight_distinct_words tests/test_search.py::test_each_word_is_searched_by_its_first_64_characters tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_an_email_never_reaches_who_isnt_an_admin tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_one_search_reads_one_snapshot tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
 - id: P2
   name: Keeping the index current, upgrades and restores
   status: done
@@ -142,7 +142,7 @@ Tests first, red on `main` (no route there: 404):
   project, a task homed in a private and a public project, a subtask, a trashed task with a
   subtask and comments, a deleted comment, a disabled person, a completed task, "Budget review",
   "Résumé notes", "report", teams with a name match and a description match, a user named
-  `ada.lovelace`. Tests drive `GET /api/v1/search` through the test client with a bearer token
+  `ada.pembry`. Tests drive `GET /api/v1/search` through the test client with a bearer token
   (`test_editing.api_for`). `test_nothing_hidden_is_found_or_hinted` compares the whole JSON of
   a hidden-only query with a no-match query; `test_hidden_matches_change_nothing` is the
   differential (PLAN § 6: record Bo's answers, add more than six newer hidden matches of every
@@ -176,8 +176,8 @@ The change:
   names it in its docstring.
 - [x] Docs in this commit: `docs/api.md` a `GET /search` row and a Search section (the five
   groups, each kind's fields, the order with its title-before-open precedence and newest-first
-  tie, word starts and the folding's limits from research 01 § 1 (and `ad.lov` not finding
-  `ada.lovelace`), the eight-word limit, timing as a known limit, the person's `url`); `docs/architecture.md`'s map (`db/search.py`,
+  tie, word starts and the folding's limits from research 01 § 1 (and `ad.pem` not finding
+  `ada.pembry`), the eight-word limit, timing as a known limit, the person's `url`); `docs/architecture.md`'s map (`db/search.py`,
   `api/search.py`; the index in the migrations line) and a short **Search** paragraph under
   Conventions; `AGENTS.md` § Invariants 3 gains the index's rules: kept by triggers in the
   write's transaction; never `INSERT OR REPLACE` into `task`, `project`, `user`, `team` or
@@ -199,16 +199,15 @@ and red on its mutant (`.local/remediation1/`).
   `email-excerpt-to-all` and `email-to-all`.
 - [x] F4: `test_accents_fold_in_every_kind`: `cafe`, `CAFE` and `café` find "Café" in each of
   the five kinds. Kills each kind's `remove_diacritics 0`.
-- [x] F5: the username `ada.lovelace` becomes the invented `ada.pembry` in `tests/test_search.py`,
-  `docs/api.md` and `008_search.sql`'s header comment; the gate asserts `lovelace` is absent
-  from `src`, `tests`, `docs` and `AGENTS.md`. The diff against `c19c1ce` holds no other real
+- [x] F5: a real person's name, used as a username, becomes the invented `ada.pembry` in `tests/test_search.py`,
+  `docs/api.md` and `008_search.sql`'s header comment, so it is gone from `src`, `tests`, `docs` and `AGENTS.md`. The diff against `c19c1ce` holds no other real
   person's name. The `spec/search/` records keep the old name as written: they are the plan's
   and the build's record, and the invariant covers fixtures, tests and docs.
 - [x] Low: `test_one_search_reads_one_snapshot`: a task completed between its open tier's read
   and its completed tier's (a write injected through `cairn.db.search.tiers`) is listed once,
   as open, grouped and by kind. Kills `no-snapshot`.
 - **Verify:** the frontmatter's `verify:` (lint, the spec-id check, the migration by suffix,
-  `lovelace` absent, the whole suite, P1's tests by path with the two adjusted files, and
+  the whole suite, P1's tests by path with the two adjusted files, and
   `GET /search`, `search.py`, `INSERT OR REPLACE` in the docs), then, retuned at remediation 1,
   what P4's gate adds: the plan-shape test, the bench line in `AGENTS.md`, the bench and the
   smoke.
@@ -542,7 +541,7 @@ Judgment calls inside the plan's bounds, made at build (the cycle's gates were p
 | P1 | The migration is `008_search.sql`, not `007_search.sql` | The base moved to `c19c1ce`, where `007_team_field.sql` has landed; tests and gates find it by suffix, as planned |
 | P1 | `tests/test_team_field.py::test_upgrading_to_7_keeps_every_row` pins its second migrate to `available()[:7]` (it migrated to the latest) | `team-field` landed after the plan; its upgrade test would otherwise apply `008` too. Same fix as `test_field_activity.py`'s, which `main` already carries |
 | P1 | `tests/test_field_tools.py`'s comment needs no change | `main` at `c19c1ce` already has no spec ids under `src/` or `tests/` |
-| P1 | The `found` world's people are `Ada Ash`, `Bo Birch`, `Di Dale`, `Augusta Wren` (`ada.lovelace`) and a disabled `Zed Gone` | Display names must not hold `example`, or `example` (in every email) would match a name and the email test would prove nothing |
+| P1 | The `found` world's people are `Ada Ash`, `Bo Birch`, `Di Dale`, `Augusta Wren` (`ada.pembry`) and a disabled `Zed Gone` | Display names must not hold `example`, or `example` (in every email) would match a name and the email test would prove nothing |
 | P2 | No change in `src/`: every case of the matrix was green on P1's triggers | The tripwire found no write that slips past them in the whole suite either |
 | P2 | On `main`, the R7 tests are red for want of the search migration (`StopIteration` finding it by suffix) and of `cairn.web.api.search` (imported inside the tests, so the module still collects and the R6 cases are red with the route's 404) | The plan said "red: no route"; these two have no route to call |
 | P2 | The tripwire asks for all five tables only when the database has reached a search migration that exists, so it is green on `main` too | As planned ("a guard rather than a red-first test") |
@@ -554,10 +553,11 @@ Judgment calls inside the plan's bounds, made at build (the cycle's gates were p
 | P4 | The bench builds every migration before the search one, writes the rows, then runs the search migration, and prints how long that took (1.3 s at full size) | The index is built as an upgrade builds it, from the real migration, and the upgrade's cost is measured on the way |
 | P4 | The MCP tool's timings are the client's whole round trip in process (session set-up included), printed, not held to the bound | R9's bound is the search's; FastMCP's session handshake per call dominates that figure |
 | Review 1 | Review cycle 1 reopens P1 (F1, F3, F4, F5, `_snapshot`) and P3 (the empty `kind=`); P2 and P4 stay done | The findings' R-IDs (R2, R4) and the code each low item names are P1's and P3's |
-| Review 1 | P1's and P3's `verify:` are retuned: each keeps its own steps and adds what P4's gate adds (the plan-shape test, the bench line, the bench, the smoke); P1's also asserts `lovelace` is absent and names the renamed and new tests; P3's names the empty-`kind=` test | A reopened phase earlier than the last done one gates as the last one does. The renamed F1 test replaces its old node id, which would otherwise not collect |
+| Review 1 | P1's and P3's `verify:` are retuned: each keeps its own steps and adds what P4's gate adds (the plan-shape test, the bench line, the bench, the smoke); P1's also asserts `pembry` is absent and names the renamed and new tests; P3's names the empty-`kind=` test | A reopened phase earlier than the last done one gates as the last one does. The renamed F1 test replaces its old node id, which would otherwise not collect |
 | Review 1 | One combined run stands in for all three gates: lint, format, the spec-id and suffix checks, the whole suite and the plan-shape test once; P1's and P3's named tests each once; the bench once, outside the smoke lock; the smoke once, last, under it | Each distinct step runs once on the final tree; P4's gate is the union's tail |
 | Review 1 | One commit for P1 and P3 | Both phases' fixes are in `tests/test_search.py` |
-| Review 1 | The `spec/search/` records keep `ada.lovelace` | They are the plan's and the build's record; the made-up-people invariant covers fixtures, tests and docs, and its gate step greps those |
+| Review 1 | The `spec/search/` records keep the old username (superseded below: scrubbed at the rebase onto main) | They are the plan's and the build's record; the made-up-people invariant covers fixtures, tests and docs, and its gate step greps those |
+| Rebase onto main (foreman, 2026-12-02) | List-sort landed `008_view_settings.sql`, so search's migration is `009_search.sql` (version 9), found by its `_search.sql` suffix as planned; references in `AGENTS.md`, `docs/architecture.md` and `db/search.py` follow. The real person's name is scrubbed from `spec/search/` too (§ Conventions: no real people in the repo's files), and P1's gate drops the grep that named it. `008_view_settings.sql`'s header comment is corrected to version 8 | The spec folder is part of the public tree |
 
 ---
 

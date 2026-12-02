@@ -119,8 +119,8 @@ query (FTS5's implicit AND: every word required). Quoting hands each word to the
 tokenizer, so case, accents and separators are folded exactly as the stored text was, and
 FTS5's syntax (`*`, `-`, `:`, `^`, brackets, `AND`, `OR`, `NOT`, `NEAR`, column filters) is
 never parsed from input ([research/01](research/01-fts5-index.md) § 2: 300k fuzzed inputs, no
-error). A word holding a separator becomes a phrase whose last part is a prefix: `ada.lov` finds
-`ada.lovelace`. Tier and column-filtered strings are built from the same quoted words:
+error). A word holding a separator becomes a phrase whose last part is a prefix: `ada.pem` finds
+`ada.pembry`. Tier and column-filtered strings are built from the same quoted words:
 
 - `all = ("w1"* "w2"*)`; `any = ("w1"* OR "w2"*)`;
 - in a column set: `{title} : any`, `{display_name username} : all`;
@@ -402,7 +402,7 @@ changed:
 | The equality test ignored key order; `query` handling | LOW | `json.dumps` comparison, unsorted; blank `query` answers empty |
 | A cursor whose row has gone hidden must continue, never 400 | LOW | stated (§ 2) and pinned in the paging test |
 | `main` already ships `007_team_field.sql`; renamed columns; tripwire coverage | LOW | § 2's numbering note; a third § Invariants 3 rule; the tripwire also on the module world, the upgrade tests, and asserting the tables exist from the search migration on |
-| `ad.lov` doesn't find `ada.lovelace` (only a phrase's last token is a prefix) | LOW | documented in `docs/api.md` with the folding limits |
+| `ad.pem` doesn't find `ada.pembry` (only a phrase's last token is a prefix) | LOW | documented in `docs/api.md` with the folding limits |
 | Missing cases: Bo's `inbox`, a home in Ada's Inbox, a disabled author's comment, a subtask restored alone, private made public | LOW | added to the R3, R4 and R6 tests |
 
 ## 5. Risks & open questions
@@ -471,7 +471,7 @@ triggers fill the index, to keep the suite's cost down. Each R-ID has a test tha
 | R-ID | Test | Phase | On `main` |
 |---|---|---|---|
 | R1 | `test_search.py::test_each_kind_is_found_by_its_words`: a task by title and by notes, a subtask, a project, a person by display name and by username, a team by name and by description, a comment | P1 | red: 404 |
-| R2 | `test_words_match_word_starts_in_any_case_and_accent`: `bud rev` finds "Budget review"; `resume`, `RÉSU` find "Résumé notes"; `port` doesn't find "report"; `bud zzz` finds nothing; `ada.lov` finds `ada.lovelace` | P1 | red |
+| R2 | `test_words_match_word_starts_in_any_case_and_accent`: `bud rev` finds "Budget review"; `resume`, `RÉSU` find "Résumé notes"; `port` doesn't find "report"; `bud zzz` finds nothing; `ada.pem` finds `ada.pembry` | P1 | red |
 | R2 | `test_long_queries_keep_to_their_first_words`: `b bud bud` answers as `bud`; nine words answer as their first eight; a 10,000-character word answers normally | P1 | red |
 | R3 | `test_nothing_hidden_is_found_or_hinted`: for Bo, a word only in Ada's private project, its task, a comment on it, answers equal to a no-match (`==` on the whole JSON); a task homed in a private and a public project, and one in Ada's Inbox and a public project, show only the public home; `inbox` finds only Bo's own Inbox; a subtask under a hidden or trashed parent has `parent: null` | P1 | red |
 | R3 | `test_hidden_matches_change_nothing` (a differential): Bo's grouped answers to a set of queries, recorded; Ada then adds more than six newer hidden matches of every kind (tasks, a project, comments, a comment on a trashed task); Bo's answers are byte-identical, and a visible match older than all of them is still found | P1 | red |

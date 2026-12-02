@@ -1,6 +1,6 @@
 """Search: the words of a query, the statements that find each kind, and the excerpt.
 
-The index is five FTS5 tables (`008_search.sql`), one per kind, kept current by triggers on
+The index is five FTS5 tables (`009_search.sql`), one per kind, kept current by triggers on
 the base tables. A trigger runs inside the write that fires it, so every door (a page,
 `/api/v1`, the MCP, `cairn fixtures`, a value put back from history) keeps the index in step
 in its own transaction, and no writer can forget to. Nothing here writes.

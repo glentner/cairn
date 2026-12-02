@@ -232,7 +232,7 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `sqlite_schema` under `PRAGMA writable_schema`, guarded so the migration fails unless the edit
   landed, and followed in the same file by DDL that re-parses the schema and bumps its cookie:
   `007_team_field.sql` is the example, and says why.
-- **The search index is kept by triggers** (`008_search.sql`), in the write's own transaction,
+- **The search index is kept by triggers** (`009_search.sql`), in the write's own transaction,
   never from Python. Nothing may write the indexed tables around them: never `INSERT OR REPLACE`
   (or `REPLACE`) into `task`, `project`, `user`, `team` or `comment` (`recursive_triggers` is off,
   so REPLACE's delete fires no trigger and the index drifts); a migration that rebuilds one of

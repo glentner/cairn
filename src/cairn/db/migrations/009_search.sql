@@ -1,4 +1,4 @@
--- Cairn's schema, version 8: a full-text index over the words people search for.
+-- Cairn's schema, version 9: a full-text index over the words people search for.
 --
 -- Additive only: five FTS5 virtual tables (with the shadow tables FTS5 keeps for each), fifteen
 -- triggers, and each index filled from the rows already stored; no stored row changes.

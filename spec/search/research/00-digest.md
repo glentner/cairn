@@ -17,7 +17,7 @@ disagreed, the resolution is stated once here.
    `task_fts(title, notes)`, `project_fts(name)`, `user_fts(display_name, username, email)`,
    `team_fts(name, description)`, `comment_fts(body)`. Tokenizer
    `unicode61 remove_diacritics 2`, no extra token characters (the default separators already
-   make `lovelace` a word start of `ada.lovelace` and `example` of `ada@example.org`) (01 § 1).
+   make `pembry` a word start of `ada.pembry` and `example` of `ada@example.org`) (01 § 1).
 2. **Prefix index `'1 2'`.** 01 recommended `'1'`, 03 `'1 2'`. 03 measured the whole design
    (streaming tiers, visibility, hydration) and found `'1 2'` the smallest index that makes a
    one- and two-letter query free; 01 measured sorted queries, where the difference is smaller.

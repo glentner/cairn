@@ -75,7 +75,7 @@ The evidence is in the worktree's gitignored `.local/review1/`.
 
 ### [CRITICAL/CONFIRMED by the rubric] F5: a real person's name in tests, docs and a migration comment
 
-- **Where:** the username `ada.lovelace`:
+- **Where:** a real person's name, used as a username:
   - `tests/test_search.py:49,57,218,234,547-548`;
   - `docs/api.md:156-158`;
   - the `008_search.sql:14` comment.

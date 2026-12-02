@@ -70,7 +70,7 @@ field library writes `activity.field(...)` rows, in `field_activity`: they belon
 (and option), not to a project, so a field's history is found from the field whichever projects
 show it.
 
-**Search.** Five FTS5 tables (`008_search.sql`), one per kind, index the text search matches
+**Search.** Five FTS5 tables (`009_search.sql`), one per kind, index the text search matches
 on: tasks' titles and notes, projects' names, people's names and emails, teams' names and
 descriptions, comments' bodies. Triggers on those tables keep the index current inside each
 write's own transaction, so no writer calls anything for it; AGENTS.md § Invariants 3 lists

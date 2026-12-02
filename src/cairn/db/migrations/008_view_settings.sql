@@ -1,4 +1,4 @@
--- Cairn's schema, version 7: how each person sees a project's list, kept on the server.
+-- Cairn's schema, version 8: how each person sees a project's list, kept on the server.
 --
 -- Additive only: two new tables and an index; no stored row changes. A project with no rows
 -- here shows the manual order, as every project did before.
