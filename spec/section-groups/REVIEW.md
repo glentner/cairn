@@ -147,3 +147,8 @@ A scoped quick check of cycle 3's F1, chosen by the maintainer after cycle 3.
 
 - pgPC (the page alone sorts person lanes by raw name, case-sensitive) changes nothing on the
   board's names. Case is pinned through the API for every kind.
+
+### Maintainer ruling (2026-12-02)
+
+Ship with the foreman's pin (e9accae), without another check. The verdict below is approved on
+that ruling.
