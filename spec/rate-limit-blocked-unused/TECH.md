@@ -3,7 +3,7 @@ slug: rate-limit-blocked-unused
 title: Drop the limiter's unused blocked()
 kind: refactor
 appetite: small
-status: in_review
+status: blocked
 branch: refactor/rate-limit-blocked-unused
 base: main
 current_phase: done
@@ -23,10 +23,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run --no-project python -I spec/rate-limit-blocked-unused/verify/limiter-unchanged.py all
 review:
-  last_reviewed_commit: ''
-  verdict: none
-  blocked_reason: ''
-  cycle: 0
+  last_reviewed_commit: 624c7b2
+  verdict: changes-requested
+  blocked_reason: F1 test docstring overstates /mcp coverage
+  cycle: 1
 ---
 
 # TECH.md — Drop the limiter's unused blocked()
