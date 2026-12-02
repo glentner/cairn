@@ -281,6 +281,10 @@
 </div>
 </div>
 </div>
+<form class="add-task add-task--sub" data-add-subtask hx-post="/t/1/subtasks" hx-vals='{"from": "branch"}' hx-target="#kids-1" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+<span class="add-task__plus" aria-hidden="true">+</span>
+<input name="title" placeholder="Add subtask…" aria-label="New subtask of Draft the call" autocomplete="off" required>
+</form>
 </div>
 </div>
 <div class="task-branch" id="branch-2" data-task-id="2">
@@ -729,9 +733,17 @@
 </div>
 </div>
 </div>
+<form class="add-task add-task--sub" data-add-subtask hx-post="/t/10/subtasks" hx-vals='{"from": "branch"}' hx-target="#kids-10" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+<span class="add-task__plus" aria-hidden="true">+</span>
+<input name="title" placeholder="Add subtask…" aria-label="New subtask of Staff the desk" autocomplete="off" required>
+</form>
 </div>
 </div>
 </div>
+<form class="add-task add-task--sub" data-add-subtask hx-post="/t/9/subtasks" hx-vals='{"from": "branch"}' hx-target="#kids-9" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+<span class="add-task__plus" aria-hidden="true">+</span>
+<input name="title" placeholder="Add subtask…" aria-label="New subtask of Run the desk" autocomplete="off" required>
+</form>
 </div>
 </div>
 </div>
