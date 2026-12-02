@@ -715,11 +715,12 @@ def test_the_upgrade_changes_no_projects_order(tmp_path: Path, monkeypatch):
     its due order. A project made after the upgrade shows its manual order too."""
     store = _store()
     below = [m for m in migrate.available() if m.version < store.version]
+    up_to_store = [m for m in migrate.available() if m.version <= store.version]
     settings = make_settings(tmp_path / "data")
     with Database(settings.database) as database:
         monkeypatch.setattr(migrate, "available", lambda: below)
         migrate.migrate(database, settings.backups)
-        monkeypatch.undo()
+        monkeypatch.setattr(migrate, "available", lambda: up_to_store)  # this upgrade, no later
         with database.write() as conn:
             ada = person(conn, "ada", "Ada Example")
             person(conn, "bo", "Bo Example")
