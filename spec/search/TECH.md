@@ -3,7 +3,7 @@ slug: search
 title: Search everything — the index, /api/v1 and the MCP
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/search
 base: main
 current_phase: done
