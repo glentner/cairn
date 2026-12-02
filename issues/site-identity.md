@@ -15,7 +15,7 @@ lane: public
 
 Someone who uses several Cairn sites (work, a conference, personal) and installs each as an app
 gets several identical Dock or home-screen icons, each named "Cairn". The manifest's name is
-fixed (`routes/system.py` → `MANIFEST`), and so are the icons and the page title. Each site is
+fixed (`routes/system.py` → `MANIFEST`, now `manifest_for`), and so are the icons and the page title. Each site is
 already isolated by its origin (its own cookies and storage); only telling them apart is missing.
 
 ## Outcome / vision

@@ -45,10 +45,11 @@ def test_a_site_is_named_cairn_unless_it_says_otherwise():
 
 
 @pytest.fixture
-def lab(tmp_path: Path):
+def lab(request, tmp_path: Path):
     from cairn.web import create_app
 
-    config = make_settings(tmp_path / "data", site_name="Lab")
+    name = getattr(request, "param", "Lab")
+    config = make_settings(tmp_path / "data", site_name=name)
     with TestClient(app=create_app(config), base_url="http://127.0.0.1:8000") as client:
         db = client.app.state.db
         with db.write() as conn:
@@ -81,6 +82,13 @@ def test_every_page_title_ends_with_the_sites_name(lab):
     for url in ("/settings", "/offline"):
         assert re.search(r"<title>[^<]* · Lab</title>", lab.get(url).text), url
     assert "Cairn</title>" not in lab.get("/settings").text
+
+
+@pytest.mark.parametrize("lab", ["R&D Lab's"], indirect=True)
+def test_the_top_bar_drops_a_name_that_needs_escaping(lab):
+    page = lab.get("/").text
+    assert "<title>My Tasks · R&amp;D Lab&#39;s</title>" in page
+    assert '<span class="topbar__title" id="topbar-title">My Tasks</span>' in page
 
 
 def test_the_sidebar_shows_the_sites_name(lab):
