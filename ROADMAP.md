@@ -185,14 +185,16 @@ of the list.
 
 **Seed:** [`issues/row-controls-push-url.md`](issues/row-controls-push-url.md)
 
-### Send a row out of band only to a page that draws it
+### Redraw the list after an edit, instead of routing rows by hand
 
-*Appetite: small*
+*Appetite: medium*
 
-An edit's answer can carry a row the page doesn't draw (one hidden by "Show completed", or the
-task of a pane opened from My Tasks that isn't the viewer's), and htmx logs an error.
+An edit's answer redraws the region the person is looking at, with the same code that draws the
+page, and morphs it in. What you see after an edit is what a reload would show. This retires
+hand-routed row updates and their console errors before dependencies and milestones put one
+task in several places.
 
-**Seed:** [`issues/oob-row-without-target.md`](issues/oob-row-without-target.md)
+**Seed:** [`issues/list-region-refresh.md`](issues/list-region-refresh.md)
 
 ## Part II: next
 

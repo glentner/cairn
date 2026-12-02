@@ -42,7 +42,8 @@ mutant rulings, so this pass is not blind to TECH. The evidence is in the worktr
   - the row and pane origins are unchanged, because n3 and n10 are still killed by
     `restore-mine.uma`.
 - **G2 is handled as cycle 2 routed it:** seeded, not fixed, as
-  [`issues/oob-row-without-target.md`](../../issues/oob-row-without-target.md) with its
+  `issues/oob-row-without-target.md`
+  (now [`issues/list-region-refresh.md`](../../issues/list-region-refresh.md)) with its
   `ROADMAP.md` entry. The seed's three paths match the code it cites. The third is on base too:
   base's `_changed` sends the pane's own row whenever the list is My Tasks.
 - **Mutants:** 15 run in a clone of 4eef2aa (`mutants3.py`), the clone restored after each one.
@@ -133,7 +134,8 @@ mutant rulings, so this pass is not blind to TECH. The evidence is in the worktr
   - It is on `main` already, and the route is unchanged by this branch: probe F1 is red at base
     and at head.
   - It belongs to G1's class outside `_around`. Its home is a note under
-    [`issues/oob-row-without-target.md`](../../issues/oob-row-without-target.md) → Notes, filed
+    `issues/oob-row-without-target.md`
+    (now [`issues/list-region-refresh.md`](../../issues/list-region-refresh.md)) → Notes, filed
     by the remediation round, so this commit stays REVIEW and TECH only.
 
 ### Dropped by the reviewer after checking
@@ -155,6 +157,12 @@ section.
 
 This is cycle 3 of ≤3, and only LOW findings remain. The bounded loop escalates to the
 maintainer here. The LOW-only spot-fix route is available.
+
+### Triage
+
+- Maintainer ruling, 2026-12-02: H2 fixed by test pins; H1 deferred to
+  [`issues/list-region-refresh.md`](../../issues/list-region-refresh.md), which removes the
+  routing it lives in.
 
 ## Review cycle 2
 

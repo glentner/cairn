@@ -843,6 +843,33 @@ def test_my_tasks_gets_a_subtask_lines_row_only_where_it_shows_the_subtask(db, b
     assert count_of(oob_row(html, t["parent"])) == "3/5"
 
 
+@pytest.mark.parametrize("holder", ("person", "team"))
+@pytest.mark.parametrize("name", ("stray", "child_b"))
+def test_trashing_from_my_tasks_removes_a_row_reassigned_while_the_page_was_open(
+    db, browser, tree, name, holder
+):
+    """Uma's task, top-level (`stray`) or a subtask (`child_b`), is in her My Tasks and its pane
+    is open there. While the page is open, it goes to Ivy or to the Crew, which Uma isn't on,
+    and Uma trashes it from the pane: its row is still drawn, so the answer removes it, whoever
+    the task belongs to by then."""
+    w, t = tree, tree.tasks
+    task_id = t[name]
+    with db.write() as conn:
+        tasks.update(conn, task_id, {"assignee_id": w.people["uma"].id})
+    sign_in(browser, "uma")
+    assert f'id="task-{task_id}"' in browser.get("/", headers=HTMX).text
+    moved = {
+        "person": {"assignee_id": w.people["ivy"].id},
+        "team": {"assignee_id": None, "team_id": w.teams["crew"]},
+    }[holder]
+    with db.write() as conn:
+        tasks.update(conn, task_id, moved)
+    assert f'id="task-{task_id}"' not in browser.get("/", headers=HTMX).text
+    html = mine_post(browser, f"/t/{task_id}/trash", **{"from": "pane"})
+    assert tasks.get(db.read, task_id)["deleted_at"] is not None
+    assert f'hx-swap-oob="delete:#branch-{task_id},#task-{task_id}"' in html
+
+
 def test_nothing_is_sent_for_rows_under_a_closed_grandparent(db, browser, tree):
     """`mid_a` is open but `top_a` isn't: neither `mid_a`'s row nor `leaf_a`'s is drawn."""
     w, t = tree, tree.tasks

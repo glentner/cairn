@@ -3,7 +3,7 @@ slug: subtask-rows
 title: Subtasks that expand in the list
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/subtask-rows
 base: main
 current_phase: done
@@ -339,6 +339,33 @@ code+state commit.
       trash in My Tasks asks `is_mine` for its own row) because every task My Tasks draws is
       the viewer's, so it differs only for the pane of a task My Tasks doesn't list, which is
       G2's third case, seeded in `issues/oob-row-without-target.md`.
+11. **(2026-12-02, review cycle 3 remediation) H2 pinned; H1 deferred.** Review cycle 3
+    (`c2163e2`) found H1 and H2, both LOW. Maintainer ruling, 2026-12-02: H2 fixed by test
+    pins; H1 deferred to `issues/list-region-refresh.md`, which removes the routing it lives
+    in. H2 has no R-ID; the trash's removal is in `_around`, P2's code, so it reopens P2.
+    - **H2:** amendment 10's ruling on n9 was wrong: a row stays drawn in My Tasks after the
+      task is reassigned during the page's life, so the trash's removal must not ask
+      `tasks.is_mine`. No production change: the removal already holds at the head.
+      `tests/test_subtask_rows.py` pins it: Uma's task, top-level and a subtask, is in her My
+      Tasks; it goes to another person, or to a team she isn't on; she trashes it from its pane
+      there, and the answer removes its row (four cases). They are green at the head. The
+      reviewer's n9 (the removal asks `is_drawn(task_id)`) is red in all four, and so is a
+      second variant that adds a `tasks.is_mine` test to the removal in My Tasks; each was
+      applied to the working tree, judged on the new tests, and restored byte-exact.
+    - **H1:** not fixed here, as ruled; `is_drawn` and `IS_MINE` are unchanged. It joins the
+      class the maintainer chose to fix by design: answer an edit by redrawing the list region
+      and morphing it in, instead of hand-routed out-of-band rows. The new seed
+      `issues/list-region-refresh.md` names H1, and review 3's out-of-scope path (a subtask's
+      pane setting a column's value while its parent is closed, `routes/fields.py` →
+      `_value_changed`, on `main` too), in its Problem list. It replaces
+      `issues/oob-row-without-target.md`, whose file is removed in this commit, and its
+      `ROADMAP.md` entry is replaced in place. REVIEW's two links to the old file point at the
+      new one; the history keeps the old name.
+    - **The gate:** P3's `verify:` as amendment 9 left it, run exactly once on the final tree, plus
+      P2's named selection, the smoke last and alone under the shared lock. Green: the grep,
+      every goldens `ok` against `aa1ae65`, ruff and the format check (224 files), the suite
+      (886 tests, none failed or skipped), P2's selection (224 tests) and the smoke's 16
+      steps. That run stands in for P1's, P2's and P3's gates, as in amendment 10.
 
 ---
 
@@ -443,7 +470,13 @@ the parent.
 - [x] *Review cycle 2, G1 (amendment 10):* in My Tasks, a subtask line's task sends its row
       only when `tasks.is_mine` says it is the viewer's; the own row from the task's row or
       pane is unchanged. Pinned from the subtask line, for the subtask's row and the parent's.
-- [x] *Review cycle 2, G2 (amendment 10):* seeded as `issues/oob-row-without-target.md`.
+- [x] *Review cycle 2, G2 (amendment 10):* seeded as `issues/oob-row-without-target.md`;
+      replaced by `issues/list-region-refresh.md` (amendment 11).
+- [x] *Review cycle 3, H2 (amendment 11):* the trash's removal from a pane in My Tasks is
+      pinned for a row reassigned during the page's life: top-level and subtask, to another
+      person and to a team; the reviewer's n9 is red under the pins.
+- [x] *Review cycle 3, H1 (amendment 11):* deferred, as ruled, to
+      `issues/list-region-refresh.md`, with its `ROADMAP.md` entry.
 - **Verify:** `uv run ruff check . && uv run ruff format --check . && uv run python -I spec/subtask-rows/verify/goldens.py --expanded && env -u CAIRN_GOLDEN uv run pytest -q -p no:cacheprovider tests/test_subtask_rows.py tests/test_row_html.py tests/test_row_rights.py tests/test_editing.py tests/test_attachments.py tests/test_fields.py && env -u CAIRN_GOLDEN uv run pytest && grep -q 'subtasks' tests/browser/smoke.py && uv run python -m tests.browser.smoke`
   (retuned in review cycle 1's remediation, amendment 7)
 - **Touches:** `src/cairn/web/routes/tasks.py`, `src/cairn/web/routes/attachments.py`, the
