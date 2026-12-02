@@ -368,7 +368,7 @@ def test_wrong_tries_from_many_addresses_dont_stop_the_right_key(client, key, cl
 def asked_of_limits(monkeypatch) -> list[tuple[int, str, str]]:
     """Every (limit, method, key) a `RateLimit` is asked about from here on, in order."""
     asked: list[tuple[int, str, str]] = []
-    for method in ("allow", "blocked", "forgive"):
+    for method in ("allow", "forgive"):
         real = getattr(limits.RateLimit, method)
 
         def spy(self, key, *rest, _real=real, _method=method):

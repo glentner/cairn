@@ -66,7 +66,18 @@ def _owner(db, key_id: str) -> object:
 def shapes(n: int) -> dict[str, dict[str, list[tuple[str, str]]]]:
     """Name -> {file: [(anchor, replacement)]}. Each anchor must occur exactly once."""
     mcp = "\nMCP = RateLimit("
-    limiter = [(mcp, f"\nTOKEN_KEYS = RateLimit(attempts={n}, seconds=300){mcp}")]
+    # main dropped RateLimit.blocked() (unused); the planted limiter brings its own check, the
+    # same test without recording a try, so "wrong tries only" plants keep their shape.
+    blocked = (
+        "\n\ndef token_keys_blocked(key: str) -> bool:\n"
+        "    now = time.monotonic()\n"
+        "    with TOKEN_KEYS._lock:\n"
+        "        seen = TOKEN_KEYS._seen.get(key)\n"
+        "        return bool(seen) and sum(now - t <= TOKEN_KEYS.seconds for t in seen) >= (\n"
+        "            TOKEN_KEYS.attempts\n"
+        "        )\n"
+    )
+    limiter = [(mcp, f"\nTOKEN_KEYS = RateLimit(attempts={n}, seconds=300){blocked}{mcp}")]
     refuse = "        return Response(schemas.Error(SLOW_DOWN), status_code=429)\n"
     hashed = "hashlib.sha256(data.key_id.encode()).hexdigest()"
     zlib = (IMPORTS, f"import zlib\n\n{IMPORTS}")
@@ -106,7 +117,7 @@ def shapes(n: int) -> dict[str, dict[str, list[tuple[str, str]]]]:
         "limiter, wrong tries only, by key id": {
             LIMITS: limiter,
             TOKEN: [
-                (VERIFY, f"    if limits.TOKEN_KEYS.blocked(data.key_id):\n{refuse}{VERIFY}"),
+                (VERIFY, f"    if limits.token_keys_blocked(data.key_id):\n{refuse}{VERIFY}"),
                 (MISSED, f"{MISSED}        limits.TOKEN_KEYS.allow(data.key_id)\n"),
             ],
         },
@@ -114,7 +125,7 @@ def shapes(n: int) -> dict[str, dict[str, list[tuple[str, str]]]]:
             LIMITS: limiter,
             TOKEN: [
                 (IMPORTS, f"import hashlib\n\n{IMPORTS}"),
-                (VERIFY, f"    if limits.TOKEN_KEYS.blocked({hashed}):\n{refuse}{VERIFY}"),
+                (VERIFY, f"    if limits.token_keys_blocked({hashed}):\n{refuse}{VERIFY}"),
                 (MISSED, f"{MISSED}        limits.TOKEN_KEYS.allow({hashed})\n"),
             ],
         },
@@ -122,7 +133,7 @@ def shapes(n: int) -> dict[str, dict[str, list[tuple[str, str]]]]:
             LIMITS: limiter,
             TOKEN: [
                 (GUARD, f"{GUARD}        limits.TOKEN_KEYS.allow(data.key_id)\n"),
-                (VERIFY, f"    if limits.TOKEN_KEYS.blocked(data.key_id):\n{refuse}{VERIFY}"),
+                (VERIFY, f"    if limits.token_keys_blocked(data.key_id):\n{refuse}{VERIFY}"),
             ],
         },
         "dict, every try, by key id": {

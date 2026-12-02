@@ -190,6 +190,13 @@ the key id of any size, with nothing under `src/` changed.
 
 ## Amendments
 
+- **2026-12-02, at publish (the foreman):** `main` dropped `RateLimit.blocked()` as unused (#9)
+  after this cycle was built on `fe476d5`. Rebased onto `c19c1ce`, the tests' spy now watches
+  `allow` and `forgive`, the methods that remain. The planted limiter in `verify/plants.py` brings
+  its own check (`token_keys_blocked`, the same test without recording a try), so the "wrong tries
+  only" and "refused tries only" plants keep their shapes and fail for the tests' reason, not an
+  `AttributeError`.
+
 - **2026-12-01, remediation of review cycle 1.** P1 reopened for F2 and F3; F1 is settled by the
   maintainer's amendment of R2 (GOAL, Clarifications), which covers limits kept in a
   `RateLimit` or on a `cairn` module or the app, counting wrong, every or refused tries.
