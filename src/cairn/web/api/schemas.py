@@ -314,7 +314,7 @@ class CommentHit(Hit, tag="comment"):
 AnyHit = TaskHit | ProjectHit | PersonHit | TeamHit | CommentHit
 
 
-class Group(Struct):
+class KindResults(Struct):
     """One kind's results, and whether more match than it holds."""
 
     results: list[AnyHit]
@@ -324,11 +324,11 @@ class Group(Struct):
 class Found(Struct):
     """A search's results, grouped by kind in the order they rank."""
 
-    tasks: Group
-    projects: Group
-    people: Group
-    teams: Group
-    comments: Group
+    tasks: KindResults
+    projects: KindResults
+    people: KindResults
+    teams: KindResults
+    comments: KindResults
 
 
 class Page(Struct):

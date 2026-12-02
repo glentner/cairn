@@ -68,7 +68,7 @@ def search_for(
         for each in index.KINDS:
             hits = index.find(conn, each, found, me=me.id, admin=me.is_admin, limit=limit)
             results = shape(conn, me, each, [h.row for h in hits[:limit]], found)
-            groups[GROUPS[each]] = schemas.Group(results=results, more=len(hits) > limit)
+            groups[GROUPS[each]] = schemas.KindResults(results=results, more=len(hits) > limit)
     return schemas.Found(**groups)
 
 
@@ -128,7 +128,9 @@ def _start(cursor: str, kind: str | None, found: list[str], me: User) -> tuple[i
 
 
 def _empty() -> schemas.Found:
-    return schemas.Found(**{g: schemas.Group(results=[], more=False) for g in GROUPS.values()})
+    return schemas.Found(
+        **{g: schemas.KindResults(results=[], more=False) for g in GROUPS.values()}
+    )
 
 
 @contextmanager

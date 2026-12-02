@@ -7,7 +7,9 @@ the MCP answers alike is `tests/test_search.py`'s to show.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -380,6 +382,45 @@ def test_a_renamed_person_is_found_by_the_new_name(town):
             password_hash="not a real hash",
         )
     assert t.find("bo", "newcomer", "people") == [new]
+
+
+@pytest.mark.parametrize("column", ["id", "rowid"])
+def test_the_index_follows_a_row_to_its_new_id(settings, db, people, column):
+    """No door changes a row's id, but a test may move one (to put it past every task's id),
+    and the index must follow it, whichever name for the rowid the UPDATE spells. The move
+    runs with foreign keys off, as SQLite opens a connection, so every kind can be moved."""
+    ada = people[0]
+    project = make_project(db, ada, "Quarry")
+    task = make_task(db, ada, project, "Granite")
+    with db.write() as conn:
+        made = {
+            "project": (project, "quarry"),
+            "task": (task, "granite"),
+            "comment": (comments.add(conn, task, ada.id, "Marble"), "marble"),
+            "team": (teams.create(conn, name="Slate", colour="sky"), "slate"),
+            "user": (
+                users.create(
+                    conn,
+                    username="flint",
+                    display_name="Flint Example",
+                    email="flint@example.org",
+                    password_hash="not a real hash",
+                ),
+                "flint",
+            ),
+        }
+    with closing(sqlite3.connect(settings.database)) as raw:
+        raw.execute("PRAGMA foreign_keys = OFF")
+        for table, (old, _) in made.items():
+            raw.execute(f"UPDATE {table} SET {column} = ? WHERE id = ?", (old + 100_000, old))
+        raw.commit()
+    with db.write() as conn:
+        assert_index_in_step(conn)
+        for table, (old, word) in made.items():
+            found = conn.execute(
+                f"SELECT rowid FROM {table}_fts WHERE {table}_fts MATCH ?", (word,)
+            )
+            assert [r[0] for r in found] == [old + 100_000], table
 
 
 # Upgrades and restores ---------------------------------------------------------------------

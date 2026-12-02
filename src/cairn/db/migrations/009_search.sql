@@ -18,9 +18,10 @@
 -- table STRICT, and FTS5 keys each row by its rowid.
 --
 -- The triggers keep each index in step inside the writer's own transaction, whatever door the
--- write came through. An update re-indexes a row only when a searched column changed. The
--- index stays right only while every write fires them: AGENTS.md § Invariants 3 says what
--- would bypass them.
+-- write came through. An update re-indexes a row only when its id or a searched column
+-- changed; the triggers name no columns after UPDATE, since an UPDATE that spells the id
+-- `rowid` fires no `UPDATE OF id` trigger. The index stays right only while every write fires
+-- them: AGENTS.md § Invariants 3 says what would bypass them.
 
 CREATE VIRTUAL TABLE task_fts USING fts5(
     title, notes,
@@ -58,8 +59,9 @@ CREATE TRIGGER task_fts_ai AFTER INSERT ON task BEGIN
     INSERT INTO task_fts (rowid, title, notes) VALUES (new.id, new.title, new.notes);
 END;
 
-CREATE TRIGGER task_fts_au AFTER UPDATE OF title, notes ON task
-    WHEN old.title IS NOT new.title OR old.notes IS NOT new.notes BEGIN
+CREATE TRIGGER task_fts_au AFTER UPDATE ON task
+    WHEN old.id IS NOT new.id OR old.title IS NOT new.title
+        OR old.notes IS NOT new.notes BEGIN
     INSERT INTO task_fts (task_fts, rowid, title, notes)
         VALUES ('delete', old.id, old.title, old.notes);
     INSERT INTO task_fts (rowid, title, notes) VALUES (new.id, new.title, new.notes);
@@ -76,8 +78,8 @@ CREATE TRIGGER project_fts_ai AFTER INSERT ON project BEGIN
     INSERT INTO project_fts (rowid, name) VALUES (new.id, new.name);
 END;
 
-CREATE TRIGGER project_fts_au AFTER UPDATE OF name ON project
-    WHEN old.name IS NOT new.name BEGIN
+CREATE TRIGGER project_fts_au AFTER UPDATE ON project
+    WHEN old.id IS NOT new.id OR old.name IS NOT new.name BEGIN
     INSERT INTO project_fts (project_fts, rowid, name) VALUES ('delete', old.id, old.name);
     INSERT INTO project_fts (rowid, name) VALUES (new.id, new.name);
 END;
@@ -93,9 +95,9 @@ CREATE TRIGGER user_fts_ai AFTER INSERT ON user BEGIN
         VALUES (new.id, new.display_name, new.username, new.email);
 END;
 
-CREATE TRIGGER user_fts_au AFTER UPDATE OF display_name, username, email ON user
-    WHEN old.display_name IS NOT new.display_name OR old.username IS NOT new.username
-        OR old.email IS NOT new.email BEGIN
+CREATE TRIGGER user_fts_au AFTER UPDATE ON user
+    WHEN old.id IS NOT new.id OR old.display_name IS NOT new.display_name
+        OR old.username IS NOT new.username OR old.email IS NOT new.email BEGIN
     INSERT INTO user_fts (user_fts, rowid, display_name, username, email)
         VALUES ('delete', old.id, old.display_name, old.username, old.email);
     INSERT INTO user_fts (rowid, display_name, username, email)
@@ -113,8 +115,9 @@ CREATE TRIGGER team_fts_ai AFTER INSERT ON team BEGIN
     INSERT INTO team_fts (rowid, name, description) VALUES (new.id, new.name, new.description);
 END;
 
-CREATE TRIGGER team_fts_au AFTER UPDATE OF name, description ON team
-    WHEN old.name IS NOT new.name OR old.description IS NOT new.description BEGIN
+CREATE TRIGGER team_fts_au AFTER UPDATE ON team
+    WHEN old.id IS NOT new.id OR old.name IS NOT new.name
+        OR old.description IS NOT new.description BEGIN
     INSERT INTO team_fts (team_fts, rowid, name, description)
         VALUES ('delete', old.id, old.name, old.description);
     INSERT INTO team_fts (rowid, name, description) VALUES (new.id, new.name, new.description);
@@ -131,8 +134,8 @@ CREATE TRIGGER comment_fts_ai AFTER INSERT ON comment BEGIN
     INSERT INTO comment_fts (rowid, body) VALUES (new.id, new.body);
 END;
 
-CREATE TRIGGER comment_fts_au AFTER UPDATE OF body ON comment
-    WHEN old.body IS NOT new.body BEGIN
+CREATE TRIGGER comment_fts_au AFTER UPDATE ON comment
+    WHEN old.id IS NOT new.id OR old.body IS NOT new.body BEGIN
     INSERT INTO comment_fts (comment_fts, rowid, body) VALUES ('delete', old.id, old.body);
     INSERT INTO comment_fts (rowid, body) VALUES (new.id, new.body);
 END;
