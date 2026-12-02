@@ -3,7 +3,7 @@ slug: team-field
 title: A custom field that holds a team
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/team-field
 base: main
 current_phase: done
