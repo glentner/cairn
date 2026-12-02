@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:rate-limit-blocked-unused
 kind: refactor
 appetite: small
 lane: public
