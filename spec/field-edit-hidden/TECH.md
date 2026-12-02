@@ -3,11 +3,11 @@ slug: field-edit-hidden
 title: A field you can't reach answers as missing, on every route
 kind: fix
 appetite: small
-status: blocked
+status: in_review
 branch: fix/field-edit-hidden
 base: main
 current_phase: done
-last_updated: '2026-12-01'
+last_updated: '2026-12-02'
 phases:
 - id: P1
   name: Library routes resolve the field through the person's library
@@ -34,7 +34,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run python -I spec/field-edit-hidden/verify/walk_mutants.py && uv run pytest -p no:cacheprovider tests/test_field_reach.py::test_every_library_route_answers_a_field_out_of_reach_as_missing ''tests/test_field_tools.py::test_adding_refused[api-not-an-editor-unseen-field]'' ''tests/test_field_tools.py::test_adding_refused[mcp-not-an-editor-unseen-field]'' tests/test_field_tools.py::test_a_field_outside_an_admins_library_is_not_found tests/test_field_tools.py::test_a_value_for_a_field_out_of_reach_is_refused_as_a_missing_id && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run python -I spec/field-edit-hidden/verify/walk_mutants.py && uv run python -I spec/field-edit-hidden/remediation/C1-F1-F4-walk-mutants.py && uv run pytest -p no:cacheprovider tests/test_field_reach.py::test_every_library_route_answers_a_field_out_of_reach_as_missing ''tests/test_field_tools.py::test_adding_refused[api-not-an-editor-unseen-field]'' ''tests/test_field_tools.py::test_adding_refused[mcp-not-an-editor-unseen-field]'' tests/test_field_tools.py::test_a_field_outside_an_admins_library_is_not_found tests/test_field_tools.py::test_a_value_for_a_field_out_of_reach_is_refused_as_a_missing_id && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
   last_reviewed_commit: cdc69c8
   verdict: changes-requested
@@ -118,6 +118,10 @@ exactly as a missing one and changes nothing; a field in the library answers as 
   the missing answer is a 404), `test_a_field_out_of_reach_is_left_as_it_was` (database dump,
   `data_version`, `field_activity` count), `test_a_field_in_reach_answers_as_before` (the rule's
   sentences written out literally). Take them from `research/prototype.patch`.
+  *Remediation, review cycle 1 (2026-12-02):* the `reach` fixture now makes one field of every
+  kind in `fields.TYPES` shown only by Diary, plus Spare and Note shown nowhere, and gives each
+  select among them an option in use and an archived one; it fails when a kind has no field.
+  `answer` compares every header but `date`. See P2's remediation item.
 - [x] Confirm on the base that the first two tests fail and the third passes (stash the source
   change, run, restore), and say so in the commit body.
 - **Verify:** the frontmatter's `verify:` (ruff, the id grep, the three tests by node id, and the
@@ -150,6 +154,26 @@ field outside the library differently from a missing one fails; `/api/v1` and th
 - [x] Deferral ledger: walk P1 and P2's bodies and the build's notes for "do not fix here",
   "known limitation", "left as a follow-up" or "deferred"; each needs an `issues/` file and a
   `ROADMAP.md` entry (or the security lane, if sensitive). The plan defers nothing.
-- **Verify:** the frontmatter's `verify:` (the id grep, the mutant harness, the new tests by node
-  id, then the profile's full verify).
-- **Touches:** `tests/test_field_reach.py`, `tests/test_field_tools.py`.
+- [x] **Remediation, review cycle 1 (F1–F4, R7), tests only.** The production code is unchanged.
+  The reach tests' coverage widens as one class:
+  - every option state: each select out of reach has an option in use and an archived one, and
+    every option route (rename, archive, restore, move) runs on both (F1);
+  - every field kind: the fixture draws from `fields.TYPES` and fails on a kind with no field
+    (F2);
+  - every response header: `answer` compares all of them except `VARYING` (`date`), in
+    place of an allow-list of telling headers (F3);
+  - more ways of asking: the walk asks each route with every form key the app's pages send (each
+    template field's `name` and each `hx-vals` key, the CSRF token aside) and with none, under
+    no `Accept`, `text/html` and `application/json`, through htmx and not. The comment on
+    `FILLED` now says plainly what the walk doesn't try (F4).
+  Checker `remediation/C1-F1-F4-walk-mutants.py` (review cycle 1, F1–F4) copies the index like
+  `verify/walk_mutants.py` (frozen, not edited) and plants eleven mutants: the option guard
+  narrowed to options in use, the field guard narrowed to three kinds, and routes that differ
+  from a missing id's answer only for some kinds, only for archived options, only by one header
+  (an `X-` header, `Cache-Control`, `ETag`, `Vary`), only under a JSON `Accept`, only for one
+  form key, or only with no form. *Gate retune (adds):* P2's `verify:` runs the checker right
+  after the frozen harness; every other step is unchanged.
+- **Verify:** the frontmatter's `verify:` (the id grep, the mutant harness, the cycle-1 checker,
+  the new tests by node id, then the profile's full verify).
+- **Touches:** `tests/test_field_reach.py`, `tests/test_field_tools.py`,
+  `spec/field-edit-hidden/remediation/`.

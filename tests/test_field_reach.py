@@ -14,10 +14,13 @@ may change the field, and the rule's sentence (403) for someone who may not.
 from __future__ import annotations
 
 import re
+from itertools import product
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+import cairn.web
 from cairn.db import fields
 from tests.test_editing import db, people, snapshot, world  # noqa: F401
 from tests.test_projects import HTMX, make_editor, make_project, sign_in
@@ -43,42 +46,60 @@ FIELD_RULE = "Only the editors of a project showing this field can change it."
 OPTIONS_RULE = "Only the editors of a project showing this field can change its options."
 
 
+# A kind's settings, for the kinds that take any.
+SETTINGS = {"number": {"precision": 1}}
+
+
 @pytest.fixture
 def reach(db, people, world):
-    """Out of Bo's reach and Ada's (an admin), a field of each kind with its own branches:
-    Weather (a select) and Depth (a number) shown only by Cy's private Diary; Spare (a select)
-    and Note (text), which Cy made and no project shows. Bo's Tent is a select Bo made that
-    only Diary shows, so it stays in Bo's library though he sees no project showing it."""
+    """Out of Bo's reach and Ada's (an admin): a field of every kind the library has
+    (`fields.TYPES`), each shown only by Cy's private Diary, and Spare (a select) and Note
+    (text), which Cy made and no project shows. Each select among them has an option in use
+    and an archived one. Bo's Tent is a select Bo made that only Diary shows, so it stays in
+    Bo's library though he sees no project showing it."""
     _ada, bo, cy, _di = people
     diary = make_project(db, cy, "Diary", visibility="private")
     with db.write() as conn:
-        weather = fields.create(conn, name="Weather", type="single_select", created_by=cy.id)
-        rain = fields.add_option(conn, weather, "Rain", "sky")
-        fields.add_option(conn, weather, "Sun", "butter")
-        fields.add_column(conn, diary, weather)
+        shown = {}
+        for kind, label in fields.TYPES.items():
+            made = fields.create(
+                conn,
+                name=f"Diary {label.lower()}",
+                type=kind,
+                created_by=cy.id,
+                settings=SETTINGS.get(kind),
+            )
+            fields.add_column(conn, diary, made)
+            shown[kind] = made
         spare = fields.create(conn, name="Spare", type="single_select", created_by=cy.id)
-        spare_one = fields.add_option(conn, spare, "One", "mint")
-        fields.add_option(conn, spare, "Two", "sand")
-        depth = fields.create(
-            conn, name="Depth", type="number", created_by=cy.id, settings={"precision": 1}
-        )
-        fields.add_column(conn, diary, depth)
         note = fields.create(conn, name="Note", type="text", created_by=cy.id)
+        options = []
+        for select in [*(shown[kind] for kind in fields.SELECTS), spare]:
+            options.append(fields.add_option(conn, select, "Rain", "sky"))
+            options.append(fields.add_option(conn, select, "Sun", "butter"))
+            fields.archive_option(conn, options[-1])
         tent = fields.create(conn, name="Tent", type="single_select", created_by=bo.id)
         pole = fields.add_option(conn, tent, "Pole", "slate")
         fields.add_option(conn, tent, "Peg", "rose")
         fields.add_column(conn, diary, tent)
+        out = [*shown.values(), spare, note]
+        kinds = {fields.get(conn, field).type for field in out}
+        assert kinds == set(fields.TYPES), (
+            f"no field out of reach of kind {set(fields.TYPES) - kinds}"
+        )
+        archived = [fields.option(conn, option)["archived_at"] is not None for option in options]
+        assert any(archived) and not all(archived)
+    weather = shown["single_select"]
     return SimpleNamespace(
         diary=diary,
         weather=weather,
-        rain=rain,
-        spare=spare,
-        spare_one=spare_one,
+        rain=fields.options(db.read, weather)[0]["id"],
         tent=tent,
         pole=pole,
-        # Outside Bo's and Ada's library: fields of every kind, and options of the selects.
-        fields=[weather, spare, depth, note],
-        options=[rain, spare_one],
+        # Outside Bo's and Ada's library: a field of every kind, and the selects' options, in
+        # use and archived.
+        fields=out,
+        options=options,
     )
 
 
@@ -87,24 +108,27 @@ def out_of_reach(reach, path: str) -> list[int]:
     return reach.fields if path.startswith("/f/") else reach.options
 
 
-# Headers a prober could read an answer by, besides its status, type and body.
-TELLING = ("location", "allow", "set-cookie", "content-type")
+# The headers that differ between any two answers, whatever was asked: the clock's. Every
+# other header is compared.
+VARYING = frozenset({"date"})
 
 
-def answer(browser, method: str, url: str, form: dict, htmx: bool) -> tuple:
+def answer(
+    browser, method: str, url: str, form: dict, htmx: bool, accept: str | None = None
+) -> tuple:
     """What a request is answered with, as a person (or a probe) sees it, by any method: its
-    status, body and every header that could tell two answers apart (htmx's `hx-*` ones and
-    `TELLING`). A GET carries the form as its query string."""
+    status, body and every header but the clock's (`VARYING`). A GET carries the form as its
+    query string; `accept`, when given, is sent as the `Accept` header."""
     headers = dict(HTMX) if htmx else {}
+    if accept is not None:
+        headers["accept"] = accept
     if method == "GET":
         response = browser.get(url, params=form, headers=headers)
     else:
         headers["x-csrftoken"] = browser.csrf()
         response = browser.client.request(method, url, data=form, headers=headers)
     told = sorted(
-        (name, value)
-        for name, value in response.headers.multi_items()
-        if name.startswith("hx-") or name in TELLING
+        (name, value) for name, value in response.headers.multi_items() if name not in VARYING
     )
     return response.status_code, response.text, told
 
@@ -204,9 +228,24 @@ KNOWN = {
     ("POST", "/o/{option_id:int}/archive"),
     ("POST", "/o/{option_id:int}/move"),
 }
-# Everything a library route might take, so a route that would change something tries to; a
-# GET gets it as its query string, `p` (the list the dialog was opened from) among it.
-EVERY_FORM = {
+
+
+def _form_keys() -> set[str]:
+    """Every key a page of the app sends in a form: each field its templates name and each key
+    of their `hx-vals`. The CSRF token is left out: the walk sends it as a header."""
+    keys = set()
+    for page in Path(cairn.web.__file__).parent.glob("templates/**/*.html"):
+        text = page.read_text()
+        keys.update(re.findall(r"<(?:input|select|textarea|button)\b[^>]*?\bname=\"(\w+)\"", text))
+        for vals in re.findall(r"hx-vals='([^']*)'", text):
+            keys.update(re.findall(r'"(\w+)"\s*:', vals))
+    return keys - {"_csrf_token"}
+
+
+# Everything a library route might take: the field dialog's keys with values that would change
+# something, and every other key the app's forms send. A GET gets it as its query string, `p`
+# (the list the dialog was opened from) among it.
+DIALOG_FORM = {
     "name": "Peek",
     "label": "Peek",
     "colour": "coral",
@@ -216,8 +255,16 @@ EVERY_FORM = {
     "restore": "1",
     "p": "1",
 }
-# The parameters a library handler may take, each one the walk fills: anything else (a JSON
-# body, a header, another query parameter) is a way in the walk doesn't try, so it fails.
+EVERY_FORM = {**dict.fromkeys(_form_keys(), "1"), **DIALOG_FORM}
+# The ways the walk asks, each through htmx and on a direct load: with every key above and
+# with none, and accepting whatever comes, a page, or JSON.
+FORMS = {"every key": EVERY_FORM, "no keys": {}}
+ACCEPTS = (None, "text/html", "application/json")
+# The parameters a library handler may take, each one the walk fills: a handler that takes any
+# other (a JSON body, a header or query parameter of its own) fails until the walk learns to
+# send it. What the walk doesn't try: a form key no page of the app sends, some of the keys
+# without the rest, and a request header other than htmx's and `Accept` that a handler reads
+# for itself.
 FILLED = {"request", "db", "scope", "field_id", "option_id", "data", "p", "mine"}
 
 
@@ -245,10 +292,11 @@ def test_every_library_route_answers_a_field_out_of_reach_as_missing(
     answers a field outside the person's library differently from a missing one, or changes
     it, fails here.
 
-    The walk sends one form (`EVERY_FORM`) and fills the handler parameters in `FILLED`; a
-    route that takes anything else fails until the walk learns to send it. A missing id must
-    reach the handler and be answered 404 (Litestar's own OPTIONS aside), and a field in the
-    library must not be, so a request the walk shapes wrong can't pass as "alike"."""
+    The walk asks each route every way in `FORMS` and `ACCEPTS`, through htmx and not, and
+    fills the handler parameters in `FILLED`; a route that takes anything else fails until the
+    walk learns to send it. Each way, a missing id must reach the handler and be answered 404
+    (Litestar's own OPTIONS aside), and a field in the library must not be, so a request the
+    walk shapes wrong can't pass as "alike"."""
     sign_in(browser, who)
     walked = library_routes(client.app)
     reachable = {"field_id": world.stage, "option_id": world.draft}
@@ -258,19 +306,20 @@ def test_every_library_route_answers_a_field_out_of_reach_as_missing(
         assert params and params[0] == probed, f"{path}: the walk fills only {probed} first"
         assert params == [probed], f"{path}: give this walk a value for {params[1:]}"
         assert taken <= FILLED, f"{method} {path}: give this walk a value for {taken - FILLED}"
-        for htmx in (True, False):
-            missing = answer(browser, method, _fill(path, MISSING), EVERY_FORM, htmx)
+        for (keys, form), accept, htmx in product(FORMS.items(), ACCEPTS, (True, False)):
+            asked = (form, htmx, accept)
+            missing = answer(browser, method, _fill(path, MISSING), *asked)
             if method != "OPTIONS":
                 assert missing[0] == 404, f"{method} {path}: the walk's request {missing}"
             for ident in out_of_reach(reach, path):
                 url = _fill(path, ident)
-                with subtests.test(who=who, url=url, htmx=htmx):
+                with subtests.test(who=who, url=url, keys=keys, accept=accept, htmx=htmx):
                     before = changes(db)
-                    assert answer(browser, method, url, EVERY_FORM, htmx) == missing
+                    assert answer(browser, method, url, *asked) == missing
                     assert changes(db) == before
             if method != "OPTIONS":
                 url = _fill(path, reachable[probed])
-                reached = answer(browser, method, url, EVERY_FORM, htmx)
+                reached = answer(browser, method, url, *asked)
                 assert reached[0] != 404, f"{method} {url}: a field in reach answered 404"
     assert {(m, p) for m, p, _ in walked} >= KNOWN
 
