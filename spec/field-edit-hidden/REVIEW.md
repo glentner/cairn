@@ -115,3 +115,8 @@ worktree's gitignored `.local/review3/`.
 - **Routing:** make the comment say what is sent. Sending no `Accept` is further hardening, seeded.
 - **Resolution:** the foreman made it exact, and tightened `_form_keys`' docstring to the literal
   `hx-vals` keys it reads (a review note, not a finding).
+
+### Maintainer ruling (2026-12-02)
+
+Ship with the foreman's comment fix (8d88a4d), after a rebase onto main and the full gate, without
+another check. The verdict is approved on that ruling.
