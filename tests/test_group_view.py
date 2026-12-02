@@ -24,15 +24,16 @@ from tests.test_editing import api_for, db, edit_controls, main_part, people  # 
 from tests.test_projects import HTMX, make_editor, make_project, sign_in
 from tests.test_row_rights import statements, unsettled_asks
 
-# Each task: (section, stage option, assignee, owning team, lead, due). People by username.
+# Each task: (section, stage option, assignee, owning team, lead, due, squad). People by
+# username. The squad (a team column) is never the task's owning team.
 BOARD = {
-    "Loose end": (None, "Draft", "bo", "Crew", "cy", "2026-12-01"),
-    "Write the call": ("Program", "Draft", "cy", "Crew", "bo", "2026-12-11"),
-    "Book the keynote": ("Program", "Review", None, "Desk", None, None),
-    "Print the schedule": ("Program", None, "eve", None, "eve", "2026-12-04"),
-    "Old idea": ("Program", "Retired", "bo", "Desk", "cy", "2026-12-20"),
-    "Sign the lease": ("Venue", "Review", "bo", "Crew", None, "2026-12-20"),
-    "Find chairs": ("Venue", None, None, None, "bo", "2026-12-02"),
+    "Loose end": (None, "Draft", "bo", "Crew", "cy", "2026-12-01", "Desk"),
+    "Write the call": ("Program", "Draft", "cy", "Crew", "bo", "2026-12-11", "Desk"),
+    "Book the keynote": ("Program", "Review", None, "Desk", None, None, "Crew"),
+    "Print the schedule": ("Program", None, "eve", None, "eve", "2026-12-04", None),
+    "Old idea": ("Program", "Retired", "bo", "Desk", "cy", "2026-12-20", "Crew"),
+    "Sign the lease": ("Venue", "Review", "bo", "Crew", None, "2026-12-20", None),
+    "Find chairs": ("Venue", None, None, None, "bo", "2026-12-02", "Crew"),
 }
 OPTIONS = (("Draft", "sky"), ("Review", "butter"), ("Retired", "rose"), ("Done", "mint"))
 
@@ -40,9 +41,9 @@ OPTIONS = (("Draft", "sky"), ("Review", "butter"), ("Retired", "rose"), ("Done",
 @pytest.fixture
 def board(db, people):
     """Ada's public Board: a loose task, then Program, Venue and an empty Later, with columns
-    Stage (a single select, Retired archived), Lead (a person), Tags (a multi select), Notes
-    (text) and When (a date); teams Crew and Desk; Eve, who is disabled, holds two values.
-    Bo is its editor by name."""
+    Stage (a single select, Retired archived), Lead (a person), Squad (a team), Tags (a multi
+    select), Notes (text) and When (a date); teams Crew and Desk; Eve, who is disabled,
+    holds two values. Bo is its editor by name."""
     ada, bo, cy, _ = people
     project = make_project(db, ada, "Board")
     make_editor(db, project, bo)
@@ -64,12 +65,14 @@ def board(db, people):
         stage = column("Stage", "single_select")
         options = {label: fields.add_option(conn, stage, label, c) for label, c in OPTIONS}
         lead = column("Lead", "person")
+        squad = column("Squad", "team")
         tags = column("Tags", "multi_select")
         notes = column("Notes", "text")
         when = column("When", "date")
         stage_f, lead_f = fields.get(conn, stage), fields.get(conn, lead)
+        squad_f = fields.get(conn, squad)
         ids = {}
-        for title, (section, option, assignee, team, person, due) in BOARD.items():
+        for title, (section, option, assignee, team, person, due, crew) in BOARD.items():
             ids[title] = tasks.create(
                 conn, title=title, created_by=ada.id, project_id=project, section_id=where[section]
             )
@@ -86,6 +89,8 @@ def board(db, people):
                 fields.set_value(conn, ids[title], stage_f, str(options[option]))
             if person:
                 fields.set_value(conn, ids[title], lead_f, str(who[person]))
+            if crew:
+                fields.set_value(conn, ids[title], squad_f, str(squads[crew]))
         fields.archive_option(conn, options["Retired"])
         conn.execute("UPDATE user SET disabled = 1 WHERE id = ?", (eve,))
     return SimpleNamespace(
@@ -96,6 +101,7 @@ def board(db, people):
         stage=stage,
         options=options,
         lead=lead,
+        squad=squad,
         tags=tags,
         notes=notes,
         when=when,
@@ -116,7 +122,7 @@ def tasks_person(conn) -> int:
 
 
 def keys(b) -> list[str]:
-    return ["team", "assignee", f"field:{b.stage}", f"field:{b.lead}"]
+    return ["team", "assignee", f"field:{b.stage}", f"field:{b.lead}", f"field:{b.squad}"]
 
 
 def listing(browser, project: int) -> str:
@@ -191,8 +197,13 @@ def order(page: str) -> list[int]:
 
 def value_name(b, key: str, title: str) -> str | None:
     """The name of a task's value under a grouping, as the fixture set it."""
-    _, option, assignee, team, person, _ = BOARD[title]
-    raw = {"team": team, "assignee": assignee, f"field:{b.stage}": option}.get(key, person)
+    _, option, assignee, team, person, _, crew = BOARD[title]
+    raw = {
+        "team": team,
+        "assignee": assignee,
+        f"field:{b.stage}": option,
+        f"field:{b.squad}": crew,
+    }.get(key, person)
     if raw is None:
         return None
     return {"bo": "Bo Example", "cy": "Cy Example", "eve": "Eve Example"}.get(raw, raw)
@@ -230,8 +241,8 @@ def test_a_grouped_page_draws_a_lane_per_value_per_section(db, people, board, br
 
 
 def test_a_header_draws_its_value_as_it_is_drawn_elsewhere(db, people, board, browser):
-    """An option's lane draws the option's colour pill, a team's the team's, a person's their
-    avatar and name; "No value" an outlined pill."""
+    """An option's lane draws the option's colour pill, a team's the team's (owning team and a
+    team column alike), a person's their avatar and name; "No value" an outlined pill."""
     b = board
     sign_in(browser, "bo")
     heads = {
@@ -243,6 +254,10 @@ def test_a_header_draws_its_value_as_it_is_drawn_elsewhere(db, people, board, br
     assert any('class="pill c-butter"' in h and ">Review<" in h for h in stage)
     assert any('class="pill pill--none"' in h and ">No value<" in h for h in stage)
     assert any('class="pill c-mint"' in h and ">Crew<" in h for h in heads["team"])
+    squad = heads[f"field:{b.squad}"]
+    assert any('class="pill c-sky"' in h and ">Desk<" in h for h in squad)
+    assert any('class="pill c-mint"' in h and ">Crew<" in h for h in squad)
+    assert any('class="pill pill--none"' in h and ">No value<" in h for h in squad)
     for key in ("assignee", f"field:{b.lead}"):
         person = [h for h in heads[key] if "Cy Example" in h]
         assert person and 'class="avatar' in person[0] and "person-chip" in person[0], key
@@ -285,8 +300,8 @@ def label(page: str) -> str:
 
 @pytest.mark.parametrize("viewer", ["bo", "cy"])
 def test_the_control_offers_exactly_the_groupings(db, people, board, browser, viewer):
-    """Every viewer's control lists None, Owning team, Assignee and each single-select and
-    person column by name, marks the current one, and names it after the order."""
+    """Every viewer's control lists None, Owning team, Assignee and each single-select, person
+    and team column by name, marks the current one, and names it after the order."""
     b = board
     sign_in(browser, viewer)
     page = listing(browser, b.project)
@@ -296,13 +311,17 @@ def test_the_control_offers_exactly_the_groupings(db, people, board, browser, vi
         ("assignee", "Assignee"),
         (f"field:{b.stage}", "Stage"),
         (f"field:{b.lead}", "Lead"),
+        (f"field:{b.squad}", "Squad"),
     ]
     assert [(k, n) for k, n, _ in group_items(page)] == want
-    assert [on for *_, on in group_items(page)] == [True, False, False, False, False]
+    assert [on for *_, on in group_items(page)] == [True, False, False, False, False, False]
     assert label(page) == "Manual order"
     page = choose(browser, b.project, group=f"field:{b.stage}")
-    assert [on for *_, on in group_items(page)] == [False, False, False, True, False]
+    assert [on for *_, on in group_items(page)] == [False, False, False, True, False, False]
     assert label(page) == "Manual order · Grouped by Stage"
+    page = choose(browser, b.project, group=f"field:{b.squad}")
+    assert [on for *_, on in group_items(page)] == [False, False, False, False, False, True]
+    assert label(page) == "Manual order · Grouped by Squad"
     page = choose(browser, b.project, group="team", sort="due")
     assert label(page) == "Due date ↑ , ascending · Grouped by owning team"
     assert choose(browser, b.project, group="none").count('class="lane') == 0
@@ -444,7 +463,7 @@ def test_an_editor_adds_a_task_in_each_lane(db, people, board, browser):
             else:
                 field_id = int(key.split(":")[1])
                 held = fields.value(db.read, made, field_id)
-                got_id = held.option["id"] if held.option else held.person["id"]
+                got_id = (held.option or held.person or held.team)["id"]
                 assert got_id == int(value)
                 assert logged[1][0] == key
 

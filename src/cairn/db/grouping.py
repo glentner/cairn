@@ -137,13 +137,26 @@ def _person(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Pl
     )
 
 
+def _team_lane(id_: int, name: str, colour: str) -> tuple[Tag, tuple[Any, ...]]:
+    """A team's lane, by name, drawn as the team's colour pill. Teams are never archived, so
+    every team can be given."""
+    return _named(Tag(id_, name, colour, "team"))
+
+
+def _team(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Placed]:
+    return lambda v: (
+        _team_lane(v.team["id"], v.team["name"], v.team["colour"]) if v and v.team else None
+    )
+
+
 # The field types a list groups by, and how a value of each names its lane: each entry makes,
 # for one field, the function from a task's value to its lane's tag and place. A new field type
-# that holds one value of a set (the team field's) needs an entry here to be groupable;
+# that holds one value of a set needs an entry here to be groupable;
 # `tests/test_list_groups.py` fails until every type is either here or named not groupable.
 FIELD_LANES: dict[str, Callable[[sqlite3.Connection, Field], Callable[[Value | None], Placed]]] = {
     "single_select": _option,
     "person": _person,
+    "team": _team,
 }
 
 
@@ -259,7 +272,7 @@ def _placer(
     match group.key:
         case "team":
             return lambda r: (
-                _named(Tag(r["team_id"], r["team_name"], r["team_colour"], "team"))
+                _team_lane(r["team_id"], r["team_name"], r["team_colour"])
                 if r["team_id"] is not None
                 else None
             )

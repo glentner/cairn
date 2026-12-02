@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:section-groups
 kind: feature
 appetite: small
 lane: public

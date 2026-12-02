@@ -7,7 +7,7 @@ status: in_review
 branch: feature/section-groups
 base: main
 current_phase: done
-last_updated: '2026-12-01'
+last_updated: '2026-12-02'
 phases:
 - id: P1
   name: The grouping model and the API pair
@@ -23,7 +23,7 @@ phases:
   parallel: false
   hammerable: false
   hill: downhill
-  verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest
+  verify: grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P2
   name: The grouped list, its control and the lane add rows
   status: done
@@ -212,6 +212,25 @@ checklists below are the work. `code-build` executes the next actionable phase, 
    and the smoke). One combined run stood in for the steps they share: P2's and P3's named test
    files, then P4's gate as written, whose full suite and smoke serve all three phases. The two
    phases commit together: they share this amendment and that one run.
+8. **(2026-12-02, integration after review cycle 2) R2's team columns are now built; P1 and P2
+   reopened.** The branch was restacked onto `feature/list-sort`, which now holds `main` and
+   with it `team-field`'s `team` type (migration `007`; list-sort's view settings moved to
+   `008`, so a migration this cycle needed would now be `009`, and the gate still diffs against
+   `feature/list-sort`). `test_every_field_type_is_groupable_or_named_not` went red on `team`,
+   as amendment 2 meant it to: this cycle lands second, so it adds the entry. A `team` entry in
+   `grouping.FIELD_LANES` runs a team column's lanes by the team's name ignoring case, then id,
+   each drawn as the team's colour pill (the owning-team lane's tag, now one helper both use),
+   "No value" last; every team can be given, since teams are never archived. The lane add row,
+   `/api/v1` and `list_tasks` needed no change beyond the entry: they already set and parse any
+   `FIELD_LANES` column. Both test fixtures gain a team column whose values differ from each
+   task's owning team, so the choices, lanes and order, page, control, add-in-lane, API and MCP
+   tests cover it beside the person column; each new assertion was red on `eb9f27c` (a 400 for
+   the column, or a missing choice) and is green now. `docs/api.md`, the `group` description of
+   `list_tasks` in `src/cairn/web/mcp.py` and `README.md` name team columns. Seed
+   `issues/group-by-team-field.md` is `adopted:section-groups`. P1's gate is its own plus P4's
+   grep and smoke (P2's already was, amendment 7); one run of P1's and P2's named test files and
+   then P4's gate as written stood in for both. The two phases commit together: they share this
+   amendment and that run.
 
 ---
 
@@ -223,7 +242,7 @@ and the MCP before any page changes.
 
 - [x] The groupable field types, in one place: `grouping.FIELD_LANES` (`single_select`,
       `person`; the `team` type moves to whichever of this cycle and `team-field` lands second,
-      amendment 2), not `fields.GROUPABLE`.
+      amendment 2; this cycle landed second and added it, amendment 8), not `fields.GROUPABLE`.
 - [x] `src/cairn/db/grouping.py` (new): `Group`, `choices`, `parse` (the regex for `field:<id>`;
       `tasks.Invalid('group: "<as sent>" isn\'t one of this list\'s groupings.')`), `resolve`,
       `current` (the own grouping if it resolves, else the default if it resolves, else none;
@@ -246,7 +265,11 @@ and the MCP before any page changes.
       row); `docs/architecture.md`'s map gains `grouping.py`.
 - [x] `tests/test_list_groups.py`: PLAN § 6 P1 (R1, R2, R4, R9 with a stale own grouping
       falling back to a usable default and a stale default falling to none, R10, R11).
-- **Verify:** `git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest`.
+- [x] *Integration (amendment 8):* `team` in `grouping.FIELD_LANES`, lanes by team name
+      ignoring case, each the team's pill; the fixture's team column in the choices, lanes and
+      API/MCP tests; `docs/api.md` and the `list_tasks` text name team columns; the seed adopted.
+- **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest && uv run python -m tests.browser.smoke`
+  (retuned at the integration after review cycle 2 to add P4's steps, amendment 8).
 - **Touches:** `src/cairn/db/fields.py`, `src/cairn/db/grouping.py`, `src/cairn/db/views.py`,
   `src/cairn/web/api/{read,schemas,shape}.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
   `docs/mcp.md`, `docs/architecture.md`, `tests/test_list_groups.py`.
@@ -295,6 +318,8 @@ to edit, and rendering asks the rule no more than ungrouped.
 - [x] `README.md`'s list paragraph names grouping by a field, same commit.
 - [x] *Review cycle 1 (amendment 7):* a field lane's add refused by the task rule leaves
       nothing; the grouped-asks test's extra teams and options take ids past every task's.
+- [x] *Integration (amendment 8):* the board's team column in the lanes, header, page-order,
+      control, add-in-lane and view-only tests; `README.md` names team fields.
 - **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke`
   (retuned at review cycle 1 to add P4's steps, amendment 7).
 - **Touches:** `src/cairn/web/routes/{projects,views,tasks}.py`,

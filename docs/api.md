@@ -154,9 +154,9 @@ come last both ways, and tasks with equal values keep the manual order. Any othe
 Inside each section the list may be grouped into lanes, and the answer follows it: your own
 grouping if you've picked one, else the project's default, else none. `?group=` asks for one
 grouping for this answer only, and saves nothing: `none`, `team` (the owning team),
-`assignee`, or `field:<id>` for one of the project's single-select or person columns. Grouped,
-each section's tasks run lane by lane, each lane in the sort's order: a single select's lanes
-in its options' order, the rest by name ignoring case, and "No value" last. Each task then
+`assignee`, or `field:<id>` for one of the project's single-select, person or team columns.
+Grouped, each section's tasks run lane by lane, each lane in the sort's order: a single select's
+lanes in its options' order, the rest by name ignoring case, and "No value" last. Each task then
 carries `group`, its lane: `{key, id, name}` (the option's, team's or person's id and name), or
 null for "No value". An ungrouped answer has no `group` member at all. Any other value is a 400
 that names it: `group: "field:99" isn't one of this list's groupings.` A grouping you saved on a

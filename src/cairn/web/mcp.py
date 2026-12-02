@@ -334,8 +334,8 @@ def list_tasks(
         str | None,
         Field(
             description='The lanes inside each section: "none", "team" (the owning team),'
-            ' "assignee", or "field:<id>" for one of the project\'s single-select or person'
-            " columns. Leave it out for your own view of the list: your grouping, else the"
+            ' "assignee", or "field:<id>" for one of the project\'s single-select, person or'
+            " team columns. Leave it out for your own view of the list: your grouping, else the"
             ' project\'s, else none; "none" asks for no grouping.'
         ),
     ] = None,

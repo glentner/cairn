@@ -30,23 +30,25 @@ bo_api = test_api.bo_api
 # `grouping.FIELD_LANES`, and a value here, or the tests below fail.
 NOT_GROUPABLE = {"text", "number", "date", "datetime", "multi_select"}
 # A value per groupable type, for the fixture that groups by each one.
-LANE_VALUES_BY_TYPE = {"single_select": "Plan", "person": "abby"}
+LANE_VALUES_BY_TYPE = {"single_select": "Plan", "person": "abby", "team": "alpha"}
 
-# Each top-level task: (section, stage option, assignee, owning team, lead, due).
+# Each top-level task: (section, stage option, assignee, owning team, lead, due, squad).
 # People and teams by fixture name: two people are both "Dee Example", two teams both "Ops".
+# The squad (a team column) differs from the owning team on every task that has both, so a
+# team column's lanes can't pass for the owning team's.
 TABLE = {
-    "kilo": (None, "Build", "bo", "Beta", None, "2026-03-05"),
-    "juliet": (None, None, None, None, "abby", None),
-    "echo": ("First", "Plan", "ada", "ops1", "dee1", "2026-03-04"),
-    "alpha": ("First", "Ship", "bo", "Beta", "dee2", "2026-03-01"),
-    "delta": ("First", "Plan", None, "alpha", "abby", "2026-03-02"),
-    "charlie": ("First", "Old", "abby", "ops2", None, None),
-    "bravo": ("First", None, "ada", None, "dee1", "2026-03-03"),
-    "lima": ("First", "Plan", "dee1", "ops1", None, "2026-03-06"),
-    "mike": ("First", None, "dee2", "ops2", "ada", None),
-    "golf": ("Second", "Build", "bo", "ops2", "abby", "2026-03-02"),
-    "hotel": ("Second", "Plan", "ada", None, None, "2026-03-01"),
-    "foxtrot": ("Second", None, None, "alpha", "dee2", None),
+    "kilo": (None, "Build", "bo", "Beta", None, "2026-03-05", "ops2"),
+    "juliet": (None, None, None, None, "abby", None, None),
+    "echo": ("First", "Plan", "ada", "ops1", "dee1", "2026-03-04", "alpha"),
+    "alpha": ("First", "Ship", "bo", "Beta", "dee2", "2026-03-01", "ops1"),
+    "delta": ("First", "Plan", None, "alpha", "abby", "2026-03-02", "Beta"),
+    "charlie": ("First", "Old", "abby", "ops2", None, None, None),
+    "bravo": ("First", None, "ada", None, "dee1", "2026-03-03", "ops2"),
+    "lima": ("First", "Plan", "dee1", "ops1", None, "2026-03-06", "alpha"),
+    "mike": ("First", None, "dee2", "ops2", "ada", None, "ops1"),
+    "golf": ("Second", "Build", "bo", "ops2", "abby", "2026-03-02", None),
+    "hotel": ("Second", "Plan", "ada", None, None, "2026-03-01", "Beta"),
+    "foxtrot": ("Second", None, None, "alpha", "dee2", None, "ops2"),
 }
 # The manual order (as dragged), per section.
 DRAGGED = {
@@ -114,14 +116,16 @@ def lanes(client, db, people, bo_api) -> Lanes:
         }
         lead = column("Lead", "person")
         lead2 = column("Lead", "person")
+        squad = column("Squad", "team")
         tags = column("Tags", "multi_select")
         notes = column("Notes", "text")
         when = column("When", "date")
         # A groupable field that isn't a column here.
         hidden = fields.create(conn, name="Hidden", type="single_select", created_by=ada.id)
         stage_f, lead_f = fields.get(conn, stage), fields.get(conn, lead)
+        squad_f = fields.get(conn, squad)
         made: dict[str, int] = {}
-        for title, (section, option, assignee, team, person, due) in TABLE.items():
+        for title, (section, option, assignee, team, person, due, crew) in TABLE.items():
             made[title] = tasks.create(
                 conn, title=title, created_by=ada.id, project_id=project, section_id=where[section]
             )
@@ -138,6 +142,8 @@ def lanes(client, db, people, bo_api) -> Lanes:
                 fields.set_value(conn, made[title], stage_f, str(options[option]))
             if person:
                 fields.set_value(conn, made[title], lead_f, str(who[person]))
+            if crew:
+                fields.set_value(conn, made[title], squad_f, str(squads[crew]))
         # A subtask with values of its own never joins a lane.
         sub = tasks.create(conn, title="echo's step", created_by=ada.id, parent_id=made["echo"])
         fields.set_value(conn, sub, stage_f, str(options["Ship"]))
@@ -155,6 +161,7 @@ def lanes(client, db, people, bo_api) -> Lanes:
         options=options,
         lead=lead,
         lead2=lead2,
+        squad=squad,
         tags=tags,
         notes=notes,
         when=when,
@@ -198,7 +205,13 @@ def in_section(listed: list[dict], section: str | None) -> list[tuple[str | None
 
 def keys(lanes: Lanes) -> dict[str, int]:
     """Each grouping key, and the TABLE column its value comes from."""
-    return {"team": 3, "assignee": 2, f"field:{lanes.stage}": 1, f"field:{lanes.lead}": 4}
+    return {
+        "team": 3,
+        "assignee": 2,
+        f"field:{lanes.stage}": 1,
+        f"field:{lanes.lead}": 4,
+        f"field:{lanes.squad}": 6,
+    }
 
 
 def value_of(lanes: Lanes, key: str, title: str) -> tuple[int, str] | None:
@@ -206,7 +219,7 @@ def value_of(lanes: Lanes, key: str, title: str) -> tuple[int, str] | None:
     raw = TABLE[title][keys(lanes)[key]]
     if raw is None:
         return None
-    if key == "team":
+    if key in ("team", f"field:{lanes.squad}"):
         return lanes.squads[raw], "Ops" if raw.startswith("ops") else raw
     if key == f"field:{lanes.stage}":
         return lanes.options[raw], raw
@@ -233,9 +246,9 @@ def test_every_field_type_is_groupable_or_named_not(lanes):
 
 
 def test_the_choices_are_exactly_the_groupable_columns(client, db, lanes):
-    """None, owning team, assignee, then each single-select and person column by name in column
-    order (a second of one name told apart by its id); no multi select, text, date or field
-    that isn't a column. Each choice is accepted; the answer to `none` has no `group`."""
+    """None, owning team, assignee, then each single-select, person and team column by name in
+    column order (a second of one name told apart by its id); no multi select, text, date or
+    field that isn't a column. Each choice is accepted; the answer to `none` has no `group`."""
     from cairn.db import grouping
 
     choices = grouping.choices(fields.columns(db.read, lanes.project))
@@ -246,6 +259,7 @@ def test_the_choices_are_exactly_the_groupable_columns(client, db, lanes):
         (f"field:{lanes.stage}", "Stage"),
         (f"field:{lanes.lead}", "Lead"),
         (f"field:{lanes.lead2}", f"Lead #{lanes.lead2}"),
+        (f"field:{lanes.squad}", "Squad"),
     ]
     for key, _ in choices:
         listed = answer(client, lanes.auth, lanes.project, group=key)
@@ -307,8 +321,8 @@ def test_lanes_run_in_option_order_with_the_archived_option_in_its_place(client,
 
 
 def test_named_lanes_run_by_name_ignoring_case_then_by_id(client, lanes):
-    """Owning team, assignee and a person field order their lanes by name ignoring case, two
-    values of one name as two lanes (the older first); "No value" last."""
+    """Owning team, assignee, a person field and a team field order their lanes by name ignoring
+    case, two values of one name as two lanes (the older first); "No value" last."""
     listed = answer(client, lanes.auth, lanes.project, group="team")
     first = in_section(listed, "First")
     assert first == [
@@ -336,6 +350,22 @@ def test_named_lanes_run_by_name_ignoring_case_then_by_id(client, lanes):
         ("Dee Example", ["bravo", "echo"]),
         ("Dee Example", ["alpha"]),
         (None, ["lima", "charlie"]),
+    ]
+    squad = f"field:{lanes.squad}"
+    listed = answer(client, lanes.auth, lanes.project, group=squad)
+    assert in_section(listed, "First") == [
+        ("alpha", ["echo", "lima"]),
+        ("Beta", ["delta"]),
+        ("Ops", ["mike", "alpha"]),
+        ("Ops", ["bravo"]),
+        (None, ["charlie"]),
+    ]
+    squad_ids = [t["group"]["id"] for t in listed if t["section"] == "First" and t["group"]]
+    assert squad_ids[3:] == [lanes.squads["ops1"]] * 2 + [lanes.squads["ops2"]]
+    assert in_section(listed, "Second") == [
+        ("Beta", ["hotel"]),
+        ("Ops", ["foxtrot"]),
+        (None, ["golf"]),
     ]
 
 
