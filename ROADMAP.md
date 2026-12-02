@@ -249,7 +249,7 @@ The mark's stones are generated; study 2 asks for a human redraw before Cairn is
 Cmd+K (Ctrl+K), and a control on the phone, open one box over the search; a person result opens
 a new page for that person.
 
-**Seed:** [`issues/search-palette.md`](issues/search-palette.md)
+**Seed:** [`issues/search-palette.md`](issues/search-palette.md) · *status: adopted:search-palette*
 
 ### Search time that doesn't grow with hidden matches
 
