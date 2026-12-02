@@ -45,7 +45,7 @@ project's list with a marked row, at desktop and phone widths, light and dark.
   them add a task it is blocked by, found by its title among the tasks they can see in any
   project, and remove one. WHERE they may not, the pane SHALL show the same list as plain text,
   with no add or remove control. At 375 px the add and remove controls' touch targets SHALL be
-  at least 44 × 44 px (B18). `[NEEDS CLARIFICATION: Q2, whose rights govern adding and removing]`
+  at least 44 × 44 px (B18). The blocker need only be visible to them (Q2).
 - **R2** — A dependency SHALL be stored once and shown on both tasks: in the blocked task's pane
   under "Blocked by", and in the blocker's pane under "Blocking". Each entry SHALL show the other
   task's title and whether it is complete, and SHALL open that task's pane. A direction with no
@@ -66,9 +66,12 @@ project's list with a marked row, at desktop and phone widths, light and dark.
   taller or the list scroll sideways at 375 px. After any edit that adds or removes a dependency,
   or completes, reopens, trashes or restores either task, the list SHALL show what a reload
   would, by the region redraw `list-region-refresh` puts in place.
-- **R6** — Completing or reopening a task SHALL work as it does today, from the row, the pane,
-  My Tasks, `/api/v1` and the MCP, whatever its blockers.
-  `[NEEDS CLARIFICATION: Q1, what completing a task with open blockers does]`
+- **R6** — WHEN a person completes an open task from any web control that completes one (its row
+  in any list, My Tasks included; its pane; its line in a parent's pane) and it has at least one
+  open blocker they can see, Cairn SHALL first ask them to confirm, saying how many open tasks
+  still block it, counted under R4. Confirming SHALL complete it as today; declining SHALL change
+  nothing. A task with no such blocker SHALL complete without asking, as today. Reopening SHALL
+  never ask, and `/api/v1` and the MCP SHALL complete and reopen as today, without asking (Q1).
 - **R7** — WHEN a dependency is added or removed, from the web, `/api/v1` or the MCP, Cairn SHALL
   write an activity row on the blocked task, in the same transaction (who, when, which task,
   added or removed, `via_api`), and the task's history SHALL show it (§ Invariants 2).
@@ -105,25 +108,17 @@ project's list with a marked row, at desktop and phone widths, light and dark.
 
 ## Clarifications
 
-- **Q1:** What does completing a task with open blockers do? —
-  `[NEEDS CLARIFICATION: Q1]`
-  - **A. Allowed, as today (Recommended).** The row's mark and the pane's "Blocked by" list already
-    say the task is waiting; teams often finish work before someone ticks its blocker, and a gate
-    would then be in their way. No new step anywhere, so R6 holds as written.
-  - B. Allowed after a confirmation in the web ("2 open tasks block this. Complete anyway?");
-    `/api/v1` and the MCP complete without asking. Every place that completes a task (row, pane,
-    subtask line, My Tasks) grows a confirm step.
-  - C. Refused everywhere until every blocker is done or removed: a 409 from `/api/v1` and the MCP
-    naming the open blockers, and no tick in the web while blocked.
-- **Q2:** Who may add or remove a dependency? —
-  `[NEEDS CLARIFICATION: Q2]`
-  - **A. Whoever may change the blocked task's content (Recommended):** its assignee, its owning
-    team's members, the project editors of any of its homes, admins (B19's content rule, as it
-    stands). The blocker need only be visible to them: saying "my task waits on yours" doesn't
-    change yours. No change to `editing.py`'s rules.
-  - B. Only someone who may change both tasks' content: a new rule asked of two tasks at once.
-  - C. Only the project editors of one of the blocked task's homes, as for assignments.
-- **Decided in shaping** (the shaper's calls, 2026-12-02, not rulings; the gate may overturn any):
+- **Q1:** What does completing a task with open blockers do? — **A:** on the web, it asks first:
+  every web control that completes a task (a row, the pane, a subtask line) asks the person to
+  confirm when the task has at least one open blocker they can see, with the count (R4's rule:
+  visible, not in the trash, open). The API and the MCP don't ask and complete as today;
+  reopening never asks. Written out as R6. Not "allowed with no prompt", and not a refusal.
+  (resolved 2026-12-02, foreman's ruling at GOAL sign-off)
+- **Q2:** Who may add or remove a dependency? — **A:** anyone who may change the blocked task's
+  content, under B19 as it stands (its assignee, its owning team's members, the project editors
+  of any of its homes, admins); the blocker need only be visible to them. No change to
+  `editing.py`'s rules. (resolved 2026-12-02, foreman's ruling at GOAL sign-off, as recommended)
+- **Shaping calls, upheld at the gate** (resolved 2026-12-02, foreman's ruling at GOAL sign-off):
   - Dependencies may cross projects. Tasks already have several homes, so "the same project" would
     need a rule of its own; R4's visibility rule is what keeps a private project private.
   - Any task may block or be blocked, subtasks included, and a subtask may block its own parent.
@@ -131,20 +126,21 @@ project's list with a marked row, at desktop and phone widths, light and dark.
   - A refused cycle names only the two tasks the person chose (R3), never the path: a path can run
     through tasks they can't see.
   - A blocker in the trash neither shows nor counts (R4), as trashed tasks don't anywhere else.
-  - Hidden blockers don't count toward R5's mark, so the mark can't reveal that a hidden task
-    exists.
+  - Hidden blockers don't count toward R5's mark or R6's prompt, so neither can reveal that a
+    hidden task exists.
   - The answer to the dependency-edit routes follows `list-region-refresh`'s model (redraw the
     region, morph it in); R5 states only what the page shows.
-- **Size:** nine R-IDs, at the size breaker's edge. Accepting it as one cycle is recommended; if
-  it must split to land by 2026-12-04, R8 (API and MCP) is the follow-up that stands alone.
+- **Size:** nine R-IDs, at the size breaker's edge. — **A:** accepted as one cycle, R8 kept.
+  (resolved 2026-12-02, foreman's ruling at GOAL sign-off)
 
 ## Related materials
 
 - Seed: `issues/task-dependencies.md`
 - Next: `issues/milestones.md`, whose R3 reads a milestone's dependencies and their completion from
   what this cycle stores and shows.
-- Lands first: `issues/list-region-refresh.md` (redraw the list region and morph it in). R5 relies
-  on it. If it has not landed on `main` when this cycle's plan starts, the plan stops and says so.
+- Lands first: `issues/list-region-refresh.md` (redraw the list region and morph it in), which
+  runs after `list-wide-columns` and before `list-column-widths`. R5 relies on it. If it has not
+  landed on `main` when this cycle's plan starts, the plan stops and says so.
 - Design: `spec/spike-0.1.0/DESIGN.md` → Visibility (B8), Editing (B19), B18.
 - § Invariants 1, 2, 3, 7 and 8 in `AGENTS.md`. The change likely touches high-blast-radius paths
   (a migration, `src/cairn/db/visibility.py` or `editing.py` reads, `src/cairn/web/mcp.py`), so
