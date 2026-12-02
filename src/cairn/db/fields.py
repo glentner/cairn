@@ -222,6 +222,22 @@ def options(
     ).fetchall()
 
 
+def options_of(conn: sqlite3.Connection, field_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
+    """The live options of many fields in one query: {field: its options in order}, a field
+    with none left out. A list of fields reads them all at once, not one query per field."""
+    out: dict[int, list[sqlite3.Row]] = {}
+    if not field_ids:
+        return out
+    rows = conn.execute(
+        _OPTION + " WHERE field_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL"
+        " ORDER BY field_id, position",
+        (json.dumps(field_ids),),
+    )
+    for row in rows:
+        out.setdefault(row["field_id"], []).append(row)
+    return out
+
+
 def option(conn: sqlite3.Connection, option_id: int) -> sqlite3.Row | None:
     return conn.execute(_OPTION + " WHERE id = ?", (option_id,)).fetchone()
 

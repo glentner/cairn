@@ -62,11 +62,42 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `list_teams()` | Teams, with their members' ids. |
 | `list_people()` | Active people; your own entry carries `"you": true`. |
 | `create_task(project_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?)` | Add a task to a project. |
-| `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, clear?)` | Change what you give; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`). |
+| `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, clear?, fields?)` | Change what you give; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `fields` sets custom-field values. |
 | `complete_task(task_id, completed=True)` | Complete a task, or reopen it with `completed=false`. |
 | `add_comment(task_id, body)` | Comment on a task. |
 | `list_attachments(task_id or project_id)` | A task's or a project's files and links. |
 | `add_link(url, task_id or project_id, title?)` | Attach a link. **Cairn never fetches it.** |
+| `list_fields(project_id?)` | Your field library by name; with `project_id`, that project's fields in column order. Each has its id, name, type, a number's `precision` and `unit`, and a select's live `options` (`{id, label, colour}`). |
+| `add_field_to_project(project_id, field_id)` | Show a field from your library as the project's last column; one it already shows changes nothing. Returns the project's fields. |
+| `create_field(project_id, name, type, options?, precision?, unit?)` | Make a field on a project, as its last column. Returns the field as `list_fields` gives it. |
+
+**Custom fields.** A project shows fields from one shared library as its columns. Find them
+with `list_fields`; make one on a project with `create_field`, or show a field from your
+library on another project with `add_field_to_project`. Both are for the project's editors.
+`create_field` takes a `type` of `text`, `number`, `date`, `datetime`, `single_select`,
+`multi_select` or `person`; a number's `precision` (0 to 6) and `unit`; and a select's
+`options` in order, each a label or `{"label", "colour"}`, the colour one of `sky`, `lilac`,
+`rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand` or `slate`
+(else the next round the wheel). A name already in your library, ignoring case, is refused
+with that field's id, so you add that one instead; a blank or repeated label is refused too.
+
+`update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
+exactly as `get_task`'s `field_ids` shows it (`list_tasks` shows only that project's fields), and
+each value is typed as a task reads it, with a select's option given by an option's id or its
+label (a list of them for a multi select, which replaces the set), `null` to clear any value,
+and `""` a text, number, date, date-and-time or person value:
+`{"Venue": "Hall B", "Stage": "Review"}`. A key of digits that is one of the task's fields' ids
+is that field, first, even when another field is named with those digits; any other key
+`field_ids` shows reaches its field, but a bare name two of the task's fields share is refused,
+naming a key for each that works (`Name #<id>`, or the id). A blank label, or a value of a
+shape its field doesn't take, is refused too, and changes nothing. It takes what
+`PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).
+
+`list_fields`, `add_field_to_project`, `create_field` and `update_task`'s `fields` take their
+arguments exactly as their routes do, and refuse the rest in the routes' words: a body's
+values are converted as the API converts its body (digits are a number, `true` is not, `null`
+is null, an unknown argument is refused), and a project's id as its route's path takes it
+(a number or its digits; anything else is `not found`).
 
 ## Rights
 
@@ -76,15 +107,16 @@ A key carries exactly its owner's rights (B19): every tool goes through the same
 - **Seeing:** every public project and your own private ones; a task when one of its projects
   is visible. Anything else is the tool error `not found`, exactly like a task that doesn't
   exist.
-- **Changing:** a project's structure (its sections, creating tasks in it) is for its editors
-  and admins; a task's content (title, notes, dates, completing) for its assignee, its owning
-  team's members, its projects' editors and admins; its assignee and team for its projects'
-  editors and admins;
-  comments for anyone who sees the task. A refusal is a tool error with the rule's sentence,
+- **Changing:** a project's structure (its sections, its columns, creating tasks in it) is for
+  its editors and admins; a task's content (title, notes, dates, custom-field values,
+  completing) for its assignee, its owning team's members, its projects' editors and admins;
+  its assignee and team for its projects' editors and admins; comments for anyone who sees
+  the task. A refusal is a tool error with the rule's sentence,
   the same one the web page shows ("Only the project's editors can change who this task is
   assigned to."), and changes nothing. If any part of an `update_task` is refused, none of it
   is made.
 - **Validation:** a change that can't be stored is a tool error with the reason, in the API's
-  words ("due_date: Dates are YYYY-MM-DD.", "That section isn't in this project.").
+  words ("due_date: Dates are YYYY-MM-DD.", "That section isn't in this project."); a refused
+  custom-field value names its key (`fields: Stage: no option is labelled "Bloom".`).
 - **History:** every change is in the task's (or project's) history under your name, marked
   **via API**.

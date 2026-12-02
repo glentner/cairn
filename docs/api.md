@@ -38,10 +38,10 @@ only projects you can see.
 Exactly what you could change on the web: an API key carries its owner's rights. Seeing a
 public project is not editing it.
 
-- **A project and its structure** (name, colour, icon, archiving, sections, creating tasks in
-  it, adding a task to it or taking one out, moving tasks in it): its *project editors*, who are
-  its owner, the people and teams listed in its settings under Editors, and admins. Public or
-  private is the owner's alone.
+- **A project and its structure** (name, colour, icon, archiving, sections, its columns,
+  creating tasks in it, adding a task to it or taking one out, moving tasks in it): its
+  *project editors*, who are its owner, the people and teams listed in its settings under
+  Editors, and admins. Public or private is the owner's alone.
 - **A task's content** (title, notes, dates, custom-field values, completing, comments aside):
   its assignee, the members of its owning team, the project editors of any of its projects, and
   admins. A subtask counts its parent's assignee and team too.
@@ -77,6 +77,10 @@ as made through the API.
 | `PATCH /projects/{id}` | Rename, restyle, archive it, or make it public or private (403 unless allowed). |
 | `POST /projects/{id}/sections` | Add a section at the end (201; project editors). |
 | `POST /projects/{id}/tasks` | Add a task (201; project editors). |
+| `GET /fields` | Your field library, by name: the fields you made and those a project you can see shows. |
+| `POST /fields` | Make a field on a project, as its last column (201; project editors; 409 for a name already in your library). |
+| `GET /projects/{id}/fields` | A project's fields, in column order. |
+| `POST /projects/{id}/fields` | Show a field from your library as its last column: `{field_id}`; answers with its fields (201; project editors). |
 | `GET /tasks/{id}` | One task, with subtasks, people and comments. |
 | `PATCH /tasks/{id}` | Change a task (403 for a part you may not change). |
 | `POST /tasks/{id}/homes` | Add it to another project: `{project_id, section_id?}` (201; project editors). |
@@ -104,6 +108,35 @@ A task carries `id`, `title`, `notes` (Markdown), `parent_id`, `assignee` and `t
 columns of every home you can see. A select's value is `{id, label}` (a list for multi
 select), a person's `{id, name}`, a date `YYYY-MM-DD`; unset is null (or `[]`).
 
+A field carries `id`, `name`, `type` (`text`, `number`, `date`, `datetime`, `single_select`,
+`multi_select` or `person`), `precision` and `unit` (a number's decimal places and unit, null
+when it has no unit; null for every other type), and `options`: a select's live options in
+order, each `{id, label, colour}`, and `[]` for every other type. A project's fields are its
+columns, shared from one library: adding a field to a project is for its editors, and only a
+field in your library (`GET /fields`) can be added. A project you can't see, or a field outside
+your library, is a 404; adding a field the project already shows changes nothing.
+
+`POST /fields` takes `project_id`, `name` and `type`, and optionally a number's `precision` (0
+to 6) and `unit` (8 characters at most), or a select's `options` in order. Each option is a
+label or `{"label", "colour"}`; a colour is one of `sky`, `lilac`, `rose`, `peach`, `butter`,
+`mint`, `sage`, `teal`, `lavender`, `coral`, `sand` and `slate`, and an option without one
+takes the next round the wheel, as the web's dialog does. It answers 201 with the new field:
+
+```sh
+curl -s https://cairn.example.org/api/v1/fields \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"project_id": 3, "name": "Stage", "type": "single_select",
+       "options": ["Draft", {"label": "Final", "colour": "mint"}]}'
+```
+
+A blank or over-long name, an unknown type or colour, options on a type without them, places or
+a unit on a type that isn't a number, a blank or repeated label, or more than 100 options is a
+400 with the reason (`options[1]: "draft" is already an option.`), where the web's dialog drops
+blanks and repeats. A name a field in your library already has, ignoring case and extra
+spaces, is a **409** naming that field, so you can add it instead:
+`{"error": "There's already a field named \"Stage\" in your library (id 12): add that one to
+the project instead.", "field_id": 12}`. Nothing is made unless all of it can be.
+
 ## Writing
 
 ```sh
@@ -120,11 +153,27 @@ curl -s -X PATCH https://cairn.example.org/api/v1/tasks/41 \
 
 `POST` takes `title` (required), `notes`, `section_id`, `assignee_id`, `team_id`, `start_date`
 and `due_date`. `PATCH` takes the same, all optional, plus `completed` and `fields`; a key left
-out is left alone and `null` clears it. `fields` sets custom-field values by field id (see a
-task's `field_ids`), typed as a task reads them: text, a number, `YYYY-MM-DD`, an option's or a
-person's id (or the `{id, …}` object), a list of option ids for a multi select, `null` to
-clear: `{"fields": {"12": "Hall B", "13": 7}}`. `PATCH /projects/{id}` takes `name`, `icon`,
-`colour`, `visibility` and `archived`. `section_id` moves the task to the end of that section (in one of
+out is left alone and `null` clears it. `fields` sets custom-field values, each keyed by a
+field's id or its name exactly as the task's own `field_ids` shows it (`GET /tasks/{id}`, and
+this PATCH's answer, not a project's list, which shows only that project's fields): a second
+field of one name is `Name #<id>`, and digits that are one of the task's fields' ids name that
+field first, even when another field is named with those digits (reach that one by its id).
+Any other key `field_ids` shows reaches its field, but a bare name two of the task's fields
+share is a 400 naming a key for each that does work (`Name #<id>`, or the id), so give one of
+those. A field in a project you can't see is none of the task's fields, by name or by id. Values
+are typed as a task reads them: text, a number, `YYYY-MM-DD`, a person's id (or the `{id, name}`
+object a task reads back), an option's id or its label (case and extra spaces aside; or the
+`{id, label}` object), a list of them for a multi select (which replaces the set):
+`{"fields": {"Venue": "Hall B", "13": 7, "Stage": "Review", "Tags": ["Catering", 31]}}`. `null`
+clears any value, and `""` clears a text, number, date, date-and-time or person value, as it
+always has. A key
+that names none of the task's fields, a label that names none of the field's live options
+(a blank one included) or more than one, an archived option, or a value of the wrong type (an
+object without its `id` or with other keys, a list for a field that holds one value, a number
+or `true` for text or a date) is a 400 naming the key (`fields: Stage: no option is labelled
+"Bloom".`), and nothing in the request is changed.
+`PATCH /projects/{id}` takes `name`, `icon`, `colour`, `visibility` and `archived`.
+`section_id` moves the task to the end of that section (in one of
 the task's projects); `"section_id": null` with `"project_id"` takes it out of its section
 there. Unknown keys, wrong types, dates not `YYYY-MM-DD`, and people, teams or sections that
 aren't there get a 400 with the reason, and nothing is changed.

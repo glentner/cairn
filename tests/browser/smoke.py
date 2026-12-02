@@ -1241,7 +1241,9 @@ class Smoke:
         secret = admin.locator("#new-key-secret").inner_text()
         self.shoot(admin, "13-mcp-key")
         me = self.id_of("SELECT id FROM user WHERE username = ?", ADMIN["username"])
-        public = self.ids["public"]
+        public, travel = self.ids["public"], self.ids["travel"]
+        trains = self.id_of("SELECT id FROM task WHERE title = ?", TRAINS)
+        room, stage = self.ids["field:Room"], self.ids["field:Stage"]
 
         with httpx.Client(base_url=self.base, timeout=10) as client:
             wrong = client.post(
@@ -1250,7 +1252,7 @@ class Smoke:
         check(wrong.status_code == 401, f"a wrong secret answered {wrong.status_code}")
 
         async def work(session) -> dict:
-            async def call(name: str, **arguments) -> object:
+            async def call(name: str, /, **arguments) -> object:
                 return (await session.call_tool(name, arguments)).data
 
             seen = {"tools": {t.name for t in await session.list_tools()}}
@@ -1267,10 +1269,51 @@ class Smoke:
             seen["after"] = await call("my_tasks")
             missing = await session.call_tool("get_task", {"task_id": 999999}, raise_on_error=False)
             seen["missing"] = (missing.is_error, missing.content[0].text)
+
+            # Custom fields on Speaker travel, which shows none yet: make a select there, be
+            # refused a name step 4 put in the library, add Room from it (twice: no change),
+            # then set the trains' values by name and label, by id, and back by label.
+            booking = await call(
+                "create_field",
+                project_id=travel,
+                name="Booking",
+                type="single_select",
+                options=["Pending", {"label": "Booked", "colour": "mint"}],
+            )
+            seen["booking"] = booking
+            taken = await session.call_tool(
+                "create_field",
+                {"project_id": travel, "name": "  stage ", "type": "text"},
+                raise_on_error=False,
+            )
+            seen["taken"] = (taken.is_error, taken.content[0].text)
+            seen["added"] = [
+                await call("add_field_to_project", project_id=travel, field_id=room)
+                for _ in range(2)
+            ]
+            pending, booked = (o["id"] for o in booking["options"])
+            seen["set"] = await call(
+                "update_task", task_id=trains, fields={"Booking": "Booked", "Room": "Platform 4"}
+            )
+            seen["by_id"] = await call(
+                "update_task", task_id=trains, fields={str(booking["id"]): pending}
+            )
+            seen["back"] = await call("update_task", task_id=trains, fields={"Booking": "booked"})
+            seen["booked"] = booked
+            seen["library"] = await call("list_fields")
+            seen["columns"] = await call("list_fields", project_id=travel)
             return seen
 
+        async def as_bo(session) -> tuple[bool, str]:
+            refused = await session.call_tool(
+                "create_field",
+                {"project_id": travel, "name": "Seat", "type": "text"},
+                raise_on_error=False,
+            )
+            return refused.is_error, refused.content[0].text
+
         seen = self.mcp(f"{key_id}.{secret}", work)
-        check(len(seen["tools"]) == 12, f"the tools: {sorted(seen['tools'])}")
+        check(len(seen["tools"]) == 15, f"the tools: {sorted(seen['tools'])}")
         made = seen["made"]
         check(made["title"] == BADGES and made["due_date"] == "2026-12-18", f"made: {made}")
         check(made["assignee"] == {"id": me, "name": ADMIN["name"]}, f"its assignee: {made}")
@@ -1304,11 +1347,75 @@ class Smoke:
         check(all("via API" in line for line in lines), f"a line not via the API: {lines}")
         history.scroll_into_view_if_needed()
         self.shoot(admin, "13-mcp-history")
+
+        # Custom fields, through the tools.
+        booking = seen["booking"]
+        check(
+            [(o["label"], o["colour"]) for o in booking["options"]]
+            == [("Pending", "sky"), ("Booked", "mint")],
+            f"Booking's options: {booking['options']}",
+        )
+        check(
+            seen["taken"][0] and f"(id {stage})" in seen["taken"][1],
+            f"a name in the library: {seen['taken']}",
+        )
+        for added in seen["added"]:
+            check(
+                [f["name"] for f in added] == ["Booking", "Room"],
+                f"after adding Room: {[f['name'] for f in added]}",
+            )
+        check(
+            seen["set"]["fields"]["Booking"] == {"id": seen["booked"], "label": "Booked"}
+            and seen["set"]["fields"]["Room"] == "Platform 4",
+            f"values by name and label: {seen['set']['fields']}",
+        )
+        check(seen["by_id"]["fields"]["Booking"]["label"] == "Pending", "Booking by its ids")
+        check(seen["back"]["fields"]["Booking"]["label"] == "Booked", "Booking back by label")
+        names = {f["name"] for f in seen["library"]}
+        check({"Booking", "Stage"} <= names, f"the library: {sorted(names)}")
+        check(
+            [f["name"] for f in seen["columns"]] == ["Booking", "Room"]
+            and seen["columns"][0]["options"] == booking["options"],
+            f"Speaker travel's fields: {seen['columns']}",
+        )
+        key_id, secret = self.key  # Bo's: he sees Speaker travel but doesn't edit it
+        refused = self.mcp(f"{key_id}.{secret}", as_bo)
+        check(
+            refused == (True, "Only this project's editors can change its columns."),
+            f"Bo making a field: {refused}",
+        )
+
+        # In the browser: the two columns, and the mint pill the tools chose.
+        admin.goto(f"/p/{travel}")
+        # The text as written, not as the header's small capitals render it.
+        heads = [
+            " ".join(t.split())
+            for t in admin.locator(".list__head .list__col-name").all_text_contents()
+        ]
+        check(heads == ["Booking", "Room"], f"the columns: {heads}")
+        cell = admin.locator(f"#fv-row-{trains}-{booking['id']}")
+        expect(cell.locator("span.pill.c-mint", has_text="Booked")).to_be_visible()
+        self.shoot(admin, "13-mcp-fields")
+        values = peek(
+            self.data,
+            "SELECT via_api FROM activity WHERE target_kind = 'task' AND target_id = ?"
+            " AND field LIKE 'field:%'",
+            trains,
+        )
+        check(len(values) == 4 and all(v for (v,) in values), f"value rows via API: {values}")
+        library = peek(
+            self.data, "SELECT via_api FROM field_activity WHERE field_id = ?", booking["id"]
+        )
+        check(len(library) == 3 and all(v for (v,) in library), f"Booking's log: {library}")
         return (
             f"key minted in settings; FastMCP's client over HTTP lists {len(seen['tools'])} "
             f"tools and My Tasks ({len(seen['before'])}), creates '{BADGES}' (in My Tasks), "
             "completes it (gone from My Tasks); a wrong secret is a 401, a missing task "
-            f"'not found'; its history shows {len(lines)} lines by {first}, all via API"
+            f"'not found'; its history shows {len(lines)} lines by {first}, all via API; "
+            "on Speaker travel it makes Booking (sky, mint), is refused a second Stage, adds "
+            "Room twice (once shown), sets the trains' values by name, label and id, lists "
+            "both, and Bo is refused; the list shows both columns and the mint Booked pill, "
+            "every value and library row via API"
         )
 
 

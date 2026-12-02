@@ -41,8 +41,10 @@ class TaskChanges(Struct, forbid_unknown_fields=True):
     due_date: date | UnsetType | None = UNSET
     start_date: date | UnsetType | None = UNSET
     completed: bool | UnsetType = UNSET
-    # Custom-field values by field id, typed as a task's `fields` reads them; `null` clears.
-    fields: dict[int, Any] | UnsetType = UNSET
+    # Custom-field values, typed as a task's `fields` reads them; `null` clears. A key is a
+    # field's id or its name as the task's `field_ids` shows it, and a select's value an
+    # option's id or its label. Keys are strings, as JSON's are, so a name can be one.
+    fields: dict[str, Any] | UnsetType = UNSET
 
 
 class ProjectChanges(Struct, forbid_unknown_fields=True):
@@ -65,6 +67,25 @@ class NewHome(Struct, forbid_unknown_fields=True):
 class NewLink(Struct, forbid_unknown_fields=True):
     url: str
     name: str | None = None
+
+
+class NewColumn(Struct, forbid_unknown_fields=True):
+    field_id: int
+
+
+class NewOption(Struct, forbid_unknown_fields=True):
+    label: str
+    colour: str | None = None  # one of the twelve; else the next round the wheel
+
+
+class NewField(Struct, forbid_unknown_fields=True):
+    project_id: int  # every field is made on a project, as its last column
+    name: str
+    type: str
+    # A select's options in order, each a label or {label, colour}.
+    options: list[str | NewOption] = []
+    precision: int | None = None  # a number's decimal places
+    unit: str | None = None  # a number's unit
 
 
 class AttachmentChanges(Struct, forbid_unknown_fields=True):
@@ -191,6 +212,24 @@ class TaskDetail(Task):
     subtasks: list[Subtask] = []
     people: list[TaskPerson] = []
     comments: list[Comment] = []
+
+
+class FieldOption(Struct):
+    id: int
+    label: str
+    colour: str
+
+
+class CustomField(Struct):
+    """A field of the shared library: a number's places and unit (`unit` null when it has
+    none), null for every other type; a select's live options in order, `[]` for the rest."""
+
+    id: int
+    name: str
+    type: str  # text, number, date, datetime, single_select, multi_select, person
+    precision: int | None
+    unit: str | None
+    options: list[FieldOption]
 
 
 class Provider(Struct):
