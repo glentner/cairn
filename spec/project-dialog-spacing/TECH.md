@@ -3,15 +3,15 @@ slug: project-dialog-spacing
 title: The project dialog's labels sit clear of their controls
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/project-dialog-spacing
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: The visibility label above its pill, and Colour's gap from the stack
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -93,21 +93,21 @@ code+state commit.
 and "Colour" has the dialog's field gap above it, in both themes and both widths; Settings'
 theme switch renders as on the base.
 
-- [ ] Run `verify/dialog_layout.py` on the unchanged tree first and keep its log under
+- [x] Run `verify/dialog_layout.py` on the unchanged tree first and keep its log under
       `.local/`: every `label` and `colour` case is red for PLAN § 2's reasons (the legend's top
       equals the pill's top, the pill is the fieldset; the gap above Colour is 0 against 12), and
       every `theme` case is ok.
-- [ ] `src/cairn/web/templates/projects/form.html`: the visibility fieldset becomes
+- [x] `src/cairn/web/templates/projects/form.html`: the visibility fieldset becomes
       `fieldset.field` with its legend, then a `div.segmented` holding the two radio labels
       unchanged (PLAN § 2, change 1).
-- [ ] `src/cairn/web/static/css/cairn.css`: `.dialog fieldset` resets `margin-inline` only, with
+- [x] `src/cairn/web/static/css/cairn.css`: `.dialog fieldset` resets `margin-inline` only, with
       a one-line comment saying the gap above comes from the form; delete `.segmented legend`
       (PLAN § 2, change 2). Leave `.theme-switch`, `.swatches` and `account/theme_form.html` as
       they are.
-- [ ] No spec ids in the lines added under `src/` (`AGENTS.md` § Conventions).
-- [ ] Docs: none change (PLAN § 3). Goldens: none change; if `tests/test_row_html.py` goes red,
+- [x] No spec ids in the lines added under `src/` (`AGENTS.md` § Conventions).
+- [x] Docs: none change (PLAN § 3). Goldens: none change; if `tests/test_row_html.py` goes red,
       stop, since the change has reached rendering it shouldn't.
-- [ ] Deferral ledger (last phase): walk this phase's body and the build commit body for "do not
+- [x] Deferral ledger (last phase): walk this phase's body and the build commit body for "do not
       fix here", "known limitation", "left as a follow-up" and like phrases, and confirm each has
       an `issues/{slug}.md` seed and a `ROADMAP.md` entry. None is expected.
 - [ ] **Human check (no gate sees it), open for the maintainer:** look at the dark-theme desktop
