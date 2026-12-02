@@ -3,7 +3,7 @@ slug: rate-limit-blocked-unused
 title: Drop the limiter's unused blocked()
 kind: refactor
 appetite: small
-status: in_review
+status: done
 branch: refactor/rate-limit-blocked-unused
 base: main
 current_phase: done
