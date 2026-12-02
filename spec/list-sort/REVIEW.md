@@ -151,3 +151,50 @@ None. No finding cites a high-blast-radius path. The migration and `mcp.py` carr
 ## Human-gate triggers (cycle 2)
 
 None. F5 and F6 cite a template and CSS. F7 and F8 cite tests and a route that isn't on the list.
+
+## Review cycle 3 — changes-requested (2026-12-01)
+
+- **Reviewed commit:** 50f027b · **Mode:** scoped to F5–F8's remediation, by a fresh reviewer,
+  under the maintainer's instruction to pace for session limits.
+- **F5–F8 are closed.**
+  - F7 and F8: the four mutants are killed against the full suite (434 tests).
+  - F5: real clicks and taps at 1440, 1024 and 800 px for both viewers post their own column's sort
+    (11 of 11), and a pixel sweep finds no cross-column points.
+  - F6: 30 of 30 arrows sit inside the menu, and the menu never scrolls sideways.
+  - The smoke's new checks go red when the old CSS is planted.
+- **Gate:** green, with the 14-step smoke passing.
+
+### [MEDIUM/CONFIRMED] N1: pickers near the window's right edge now hug the edge and creep on scroll
+
+- **Where:** `src/cairn/web/static/css/cairn.css:1233` (`.picker { grid-template-columns:
+  minmax(0, 1fr) }`) with `src/cairn/web/static/js/cairn.js:200-227` (`place()` and its scroll
+  listener).
+- **Failure scenario:** a single-select or person picker opened from the list's last column, with
+  options wider than about 208 px. It opens 216 px wide with no gap to the edge. Each scroll event
+  moves it 8 px left and widens it. On base it was 262 px wide with an 8 px gap.
+- **Cause:** the menu's minimum content width is now 0, so its width follows the space left of
+  its current `left`.
+- **Routing (the class):** every picker keeps its intrinsic width and its 8 px edge gap wherever
+  it opens. Repeated `place()` calls are idempotent: the same position and width on every scroll.
+  Labels still truncate within the menu's max width. The fix must not reopen F6. Pin it in the
+  smoke: open a select and a person picker from the last column at 1440 and 1024 px, assert the
+  gap and width, scroll several times, and assert nothing moved.
+
+### [LOW/CONFIRMED] N2: the 44 px touch width on sort heads is unpinned for short names
+
+- **Where:** `cairn.css:2071` (`.list__sort { min-width: 44px }`). Removing it passes the
+  smoke and the suite, yet a tap on a one-letter number head ("I") then posts the next column's
+  sort.
+- **Routing:** extend step 14's head checks to short names (1–4 characters, of each alignment)
+  with touch, at 1440, 1024 and 800 px.
+
+### [Cosmetic] N3: under touch, a short number name sits at the start of its 44 px button
+
+- **Where:** `cairn.css:2071`.
+- **Routing:** keep a number head's name at its column's end under touch too.
+
+## Human gate (cycle 3)
+
+Cycle 3 is the last before escalation. The foreman is running one more remediation round now so
+the fix is ready. Shipping after it needs the maintainer's ruling in the morning: a scoped
+verification, or a fourth review.

@@ -3,7 +3,7 @@ slug: list-sort
 title: Sort the list, and remember each person's view
 kind: feature
 appetite: big
-status: in_review
+status: blocked
 branch: feature/list-sort
 base: main
 current_phase: done
@@ -59,10 +59,10 @@ phases:
   hill: uphill
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''sorting'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
-  last_reviewed_commit: 7066d17
+  last_reviewed_commit: 50f027b
   verdict: changes-requested
-  blocked_reason: F5 long number head steals clicks; F6 chooser buttons outside menu; F7 start/completed/created unpinned; F8 403 order unpinned
-  cycle: 2
+  blocked_reason: N1 picker edge creep; N2 short-name touch pin; N3 cosmetic
+  cycle: 3
 ---
 
 # TECH.md — Sort the list, and remember each person's view
