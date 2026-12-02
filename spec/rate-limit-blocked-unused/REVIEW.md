@@ -55,3 +55,16 @@ The unlocked-`allow()` survivor predates this diff and has no seed. File one,
 ## Human-gate triggers
 
 None. F1 cites a test docstring.
+
+## Review cycle 2 — approved (2026-12-01)
+
+- **Reviewed commit:** 86bd7d7 · **Mode:** a foreman verification scoped to F1, under the
+  maintainer's instruction to pace for session limits. The remediation changes no code:
+  `git diff 624c7b2 86bd7d7 -- src` is empty. It changes only `tests/test_form_limits.py`'s module
+  docstring, plus a new seed with its ROADMAP entry. So the cycle-1 evidence (HTTP parity,
+  syntax-tree equality, the mutant sweep) still holds unchanged.
+- **F1 is closed.** The docstring now claims only what the file pins, and points `/mcp`'s numbers
+  to `issues/mcp-limit-literal-coverage.md`.
+- **The observation is filed:** `issues/rate-limit-lock-unpinned.md`.
+- **Gate:** the builder's run on 86bd7d7 exited 0, with 619 tests, the smoke at 13 of 13, and all
+  five `limiter-unchanged.py` modes ok.

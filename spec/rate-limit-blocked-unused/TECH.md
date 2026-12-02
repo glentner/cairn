@@ -23,10 +23,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run --no-project python -I spec/rate-limit-blocked-unused/verify/limiter-unchanged.py all
 review:
-  last_reviewed_commit: 624c7b2
-  verdict: changes-requested
-  blocked_reason: F1 test docstring overstates /mcp coverage
-  cycle: 1
+  last_reviewed_commit: 86bd7d7
+  verdict: approved
+  blocked_reason: ''
+  cycle: 2
 ---
 
 # TECH.md — Drop the limiter's unused blocked()
