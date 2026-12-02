@@ -32,4 +32,7 @@ An admin, or whoever the rule names, archives a field: it leaves the library's p
 
 - Needs an additive migration (`field.archived_at`), like options' in `002_option_archive.sql`.
 - Who may archive a shared field is a question for shaping.
+- Log it: every change to the library writes a `field_activity` entry
+  (`spec/field-library-activity/` R1), and that GOAL's Non-goals leave archiving a field to
+  whoever adds it, to log under its R1.
 - Found by: the spike's end report (2026-11-30)

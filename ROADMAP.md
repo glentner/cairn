@@ -2,7 +2,8 @@
 
 Cairn 0.1.0 is the spike: built in one day on 2026-11-30 from the design frozen at
 [`spec/spike-0.1.0/DESIGN.md`](spec/spike-0.1.0/DESIGN.md), its §5 smoke green in Chromium, and in
-use by its first team, a conference's organisers, on one server. What follows is what the spike left open.
+use by its first team, a conference's organisers, on one server. What follows is what is left:
+what the spike left open, and what its first team has asked for since.
 
 This is a **forward-looking index, not an implementation plan.** Each entry states a problem and
 the intention behind solving it; the *how* belongs to the plan step. The load-bearing rules live in
@@ -16,7 +17,74 @@ and are listed under *Settled questions*).
 
 ## Part I: now
 
-Gaps in what 0.1.0 already does.
+In order, top first. The first seven are the maintainer's order of 2026-12-02; after them come
+gaps in what Cairn already does.
+
+### Space the project dialog's labels
+
+*Appetite: small*
+
+In the new-project and settings dialog, "Who can see it" sits on its switch's background and
+"Colour" crowds the emoji box. Each label should sit above its control with the dialog's usual gap.
+
+**Seed:** [`issues/project-dialog-spacing.md`](issues/project-dialog-spacing.md)
+
+### Let the list scroll sideways, with columns sized to their content
+
+*Appetite: small*
+
+When a project's columns need more room than the screen has, the list scrolls sideways with the
+task column pinned. Each column starts as wide as its longest label, up to a cap. Phones are
+unchanged.
+
+**Seed:** [`issues/list-wide-columns.md`](issues/list-wide-columns.md)
+
+### Drag list columns to the width you want
+
+*Appetite: big*
+
+Drag a column name's edge to set its width. Widths are kept like sort and group-by: a project
+default that editors set, and each person's own, which follows them from device to device.
+
+**Seed:** [`issues/list-column-widths.md`](issues/list-column-widths.md)
+
+### Redraw the list after an edit, instead of routing rows by hand
+
+*Appetite: medium*
+
+An edit's answer redraws the region the person is looking at, with the same code that draws the
+page, and morphs it in. What you see after an edit is what a reload would show. This retires
+hand-routed row updates and their console errors before dependencies and milestones put one
+task in several places.
+
+**Seed:** [`issues/list-region-refresh.md`](issues/list-region-refresh.md)
+
+### Tasks that block other tasks
+
+*Appetite: big*
+
+A team's work has an order, and Cairn has no way to say so. Each task names the tasks it waits on,
+and its pane shows what blocks it and what it blocks, with each one's state.
+
+**Seed:** [`issues/task-dependencies.md`](issues/task-dependencies.md)
+
+### Milestones: the bookends of a project's plan
+
+*Waits on: task dependencies · Appetite: big*
+
+A plan's gates can only be written as ordinary tasks. A milestone is drawn as a diamond, is reached
+when the work that leads to it is done, and shows how much of that work is.
+
+**Seed:** [`issues/milestones.md`](issues/milestones.md)
+
+### Keep attachments and backup copies in object storage
+
+*Appetite: big*
+
+Optional S3-compatible storage. With a bucket, attachments live there and each good backup is also
+copied there, so rotated-out backups survive; without one, nothing changes.
+
+**Seed:** [`issues/object-storage.md`](issues/object-storage.md)
 
 ### Run the smoke in WebKit, and check touch and the iPhone install
 
@@ -25,31 +93,6 @@ Gaps in what 0.1.0 already does.
 Only Chromium has run the smoke; touch reorder and the home-screen install have never been tried.
 
 **Seed:** [`issues/safari-and-touch.md`](issues/safari-and-touch.md)
-
-### Log changes to the shared field library
-
-*Appetite: small*
-
-Renaming a field or its options changes every project that shows it, with no record of who did it.
-
-**Seed:** [`issues/field-library-activity.md`](issues/field-library-activity.md)
-
-### Custom fields through the MCP and `/api/v1`
-
-*Appetite: big*
-
-A model can make tasks over the MCP but can't create a field, show it on a project, list fields,
-or set a task's values.
-
-**Seed:** [`issues/mcp-field-tools.md`](issues/mcp-field-tools.md)
-
-### Settle editing rights before rendering
-
-*Appetite: small*
-
-Templates ask the editing rule per row, each a SQLite read during render. Ask once per page.
-
-**Seed:** [`issues/rights-before-render.md`](issues/rights-before-render.md)
 
 ### Settle the pane's editing rights before rendering
 
@@ -61,14 +104,14 @@ template.
 
 **Seed:** [`issues/pane-rights-before-render.md`](issues/pane-rights-before-render.md)
 
-### Pin that the token exchange has no per-key-id limit, at any size
+### The token-limit guard sees state on slotted objects
 
 *Appetite: small*
 
-The suite rules out a per-key-id limit at the exchange only up to the number of wrong tries it
-sends; one sized above twenty would pass unnoticed.
+A count kept on a `slots=True` object of Cairn's own class has no `__dict__`, so the in-memory
+guard doesn't walk into it.
 
-**Seed:** [`issues/token-exchange-key-id-limit-coverage.md`](issues/token-exchange-key-id-limit-coverage.md)
+**Seed:** [`issues/token-limit-walk-slots.md`](issues/token-limit-walk-slots.md)
 
 ### Pin `/mcp`'s limit by its stated numbers
 
@@ -88,22 +131,6 @@ go unnoticed; without it, a burst could get one try past a limit.
 
 **Seed:** [`issues/rate-limit-lock-unpinned.md`](issues/rate-limit-lock-unpinned.md)
 
-### Drop the limiter's unused `blocked()`
-
-*Appetite: small*
-
-`RateLimit.blocked()` has no callers, and its docstring describes `/mcp` as it no longer works.
-
-**Seed:** [`issues/rate-limit-blocked-unused.md`](issues/rate-limit-blocked-unused.md)
-
-### Let a number field's unit be cleared
-
-*Appetite: small*
-
-Emptying a number field's unit in its dialog saves nothing: the old unit stays, with no error.
-
-**Seed:** [`issues/field-unit-clear.md`](issues/field-unit-clear.md)
-
 ### Key every same-named field the same way in `field_ids`
 
 *Appetite: small*
@@ -112,14 +139,6 @@ A task showing two fields of one name lists the first by its bare name, which wr
 ambiguous. Key them all as `Name #<id>`.
 
 **Seed:** [`issues/field-ids-shared-names.md`](issues/field-ids-shared-names.md)
-
-### A custom field that holds a team
-
-*Appetite: big*
-
-A field type `team` beside `person`: one team, shown as its pill, apart from the owning team.
-
-**Seed:** [`issues/team-field.md`](issues/team-field.md) · *status: adopted:team-field*
 
 ### Keep the backup taken before a migration
 
@@ -140,42 +159,6 @@ ids still answer 500 where they should refuse it.
 
 **Seed:** [`issues/field-value-id-parse.md`](issues/field-value-id-parse.md)
 
-### Sort the list, and remember each person's view
-
-*Appetite: big*
-
-The list shows only its dragged order. Sort it by due date or any field, per view, with a
-project default its editors set and a per-person choice kept on the server.
-
-**Seed:** [`issues/list-sort.md`](issues/list-sort.md)
-
-### Groups inside sections, as collapsible swim lanes
-
-*Appetite: big*
-
-A section can't be split by who does the work, which team owns it, or a stage field, and folded
-sections live only in one browser.
-
-**Seed:** [`issues/section-groups.md`](issues/section-groups.md)
-
-### Group a list by a team field
-
-*Appetite: small*
-
-A team column can't be a list's grouping yet: the team field type and grouping land in separate
-cycles, and the second of them adds it.
-
-**Seed:** [`issues/group-by-team-field.md`](issues/group-by-team-field.md)
-
-### Subtasks that expand in the list
-
-*Appetite: big*
-
-A task's subtasks can be seen and changed only one at a time in the pane; expand them in place as
-full, editable rows.
-
-**Seed:** [`issues/subtask-rows.md`](issues/subtask-rows.md)
-
 ### Keep the list's URL when a row is edited in place
 
 *Appetite: small*
@@ -185,17 +168,6 @@ of the list.
 
 **Seed:** [`issues/row-controls-push-url.md`](issues/row-controls-push-url.md)
 
-### Redraw the list after an edit, instead of routing rows by hand
-
-*Appetite: medium*
-
-An edit's answer redraws the region the person is looking at, with the same code that draws the
-page, and morphs it in. What you see after an edit is what a reload would show. This retires
-hand-routed row updates and their console errors before dependencies and milestones put one
-task in several places.
-
-**Seed:** [`issues/list-region-refresh.md`](issues/list-region-refresh.md)
-
 ### A time budget for every search
 
 *Appetite: small*
@@ -204,6 +176,24 @@ A few queries of common words still pass search's 200 ms bound, and each review 
 one. A search past its budget stops and answers what it has, marked incomplete.
 
 **Seed:** [`issues/search-time-budget.md`](issues/search-time-budget.md)
+
+### Keep the "Add a field" button's touch target to itself
+
+*Appetite: small*
+
+By touch the head's "+" grows to 44 px in a 28 px track and fills the gap where the last column's
+menu ring already reaches, so a tap on its edge can open that menu instead.
+
+**Seed:** [`issues/add-field-touch-target.md`](issues/add-field-touch-target.md)
+
+### End a long team name in an ellipsis
+
+*Appetite: small*
+
+A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are flex boxes, which
+`text-overflow` ignores. Other pills may share it.
+
+**Seed:** [`issues/team-pill-ellipsis.md`](issues/team-pill-ellipsis.md)
 
 ## Part II: next
 
@@ -229,7 +219,8 @@ Options can be archived, fields can't; the shared library only grows.
 
 *Appetite: small*
 
-`j`/`k`, `x`, `n`: the design's stretch keys.
+The design's keys work (`j`/`k`, `x`, `n`, Enter, Esc), but nothing shows them, and only `j`, `k`
+and Esc are pinned by a browser test. Subtask rows and folds have no keys yet.
 
 **Seed:** [`issues/keyboard-shortcuts.md`](issues/keyboard-shortcuts.md)
 
@@ -250,22 +241,6 @@ The mark's stones are generated; study 2 asks for a human redraw before Cairn is
 **Seed:** [`issues/designer-redraw.md`](issues/designer-redraw.md)
 
 ## Part III: later
-
-### Copy backups off the server
-
-*Appetite: big*
-
-Backups share the database's disk. Send each good one, with its attachment bytes, somewhere else.
-
-**Seed:** [`issues/off-server-backups.md`](issues/off-server-backups.md)
-
-### Search everything: the index, `/api/v1` and the MCP
-
-*Appetite: big*
-
-FTS5 over titles and notes, filtered by the visibility rule.
-
-**Seed:** [`issues/search.md`](issues/search.md)
 
 ### A search palette, and a page for each person
 
@@ -302,6 +277,49 @@ Search ignores only the accents of Latin script, the ones its index folds: `σι
 "Σίσυφος". Folding every script's marks needs a different tokenizer and a rebuilt index.
 
 **Seed:** [`issues/search-non-latin-accents.md`](issues/search-non-latin-accents.md)
+
+## Part IV: not scheduled
+
+Views and tools the maintainer named on 2026-12-02, to build once the work above has landed.
+Not yet ordered.
+
+### A board view of a project, beside the list
+
+*Appetite: big*
+
+Some people plan in columns. A Board view beside the list lays out a card per task by section or by
+a column's values, and dragging a card to another column sets that value.
+
+**Seed:** [`issues/board-view.md`](issues/board-view.md)
+
+### A graph view to wire dependencies and plan dates
+
+*Waits on: task dependencies and milestones · Appetite: big*
+
+A list shows a plan's shape one task at a time. A Graph view lays tasks and milestones out along
+time; drawing an arrow adds a dependency, and dragging a node moves its due date.
+
+**Seed:** [`issues/graph-view.md`](issues/graph-view.md)
+
+### A spike: `cairn-tui`, Cairn in the terminal
+
+*Appetite: big*
+
+People who work in a terminal, often over SSH, have to leave it to work their tasks. A Textual app
+over `/api/v1` does as much of the web interface as text can, and its report says what a real cycle
+would take.
+
+**Seed:** [`issues/cairn-tui.md`](issues/cairn-tui.md)
+
+### A spike: `cairn` becomes the API client, the server's tool `cairn-server`
+
+*Appetite: big*
+
+Scripting your own work against a Cairn server means `curl` and JSON by hand. `cairn` becomes a
+client for `/api/v1`, and today's admin tool is renamed, a break for operators that shaping
+settles.
+
+**Seed:** [`issues/cli-api-client.md`](issues/cli-api-client.md)
 
 ## Settled questions
 
