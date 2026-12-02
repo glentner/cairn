@@ -45,7 +45,7 @@ The suite fails whenever `/mcp` would count tries differently from what `docs/mc
 
 ## Notes
 
-- Related: `issues/token-exchange-key-id-limit-coverage.md` (the exchange's per-key-id case);
+- Related: `spec/token-exchange-key-id-limit-coverage/` (the exchange's per-key-id case);
   `spec/rate-limit-blocked-unused/` (where this was found).
 - § Invariants 4 and 7 govern; the seed adds tests only.
 - Found by: `rate-limit-blocked-unused` plan, research brief 01 (2026-12-01).

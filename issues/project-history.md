@@ -30,5 +30,10 @@ A project editor or admin opens a project's history from its header and sees eve
 
 ## Notes
 
-- Related: `field-library-activity.md`.
+- The shared field library's changes are logged too, apart from a project's
+  (`field_activity`, `cairn.db.activity.of_field`). Showing them "where a project's history is"
+  was left to this seed by `field-library-activity` (its GOAL's Non-goals) and `mcp-field-tools`
+  (the same). Shaping decides where: on each project that shows the field, or a library history
+  of its own.
+- Related: `spec/field-library-activity/` (the library's log).
 - Found by: the spike's end report (2026-11-30)
