@@ -204,6 +204,7 @@ FIELD_KEYS: dict[str, Callable[[sqlite3.Connection, Field], Callable[[Value | No
     "person": lambda conn, fld: (
         lambda v: _folded(v.person["display_name"]) if v and v.person else None
     ),
+    "team": lambda conn, fld: lambda v: _folded(v.team["name"]) if v and v.team else None,
 }
 
 

@@ -82,6 +82,7 @@ VALUES_BY_TYPE = {
     "single_select": ["X", "Y", "Z"],
     "multi_select": [["X"], ["X", "Y"], ["Y"]],
     "person": ["Ada", "Bo", "Cy"],
+    "team": ["Alpha", "beta", "Gamma"],
 }
 
 
@@ -99,6 +100,7 @@ def ranked(client, db, people, bo_api):
         cy = person(conn, "cy", "Cy Example")
         who = {"Ada": ada.id, "Bo": bo.id, "Cy": cy}
         squads = [teams.create(conn, name=n, colour="lilac") for n in ("Alpha", "beta", "Gamma")]
+        squad = dict(zip(("Alpha", "beta", "Gamma"), squads, strict=True))
         sorts = []
         for kind in fields.TYPES:
             values = VALUES_BY_TYPE[kind]  # a new field type needs its values here, and an order
@@ -113,6 +115,8 @@ def ranked(client, db, people, bo_api):
                     value = ",".join(str(options[x]) for x in value)
                 elif kind == "person":
                     value = str(who[value])
+                elif kind == "team":
+                    value = str(squad[value])
                 fields.set_value(conn, task, fld, value)
             sorts.append(f"field:{field_id}")
         for i, task in enumerate((a, b, c)):
@@ -202,6 +206,7 @@ SPREAD = {
     "single_select": (3, 0, 1, 4, 2),
     "multi_select": (0, 3, 4, 1, 2),
     "person": (3, 4, 0, 2, 1),
+    "team field": (0, 1, 2, 4, 3),
 }
 SPREAD_CREATED_DESC = (4, 3, 2, 1, 0)
 MADE_AT = ("09:00:00", "09:00:07", "09:00:07", "09:01:00", "09:02:00")
@@ -223,6 +228,7 @@ SPREAD_VALUES = {
     "single_select": [["V"], ["W"], ["X"], ["Y"], ["Z"]],
     "multi_select": [["V"], ["V", "W"], ["W"], ["W", "X"], ["Y"]],
     "person": list(SPREAD_PEOPLE),
+    "team": list(SPREAD_TEAMS),
 }
 
 
@@ -244,6 +250,7 @@ def spread(client, db, people, bo_api):
         squads = [teams.create(conn, name=n, colour="lilac") for n in SPREAD_TEAMS]
         sorts = {key: key for key in BUILT_IN}
         for kind in fields.TYPES:
+            key = f"{kind} field" if kind in BUILT_IN else kind  # a team field beside the team
             values = SPREAD_VALUES[kind]  # a new field type needs five values here, and an order
             field_id = fields.create(conn, name=f"F {kind}", type=kind, created_by=ada.id)
             fields.add_column(conn, project, field_id)
@@ -252,13 +259,15 @@ def spread(client, db, people, bo_api):
             if kind in fields.SELECTS:
                 options = {x: fields.add_option(conn, field_id, x, "mint") for x in "VWXYZ"}
             for i, task in enumerate(made):
-                value = values[rank(kind, i)]
+                value = values[rank(key, i)]
                 if kind in fields.SELECTS:
                     value = ",".join(str(options[x]) for x in value)
                 elif kind == "person":
                     value = str(folk[SPREAD_PEOPLE.index(value)])
+                elif kind == "team":
+                    value = str(squads[SPREAD_TEAMS.index(value)])
                 fields.set_value(conn, task, fld, value)
-            sorts[kind] = f"field:{field_id}"
+            sorts[key] = f"field:{field_id}"
         for i, task in enumerate(made):
             tasks.update(
                 conn,
