@@ -3,9 +3,9 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** 698de81  ·  **Base:** main (fe476d5)  ·  **Date:** 2026-12-02
-- **Verdict:** changes-requested
-- **Cycle:** 2 of ≤3 (cycle 1 at 9d57dbb, below)
+- **Reviewed commit:** 09d487f  ·  **Base:** main (fe476d5)  ·  **Date:** 2026-12-02
+- **Verdict:** approved
+- **Cycle:** 3 of ≤3 (cycle 1 at 9d57dbb, cycle 2 at 698de81, below)
 
 ## Verification run
 
@@ -68,3 +68,28 @@ The evidence is in `.local/review2/`.
 - **Origin:** this predates the remediation. Cycle 1's suite already let `buckets:W/E:1000000` through.
 - **In scope:** R2, as amended, names the places ("a `cairn` module or the app") and leaves out only closures, class attributes, framework stores and tables.
 - **Routing (the class):** a counter held anywhere in those places is seen whatever the container's shape. Record list values by index (lists only, so a deque of timestamps doesn't raise a false alarm). The reviewer's `probe_list_values.py` and `run_sketch.py` show this kills `buckets` and `appbuckets` while the clean tree stays green. Add both as gate plants.
+
+## Review cycle 3 (scoped): 09d487f, approved
+
+The evidence is in `.local/review3/`.
+
+**Closed:**
+- **N1:** every cycle-2 shape is red: 63 of 63, across 7 shapes, 3 modes and 3 sizes.
+- **No regressions:** no shape that was red has turned green.
+
+**The widened walk** records lists, tuples, bytearrays, arrays and fixed-length deques by position.
+- **No false alarms:** 25 clean runs passed in a row. A growing `RateLimit` deque is still walked as a
+  collection.
+- **New shapes:** 118 of 138 are killed, including `Counter`, `TTLCache`, a frozen dataclass, a
+  `RateLimit` on `app.state` and arrays.
+- **Positive controls:** all 69 refuse the owner.
+
+**Gate:** `gate.sh full` exits 0. That is 442 tests, a 13-step smoke, all plants red, and R5 at
+1.09 s against a 5 s budget.
+
+**Observation (LOW, seeded, not blocking):** a counts dict on a `slots=True` object of Cairn's own
+class has no `__dict__`, so the walk doesn't enter it.
+- **Why it doesn't block:** Cairn uses slots nowhere, and objects of its own classes in its own
+  style (frozen dataclasses) are killed 9 of 9. It sits one layer deeper in a class the guard
+  already pins.
+- **Where it went:** `issues/token-limit-walk-slots.md`.
