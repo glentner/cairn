@@ -3,7 +3,7 @@ slug: site-identity
 title: Name and colour each Cairn site, so installed copies can be told apart
 kind: feature
 appetite: small
-status: in_review
+status: done
 branch: feature/site-identity
 base: main
 current_phase: done
