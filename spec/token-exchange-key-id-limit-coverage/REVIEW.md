@@ -92,4 +92,4 @@ class has no `__dict__`, so the walk doesn't enter it.
 - **Why it doesn't block:** Cairn uses slots nowhere, and objects of its own classes in its own
   style (frozen dataclasses) are killed 9 of 9. It sits one layer deeper in a class the guard
   already pins.
-- **Where it went:** `issues/token-limit-walk-slots.md`.
+- **Where it goes:** seeded as `issues/token-limit-walk-slots.md` in the roadmap PR that follows, because this cycle's gate keeps its diff to tests, spec, its own seed and ROADMAP's existing entry.

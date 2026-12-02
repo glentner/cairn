@@ -88,15 +88,6 @@ go unnoticed; without it, a burst could get one try past a limit.
 
 **Seed:** [`issues/rate-limit-lock-unpinned.md`](issues/rate-limit-lock-unpinned.md)
 
-### The token-limit guard sees state on slotted objects
-
-*Appetite: small*
-
-A count kept on a `slots=True` object of Cairn's own class has no `__dict__`, so the in-memory
-guard doesn't walk into it.
-
-**Seed:** [`issues/token-limit-walk-slots.md`](issues/token-limit-walk-slots.md)
-
 ### Drop the limiter's unused `blocked()`
 
 *Appetite: small*
