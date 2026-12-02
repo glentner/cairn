@@ -170,3 +170,21 @@ diff also closes F1). It verifies the fix by re-running `probe_alt.sh` on the ne
 and `tests/test_deploy_unit.py`, then records a ruled approval. This needs the foreman's ruling
 or Geoffrey's approval. `set_phase.py` has no `--ruled` flag yet, so an approval recorded now
 also counts a review cycle. The other route is a `code cairn build` round on R2's text.
+
+## Cycle 2 — foreman ruling and spot fix
+
+- **Ruling:** the foreman applied code-review Step 6's LOW-only exception: F2's diff and
+  DESIGN-1's diff as one spot fix, no build round. DESIGN-1 closes F1 by construction.
+- **Fix:** `9a504e5` (`[docs] Build deploy-systemd R1`), `docs/deploy.md` only. The install recipe
+  is gone; the bullet keeps that the interpreter must live outside `/home` and `/root`. The
+  `cairn()` function is replaced by a shell opened as `cairn` with the environment file loaded and
+  the venv on `PATH`; the real restore's `systemctl stop`/`start` run from the operator's own shell.
+  A sweep outside `spec/` finds no `cairn()`, `sh -ac` or `UV_PYTHON_INSTALL_DIR` left.
+- **Verified:** `probe_alt.sh` re-run under sh, bash, zsh and dash, with both env files (8 runs):
+  the drill line got `/tmp/drill` 8 times, and no later line did. The doc's own block, extracted
+  from the new text with the paths pointed at the reviewer's stub, gave the same result in all 8
+  runs (`.local/r1/doc_block.log`). `ruff check` and `ruff format --check` exit 0;
+  `tests/test_deploy_unit.py` exit 0, 2 tests, `.s` (the same systemd-analyze skip as cycle 1);
+  full `pytest` exit 0, 4930 tests, 1 skipped, 152 s. P1's static gate steps exit 0.
+- **Verdict:** approved on `9a504e5`. `set_phase.py` has no `--ruled` flag, so recording it
+  counts review cycle 2.
