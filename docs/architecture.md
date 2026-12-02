@@ -15,7 +15,7 @@ src/cairn/
 │   │                   and grouping.py, its lanes inside each section
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
 │   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts
-│   └── migrations/     001_initial.sql holds the whole schema and its conventions; 008 the search
+│   └── migrations/     001_initial.sql holds the whole schema and its conventions; 009 the search
 │                       index (FTS5) and the triggers that keep it current
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
 ├── backup.py           VACUUM INTO, quick_check, the blob check, retention, the scheduler
