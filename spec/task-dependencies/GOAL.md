@@ -132,6 +132,15 @@ project's list with a marked row, at desktop and phone widths, light and dark.
     region, morph it in); R5 states only what the page shows.
 - **Size:** nine R-IDs, at the size breaker's edge. — **A:** accepted as one cycle, R8 kept.
   (resolved 2026-12-02, foreman's ruling at GOAL sign-off)
+- **Q3:** Does R5's mark reach the person page (`templates/people/person.html`, opened from the
+  search palette), which draws task rows but landed after this GOAL was anchored? — **A:** yes.
+  It draws task rows, so it is one of the places "wherever task rows are drawn" names, beside a
+  project's list, its subtask rows, a team's page and My Tasks. (resolved 2026-12-02, foreman's
+  note at plan)
+- **Q4:** `list-region-refresh` is signed off but not yet on `main` (Related materials says the
+  plan stops). — **A:** the plan is written against its signed-off PLAN and TECH; this cycle's
+  build starts only once it is on `main`, and rebases onto it first. (resolved 2026-12-02,
+  foreman's note at plan)
 
 ## Related materials
 
@@ -140,7 +149,8 @@ project's list with a marked row, at desktop and phone widths, light and dark.
   what this cycle stores and shows.
 - Lands first: `issues/list-region-refresh.md` (redraw the list region and morph it in), which
   runs after `list-wide-columns` and before `list-column-widths`. R5 relies on it. If it has not
-  landed on `main` when this cycle's plan starts, the plan stops and says so.
+  landed on `main` when this cycle's plan starts, the plan stops and says so (superseded by Q4:
+  the build, not the plan, waits for it).
 - Design: `spec/spike-0.1.0/DESIGN.md` → Visibility (B8), Editing (B19), B18.
 - § Invariants 1, 2, 3, 7 and 8 in `AGENTS.md`. The change likely touches high-blast-radius paths
   (a migration, `src/cairn/db/visibility.py` or `editing.py` reads, `src/cairn/web/mcp.py`), so
