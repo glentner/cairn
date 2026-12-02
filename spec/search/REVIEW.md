@@ -3,9 +3,95 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
+- **Reviewed commit:** ece0de7  ·  **Base:** main (e2b054b)  ·  **Date:** 2026-12-02
+- **Verdict:** changes-requested
+- **Cycle:** 2 of ≤3, scoped (cycle 1 at ad63102, below)
+
+## Review cycle 2
+
+Scoped to cycle 1's findings, the remediation (bcafcf2) and the rebase fit onto main (4401028,
+ece0de7). The evidence is in the worktree's gitignored `.local/review2/`.
+
+- **Gate:** green. ruff passes; pytest runs 859 tests with no failures. The smoke was not re-run,
+  because no mutant touches the browser path; it passed on this head in the foreman's gate.
+- **Fixed in the class:** F3 (no non-admin answer carries an email, whichever field matched, on the
+  route and the MCP), F4 ("cafe" finds "Café" in all five kinds), F5 (no real person in the diff),
+  and both lows (`_snapshot`, an empty `kind=`).
+- **The rebase fit's data path:** a populated version-8 database takes a `pre-v9` backup, applies
+  009 alone and keeps every earlier object and row. `pending()` and the `_search.sql` lookup still
+  find it with a made-up 010 present. All four upgrade tests (006–009) pin their own version.
+- **Mutants:** cycle 1's 67 all apply on this head, and all are killed but one equivalent
+  (`trg-team-description-unwatched`: `teams.update` always sets `name` too). Of 17 new mutants, two
+  survive: findings G1 and G5.
+
+### Requirement → evidence
+
+| Item | Status |
+|------|--------|
+| F1 (Q10's cap is exact) | ✅ for plain words; ❌ in the class: G1, G5 |
+| R2 (every word, every kind) | ❌ G2, on an edge path (predates the remediation) |
+| F3, F4, F5, the two lows | ✅ |
+| Rebase fit | ✅ data; ❌ G3, G4 in the files |
+
+### Findings
+
+#### [MEDIUM/CONFIRMED] G1: a 9th distinct word is searched when it extends one of the first eight
+
+- **Where:** `src/cairn/db/search.py:64-73`, `words()`. Words another word starts ("implied") are
+  dropped across the whole query before the cap, so a later word moves into the first eight.
+- **Failure scenario:** `b c d e f g h i budge` searches `c d e f g h i budge`, where Q10 says
+  `b`…`i`. On a real server, through `/api/v1` and the MCP, it finds only the task holding "Budge".
+  The mutant `implied = set()` survives, and its output is Q10's reading. `docs/api.md:174-175`
+  describes the code's rule.
+- **Routing (the class):** the first eight distinct words are chosen before anything else is
+  dropped; an implied word is dropped only among those eight. Pin the 9th-word-extends case.
+
+#### [MEDIUM/CONFIRMED] G2: a word can be dropped where Python's fold and the index's disagree
+
+- **Where:** `src/cairn/db/search.py:65-71`. Repeats and implied words are decided by `fold()`
+  (NFKD plus casefold); the index folds with unicode61, which keeps `ß` and non-Latin accents.
+- **Failure scenario:** `strass` finds nothing, yet `strass straße` finds "Straße repaving"; `σισ
+  σίσυφος` finds "Σίσυφος boulder" though `σισ` alone finds nothing. `words("ss ß")` is `['ss']`.
+- **Routing (the class):** two words are the same, or one implies the other, only if the index
+  would read them so. Pin `ß` and a Greek accent.
+
+#### [MEDIUM/CONFIRMED] G3: the architecture map still calls 008 the search index
+
+- **Where:** `docs/architecture.md:17-18`. The rebase fit fixed line 72 and missed this one.
+- **Routing:** say 009. Grep the diff for any other stale 008.
+
+#### [CRITICAL by § Invariants 3, no practical effect] G4: the diff edits main's shipped 008
+
+- **Where:** `src/cairn/db/migrations/008_view_settings.sql:1`. The rebase fit changed its header
+  comment from "version 7" to "version 8". A shipped migration is never edited. The schema it builds
+  is identical, and no checksum is kept.
+- **Routing:** drop the hunk. The wrong comment on main is not this cycle's to fix.
+
+#### [LOW/CONFIRMED] G5: the repeat pin doesn't see a case-sensitive repeat
+
+- **Where:** `tests/test_search.py:273`. The pin writes `venue VENUE`, whose first spelling is
+  already lower-case, so a mutant keying repeats on the raw word survives.
+- **Routing:** write the repeat as `VENUE venue`.
+
+### Noted, routed with this round
+
+- **Accent level 1 survives for all five kinds.** "pho" finds "Phở" and "lu" finds "Lǚ" only at
+  `remove_diacritics 2`. Pin one per kind; it is F4's class one layer down.
+
+### Noted, not routed
+
+- `cut-before-implied` differs only when two query words share their first 64 characters.
+- F2 (timing) is unchanged: the remediation changed no runtime code. Q11 rules it out of scope.
+
+## Human-gate triggers (cycle 2)
+
+G4 touches a shipped migration. Its routing removes the edit, so nothing is left for the maintainer
+to sign off. The maintainer's prior authorization covers the rest.
+
+## Review cycle 1
+
 - **Reviewed commit:** ad63102  ·  **Base:** main (c19c1ce)  ·  **Date:** 2026-12-02
 - **Verdict:** changes-requested
-- **Cycle:** 1 of ≤3
 
 ## Verification run
 
