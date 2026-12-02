@@ -79,6 +79,7 @@ def create_app(config: Settings | None = None) -> Litestar:
             development=config.development,
             can_edit=http.can_edit,
             max_upload=config.max_upload,
+            site_name=config.site_name,
         )
         env.filters.update(filters.FILTERS)
         env.trim_blocks = True

@@ -185,10 +185,12 @@ hr { border: 0; border-top: 1px solid var(--hairline); margin: var(--s4) 0; }
 .sidebar__top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .sidebar__brand {
   display: flex; align-items: center; gap: 4px;
-  align-self: flex-start;
+  align-self: flex-start; min-width: 0;
   padding: var(--s1) var(--s2) var(--s3) 6px;
   border-radius: var(--r1);
 }
+/* A site's own name can be long: it ends in an ellipsis, and the close button keeps its place. */
+.sidebar__brand .wordmark { min-width: 0; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; }
 
 .sidebar__heading {
   margin: var(--s4) var(--s2) var(--s1);

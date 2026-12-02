@@ -1,5 +1,5 @@
 {% extends layout %}
-{% block title %}Come in · Cairn{% endblock %}
+{% block title %}Come in · {{ site_name }}{% endblock %}
 {% block main %}
 <form class="card stack" method="post" action="/door/{{ token }}">
   {% include "components/csrf.html" %}

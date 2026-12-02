@@ -25,6 +25,7 @@ DEFAULTS = {
     "client": {"ip": {"header": ""}},  # e.g. CF-Connecting-IP behind Cloudflare
     "door": {"days": 7, "tries": 5},
     "max": {"upload": "25MB"},  # CAIRN_MAX_UPLOAD: the largest attachment Cairn stores
+    "site": {"name": "", "colour": ""},  # CAIRN_SITE_NAME, CAIRN_SITE_COLOUR: telling sites apart
 }
 
 DEV_SECRET = "development-only-secret-do-not-deploy"
@@ -49,6 +50,7 @@ class Settings:
     door_days: int
     door_tries: int
     max_upload: int = 25 * 2**20  # bytes
+    site_name: str = "Cairn"  # what the installed app, page titles and the sidebar call it
 
     @property
     def development(self) -> bool:
@@ -107,6 +109,7 @@ class Settings:
             door_days=int(config.door.days),
             door_tries=int(config.door.tries),
             max_upload=parse_size(str(config.max.upload)),
+            site_name=str(config.site.name or "").strip() or "Cairn",
         )
 
 

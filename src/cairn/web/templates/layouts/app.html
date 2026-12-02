@@ -15,7 +15,7 @@
     <button class="topbar__menu" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" data-open-drawer>
       {{ cairn(26, class="logo") }}
     </button>
-    <span class="topbar__title" id="topbar-title">{{ self.title() | replace(" · Cairn", "") }}</span>
+    <span class="topbar__title" id="topbar-title">{{ self.title() | replace(" · " ~ site_name, "") }}</span>
     <button class="icon-btn topbar__search" type="button" aria-label="Search" title="Search" data-open-palette>
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12.75 12.75L16.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     </button>

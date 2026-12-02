@@ -49,6 +49,7 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 | `CAIRN_TRUSTED_PROXIES` | `127.0.0.1` | Peers (addresses or CIDRs, or `*`) whose forwarded headers are believed |
 | `CAIRN_CLIENT_IP_HEADER` | — | A header with the visitor's address (`CF-Connecting-IP` behind Cloudflare) |
 | `CAIRN_MAX_UPLOAD` | `25MB` | The largest attachment Cairn stores |
+| `CAIRN_SITE_NAME` | `Cairn` | This site's name, as given: the installed app's name, the end of every page title, the sidebar's header |
 
 ## Commands
 

@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: feature/site-identity
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: A site's name, wherever Cairn names itself
-  status: pending
+  status: done
   satisfies:
   - R1
   - R4
@@ -79,23 +79,31 @@ atomic code+state commit.
 **Goal:** `CAIRN_SITE_NAME` set shows in the manifest, the Apple title, every page title and the
 sidebar, the top bar still shows the page's own name, and the unset site renders as today.
 
-- [ ] Tests first, red on the base for the reason PLAN § 6 gives, in a new
+- [x] Tests first, red on the base for the reason PLAN § 6 gives, in a new
   `tests/test_site_identity.py`: the settings parse (name unset, set, empty); with
   `site_name="Lab"`, the manifest's `name` and `short_name`, `My Tasks · Lab` as the page title
   on a direct load and in a swap's `<title>`, the Apple title, the sidebar's wordmark and
   `aria-label`, and the top bar showing `My Tasks` alone.
-- [ ] `src/cairn/config.py`: `DEFAULTS["site"]` with `name` and `colour` (both `""`);
+- [x] `src/cairn/config.py`: `DEFAULTS["site"]` with `name` and `colour` (both `""`);
   `Settings.site_name` (default `"Cairn"`), set from the stripped value or `"Cairn"`.
-- [ ] `src/cairn/web/__init__.py`: the `site_name` Jinja global (PLAN § 2, "The name").
-- [ ] Templates: `base.html`, `layouts/fragment.html`, the fourteen pages' title blocks and
+- [x] `src/cairn/web/__init__.py`: the `site_name` Jinja global (PLAN § 2, "The name").
+- [x] Templates: `base.html`, `layouts/fragment.html`, the fourteen pages' title blocks and
   `offline.html` use `site_name`; `layouts/app.html`'s strip and `cairn.js` `nameView()` strip
   the site's name (read from the `apple-mobile-web-app-title` meta); `head_meta.html`'s Apple
   title; `sidebar.html`'s wordmark and `aria-label` (deviation row 1).
-- [ ] `cairn.css`: a long name in the sidebar's wordmark ends in an ellipsis.
-- [ ] `routes/system.py`: `manifest(config)` in place of `MANIFEST`, the route taking `config`.
-- [ ] `README.md` and `docs/deploy.md`: a `CAIRN_SITE_NAME` row in each settings table, with its
+- [x] `cairn.css`: a long name in the sidebar's wordmark ends in an ellipsis.
+- [x] `routes/system.py`: `manifest(config)` in place of `MANIFEST`, the route taking `config`.
+- [x] `README.md` and `docs/deploy.md`: a `CAIRN_SITE_NAME` row in each settings table, with its
   default (`Cairn`) and what it changes.
-- [ ] The goldens stand unchanged (`tests/test_row_html.py` green without a rewrite).
+- [x] The goldens stand unchanged (`tests/test_row_html.py` green without a rewrite).
+- **Build note:** red on the base first: the new tests failed on `Settings` having no
+  `site_name` (`.local/`, not committed). The manifest's builder is named `manifest_for(config)`,
+  since the route keeps the name `manifest`; it takes the `Config` dependency like other routes.
+  Mutants killed and restored: the top bar's strip put back to `" · Cairn"`, and `site_name`
+  pinned to `"Cairn"`. A throwaway server with a 34-character name showed the sidebar's wordmark
+  ending in an ellipsis at 1280 and 390 px, the close button in place, and the top bar naming the
+  view alone after a swap. Gate: lint and format clean; the suite 4966 tests, 0 failed, 154.9 s;
+  the smoke, under the shared lock, all 17 steps passed. The goldens stand unrewritten.
 - **Verify:** the frontmatter's `verify:` (lint, format, the suite, the smoke last).
 - **Touches:** `src/cairn/config.py`, `src/cairn/web/__init__.py`, `src/cairn/web/routes/system.py`,
   `src/cairn/web/templates/` (the files above), `src/cairn/web/static/js/cairn.js`,
