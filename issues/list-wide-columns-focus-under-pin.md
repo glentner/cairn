@@ -25,10 +25,13 @@ The cell stays reachable: the task's pane holds every value, and scrolling shows
 ## Why it was deferred
 
 Found while planning `list-wide-columns` (its PLAN § 5), and introduced by that cycle: before it,
-nothing was pinned. The fix is a `scroll-padding-left` on the view as wide as the pinned column,
-but that width is not one CSS value today (the title's track is `minmax(0, 1fr)` with a floor on
-the list). `issues/list-column-widths.md` gives the task column a width of its own, which makes the
-fix one line, so it waits for that cycle.
+nothing was pinned. Its review confirmed it (`spec/list-wide-columns/REVIEW.md`, cycle 1, F1), and
+the foreman ruled on 2026-12-02 to defer it to `list-column-widths` as a must-fix there. The fix is
+a `scroll-padding-inline-start` on the view as wide as the pinned column, but that width is not
+one CSS value today (the title's track is `minmax(0, 1fr)` with a floor on the list).
+`issues/list-column-widths.md` gives the task column a width of its own, which makes the fix one
+line by construction; a script that measures the column and scrolls on focus would be thrown away
+by that cycle, so none is written now.
 
 ## Outcome / vision
 
@@ -42,9 +45,10 @@ beside the pinned column, never under it.
 
 ## Notes
 
-- Likely fix: `scroll-padding-left` on `.view` from the task column's width, once
-  `list-column-widths` makes it a CSS value.
+- Fix: `scroll-padding-inline-start` on `.view` from the task column's width, once
+  `list-column-widths` makes it a CSS value. That cycle's Notes name this seed as a must-fix, so
+  it may close there.
 - A browser check: scroll a wide list to its right end, shift-tab back to the first field cell,
   and check that `elementFromPoint` at the cell's centre lands in the cell.
 - Related: `spec/list-wide-columns/PLAN.md` § 5, `issues/list-column-widths.md`.
-- Found by: `list-wide-columns` plan.
+- Found by: `list-wide-columns` plan; confirmed by its review, cycle 1.

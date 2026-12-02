@@ -653,8 +653,9 @@ input.code {
    own left padding (`--row-pad`, an indent included, so a subtask stays one step in) and
    paints the page under the row's own tint, opaque. It stops 2 px inside the row's top,
    bottom and left edges, so the selection ring and the hairline show round it; pinned, that
-   left strip sits just off the view. On a phone it is no box at all: the row's grid places
-   its cells. */
+   left strip sits just off the view. A hairline on its right edge, always drawn, marks where
+   the passing cells go under it. On a phone it is no box at all: the row's grid places its
+   cells. */
 .list__task { display: contents; }
 @media (min-width: 720px) {
   .list__task {
@@ -665,6 +666,7 @@ input.code {
     padding-left: calc(var(--row-pad) - 2px);
     border-radius: var(--r1) 0 0 var(--r1);
     background: linear-gradient(var(--row-bg), var(--row-bg)), var(--bg);
+    box-shadow: inset -1px 0 0 var(--hairline);
   }
   /* A project's list keeps a floor for its titles, so a list with many columns grows past its
      view and scrolls sideways. Its full-width lines (section and lane heads, add rows) stick at

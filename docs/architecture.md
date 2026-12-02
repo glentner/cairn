@@ -172,6 +172,7 @@ uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list,
 uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
 uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
 uv run python -m tests.browser.palette [--shots DIR]  # step 17, the search palette, in Chromium
+uv run python -m tests.browser.columns [--shots DIR]  # step 18, a list wider than its view, in Chromium
 uv run python -m tests.browser.smoke [--shots DIR]    # every step, PASS or FAIL per step
 uv run python -m tests.bench.search                   # search's timings on a full-size database
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee

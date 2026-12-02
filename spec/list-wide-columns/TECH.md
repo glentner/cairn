@@ -3,7 +3,7 @@ slug: list-wide-columns
 title: Let the list scroll sideways, with the task column pinned and columns sized to their content
 kind: feature
 appetite: small
-status: blocked
+status: in_progress
 branch: feature/list-wide-columns
 base: main
 current_phase: done
@@ -159,12 +159,50 @@ and lane heads and add rows in view; phones as today; smoke step 18 proves it.
       head's, skip the `[task-end]` line name, and measure with the view scrolled back to
       its left edge (at 1024 px the short-named project now scrolls, and the pinned task
       column lies over the other tracks on purpose).
+- [x] Remediation R1 (review cycle 1): reopened for F1–F3 and the foreman's rulings; see
+      § Remediation R1 below.
 - **Verify:** the profile's verify, with the step's presence check and the spec-id scan; the smoke
   under the shared lock.
 - **Touches:** `src/cairn/web/templates/components/task_row.html`,
   `src/cairn/web/templates/projects/list.html`, `src/cairn/web/static/css/cairn.css`,
   `tests/browser/columns.py`, `tests/browser/smoke.py`, `tests/test_subtask_rows.py`,
   `tests/browser/sorting.py`, `tests/golden/rows/`, `AGENTS.md`, `docs/architecture.md`, `issues/`, `ROADMAP.md`.
+
+---
+
+## Remediation R1 — review cycle 1 (2026-12-02)
+
+Review cycle 1 (`REVIEW.md`, reviewed 7a596c2) asked for changes: F1 MEDIUM, F2 and F3 LOW. P2
+was reopened (it added the pinned column, the seeds and the docs the findings name). The
+foreman's rulings at review, recorded in `GOAL.md` § Clarifications:
+
+1. **F1, focus under the pinned column: deferred** to `list-column-widths` as a must-fix there
+   (seed `issues/list-wide-columns-focus-under-pin.md`, kept with its `ROADMAP.md` entry). A
+   `scroll-padding-inline-start` fixes it by construction once that cycle gives the task column a
+   CSS width; no throwaway script now. The seed says so, and `issues/list-column-widths.md`'s Notes
+   carry the must-fix line.
+2. **F2, F3: spot fix.** `issues/team-pill-ellipsis.md`'s note (this cycle's own, corrected in
+   place) says the pane's team pill ends in an ellipsis through `.fcell .pill` and re-anchors the
+   Problem's stale "120 px at `fields.py:63`" to `fields.widths`; the seed's `ROADMAP.md` entry
+   gets a dated line. `docs/architecture.md` and `README.md` name step 18 and port 8798;
+   `tests/browser/columns.py`'s medium-width comment says the narrow grids start at 640 px of
+   view, not at 768 px of window. Class sweep: `git grep -n '8796\|steps 1\|fields.py:63\|120 px'`
+   outside `spec/` leaves only the smoke's own port lists and frozen seed text.
+3. **The pinned edge:** `.list__task` draws a static hairline on its right edge
+   (`box-shadow: inset -1px 0 0 var(--hairline)`, the row dividers' token, so both themes follow
+   it; a shadow takes no room in the subgrid). Checked by eye on step 18's `--shots`, light and
+   dark.
+4. **Seeds:** S2 filed as `issues/list-header-scrolls-off.md` (fix, small, public), in `ROADMAP.md`
+   Part I right after the column widths (the Part's preface says where it sits among the
+   maintainer's seven). S1 filed as `issues/smoke-console-error.md`, in `ROADMAP.md` at the end
+   of Part I, noting `list-region-refresh`'s plan is taking it on. The widths note went to that
+   plan and is not filed here.
+
+Gate: P2's `verify:` unchanged (the spec-id scan, the step's presence check, ruff, pytest, the
+smoke under the shared lock), plus step 18 alone on port 8971 with `--shots` for the edge.
+Green on the final tree: the spec-id scan and presence check clean, ruff and format clean,
+pytest 4935 tests with no failure or error, step 18 alone passed (9 checks), and the full smoke
+under the lock passed all 17 steps.
 
 ---
 

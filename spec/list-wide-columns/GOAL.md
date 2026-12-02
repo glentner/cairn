@@ -108,6 +108,27 @@ computes per column, which is where the next cycle's dragged widths will slot in
 - **Q:** Does a column's name count toward its width? — **A:** No: the seed sizes a column from its
   longest *label*, and a column name already ends in an ellipsis with its full name on hover
   (settled from the seed, 2026-12-02).
+- **Q:** Review cycle 1's F1 (keyboard focus can land on a cell under the pinned task column):
+  fix here, or defer? — **A:** Deferred to `list-column-widths` as a must-fix there. A
+  `scroll-padding-inline-start` on the view fixes it by construction once that cycle gives the
+  task column a CSS width; a script written now would be thrown away. The seed
+  `issues/list-wide-columns-focus-under-pin.md` and its `ROADMAP.md` entry stay, and
+  `issues/list-column-widths.md` names it in its Notes (foreman's ruling at review, 2026-12-02).
+- **Q:** Review cycle 1's F2 (the team-pill seed's note gets the pane wrong) and F3 (the README
+  and `docs/architecture.md` describe the smoke without step 18)? — **A:** A spot fix in this
+  cycle: the note corrected and its stale width re-anchored, both docs updated with step 18 and
+  its port, and step 18's medium-width comment corrected (foreman's ruling at review,
+  2026-12-02).
+- **Q:** Does R1's "the task column over the cells that pass under it" want a visible edge? —
+  **A:** Yes: a subtle static hairline on the pinned task column's right edge, the token the list
+  uses for its row dividers, in both themes, so cells sliding under it read as passing beneath.
+  No script that tracks the scroll (foreman's ruling at review, 2026-12-02).
+- **Q:** The review's seeded observations? — **A:** S2 (the project header scrolls off sideways
+  with a wide list) is filed as `issues/list-header-scrolls-off.md`, in `ROADMAP.md` Part I right
+  after the column widths. S1 (the smoke's console gate misses `console.error`) is filed as
+  `issues/smoke-console-error.md`, noting that `list-region-refresh`'s plan is taking it on. The
+  widths note went to that cycle's plan and is not filed here (foreman's ruling at review,
+  2026-12-02).
 
 ## Related materials
 

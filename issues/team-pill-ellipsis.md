@@ -60,6 +60,10 @@ reachable: the pill's `title` with a mouse, the task's pane by touch.
   pane and a lane header, pins it.
 - Related: `spec/team-field/`, `spec/section-groups/REVIEW.md:115`.
 - Found by: `section-groups` review; checked against the CSS on 2026-12-02.
-- 2026-12-02, `list-wide-columns`: a list cell's pills (`.fcell .pill`) are now
-  `inline-block` and end in an ellipsis, select options and teams alike. The pane's team pill
-  and the row's owning-team pill in a wide view are still flex boxes and still clip.
+- 2026-12-02, `list-wide-columns`: every field value's pills (`.fcell .pill`,
+  `src/cairn/web/static/css/cairn.css`) are now `inline-block` and end in an ellipsis, select
+  options and teams alike, in a list cell and in the pane, which draws its values through the
+  same `components/field_cell.html`. A team column is no longer 120 px (Problem's
+  `fields.py:63`): it is sized by its longest team name, 104 to 240 px (`fields.widths`). What
+  still clips is the row's owning-team pill in a wide view (`task_row.html`, `.task-row__team`),
+  a flex box that only the narrow grids make `inline-block`.

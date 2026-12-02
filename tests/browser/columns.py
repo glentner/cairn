@@ -338,7 +338,8 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     ok("lanes-in-view", "a grouped list's lane names stay in view while scrolled")
     ada.context.close()
 
-    # A medium width, where the view is narrower and the narrow grids apply.
+    # A medium width: the view's content is 704 px, narrower than at 1280, but wider than
+    # the 640 px where a project's narrow grids start, so the wide grid scrolls here.
     page = desk(browser, base, viewport=MEDIUM).new_page()
     page.on("pageerror", lambda error: errors.append(str(error)))
     step10.sign_in(page, "ada")
