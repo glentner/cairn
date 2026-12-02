@@ -137,14 +137,27 @@ def _phrase(word: str) -> str:
     return '"' + word.replace('"', '""') + '"*'
 
 
+def _prefix(a: str, b: str) -> bool:
+    """Whether word `a` is a prefix of word `b`, as the index reads them (`bud` of `budget`,
+    `ada` of `ada.pem`): then any column `b` matches in, `a` matches in too, since a phrase
+    lies within one column."""
+    ka, kb = reading(a), reading(b)
+    return ka != kb and kb.startswith(ka)
+
+
 def every(found: list[str]) -> str:
-    """Every word, anywhere in the row's columns."""
-    return "(" + " ".join(map(_phrase, found)) + ")"
+    """Every word, anywhere in the row's columns. A word that is a prefix of another is implied
+    by it, so only the words that are no other's prefix are written: the same rows, and a
+    chain of prefixes (`b bu bud`) costs what its longest word does."""
+    longest = [a for a in found if not any(_prefix(a, b) for b in found)]
+    return "(" + " ".join(map(_phrase, longest)) + ")"
 
 
 def some(found: list[str]) -> str:
-    """At least one of the words."""
-    return "(" + " OR ".join(map(_phrase, found)) + ")"
+    """At least one of the words. A word that has another as its prefix implies it, so only
+    the words with no other as their prefix are written: the same rows, fewer terms."""
+    shortest = [b for b in found if not any(_prefix(a, b) for a in found)]
+    return "(" + " OR ".join(map(_phrase, shortest)) + ")"
 
 
 def within(columns: str, match: str) -> str:

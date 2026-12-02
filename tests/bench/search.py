@@ -250,6 +250,12 @@ def queries(made: dict) -> list[tuple[str, str]]:
     # its first eight tokens, so this is one phrase of eight common tokens.
     pair = f"{made['common']}.{made['second']}"
     eleven = [".".join([pair] * 5 + [made["eight"][k]]) for k in range(8)]
+    # Chains of prefixes of the two commonest words, eight tokens: every word but the last of
+    # each chain starts another, and each is a common prefix.
+    c, s = made["common"], made["second"]
+    four_four = " ".join(w[: k + 1] for w in (c, s) for k in range(4))
+    three_five = f"{c[:1]} {c[:3]} {c} {s[:1]} {s[:3]} {s[:4]} {s[:5]} {s}"
+    long_chain = f"{c[:2]} {c[:3]} {c} {s[:2]} {s[:3]} {s[:4]} {s[:5]} {s}"
     return [
         ("one letter", "s"),
         ("two letters", "ba"),
@@ -262,6 +268,9 @@ def queries(made: dict) -> list[tuple[str, str]]:
         ("200 of one letter", "s" * 200),
         ("100 one-letter words", " ".join(["s"] * 100)),
         ("eight 11-token words", " ".join(eleven)),
+        ("prefix chain, 4+4", four_four),
+        ("prefix chain, 3+5", three_five),
+        ("prefix chain, long", long_chain),
     ]
 
 
@@ -333,7 +342,7 @@ def run_searches(client, db: Database, searcher: str, who: int, made: dict) -> l
         get(q=q)  # warm
         rows.append((searcher, "grouped", label, *timed(lambda q=q: get(q=q))))
     paged = queries(made)
-    for label, q in [*paged[:4], paged[5]]:
+    for label, q in [*paged[:4], paged[5], paged[-2]]:
         for kind in ("task", "project", "person", "team", "comment"):
             page = {"q": q, "kind": kind, "limit": 50}
             first = get(**page)

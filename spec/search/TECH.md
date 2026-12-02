@@ -3,7 +3,7 @@ slug: search
 title: Search everything — the index, /api/v1 and the MCP
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/search
 base: main
 current_phase: done
@@ -24,7 +24,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_accents_fold_in_every_kind tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_a_query_is_searched_by_its_first_eight_distinct_words tests/test_search.py::test_each_word_is_searched_by_its_first_64_characters tests/test_search.py::test_a_word_another_starts_is_kept tests/test_search.py::test_a_query_is_read_to_its_first_1024_characters tests/test_search.py::test_a_query_is_searched_by_its_first_eight_tokens tests/test_search.py::test_words_are_read_alike_under_concurrent_requests tests/test_search.py::test_words_are_the_same_only_when_the_index_reads_them_so tests/test_search.py::test_query_words_are_read_by_the_index_tokenizer tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_an_email_never_reaches_who_isnt_an_admin tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_one_search_reads_one_snapshot tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md && grep -qF 'first 1,024' docs/api.md && grep -qF 'search-non-latin-accents' ROADMAP.md && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
+  verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_each_kind_is_found_by_its_words tests/test_search.py::test_words_match_word_starts_in_any_case_and_accent tests/test_search.py::test_accents_fold_in_every_kind tests/test_search.py::test_nothing_hidden_is_found_or_hinted tests/test_search.py::test_hidden_matches_change_nothing tests/test_search.py::test_a_query_is_searched_by_its_first_eight_distinct_words tests/test_search.py::test_each_word_is_searched_by_its_first_64_characters tests/test_search.py::test_a_word_another_starts_is_kept tests/test_search.py::test_a_chain_of_prefixes_is_searched_by_its_ends tests/test_search.py::test_a_query_is_read_to_its_first_1024_characters tests/test_search.py::test_a_query_is_searched_by_its_first_eight_tokens tests/test_search.py::test_words_are_read_alike_under_concurrent_requests tests/test_search.py::test_words_are_the_same_only_when_the_index_reads_them_so tests/test_search.py::test_query_words_are_read_by_the_index_tokenizer tests/test_search.py::test_trashed_deleted_and_disabled_are_left_out tests/test_search.py::test_completed_and_archived_are_found_and_marked tests/test_search.py::test_email_matches_and_shows_for_admins_only tests/test_search.py::test_an_email_never_reaches_who_isnt_an_admin tests/test_search.py::test_results_come_grouped_and_ranked tests/test_search.py::test_one_search_reads_one_snapshot tests/test_search.py::test_operators_and_punctuation_are_plain_text tests/test_search.py::test_a_blank_query_finds_nothing tests/test_search.py::test_each_result_carries_its_fields tests/test_foundation.py tests/test_field_activity.py && grep -qF 'GET /search' docs/api.md && grep -qF 'search.py' docs/architecture.md && grep -qF 'INSERT OR REPLACE' AGENTS.md && grep -qF 'first 1,024' docs/api.md && grep -qF 'search-non-latin-accents' ROADMAP.md && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
 - id: P2
   name: Keeping the index current, upgrades and restores
   status: done
@@ -267,13 +267,28 @@ Remediation, review cycle 3 (`REVIEW.md` H1, H2, H3, H5; GOAL Q12 and Q13; reope
   `test_words_are_the_same_only_when_the_index_reads_them_so` stays as Q13's pin.
 - [x] Docs: `docs/api.md` → Search states Q12: the 1,024-character bound, the eight-token cap
   with the cut, repeats, and that a word another starts is kept, with why.
+Remediation, review cycle 4 (`REVIEW.md` I1 is R9's, in P1's statements; reopened 2026-12-02
+with P4):
+- [x] I1: each tier statement is written from the words it needs, by how the index reads them
+  (`reading`). A word that is a prefix of another is implied by it in any column, since a
+  phrase lies within one column, so "every word" (anywhere, or within the title or name) is
+  written from the words that are no other's prefix; "some word in the title (or name)" is
+  written from the words with no other as their prefix, since the longer one implies its
+  prefix. Every tier of every kind finds the same rows in the same order: R5's order and Q12's
+  words are unchanged, and a chain of prefixes costs what its two ends do.
+  `test_a_chain_of_prefixes_is_searched_by_its_ends` pins that every tier writes the same
+  statement for `w wéj wéjo f feg fege fegef fegefa`, and for its variant in other cases and
+  accents (`w WEJ wéjo f Feg FEGE fégef fegefa`), as for `w wéjo f fegefa`, and for a phrase's
+  start (`ada` of `ada.pem`); red on the reviewed head. `docs/api.md` needs no change:
+  what matches and how it ranks are as it says.
 - **Verify:** the frontmatter's `verify:` (lint, the spec-id check, the migration by suffix,
   the whole suite, P1's tests by path with the two adjusted files, and
   `GET /search`, `search.py`, `INSERT OR REPLACE` in the docs), then, retuned at remediation 1,
   what P4's gate adds: the plan-shape test, the bench line in `AGENTS.md`, the bench and the
   smoke. Retuned at remediation 3: the renamed test's node id is replaced by the four new
   tests' (`test_a_word_another_starts_is_kept` and the three above), and the gate adds `first
-  1,024` in `docs/api.md` and the new seed's `ROADMAP.md` entry.
+  1,024` in `docs/api.md` and the new seed's `ROADMAP.md` entry. Retuned at remediation 4: it
+  adds `test_a_chain_of_prefixes_is_searched_by_its_ends`.
 - **Touches:** `src/cairn/db/migrations/007_search.sql`, `src/cairn/db/search.py`,
   `src/cairn/web/api/{search,schemas,__init__}.py`, `docs/api.md`, `docs/architecture.md`,
   `AGENTS.md`, `tests/test_search.py`, `tests/test_foundation.py`, `tests/test_field_activity.py`,
@@ -400,6 +415,14 @@ Remediation, review cycle 3 (`REVIEW.md` H1 and H2 are R9's; reopened 2026-12-02
   alternating, eleven to a word, eight words): the reviewer's slowest shape, now one phrase of
   eight tokens, held to 200 ms with every other row. The reviewer's token probes, re-run on
   this tree: `.local/remediation3/probe-bench-tokens*.log`.
+- [x] Deferral ledger, on this remediation's amendment and commit body.
+Remediation, review cycle 4 (`REVIEW.md` I1, R9's; reopened 2026-12-02 with P1):
+- [x] The bench's query list gains three chains of prefixes of its two commonest words, eight
+  tokens each, built from the bench's own words: four prefixes of each ("prefix chain, 4+4"),
+  the reviewer's failing shape of three and five ("prefix chain, 3+5": the first letter, the
+  first three, the word; the first letter, three, four, five, the word), and the same from two
+  letters ("prefix chain, long"). "prefix chain, 3+5" is also paged, every kind, pages 1 and 2.
+  Red on the reviewed head's search (worst max 216.9 ms, exit 1), green after.
 - [x] Deferral ledger, on this remediation's amendment and commit body.
 - **Verify:** the frontmatter's `verify:`: the profile's full verify (lint, format, the suite,
   the smoke last) with the spec-id check, the migration by suffix, the plan-shape test, the
@@ -641,6 +664,11 @@ Judgment calls inside the plan's bounds, made at build (the cycle's gates were p
 | Review 3 | The gate, on this tree with every change staged: P1's `verify:` up to the smoke in one run (lint, format, the spec-id and suffix checks, the suite: 692 passed with 173 subtests; P1's named tests: 71 with 53 subtests; the plan-shape test; the bench, worst max 134.4 ms against 200 ms, five WARN rows: the new "eight 11-token words" row at 99.4 to 106.2 ms max for each searcher, and three for the searcher who sees nothing), then the smoke alone under the shared lock: 14 steps passed. The reviewer's token probes on this tree: worst max 131.0 and 130.3 ms (were 786.2 and 1,276.4); the slowest many-token shape is now eight of the commonest token as one phrase, 113 to 127 ms max. Suite time against `main` (`e2b054b`), back to back on one host, load 2.7 to 4: 764 tests in 100.0 s on `main`, 865 in 107.6 s here (+8 %) | `.local/remediation3/gate.log`, `smoke.log`, `suite-*.xml`, `probe-bench-tokens*.log` |
 | Review 3 | The reviewer's sweep, re-run once (its own list, logs under `.local/remediation3/review3-run/`): 90 killed. All of review 3's kills hold but seven whose text this remediation rewrote (`words-max-7`, `words-max-9`, `repeats-counted-2`, `cap-dropped`, `cut-alike-kept`, `implied-off`, `implied-over-every-word`: BAD-MUTANT, the line is gone); `cut-before-implied` is gone too. `implied-off`, `implied-over-every-word` and `cut-before-implied` lose their meaning: there is no implied rule. The other five are ported in `.local/remediation3/mutants3.py` (`tokens-max-7`, `tokens-max-9`, `repeats-counted-3`, `token-cap-dropped`, `distinct-before-the-cut`; also `cap-before-dedupe-3`, since the old one now dies of a NameError), with eight of the new code's own (the bound at 1,023, 1,025 and none; words counted, not tokens; no cut; the last tokens kept; a cut repeat kept; a wordless word kept): all 14 killed. Review 3's four H5 survivors are killed, each by its own pin alone (`h5-scoped.log`), and so is `qkey-raw-words`, by a pin added after the sweep (a page token for `fuss` fits `FUSS`). Survivors: `trg-team-description-unwatched` (equivalent, as before) and `distinct-after-the-cut` (now equivalent: the word is cut before it is read) | `.local/remediation3/review3-mutants.log`, `mutants3.log`, `h5-scoped.log` |
 | Review 3 | Deferral ledger, on this amendment and the commit body: the one deferral is Q13's other scripts' accents, seeded as `issues/search-non-latin-accents.md` with its `ROADMAP.md` entry | Q13 (a) |
+| Review 4 | Review cycle 4 reopens P1 (I1's cause is the tier statements, P1's code, and R5's order must hold) and P4 (I1 is R9's; the bench gains rows). P1's `verify:` adds `test_a_chain_of_prefixes_is_searched_by_its_ends`. One run of P1's gate stands in for P4's, which it holds step for step in the same order; the smoke runs last, alone, under the shared lock | A reopened phase gates as the last done one does; each distinct step runs once |
+| Review 4 | Each tier statement is written from the words its clause needs, not from every word: an "every word" clause (anywhere, or within the title or name) from the words that are no other's prefix, a "some word in the title (or name)" clause from the words with no other as their prefix, prefixes judged on the index's readings. The routing said to keep every word in the title tier; that tier's clause is an "every word" clause, which a word's prefixes add nothing to (a phrase lies within one column), and the clause that needs the prefixes is "some word in the title", for R5's some-but-not-all tier. Writing it from the shortest words, not from every word, finds the same rows with fewer terms: 112.8 ms p50 against 129.0 for the routing read literally, on the 3+5 chain for the searcher who sees nothing | Exact by construction, and held by fuzz: 3,000 random queries × 5 kinds × 2 searchers against the reviewed head's `find`, 0 differences in (tier, id) lists (10,632 non-empty); the same fuzz with `some` from the longest words finds 14 in 300 queries. The reviewer's W4, re-run: 0 set differences, 0 order differences from `docs/api.md` |
+| Review 4 | The gate, on this tree with every change staged: P1's `verify:` up to the smoke in one run (lint, format, the spec-id and suffix checks, the suite: 693 passed with 173 subtests in 111.6 s; P1's named tests: 72 with 53 subtests; the plan-shape test; the bench, worst max 125.0 ms against 200 ms, six WARN rows, all for the searcher who sees nothing, the three chains at 119.7 to 123.6 ms), then the smoke alone under the shared lock: 14 steps passed. The bench on the reviewed head's search with the new rows: exit 1, worst max 216.9 ms (the 3+5 chain, grouped, the searcher who sees nothing; 4+4 208.1, long 207.8). Suite time against `main` (`e2b054b`), back to back on one host, load 3.5 to 4.9: 764 tests in 103.6 s on `main`, 866 in 111.2 s here (+7 %) | `.local/remediation4/gate.log`, `smoke.log`, `bench-red.log`, `bench-green.log`, `bench-some-full.log`, `fuzz.log`, `suite-*.xml` |
+| Review 4 | The reviewer's sweep, re-run once with its output redirected, plus seven of this remediation's own: 120 mutants, 118 killed. Every one of review 4's 111 kills holds. The survivors are review 4's: `trg-team-description-unwatched` (equivalent) and `scrub-whole-query` (I2, not routed). The seven new ones are all killed. `every-by-every-word` writes every word again, the reviewed head's statement; `test_a_chain_of_prefixes_is_searched_by_its_ends` kills it, and the bench's red run on the reviewed head is its timing. `some-by-every-word` is the routing read literally, and the same pin kills it. `some-by-longest` and `every-by-shortest` change ranks or matches, and the rank pins and match pins kill them. `prefix-of-itself`, `prefix-of-raw-text` (the case and accent chain kills it) and `prefix-reversed` are killed too | `.local/remediation4/mutants.log`, `evidence/mutants/` |
+| Review 4 | Deferral ledger, on this amendment and the commit body: none deferred, no seed filed | |
 
 ---
 

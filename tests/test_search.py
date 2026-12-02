@@ -333,6 +333,31 @@ def test_a_word_another_starts_is_kept(client):
         assert len(teams_) == 2, through
 
 
+def test_a_chain_of_prefixes_is_searched_by_its_ends():
+    """A word between two others in a chain of prefixes (`bu` in `b bu bud`) changes neither
+    what matches nor where it ranks, so every tier of every kind writes the same statement
+    without it: a chain costs what its ends do, however long it is."""
+    ends = index.words("w wéjo f fegefa")
+    assert ends == ["w", "wéjo", "f", "fegefa"]
+    written = 0
+    # Prefixes as the index reads them: in any case, with or without Latin accents.
+    for query in ("w wéj wéjo f feg fege fegef fegefa", "w WEJ wéjo f Feg FEGE fégef fegefa"):
+        chain = index.words(query)
+        assert len(chain) == 8, query
+        for kind in index.KINDS:
+            for admin in (False, True):
+                for tier in index.tiers(kind, admin=admin):
+                    assert tier.match(chain) == tier.match(ends), (query, kind, admin)
+                    written += 1
+    assert written == 2 * (2 * (6 + 2 + 3 + 1) + 1 + 3)
+    # A phrase's start is a prefix too: `ada` of `ada.pem`, `ada.pe` of `ada.pem`.
+    assert index.every(index.words("ada ada.pe ada.pem")) == index.every(["ada.pem"])
+    assert index.some(index.words("ada ada.pe ada.pem")) == index.some(["ada"])
+    # Words that don't start one another are all written.
+    assert index.every(["ada", "pem"]) == '("ada"* "pem"*)'
+    assert index.some(["ada", "pem"]) == '("ada"* OR "pem"*)'
+
+
 def test_a_query_is_read_to_its_first_1024_characters(client):
     db = client.app.state.db
     word = "résuméplanningés"
