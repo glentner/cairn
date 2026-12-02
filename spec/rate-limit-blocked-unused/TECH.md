@@ -3,7 +3,7 @@ slug: rate-limit-blocked-unused
 title: Drop the limiter's unused blocked()
 kind: refactor
 appetite: small
-status: blocked
+status: in_review
 branch: refactor/rate-limit-blocked-unused
 base: main
 current_phase: done
@@ -154,6 +154,18 @@ The change:
     reserved, which "only wrong keys count" already covers.
   - Deferral ledger: nothing deferred by this build; the plan's seed
     `issues/mcp-limit-literal-coverage.md` and its `ROADMAP.md` entry are on the branch.
+- Remediation, review cycle 1 (2026-12-01): P1 reopened for F1 alone, gate unchanged.
+  - F1: `tests/test_form_limits.py`'s module docstring now says what is true: the file pins the
+    sign-in, per-account and door limits; `/mcp`'s numbers are not yet pinned (seed
+    `issues/mcp-limit-literal-coverage.md`); the numbers are the limiter's documented values, as
+    `limits.py`'s comment gives them and, for the per-account ten, `docs/deploy.md`. No other
+    live site carried either false claim.
+  - The review's observation (the suite passes with `allow()`'s lock made a fresh lock per call)
+    predates this cycle and is not fixed here: seed `issues/rate-limit-lock-unpinned.md`, with
+    its `ROADMAP.md` entry. No production code changes.
+  - Gate: the frontmatter's `verify:` unchanged, exit 0: ruff clean, pytest 619 tests in 71.2 s
+    (`--junitxml`, no failures, errors or skips), the smoke's 13 steps passed, and the five
+    `limiter-unchanged.py` checks ok.
 - **Verify:** the frontmatter's `verify:` — ruff check and format over the whole tree, the full
   pytest run, the browser smoke, then
   `spec/rate-limit-blocked-unused/verify/limiter-unchanged.py all`: `structure` (only

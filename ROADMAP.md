@@ -79,6 +79,15 @@ change to its twenty, its window or its key would pass the suite.
 
 **Seed:** [`issues/mcp-limit-literal-coverage.md`](issues/mcp-limit-literal-coverage.md)
 
+### Pin that the limiter counts each key's tries under one lock
+
+*Appetite: small*
+
+The suite passes with `allow()`'s lock replaced by one that excludes nothing, so losing it would
+go unnoticed; without it, a burst could get one try past a limit.
+
+**Seed:** [`issues/rate-limit-lock-unpinned.md`](issues/rate-limit-lock-unpinned.md)
+
 ### Drop the limiter's unused `blocked()`
 
 *Appetite: small*
