@@ -76,3 +76,52 @@ The evidence is in the worktree's gitignored `.local/review1/`.
 
 None. No finding is in a high-blast-radius file. F4 cites the migration, but a test pin closes it.
 The migration's own behaviour passed every probe.
+
+## Review cycle 2 — changes-requested (2026-12-01)
+
+- **Reviewed commit:** d5d6b7f · **Mode:** scoped to the remediation of cycle 1's findings, run by
+  the original reviewer under the maintainer's instruction to pace for session limits. Because
+  `parse_id` reaches beyond the team type, it was driven everywhere it runs.
+- **F1 is closed.** The live drive passes 97 of 97, and a 5000-digit value is refused on every
+  surface with nothing changed. Every call site's old-parse mutant is killed except N1.
+- **F2, F3 and F4 are closed.** Their ported mutants are killed.
+- **F5 is closed** apart from N5. Every remaining site the seed lists still fails as the seed says.
+- **`parse_id` everywhere** (`drive2.log`): 154 of 154 pass. Normal ids work, including leading
+  zeros, the largest valid id, int, string and `{id}`. The resolution orders hold, and refusals
+  keep each type's words with nothing changed.
+- **Gate:** 682 tests (509 tests plus 173 subtests), exit 0. 21 mutants: 15 killed, 2
+  equivalent (P5, P6), 3 unpinned (N1–N3).
+
+### [MEDIUM/CONFIRMED] N1: the `Name #<id>` key parse is unpinned
+
+- **Where:** `write.py:216`. Mutant C6 survives.
+- **Failure scenario:** `Stage #<5000 digits>` would answer 500.
+- **Routing:** pin it on `/api/v1` and the MCP.
+
+### [MEDIUM/CONFIRMED] N2: "an option's digits are its id before any label" is unpinned
+
+- **Where:** `write.py:255`. Mutant O1 survives.
+- **Routing:** pin it with an option labelled with another option's id.
+
+### [LOW/CONFIRMED] N3: `lstrip("0")` before the length check is unpinned
+
+- **Where:** `fields.py:595`. Mutant P4 survives.
+- **Routing:** pin that a 24-character zero-padded id is accepted on the web and the API.
+
+### [LOW] N4: non-ASCII decimal digits are now refused as ids on every surface
+
+The foreman accepts this behaviour change. It matches what the API already did for option digits
+and field keys, and it refuses only crafted input, with nothing changed. **Routing:** say so in
+`docs/api.md`, in one clause.
+
+### [LOW/CONFIRMED] N5: two slips in the seed's text
+
+- **Where:** `issues/field-value-id-parse.md`.
+- **Routing:**
+  - `clean_changes` should read `tasks.clean`;
+  - add `routes/fields.py:48,71-74` (`_PANE_URL` / `int(match[1])` in `_list`, which answers 500
+    on a huge `HX-Current-URL` task id).
+
+## Human-gate triggers (cycle 2)
+
+None.
