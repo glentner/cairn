@@ -3,7 +3,7 @@ slug: deploy-systemd
 title: 'Run Cairn without a container: an example systemd unit'
 kind: docs
 appetite: small
-status: in_review
+status: done
 branch: feature/deploy-systemd
 base: main
 current_phase: done
