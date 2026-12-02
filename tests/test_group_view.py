@@ -50,8 +50,9 @@ def board(db, people):
     with db.write() as conn:
         eve = tasks_person(conn)
         who = {"bo": bo.id, "cy": cy.id, "eve": eve}
-        crew = teams.create(conn, name="Crew", colour="mint")
+        # Made out of name order, so lanes by id would run Desk before Crew.
         desk = teams.create(conn, name="Desk", colour="sky")
+        crew = teams.create(conn, name="Crew", colour="mint")
         squads = {"Crew": crew, "Desk": desk}
         where = {None: None}
         for name in ("Program", "Venue", "Later"):
@@ -234,6 +235,18 @@ def test_a_grouped_page_draws_a_lane_per_value_per_section(db, people, board, br
             sid = {str(v): k for k, v in b.where.items() if v}.get(lane.section)
             assert all(BOARD[titles[t]][0] == sid for t in lane.tasks), key
             assert "hx-" not in lane.head, key
+        if key != f"field:{b.stage}":
+            # Every lane but an option's runs by its value's name ignoring case, "No value" last.
+            program = [
+                value_name(b, key, titles[lane.tasks[0]])
+                for lane in drawn
+                if lane.section == str(b.where["Program"])
+            ]
+            named = [name for name in program if name]
+            assert len(named) >= 2, key
+            assert program == sorted(named, key=str.casefold) + [None] * (
+                len(program) - len(named)
+            ), key
         later = dict(sections_of(page))[str(b.where["Later"])]
         assert '<div class="lane' not in later
         assert len(re.findall(r'<form class="add-task"', later)) == 1

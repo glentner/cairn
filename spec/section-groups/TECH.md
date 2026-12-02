@@ -3,7 +3,7 @@ slug: section-groups
 title: Groups inside sections, as collapsible swim lanes
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/section-groups
 base: main
 current_phase: done
@@ -231,6 +231,21 @@ checklists below are the work. `code-build` executes the next actionable phase, 
    grep and smoke (P2's already was, amendment 7); one run of P1's and P2's named test files and
    then P4's gate as written stood in for both. The two phases commit together: they share this
    amendment and that run.
+9. **(2026-12-02, review cycle 3) Remediation: P1 and P2 reopened, tests only.** The review's
+   F1 (R4): `_team_lane` orders a team's lane by name, but both fixtures made their teams in
+   name order, so id order was name order and the review's mutant tl2 (team lanes by id)
+   passed all 806 tests. `tests/test_list_groups.py` now makes its teams Beta, Ops, alpha, Ops,
+   and `tests/test_group_view.py` makes Desk before Crew. The existing named-lanes test turns red
+   under tl2, and under a by-id mutant of each team kind alone (the owning team, a team column):
+   the review's ot5 was killed by a crash on a task with no team, not by the order, so a
+   well-formed one was added. The class: person lanes (the assignee and a person column) were
+   already pinned, since `abby` is made after Ada and Bo, and their by-id mutants were red before
+   this change and still are. The grouped page's test also checks that every lane but an
+   option's runs by name ignoring case, "No value" last, in the Program section, so the page pins
+   the order directly as well as through the page-equals-API test. No production code changed.
+   Each reopened phase's gate is its own plus P4's grep and smoke; one run of P1's and P2's
+   named test files and then P4's gate as written stood in for both. The two phases commit
+   together: they share this amendment and that run.
 
 ---
 
@@ -268,6 +283,8 @@ and the MCP before any page changes.
 - [x] *Integration (amendment 8):* `team` in `grouping.FIELD_LANES`, lanes by team name
       ignoring case, each the team's pill; the fixture's team column in the choices, lanes and
       API/MCP tests; `docs/api.md` and the `list_tasks` text name team columns; the seed adopted.
+- [x] *Review cycle 3 (amendment 9):* the fixture's teams are made out of name order, so the
+      named-lanes test tells lanes by name from lanes by id for both team kinds.
 - **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest && uv run python -m tests.browser.smoke`
   (retuned at the integration after review cycle 2 to add P4's steps, amendment 8).
 - **Touches:** `src/cairn/db/fields.py`, `src/cairn/db/grouping.py`, `src/cairn/db/views.py`,
@@ -320,6 +337,8 @@ to edit, and rendering asks the rule no more than ungrouped.
       nothing; the grouped-asks test's extra teams and options take ids past every task's.
 - [x] *Integration (amendment 8):* the board's team column in the lanes, header, page-order,
       control, add-in-lane and view-only tests; `README.md` names team fields.
+- [x] *Review cycle 3 (amendment 9):* the board's teams are made out of name order, and the
+      grouped page checks that every lane but an option's runs by name ignoring case.
 - **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke`
   (retuned at review cycle 1 to add P4's steps, amendment 7).
 - **Touches:** `src/cairn/web/routes/{projects,views,tasks}.py`,

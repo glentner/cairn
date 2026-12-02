@@ -2,10 +2,10 @@
 `GET /api/v1/projects/{id}/tasks` and the MCP's `list_tasks`.
 
 The fixture's manual order differs from id, creation and name order; its sections run in an
-order their ids don't; its teams and people share names, two of them exactly and others only
-ignoring case; and its single select has an archived option in the middle of its options. So
-a grouping that sorts by id, by raw name, drops the archived option to the end, or merges two
-values of one name fails.
+order their ids don't; its teams and people are made out of name order and share names, two of
+them exactly and others only ignoring case; and its single select has an archived option in the
+middle of its options. So a grouping that sorts by id, by raw name, drops the archived option to
+the end, or merges two values of one name fails.
 """
 
 from __future__ import annotations
@@ -87,10 +87,11 @@ def lanes(client, db, people, bo_api) -> Lanes:
             "dee1": _person(conn, "dee", "Dee Example"),
             "dee2": _person(conn, "dee2", "Dee Example"),
         }
+        # Teams made out of name order, the two Ops apart, so their ids don't run by name.
         squads = {
-            "alpha": teams.create(conn, name="alpha", colour="mint"),
             "Beta": teams.create(conn, name="Beta", colour="sky"),
             "ops1": teams.create(conn, name="Ops", colour="rose"),
+            "alpha": teams.create(conn, name="alpha", colour="mint"),
             "ops2": teams.create(conn, name="Ops", colour="sun"),
         }
         # Sections made in one order and shown in the other.
