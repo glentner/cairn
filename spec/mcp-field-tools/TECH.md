@@ -52,10 +52,10 @@ phases:
   attempts: 3
   verify: test -f src/cairn/db/migrations/006_field_activity.sql && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_create_field tests/test_field_tools.py::test_creating_logs_as_the_web_does tests/test_field_tools.py::test_creating_refused tests/test_field_tools.py::test_a_field_holds_up_to_its_options tests/test_field_tools.py::test_create_field_takes_arguments_as_sent tests/test_field_tools.py::test_a_name_in_the_library_is_refused tests/test_field_tools.py::test_the_web_still_shares_names_and_drops_blank_labels tests/test_field_tools.py::test_create_field_describes_itself tests/test_field_activity.py tests/test_field_tools.py::test_the_tool_list_offers_null_only_where_it_is_taken tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'create_field' docs/mcp.md && grep -q 'POST /fields' docs/api.md && grep -q '13-mcp-fields' tests/browser/smoke.py && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: 1dff8a5
-  verdict: changes-requested
-  blocked_reason: 'N1 schema advertises null that is refused; N2 Name #id check unpinned'
-  cycle: 3
+  last_reviewed_commit: f07811f
+  verdict: approved
+  blocked_reason: ''
+  cycle: 4
 ---
 
 # TECH.md — Custom fields through the MCP and `/api/v1`

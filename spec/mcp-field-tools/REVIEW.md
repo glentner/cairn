@@ -239,3 +239,24 @@ Each item survives the full suite (`mutants/sweep-full.log`):
   override of a fourth review: fix N1, N2 and the docs, then the foreman verifies by re-running
   the reviewer's own probes and survivor, plus the full verify, with no fourth blind pass. The
   verification is recorded below.
+
+## Foreman verification of cycle 3's remediation — approved (2026-12-01)
+
+- **Verified commit:** f07811f (`d4034ee` plus the seed below). **Mode:** the maintainer's override
+  of a fourth review. The foreman re-ran the reviewer's own evidence rather than starting a new
+  blind pass.
+- **N1 is closed.** The reviewer's `probe_cycle3.py`, re-run through `bin/throwaway.sh`, gives
+  36 checks with 0 off contract. `new.schema-advertises-null-that-is-refused` passes: `fields` is
+  served as `{"type": "object"}` with no null and no default, and an explicit `null` is refused
+  in the API's words. The same holds for `options`.
+- **N2 is closed.** The reviewer's mutant `key-hash-any-name`, planted by the foreman, is killed
+  by the new test: exit 1, `tests=16`, `E AssertionError: Venue #2`. The file was restored, and
+  `git diff --quiet` passes.
+- **Docs:** `docs/api.md` and `docs/mcp.md` state the id-first rule and list datetime among what
+  `""` clears.
+- **Full verify:** `ruff check`, `ruff format --check` and `pytest` exit 0, and the browser
+  smoke passes all 13 steps.
+- **Deferred:** `issues/field-ids-shared-names.md` (with its ROADMAP entry) holds the read-side
+  `field_ids` key that writes refuse, and the option `colour` schema that omits `null`. Fixing
+  either changes the read shape, which this GOAL doesn't cover.
+- **The human gate** (`mcp.py`, cycles 1–3) needs the maintainer's sign-off before publish.
