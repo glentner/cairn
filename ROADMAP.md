@@ -307,6 +307,15 @@ control and no Cmd+K (Ctrl+K); decide whether that page offers the palette or st
 
 **Seed:** [`issues/palette-on-error-pages.md`](issues/palette-on-error-pages.md)
 
+### Keep attachments' bytes in the bucket, not on the disk
+
+*Appetite: big*
+
+With a bucket set, attachments' bytes still fill the server's disk, and the bucket holds only
+copies. Move uploads and downloads to the bucket, and move the files already on a disk there.
+
+**Seed:** [`issues/attachments-in-bucket.md`](issues/attachments-in-bucket.md)
+
 ## Part IV: not scheduled
 
 Views and tools the maintainer named on 2026-12-02, to build once the work above has landed.
