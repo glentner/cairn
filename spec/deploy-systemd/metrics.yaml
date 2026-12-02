@@ -1,0 +1,31 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: deploy-systemd
+escaped_from: null
+planned: {date: '2026-12-02', phases: 1}
+landed:
+  date: '2026-12-02'
+  phases: 1
+  failed_verifies: 2
+  lines:
+    base: eaa04c80d54f
+    production: [57, 0]
+    tests: [164, 0]
+    spec_docs: [757, 9]
+open: null
+runs:
+- {step: feature, start: '2026-12-02T16:54:34-05:00', stop: '2026-12-02T16:57:44-05:00', seconds: 190, end: gate, agent: claude-opus-5-5}
+- {step: plan, start: '2026-12-02T16:57:45-05:00', stop: '2026-12-02T17:04:27-05:00', seconds: 402, end: gate, agent: claude-opus-5-5}
+- {step: 'build:P1', start: '2026-12-02T17:04:27-05:00', stop: '2026-12-02T17:09:21-05:00', seconds: 294, end: gate, agent: claude-opus-5-5}
+- {step: review, start: '2026-12-02T17:10:01-05:00', stop: '2026-12-02T17:30:53-05:00', seconds: 1252, end: gate, agent: claude-opus-5-5}
+- {step: publish, start: '2026-12-02T17:35:17-05:00', stop: '2026-12-02T17:35:23-05:00', seconds: 6, end: done, agent: claude-opus-5-5}
+reviews:
+- cycle: 1
+  date: '2026-12-02'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 0, low: 2}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-02'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

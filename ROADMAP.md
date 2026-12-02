@@ -17,7 +17,7 @@ and are listed under *Settled questions*).
 
 ## Part I: now
 
-In order, top first. The first seven are the maintainer's order of 2026-12-02; after them come
+In order, top first. The first eight are the maintainer's order of 2026-12-02; after them come
 gaps in what Cairn already does.
 
 ### Space the project dialog's labels
@@ -28,6 +28,16 @@ In the new-project and settings dialog, "Who can see it" sits on its switch's ba
 "Colour" crowds the emoji box. Each label should sit above its control with the dialog's usual gap.
 
 **Seed:** [`issues/project-dialog-spacing.md`](issues/project-dialog-spacing.md)
+
+### Run Cairn without a container: an example systemd unit
+
+*Appetite: small*
+
+A site that runs Cairn on its own Linux host, behind its own reverse proxy, gets a commented
+example unit and a short section in `docs/deploy.md` saying what it assumes. The shared sections
+(settings, the first admin, backups) apply to both setups as written.
+
+**Seed:** [`issues/deploy-systemd.md`](issues/deploy-systemd.md)
 
 ### Let the list scroll sideways, with columns sized to their content
 

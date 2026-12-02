@@ -1,8 +1,10 @@
 # Deploying Cairn
 
-Cairn is one container: one Python process that owns one SQLite file. Any host that runs a
-Dockerfile with a persistent volume will do. These steps use one worked setup, Coolify on a VPS
-with Cloudflare in front, at `https://cairn.example.org`; put your own domain wherever it appears.
+Cairn is one Python process that owns one SQLite file. It ships as a container, and any host
+that runs a Dockerfile with a persistent volume will do. These steps use one worked setup, Coolify
+on a VPS with Cloudflare in front, at `https://cairn.example.org`; put your own domain wherever it
+appears. To run it as a systemd service instead, see **Without a container**, after section 1.
+Sections 2, 4, 5 and 6 apply to both.
 
 ## What the image is
 
@@ -31,11 +33,52 @@ with Cloudflare in front, at `https://cairn.example.org`; put your own domain wh
 6. **Health check:** Coolify can use the image's own, or set path `/healthz`, port `8000`.
 7. **Auto deploy** on push to `main`, if you want every push to go live.
 
+## Without a container
+
+[`deploy/cairn.service`](../deploy/cairn.service) is an example systemd unit. Its comments say
+what each line does and mark the lines a site changes. It assumes:
+
+- **Cairn installed with its own Python 3.14** at the path in `ExecStart` (`/opt/cairn/.venv` in
+  the example). The interpreter must live outside `/home` and `/root`, which the unit hides.
+- **A system user `cairn`** with no login. systemd makes `/var/lib/cairn` for it, which holds what
+  the container's volume holds, and must be on local disk.
+- **`/etc/cairn/cairn.env`**, owned by root, group `cairn`, mode `0640`, holding the settings of
+  section 2 (at least `CAIRN_SECRET` and `CAIRN_BASE_URL`) as plain `VAR=value` lines: no quotes
+  and no spaces, since both systemd and the shell below read it. `/etc/cairn.toml`, if it exists,
+  is read too.
+- **A reverse proxy on the same host** that terminates TLS for `https://cairn.example.org` and
+  passes requests to `127.0.0.1:8000` with an `X-Forwarded-For` header, the only forwarded
+  header Cairn reads. Let it accept request bodies a little over `CAIRN_MAX_UPLOAD` (Cairn allows
+  64 KB for the form around a file), so that Cairn, not the proxy, refuses a file that is too
+  big.
+- **`CAIRN_TRUSTED_PROXIES` names that proxy.** Its default, `127.0.0.1`, already is the address
+  of a proxy on the same host. Leave `CAIRN_CLIENT_IP_HEADER` unset unless a CDN sits in front,
+  as in section 3.
+
+`systemctl enable --now cairn` starts it, `curl -s http://127.0.0.1:8000/healthz` checks it, and
+`journalctl -u cairn` shows its log.
+
+Where sections 4 to 6 say to use the container's terminal, open a shell on the host as `cairn`
+with the environment file loaded, and run their commands there as written, the drill's
+`CAIRN_DATA=/tmp/drill` included:
+
+```sh
+sudo -u cairn sh
+set -a; . /etc/cairn/cairn.env; set +a
+PATH=/opt/cairn/.venv/bin:$PATH
+cairn invite --email you@example.org --admin
+```
+
+The container-only steps translate directly. The backups to copy off the server are in
+`/var/lib/cairn/backups/`. A real restore is `systemctl stop cairn` from your own shell, then
+`cairn restore /var/lib/cairn/backups/<file>.db` in the `cairn` shell, then `systemctl start
+cairn`.
+
 ## 2. Environment variables
 
 | Variable | Set it to | What it does |
 |---|---|---|
-| `CAIRN_SECRET` | a long random string (`python -c "import secrets; print(secrets.token_urlsafe(48))"`) | Signs session cookies, API tokens and door passes. **Required**: the app refuses to start without it. Changing it signs everyone out. Keep it in Coolify's secrets, never in the repo. |
+| `CAIRN_SECRET` | a long random string (`python -c "import secrets; print(secrets.token_urlsafe(48))"`) | Signs session cookies, API tokens and door passes. **Required**: the app refuses to start without it. Changing it signs everyone out. Keep it in Coolify's secrets (or the environment file), never in the repo. |
 | `CAIRN_BASE_URL` | `https://cairn.example.org` | The start of every door link Cairn shows. |
 | `CAIRN_TRUSTED_PROXIES` | `*`, or the proxy's Docker network CIDR | The peers whose forwarded headers Cairn believes: addresses or CIDRs, comma-separated, or `*` for any. From anyone else, the peer's own address is the client's. See **The client's address**, below. |
 | `CAIRN_CLIENT_IP_HEADER` | `CF-Connecting-IP` | The header holding the visitor's real address behind Cloudflare, used for rate limits; believed only from a trusted proxy. |
@@ -44,7 +87,7 @@ with Cloudflare in front, at `https://cairn.example.org`; put your own domain wh
 | `CAIRN_MAX_UPLOAD` | `25MB` (default) | The largest attachment Cairn stores; bigger uploads are refused while they stream in. |
 
 Already set by the image, leave alone: `CAIRN_DATA=/var/lib/cairn`, `CAIRN_SERVER_HOST=0.0.0.0`,
-`CAIRN_SERVER_PORT=8000`. `CAIRN_MODE` defaults to `production`, which keeps cookies `Secure`.
+`CAIRN_SERVER_PORT=8000`. The example unit sets `CAIRN_DATA` and its address the same way. `CAIRN_MODE` defaults to `production`, which keeps cookies `Secure`.
 
 ## 3. Cloudflare
 
@@ -168,7 +211,9 @@ sets the current database aside (with its `-wal` and `-shm` files) as
 
 ## What CI checks, and what only a deploy can
 
-CI builds the image on every pull request, so a broken `Dockerfile` never reaches `main`. What
+CI builds the image on every pull request, so a broken `Dockerfile` never reaches `main`. The
+suite also starts Cairn the way the example unit does, and CI's Linux runner checks the unit
+with `systemd-analyze verify`. What
 only a real deploy shows: that the volume is writable by `cairn` (uid 10001), that the
 `HEALTHCHECK` passes behind your proxy, and that the client's address arrives as expected. After
 a first deploy, check that **Admin → System** loads and shows a backup, that sign-in works through

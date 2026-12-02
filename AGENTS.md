@@ -12,7 +12,8 @@ this file.
 Cairn is a soft, self-hosted project tracker for small teams: Litestar and htmx over one SQLite
 file, served by one Python process. `docs/architecture.md` maps `src/cairn/` module by module; read
 it before changing anything structural. `docs/api.md` is the JSON API under `/api/v1`, `docs/mcp.md`
-the MCP at `/mcp`, `docs/deploy.md` the container and its operation.
+the MCP at `/mcp`, `docs/deploy.md` the container, the example systemd unit
+(`deploy/cairn.service`) and their operation.
 
 One process is the design, not a limit to grow out of: the writer lock, the in-memory rate limits
 and the backup scheduler all assume exactly one worker on one host.
