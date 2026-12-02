@@ -478,6 +478,23 @@ def test_every_field_ids_key_reaches_its_field(client, browser, db, people, fiel
         assert field_rows(db, w.owned)[-1][0] == f"field:{field_id}", key
 
 
+def test_a_hash_key_names_its_own_field_only(db, fields_world, surface):
+    """`Name #<id>` reaches a field only when the name is that field's: "Venue #<Stage's id>"
+    names none of the task's fields, and nothing changes."""
+    w = fields_world
+    ada = surface("ada")
+    before, logged = unchanged(db), activity_count(db)
+
+    for key in (f"Venue #{w.stage}", f"Stage #{w.venue}"):
+        refused = ada.update_task(w.owned, fields={key: "Draft"})
+        assert not refused.ok, key
+        assert refused.error == f"fields: {key} isn't one of this task's fields."
+        if surface.name == "api":
+            assert refused.status == 400
+    assert unchanged(db) == before
+    assert activity_count(db) == logged
+
+
 def test_empty_text_clears_but_a_blank_label_is_refused(
     db, people, fields_world, surface, subtests
 ):
@@ -1446,6 +1463,51 @@ def test_the_web_still_shares_names_and_drops_blank_labels(db, browser, fields_w
     assert names.count("Stage") == 2
 
 
+def advertises_null(schema: dict[str, Any]) -> bool:
+    """Whether an argument's schema offers null: as its type, one of its choices, or its
+    default."""
+    choices = [schema, *schema.get("anyOf", [])]
+    return any(c.get("type") == "null" for c in choices) or (
+        "default" in schema and schema["default"] is None
+    )
+
+
+def test_the_tool_list_offers_null_only_where_it_is_taken(client, browser, db, fields_world):
+    """For every argument of the tools this cycle adds or changes, the tool list a client reads
+    offers null exactly where an explicit null is taken: an argument that may be left out but
+    not sent as null (update_task's fields, create_field's options) is optional, with no null
+    in its type and no null default."""
+    w = fields_world
+    session = session_for(client, browser, "ada")
+    tools = {t.name: t for t in session.run(lambda s: s.list_tools())}
+    calls = {
+        "update_task": {"task_id": w.owned},
+        "create_field": {"project_id": w.conference, "name": "Seats", "type": "number"},
+        "add_field_to_project": {"project_id": w.conference, "field_id": w.venue},
+        "list_fields": {},
+    }
+    offered, taken = {}, {}
+    for name, call in calls.items():
+        schema = tools[name].input_schema
+        for argument, described in schema["properties"].items():
+            offered[name, argument] = advertises_null(described)
+            sent = {**call, argument: None}
+            if name == "create_field":
+                sent["name"] = f"Seats {argument}" if argument != "name" else None
+            try:
+                session.call(name, **sent)
+                taken[name, argument] = True
+            except ToolError:
+                taken[name, argument] = False
+    assert offered == taken
+    for name, argument in (("update_task", "fields"), ("create_field", "options")):
+        schema = tools[name].input_schema
+        assert argument not in schema["required"]
+        assert "default" not in schema["properties"][argument]
+        assert not offered[name, argument]
+    assert taken["create_field", "precision"] and taken["list_fields", "project_id"]
+
+
 def test_create_field_describes_itself(client, browser, people):
     """The tool list says what create_field takes, who may call it and what it answers, with
     the types and colours it takes as enums; it changes data but isn't destructive. The
@@ -1463,9 +1525,8 @@ def test_create_field_describes_itself(client, browser, people):
     for name in ("project_id", "name", "type", "options", "precision", "unit"):
         assert arguments[name]["description"], name
     assert arguments["type"]["enum"] == TYPES
-    item = next(
-        choice for choice in arguments["options"]["anyOf"] if choice.get("type") == "array"
-    )["items"]
+    assert arguments["options"]["type"] == "array"
+    item = arguments["options"]["items"]
     option = next(choice for choice in item["anyOf"] if choice.get("type") == "object")
     assert option["properties"]["colour"]["enum"] == COLOURS
 

@@ -3,7 +3,7 @@ slug: mcp-field-tools
 title: Custom fields through the MCP and /api/v1
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/mcp-field-tools
 base: main
 current_phase: done
@@ -20,7 +20,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_values_by_id_name_and_label tests/test_field_tools.py::test_a_multi_select_takes_labels_and_replaces_the_set tests/test_field_tools.py::test_ids_keep_working_as_before tests/test_field_tools.py::test_a_key_of_digits_is_an_id_first tests/test_field_tools.py::test_a_key_of_digits_that_is_no_id_is_a_name tests/test_field_tools.py::test_a_name_two_fields_share_is_refused tests/test_field_tools.py::test_a_refused_value_changes_and_logs_nothing tests/test_field_tools.py::test_values_need_the_right tests/test_field_tools.py::test_a_value_of_the_wrong_shape_is_refused tests/test_field_tools.py::test_update_task_describes_fields tests/test_field_tools.py::test_a_key_of_other_digits_is_a_name tests/test_field_tools.py::test_a_field_in_a_home_you_cant_see_has_no_key tests/test_field_tools.py::test_every_field_ids_key_reaches_its_field tests/test_field_tools.py::test_empty_text_clears_but_a_blank_label_is_refused tests/test_field_tools.py::test_objects_read_back_are_taken tests/test_field_tools.py::test_fields_is_taken_as_sent tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'api.fields' docs/architecture.md && grep -q 'add_field_to_project' docs/mcp.md && grep -q '/projects/{id}/fields' docs/api.md
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_values_by_id_name_and_label tests/test_field_tools.py::test_a_multi_select_takes_labels_and_replaces_the_set tests/test_field_tools.py::test_ids_keep_working_as_before tests/test_field_tools.py::test_a_key_of_digits_is_an_id_first tests/test_field_tools.py::test_a_key_of_digits_that_is_no_id_is_a_name tests/test_field_tools.py::test_a_name_two_fields_share_is_refused tests/test_field_tools.py::test_a_refused_value_changes_and_logs_nothing tests/test_field_tools.py::test_values_need_the_right tests/test_field_tools.py::test_a_value_of_the_wrong_shape_is_refused tests/test_field_tools.py::test_update_task_describes_fields tests/test_field_tools.py::test_a_key_of_other_digits_is_a_name tests/test_field_tools.py::test_a_field_in_a_home_you_cant_see_has_no_key tests/test_field_tools.py::test_every_field_ids_key_reaches_its_field tests/test_field_tools.py::test_empty_text_clears_but_a_blank_label_is_refused tests/test_field_tools.py::test_objects_read_back_are_taken tests/test_field_tools.py::test_fields_is_taken_as_sent tests/test_field_tools.py::test_a_hash_key_names_its_own_field_only tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'api.fields' docs/architecture.md && grep -q 'add_field_to_project' docs/mcp.md && grep -q '/projects/{id}/fields' docs/api.md
 - id: P2
   name: Listing fields and showing a library field on a project
   status: done
@@ -50,7 +50,7 @@ phases:
   hammerable: false
   hill: uphill
   attempts: 3
-  verify: test -f src/cairn/db/migrations/006_field_activity.sql && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_create_field tests/test_field_tools.py::test_creating_logs_as_the_web_does tests/test_field_tools.py::test_creating_refused tests/test_field_tools.py::test_a_field_holds_up_to_its_options tests/test_field_tools.py::test_create_field_takes_arguments_as_sent tests/test_field_tools.py::test_a_name_in_the_library_is_refused tests/test_field_tools.py::test_the_web_still_shares_names_and_drops_blank_labels tests/test_field_tools.py::test_create_field_describes_itself tests/test_field_activity.py tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'create_field' docs/mcp.md && grep -q 'POST /fields' docs/api.md && grep -q '13-mcp-fields' tests/browser/smoke.py && uv run python -m tests.browser.smoke
+  verify: test -f src/cairn/db/migrations/006_field_activity.sql && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pytest -p no:cacheprovider tests/test_field_tools.py::test_create_field tests/test_field_tools.py::test_creating_logs_as_the_web_does tests/test_field_tools.py::test_creating_refused tests/test_field_tools.py::test_a_field_holds_up_to_its_options tests/test_field_tools.py::test_create_field_takes_arguments_as_sent tests/test_field_tools.py::test_a_name_in_the_library_is_refused tests/test_field_tools.py::test_the_web_still_shares_names_and_drops_blank_labels tests/test_field_tools.py::test_create_field_describes_itself tests/test_field_activity.py tests/test_field_tools.py::test_the_tool_list_offers_null_only_where_it_is_taken tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py && grep -q 'create_field' docs/mcp.md && grep -q 'POST /fields' docs/api.md && grep -q '13-mcp-fields' tests/browser/smoke.py && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: 1dff8a5
   verdict: changes-requested
@@ -375,6 +375,25 @@ observation** (`REVIEW.md` → Review cycle 2; F6 ruled at the human gate).
 reviewed tree's suite was 418 tests (121 subtests) in 65.35 s (the rebase check), this tree's
 436 tests (173 subtests) in 60.77 s (the gate's run). The new cases run as subtests in one world
 per surface; the remediation adds no measurable time. `main` itself was not re-timed this round.
+
+
+**Remediation, review cycle 3 (2026-12-01): P1 and P3 reopened for N1, N2 and the docs**
+(`REVIEW.md` → Review cycle 3; ruled at the human gate, verified by the foreman, no fourth review).
+- [x] N1 (P1, P3): the tool list offers null exactly where an explicit null is taken.
+  `update_task`'s `fields` and `create_field`'s `options` are optional, typed without null, and
+  carry no default in the schema (`Field(default_factory=…)`; `fields` is keyword-only, so it
+  can follow the defaulted arguments). Behaviour is unchanged: an explicit null is still refused
+  in the API's words. Every argument of the four `as_sent` tools was checked:
+  `create_field`'s `precision` and `unit` and `list_fields`' `project_id` take null and offer it;
+  the rest offer none. Pinned by `test_the_tool_list_offers_null_only_where_it_is_taken`, which
+  reads the tool list over HTTP as a client does and sends each argument as null.
+- [x] N2 (P1): `test_a_hash_key_names_its_own_field_only` ("Venue #<Stage's id>" and the
+  reverse are refused, nothing changed, both surfaces).
+- [x] Docs: `docs/api.md`, `docs/mcp.md` and `write.py`'s docstring state the id-first rule
+  instead of "every key `field_ids` shows reaches its field", and add a date and time to what
+  `""` clears; `update_task`'s `fields` description says both too.
+- **Verify:** P1's and P3's gates add the new nodes. One commit, as before; P3's gate ran in full
+  on the final tree, P1's and P2's distinct steps once beside it.
 
 ---
 

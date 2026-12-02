@@ -85,8 +85,10 @@ with that field's id, so you add that one instead; a blank or repeated label is 
 exactly as `get_task`'s `field_ids` shows it (`list_tasks` shows only that project's fields), and
 each value is typed as a task reads it, with a select's option given by an option's id or its
 label (a list of them for a multi select, which replaces the set), `null` to clear any value,
-and `""` a text, number, date or person value: `{"Venue": "Hall B", "Stage": "Review"}`. Every
-key `field_ids` shows reaches its field; a bare name two of the task's fields share is refused,
+and `""` a text, number, date, date-and-time or person value:
+`{"Venue": "Hall B", "Stage": "Review"}`. A key of digits that is one of the task's fields' ids
+is that field, first, even when another field is named with those digits; any other key
+`field_ids` shows reaches its field, but a bare name two of the task's fields share is refused,
 naming a key for each that works (`Name #<id>`, or the id). A blank label, or a value of a
 shape its field doesn't take, is refused too, and changes nothing. It takes what
 `PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).

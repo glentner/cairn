@@ -157,14 +157,16 @@ out is left alone and `null` clears it. `fields` sets custom-field values, each 
 field's id or its name exactly as the task's own `field_ids` shows it (`GET /tasks/{id}`, and
 this PATCH's answer, not a project's list, which shows only that project's fields): a second
 field of one name is `Name #<id>`, and digits that are one of the task's fields' ids name that
-field. Every key `field_ids` shows reaches its field, but a bare name two of the task's fields
+field first, even when another field is named with those digits (reach that one by its id).
+Any other key `field_ids` shows reaches its field, but a bare name two of the task's fields
 share is a 400 naming a key for each that does work (`Name #<id>`, or the id), so give one of
 those. A field in a project you can't see is none of the task's fields, by name or by id. Values
 are typed as a task reads them: text, a number, `YYYY-MM-DD`, a person's id (or the `{id, name}`
 object a task reads back), an option's id or its label (case and extra spaces aside; or the
 `{id, label}` object), a list of them for a multi select (which replaces the set):
 `{"fields": {"Venue": "Hall B", "13": 7, "Stage": "Review", "Tags": ["Catering", 31]}}`. `null`
-clears any value, and `""` clears a text, number, date or person value, as it always has. A key
+clears any value, and `""` clears a text, number, date, date-and-time or person value, as it
+always has. A key
 that names none of the task's fields, a label that names none of the field's live options
 (a blank one included) or more than one, an archived option, or a value of the wrong type (an
 object without its `id` or with other keys, a list for a field that holds one value, a number

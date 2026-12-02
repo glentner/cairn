@@ -12,11 +12,12 @@ owner's rights. Every change records itself in `cairn.db.activity` with `via_api
 
 A task's custom-field values are keyed by a field's id or by its name as the task's
 `field_ids` shows it, and a select's option is given by its id or its label, so a program or a
-model can use the names a person sees; ids mean exactly what they always have. Every key
-`field_ids` shows reaches its field, but a bare name two of the task's fields share is refused,
-not guessed: `Name #<id>` or the id says which. A value of a shape its field's type doesn't take
-is refused too. `null` clears any value, and `""` a text, number, date or person value, as it
-always has; a blank select label names no option and is refused.
+model can use the names a person sees; ids mean exactly what they always have, so digits that
+are one of the task's fields' ids are that field first. Any other key `field_ids` shows reaches
+its field, but a bare name two of the task's fields share is refused, not guessed:
+`Name #<id>` or the id says which. A value of a shape its field's type doesn't take is refused
+too. `null` clears any value, and `""` a text, number, date, date-and-time or person value, as
+it always has; a blank select label names no option and is refused.
 
 A change that can't be stored raises `tasks.Invalid`, which rolls the write back and answers
 400 with its message (`cairn.web.api`).

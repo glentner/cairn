@@ -451,21 +451,24 @@ def update_task(
         list[Clearable] | None,
         Field(description='Fields to empty (set to none), e.g. ["due_date", "assignee_id"].'),
     ] = None,
+    *,
     fields: Annotated[
-        dict[str, Any] | None,
+        dict[str, Any],
         Raw,
         Field(
+            default_factory=lambda: MISSING,  # optional, but never null: PATCH refuses that
             description=(
                 "Custom-field values to set, {key: value}. A key is a field's id or its name,"
                 " exactly as get_task's field_ids shows it (list_tasks shows only one"
-                " project's); a name two of the task's fields share is refused, so give the id"
-                ' or "Name #<id>". A value is text, a number, a date (YYYY-MM-DD), a select\'s'
-                " option by id or label (for a multi select, a list of them, which replaces the"
-                ' set), a person\'s id, or null to clear it ("" clears text, a number, a'
-                " date or a person); a blank label or any other shape is refused."
+                " project's), digits that are one of its fields' ids being that id; a name two"
+                ' of the task\'s fields share is refused, so give the id or "Name #<id>". A'
+                " value is text, a number, a date (YYYY-MM-DD), a select's option by id or"
+                " label (for a multi select, a list of them, which replaces the set), a"
+                ' person\'s id, or null to clear it ("" clears text, a number, a date, a date'
+                " and time or a person); a blank label or any other shape is refused."
             ),
         ),
-    ] = None,
+    ],
 ) -> dict[str, Any]:
     """Change a task: only the arguments you give change; to empty a field, name it in clear.
     Its custom-field values are set through fields, by the names get_task's field_ids shows
@@ -546,13 +549,14 @@ def create_field(
     ],
     type: Annotated[Kind, Raw],
     options: Annotated[
-        list[str | Option] | None,
+        list[str | Option],
         Raw,
         Field(
+            default_factory=lambda: MISSING,  # optional, but never null: POST /fields refuses it
             description="A select's options in order, each a label or {label, colour}"
-            " (up to 100; no blank or repeated labels). Only for a select."
+            " (up to 100; no blank or repeated labels). Only for a select.",
         ),
-    ] = None,
+    ],
     precision: Annotated[
         int | None, Raw, Field(description="A number's decimal places, 0 to 6 (default 0).")
     ] = None,
