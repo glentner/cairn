@@ -111,9 +111,9 @@
     {{ empty("Nothing here yet", "This project's editors haven't added any tasks.", motion="cascade") }}
     {% endif %}
     {% endif %}
-    {% with section=None, rows=loose %}{% include "components/section.html" %}{% endwith %}
+    {% with section=None, rows=loose, lanes=loose_lanes %}{% include "components/section.html" %}{% endwith %}
     <div class="sections" id="sections"{% if may_change %} data-sortable-sections{% endif %}>
-      {% for section, rows in groups %}{% include "components/section.html" %}{% endfor %}
+      {% for section, rows, lanes in sections %}{% include "components/section.html" %}{% endfor %}
     </div>
     {% if may_change %}
     <form class="add-section" hx-post="/p/{{ project.id }}/sections" hx-target="#view" hx-swap="innerHTML">

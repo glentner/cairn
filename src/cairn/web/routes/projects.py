@@ -22,12 +22,14 @@ from cairn.db import (
     attachments,
     editing,
     fields,
+    grouping,
     ordering,
     projects,
     sections,
     tasks,
     teams,
     users,
+    views,
     visibility,
 )
 from cairn.db.editing import Action
@@ -58,31 +60,39 @@ def section_or_404(conn: sqlite3.Connection, me: User, section_id: int) -> sqlit
 def list_context(
     conn: sqlite3.Connection, project: sqlite3.Row, me: User, *, completed: bool = False
 ) -> dict[str, Any]:
-    """What the list template needs: tasks grouped under their sections, in the order the
-    viewer sees the list (`cairn.db.ordering`), and what the sort control shows.
+    """What the list template needs: tasks under their sections, in the order the viewer sees
+    the list (`cairn.db.ordering`), split into lanes when the viewer's list is grouped
+    (`cairn.db.grouping`), and what the view control shows.
 
     The list query already returns rows grouped by section id and in position order. A sort
-    reorders those rows as one flat list, and grouping them keeps each row's place, so
-    sections keep their own order and no task leaves its own. Sections come in their own order
-    from their own query. The project's field columns and every row's values come in a few set
-    queries of their own, read before sorting, which may sort by them.
+    reorders those rows as one flat list, and bucketing them keeps each row's place, so
+    sections keep their own order and no task leaves its own; lanes split each section's rows
+    the same stable way. Sections come in their own order from their own query. The project's
+    field columns and every row's values come in a few set queries of their own, read before
+    sorting, which may sort and group by them. Each section is `(section, rows, lanes)`, its
+    lanes None while the list isn't grouped.
     """
     columns = fields.columns(conn, project["id"])
+    view = views.effective(conn, project["id"], me.id)
     sort, own = ordering.current(conn, project["id"], me.id, columns)
+    group, group_own = grouping.current(conn, project["id"], me.id, columns, view=view)
     rows = tasks.for_project(conn, project["id"], completed=completed)
     values = fields.values_of(conn, [r["id"] for r in rows], [f.id for f in columns])
     rows = ordering.ordered(conn, rows, sort, columns, values)
     grouped: dict[int | None, list[sqlite3.Row]] = defaultdict(list)
     for row in rows:
         grouped[row["section_id"]].append(row)
-    groups = [(s, grouped[s["id"]]) for s in sections.of_project(conn, project["id"])]
+    split = grouping.splitter(conn, group, values) if group.grouped else None
+    parts = [(s, grouped[s["id"]]) for s in sections.of_project(conn, project["id"])]
     choices = ordering.choices(columns)
+    group_choices = grouping.choices(columns)
     return {
         "project": project,
         "loose": grouped[None],
-        "groups": groups,
+        "loose_lanes": split(grouped[None]) if split else None,
+        "sections": [(s, part, split(part) if split else None) for s, part in parts],
         "completed": completed,
-        "is_empty": not rows and not groups,
+        "is_empty": not rows and not parts,
         "here": f"/p/{project['id']}",
         "attachment_count": attachments.count(conn, attachments.Target("project", project["id"])),
         "columns": columns,
@@ -92,6 +102,10 @@ def list_context(
         "sort_name": None if sort.manual else dict(choices)[sort.key],
         "sort_choices": choices,
         "list_sorted": not sort.manual,
+        "grouping": group,
+        "group_own": group_own,
+        "group_name": grouping.label(group, group_choices),
+        "group_choices": group_choices,
     }
 
 
@@ -114,7 +128,7 @@ def project_page(
     request: Request, conn: sqlite3.Connection, project: sqlite3.Row, **extra: Any
 ) -> Template:
     context = list_context(conn, project, request.user, completed=extra.pop("completed", False))
-    rows = [*context["loose"], *(row for _, section in context["groups"] for row in section)]
+    rows = [*context["loose"], *(row for _, part, _ in context["sections"] for row in part)]
     settle(
         request,
         tasks=[row["id"] for row in rows],

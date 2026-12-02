@@ -119,12 +119,13 @@ def header(html: str) -> str:
 
 
 def buttons(html: str) -> list[tuple[str, str | None, str]]:
-    """Every button in a piece of page that posts: its URL, the sort it sends, its words."""
+    """Every button in a piece of page that posts: its URL, the sort it sends (None for one
+    that sends none, such as a grouping), its words."""
     found = []
     for attrs, inner in re.findall(r"<button([^>]*)>(.*?)</button>", html, flags=re.S):
         url = re.search(r'hx-post="([^"]+)"', attrs)
         if url:
-            sort = re.search(r"hx-vals='\{\"sort\": \"([^\"]+)\"\}'", attrs)
+            sort = re.search(r"hx-vals='\{\"sort\": \"([^\"]+)\"", attrs)
             words = " ".join(re.sub(r"<[^>]+>", " ", inner).split())
             found.append((url[1], sort[1] if sort else None, words))
     return found
@@ -456,7 +457,7 @@ def test_the_control_names_the_order_and_offers_every_sort(db, people, shop, bro
     for (name, posts, labels), key in zip(rows, keys, strict=True):
         assert posts == [(view, f"{key}:asc", "↑"), (view, f"{key}:desc", "↓")], name
         assert labels == [f"{name}, ascending", f"{name}, descending"]
-    picks = [(sort, words) for url, sort, words in buttons(top) if url == view]
+    picks = [(sort, words) for url, sort, words in buttons(top) if url == view and sort]
     assert picks == [(post[1], post[2]) for _, posts, _ in rows for post in posts]
     assert "Clear sort" not in top and "Ascending" not in top and "Descending" not in top
     page = choose(browser, shop.workshop, rows[0][1][1][1])  # due date, descending, from manual
@@ -465,7 +466,7 @@ def test_the_control_names_the_order_and_offers_every_sort(db, people, shop, bro
     top = header(page)
     assert re.search(r'view-sort__label">Due date</span><span class="view-sort__arrow">↓', top)
     assert "descending" in top and key_rows(top) == []
-    picks = [(sort, words) for url, sort, words in buttons(top) if url == view]
+    picks = [(sort, words) for url, sort, words in buttons(top) if url == view and sort]
     assert picks[: len(keys)] == [(f"{k}:asc", name) for k, name in zip(keys, CHOICES, strict=True)]
     extra = picks[len(keys) :]
     assert extra == [("due:asc", "Ascending"), ("due:desc", "Descending"), ("manual", "Clear sort")]

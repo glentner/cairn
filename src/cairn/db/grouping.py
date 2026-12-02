@@ -24,7 +24,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
-from cairn.db import fields, views
+from cairn.db import fields, users, views
 from cairn.db.fields import Field, Value
 from cairn.db.tasks import Invalid
 
@@ -55,12 +55,14 @@ Group.NONE = Group(NONE)
 @dataclass(frozen=True)
 class Tag:
     """The value a lane holds, as its header draws it: an option's or a team's colour pill,
-    or a person's avatar."""
+    or a person's avatar. `settable` is whether anyone may still give a task this value: not
+    an archived option, not a disabled person."""
 
     id: int
     name: str
     colour: str
     kind: str  # "option", "team" or "person"
+    settable: bool = True
 
 
 @dataclass
@@ -79,6 +81,21 @@ class Lane:
     def label(self) -> str | None:
         return self.tag.name if self.tag else None
 
+    @property
+    def slot(self) -> str:
+        """The value's id, or `none`: what tells this lane from the section's others."""
+        return str(self.tag.id) if self.tag else NONE
+
+    @property
+    def token(self) -> str:
+        """`<key>:<value id|none>`, the same for one value's lane in every section."""
+        return f"{self.key}:{self.slot}"
+
+    @property
+    def settable(self) -> bool:
+        """Whether a task added here can be given the lane's value ("No value" sets none)."""
+        return self.tag.settable if self.tag else True
+
 
 # A lane's value and its place among the lanes; None for a task with no value.
 Placed = tuple[Tag, tuple[Any, ...]] | None
@@ -90,25 +107,33 @@ def _named(tag: Tag) -> tuple[Tag, tuple[Any, ...]]:
 
 def _option(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Placed]:
     """An option's lane runs at the option's place in the field's order, archived or not."""
-    place = {o["id"]: i for i, o in enumerate(fields.options(conn, fld.id, archived=True))}
+    options = fields.options(conn, fld.id, archived=True)
+    place = {o["id"]: i for i, o in enumerate(options)}
+    archived = {o["id"] for o in options if o["archived_at"]}
 
     def placed(v: Value | None) -> Placed:
         if not v or not v.option:
             return None
         o = v.option
-        return Tag(o["id"], o["label"], o["colour"], "option"), (place.get(o["id"], -1), o["id"])
+        tag = Tag(o["id"], o["label"], o["colour"], "option", o["id"] not in archived)
+        return tag, (place.get(o["id"], -1), o["id"])
 
     return placed
+
+
+def _people(conn: sqlite3.Connection) -> Callable[[int, str, str], Placed]:
+    """A person's lane, by name; nobody can be given a disabled person."""
+    disabled = users.disabled_ids(conn)
+    return lambda id_, name, colour: _named(Tag(id_, name, colour, "person", id_ not in disabled))
 
 
 def _person(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Placed]:
-    def placed(v: Value | None) -> Placed:
-        if not v or not v.person:
-            return None
-        p = v.person
-        return _named(Tag(p["id"], p["display_name"], p["colour"], "person"))
-
-    return placed
+    person = _people(conn)
+    return lambda v: (
+        person(v.person["id"], v.person["display_name"], v.person["colour"])
+        if v and v.person
+        else None
+    )
 
 
 # The field types a list groups by, and how a value of each names its lane: each entry makes,
@@ -189,13 +214,23 @@ def current(
     return group or Group.NONE, own
 
 
+def label(group: Group, choices: Sequence[tuple[str, str]]) -> str | None:
+    """What the view control calls a grouping after the order ("Grouped by owning team"): a
+    built-in in lower case, a column by its name; None when ungrouped."""
+    if not group.grouped:
+        return None
+    name = dict(choices)[group.key]
+    return name.lower() if group.key in LABELS else name
+
+
 def splitter(
     conn: sqlite3.Connection, group: Group, values: dict[int, dict[int, Value]]
 ) -> Callable[[Sequence[sqlite3.Row]], list[Lane]]:
     """A function from one section's rows, in order, to its lanes in order, only those with
     rows. `values` are the rows' field values (`fields.values_of`), read for a field grouping.
 
-    It reads the field's options once, for a single select, however many sections it splits.
+    What it reads (a single select's options, or who is disabled, for a person) it reads once,
+    however many sections it splits, so a page's statements don't grow with its lanes.
     """
     if not group.grouped:
         raise ValueError("an ungrouped list has no lanes")
@@ -228,8 +263,9 @@ def _placer(
                 else None
             )
         case "assignee":
+            person = _people(conn)
             return lambda r: (
-                _named(Tag(r["assignee_id"], r["assignee_name"], r["assignee_colour"], "person"))
+                person(r["assignee_id"], r["assignee_name"], r["assignee_colour"])
                 if r["assignee_id"] is not None
                 else None
             )

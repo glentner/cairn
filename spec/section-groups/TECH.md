@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/section-groups
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-01'
 phases:
 - id: P1
@@ -26,7 +26,7 @@ phases:
   verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_groups.py && uv run pytest
 - id: P2
   name: The grouped list, its control and the lane add rows
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -40,7 +40,8 @@ phases:
   - P1
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
+  attempts: 1
   verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest
 - id: P3
   name: Folds on the server, and drag within lanes
@@ -158,6 +159,17 @@ checklists below are the work. `code-build` executes the next actionable phase, 
    fixture does for `VALUES_BY_TYPE`, so the `team` type cannot land unclassified. Grouping by a
    team field (its table entry, its lane look, its tests) moves to whichever of this cycle and
    `team-field` lands second; no team type is faked here.
+3. **(2026-12-01, P2) Files P2 touched beyond its list.** `cairn.db.users.disabled_ids` (one
+   read per page, only for a person grouping) tells a disabled person's lane from a settable
+   one, beside the archived options the single-select split already reads, so a lane's
+   `settable` costs no read per lane. The refusal words `VALUES` ("this task's fields") moved
+   from `routes/fields.py` to `routes/tasks.py`, which the lane add row now asks with, and
+   `routes/fields.py` imports them back (it already imports from `routes/tasks.py`; the other
+   way round would be a cycle). `tests/test_list_view.py`'s `buttons` helper reads the sort
+   from a `hx-vals` that may also carry `group`, and skips the Group by items, which post no
+   sort: the control's menu gained them, which is this phase's change. § Invariants 2's
+   own-view bullet and `docs/architecture.md`'s matching line name the grouping now; P3 adds
+   the folds.
 
 ---
 
@@ -203,40 +215,40 @@ and the MCP before any page changes.
 default, a lane's add row pre-fills its value, view-only people see the same lanes with nothing
 to edit, and rendering asks the rule no more than ungrouped.
 
-- [ ] `routes/projects.py`: `list_context` reads `grouping.current` and builds each section's
+- [x] `routes/projects.py`: `list_context` reads `grouping.current` and builds each section's
       and the loose block's `lanes` (`None` ungrouped), each lane's settable flag (PLAN § 2 →
       Who sees it), the control's label and Group by entries; renames the context's `groups`
       (sections) to `sections` everywhere it is read, the `settle` line included.
-- [ ] `routes/views.py`: `/view` takes `group`; `/view/reset` drops both view keys;
+- [x] `routes/views.py`: `/view` takes `group`; `/view/reset` drops both view keys;
       `/view/default` takes `group`, parses both before the write, writes `set_default(…,
       "group", …, unset="none")`, one `activity.project(…, "group", before, after)` row when it
       changed, and drops the editor's own `group` with their `sort`.
-- [ ] `routes/tasks.py`: `add_task` takes `group` and `value` (PLAN § 2 → `add_task`): parse
+- [x] `routes/tasks.py`: `add_task` takes `group` and `value` (PLAN § 2 → `add_task`): parse
       before the write; inside it, after `create` and `created`, `require_changes` or
       `editing.require(…, TASK, …)` on the writer, then the value and its activity row.
-- [ ] Templates: `components/section.html` (today's body verbatim when ungrouped; lanes
+- [x] Templates: `components/section.html` (today's body verbatim when ungrouped; lanes
       otherwise, with `data-lane`, the lane's `.rows` id `rows-<sid|loose>-<value id|none>`, its
       add row; one rows loop with a one-include body shared by both paths, the place
       `subtask-rows` changes, PLAN § 2 → Amendment); `components/lane_value.html` (new); `components/view_control.html` (label, Group
       by, "Reset" while `sort` or `group` is own); `projects/list.html` (the renamed `sections`).
-- [ ] `static/css/cairn.css`: the lane rules exactly as PLAN § 2 → CSS lists them (the approved
+- [x] `static/css/cairn.css`: the lane rules exactly as PLAN § 2 → CSS lists them (the approved
       subheads design: 20 px inset, hairline under the header, no hover fill, 12 px chevron,
       13 px pill at `2px 10px`, 12 px tabular count, 34 px tall, `var(--s2)` above each lane,
       rows not indented, the outlined "No value" pill, the −90° folded chevron; at phone width
       44 px tall, 12 px inset, pills at most 240 px). Tokens only, so dark needs no rule.
-- [ ] `tests/test_editing.py`: the walk's form gains `"group": "assignee"`; `/view/default` still
+- [x] `tests/test_editing.py`: the walk's form gains `"group": "assignee"`; `/view/default` still
       walked; the B19 pin (PLAN deviation row 1): for every person in the rights matrix,
       `can_edit(P, PROJECT)` equals `can_edit(t, ASSIGN)` and `can_edit(t, TASK)` for a task just
       made in P.
-- [ ] `tests/test_group_view.py`: PLAN § 6 P2 (R1 and R3 with the page-equals-API order check,
+- [x] `tests/test_group_view.py`: PLAN § 6 P2 (R1 and R3 with the page-equals-API order check,
       R2's rendered menu, R6 posting each lane's rendered form and the split test, R8, R9 (a
       stale own grouping draws the default's lanes; a stale default draws none), R12
       with the view-only marks, R14 as grouped ≤ ungrouped and flat in N, importing
       `rights-before-render`'s `statements` spy). Lane headers carry no `hx-*`.
-- [ ] `rights-before-render`'s HTML pins: rewrite with the pin's own switch, read the diff, and
+- [x] `rights-before-render`'s HTML pins: rewrite with the pin's own switch, read the diff, and
       say in the commit body that it is confined to the view control's menu. A change in a
       section or a row is a finding: stop and fix it, never rewrite past it.
-- [ ] `README.md`'s list paragraph names grouping by a field, same commit.
+- [x] `README.md`'s list paragraph names grouping by a field, same commit.
 - **Verify:** `git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest`.
 - **Touches:** `src/cairn/web/routes/{projects,views,tasks}.py`,
   `src/cairn/web/templates/components/{section,lane_value,view_control}.html`,
