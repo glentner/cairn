@@ -1050,7 +1050,8 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
 .task-row__chips .chip { flex: 0 1 auto; }
 
 /* Admin → Teams. */
-.team-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+/* As in the dialog: the fieldset drops the browser's frame, and its gap above comes from the form. */
+.team-form fieldset { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
 .team-form__row { display: flex; gap: var(--s3); flex-wrap: wrap; }
 .team-form__row .field { margin: 0; min-width: 200px; }
 .team-list { display: grid; gap: var(--s3); }
@@ -1126,7 +1127,8 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
   to { opacity: 1; transform: none; }
 }
 .dialog__card { padding: var(--s5); }
-.dialog fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+/* Fieldsets drop the browser's frame; their gap above comes from the form, as any field's does. */
+.dialog fieldset { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
 
 /* The search palette (palette.js): a card near the top on a wide screen, the whole screen on
    a phone (Layout by width), the box at the top and the results scrolling inside it. Its
@@ -1219,7 +1221,6 @@ input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
   background: var(--hover);
   border-radius: var(--r-pill);
 }
-.segmented legend { margin-bottom: var(--s2); }
 .segmented label { margin: 0; cursor: pointer; }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
 .segmented span {

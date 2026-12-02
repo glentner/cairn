@@ -33,12 +33,14 @@
     {% endfor %}
   </fieldset>
   {% if can_change_visibility %}
-  <fieldset class="field segmented">
+  <fieldset class="field">
     <legend class="label">Who can see it</legend>
-    <label><input type="radio" name="visibility" value="private" {% if values.visibility != "public" %}checked{% endif %}>
-      <span>{% include "components/lock.html" %} Only me</span></label>
-    <label><input type="radio" name="visibility" value="public" {% if values.visibility == "public" %}checked{% endif %}>
-      <span>Everyone here</span></label>
+    <div class="segmented">
+      <label><input type="radio" name="visibility" value="private" {% if values.visibility != "public" %}checked{% endif %}>
+        <span>{% include "components/lock.html" %} Only me</span></label>
+      <label><input type="radio" name="visibility" value="public" {% if values.visibility == "public" %}checked{% endif %}>
+        <span>Everyone here</span></label>
+    </div>
   </fieldset>
   {% endif %}
   <div class="actions">
