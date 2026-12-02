@@ -1,0 +1,723 @@
+diff --git a/probe/dbg2.py b/probe/dbg2.py
+new file mode 100644
+index 0000000..1cb9a74
+--- /dev/null
++++ b/probe/dbg2.py
+@@ -0,0 +1,41 @@
++"""Pane title: a redraw lands while it is focused, then it is committed. Does the source survive?"""
++import sys
++from playwright.sync_api import sync_playwright
++
++BASE = "http://127.0.0.1:8951"
++TRACE = """
++window.__trace = [];
++document.addEventListener("htmx:beforeRequest", (e) => { window.__src = e.detail.elt; });
++document.addEventListener("htmx:oobAfterSwap", () => window.__trace.push("oob: src connected=" + window.__src?.isConnected));
++"""
++with sync_playwright() as p:
++    b = p.chromium.launch()
++    ctx = b.new_context(base_url=BASE, viewport={"width": 1280, "height": 700})
++    ctx.add_init_script(TRACE)
++    page = ctx.new_page()
++    page.goto("/login"); page.fill("#login", "wren"); page.fill("#password", "a long enough passphrase")
++    page.click("button[type=submit]"); page.wait_for_url("**/")
++    page.goto("/p/5"); page.wait_for_timeout(300)
++    if "--ia" in sys.argv:
++        page.evaluate("Idiomorph.defaults.ignoreActiveValue = true")
++    if "--keep" in sys.argv:
++        page.evaluate("""() => { Idiomorph.defaults.callbacks.beforeNodeRemoved = (n) => {
++            if (n === window.__src || n.contains?.(window.__src)) { window.__trace.push('removing source holder ' + n.tagName + '#' + (n.id || n.className)); }
++        };
++        Idiomorph.defaults.callbacks.beforeNodeAdded = (n) => { if (n.querySelector?.('textarea') || n.tagName === 'TEXTAREA') window.__trace.push('adding ' + n.tagName + '#' + (n.id || n.className)); };
++        Idiomorph.defaults.callbacks.beforeNodeMorphed = (o, n) => { if (o.tagName === 'TEXTAREA') window.__trace.push('morphing textarea ' + o.id + ' -> ' + n.id + ' oldText=' + JSON.stringify(o.textContent) + ' newText=' + JSON.stringify(n.textContent)); };
++        }""")
++    page.locator('.task-row:has(input[value="Invite the keynote speaker"]) .task-row__due').click()
++    page.wait_for_selector("#pane .detail"); page.wait_for_timeout(500)
++    page.locator("#pane textarea.detail__title").click()
++    page.keyboard.press("End"); page.keyboard.type(" soon")
++    if "--redraw" in sys.argv:
++        tid = page.locator('.task-row:has(input[value="Filler task 07"])').get_attribute("data-task-id")
++        page.evaluate("""(t) => htmx.ajax("POST", `/t/${t}/complete`, {source: document.querySelector(`#task-${t} button.tick`), values: {done: "1", from: "row"}})""", tid)
++        page.wait_for_timeout(700)
++    with page.expect_response(lambda r: r.request.method == "POST"):
++        page.evaluate("() => document.activeElement.blur()")
++    page.wait_for_timeout(800)
++    print(sys.argv[1:], page.evaluate("window.__trace"),
++          page.evaluate("[...document.getElementById('main').children].map(e => e.tagName + '#' + e.id)"))
++    b.close()
+diff --git a/probe/dbg3.py b/probe/dbg3.py
+new file mode 100644
+index 0000000..64a1261
+--- /dev/null
++++ b/probe/dbg3.py
+@@ -0,0 +1,21 @@
++"""Does a real click on a row's tick (or a typed title) push the row's /t/<id> URL?"""
++from playwright.sync_api import sync_playwright
++with sync_playwright() as p:
++    b = p.chromium.launch()
++    page = b.new_page(base_url="http://127.0.0.1:8951", viewport={"width": 1280, "height": 700})
++    page.goto("/login"); page.fill("#login", "wren"); page.fill("#password", "a long enough passphrase")
++    page.click("button[type=submit]"); page.wait_for_url("**/")
++    page.goto("/p/5"); page.wait_for_timeout(300)
++    row = page.locator('.task-row:has(input[value="Filler task 08"])')
++    with page.expect_response(lambda r: r.request.method == "POST"):
++        row.locator("button.tick").click()
++    page.wait_for_timeout(600)
++    print("after tick:", page.evaluate("location.pathname"), "pane open:", page.evaluate("Boolean(document.querySelector('#pane .detail'))"))
++    inp = page.locator('.task-row:has(input[value="Filler task 09"]) input.task-row__title')
++    inp.click(); page.keyboard.press("End"); page.keyboard.type("!")
++    with page.expect_response(lambda r: r.request.method == "POST"):
++        page.keyboard.press("Enter")
++    page.wait_for_timeout(600)
++    print("after title:", page.evaluate("location.pathname"), "pane open:", page.evaluate("Boolean(document.querySelector('#pane .detail'))"),
++          "active:", page.evaluate("document.activeElement.tagName"))
++    b.close()
+diff --git a/probe/detach.py b/probe/detach.py
+new file mode 100644
+index 0000000..dacd070
+--- /dev/null
++++ b/probe/detach.py
+@@ -0,0 +1,22 @@
++"""A pane control the pane's redraw removes posts a change: does the list survive?"""
++from playwright.sync_api import sync_playwright
++with sync_playwright() as p:
++    b = p.chromium.launch()
++    page = b.new_page(base_url="http://127.0.0.1:8951", viewport={"width": 1280, "height": 700})
++    log = []
++    page.on("console", lambda m: log.append(f"{m.type}: {m.text}"))
++    page.goto("/login"); page.fill("#login", "wren"); page.fill("#password", "a long enough passphrase")
++    page.click("button[type=submit]"); page.wait_for_url("**/")
++    page.goto("/p/5"); page.wait_for_timeout(300)
++    tid = page.locator('.task-row:has(input[value="Filler task 05"])').get_attribute("data-task-id")
++    page.goto(f"/t/{tid}"); page.wait_for_selector("#pane .detail"); page.wait_for_timeout(400)
++    with page.expect_response(lambda r: r.request.method == "POST"):
++        page.evaluate("""(tid) => {
++          const b = document.createElement('button');
++          b.setAttribute('hx-post', `/t/${tid}/complete`); b.setAttribute('hx-vals', '{"done": "1"}');
++          b.setAttribute('hx-swap', 'none'); b.textContent = 'temp';
++          document.querySelector('#pane .detail').append(b); htmx.process(b); b.click(); }""", tid)
++    page.wait_for_timeout(800)
++    print("main children:", page.evaluate("[...document.getElementById('main').children].map(e => e.tagName + '#' + e.id)"))
++    print("console:", log)
++    b.close()
+diff --git a/probe/fresh.sh b/probe/fresh.sh
+new file mode 100755
+index 0000000..1599e67
+--- /dev/null
++++ b/probe/fresh.sh
+@@ -0,0 +1,9 @@
++#!/bin/zsh
++# Restart the prototype server on 8951 with a fresh throwaway DB.
++S="$TMPDIR/lrr-prototype/probe"
++pkill -f "cairn serve --host 127.0.0.1 --port 8951"
++for i in {1..50}; do pgrep -f "port 8951" >/dev/null || break; /bin/sleep 0.2; done
++cd "$TMPDIR/lrr-prototype"
++PROTO_MAIN=${PROTO_MAIN:-} PROTO_OFF=${PROTO_OFF:-} UV_PYTHON=3.14 nohup bin/throwaway.sh sh -c "cairn fixtures --password 'a long enough passphrase' >/dev/null && python $S/seed.py && exec cairn serve --host 127.0.0.1 --port 8951" > $S/serve.log 2>&1 &
++for i in {1..100}; do curl -s -o /dev/null http://127.0.0.1:8951/healthz && break; /bin/sleep 0.2; done
++print -r -- "fresh server up"
+diff --git a/probe/probe.py b/probe/probe.py
+new file mode 100644
+index 0000000..675fa6e
+--- /dev/null
++++ b/probe/probe.py
+@@ -0,0 +1,382 @@
++"""Probe: what a morph redraw keeps. Prototype server on 127.0.0.1:8951, project /p/5."""
++
++import json
++import sys
++import time
++
++from playwright.sync_api import sync_playwright
++
++BASE = "http://127.0.0.1:8951"
++PASSWORD = "a long enough passphrase"
++PROJECT = "/p/5"
++IGNORE_ACTIVE = "--ignore-active" in sys.argv
++
++HOOK = ("delete Element.prototype.moveBefore; delete DocumentFragment.prototype.moveBefore;" if "--no-movebefore" in sys.argv else "") + """
++window.__errs = [];
++for (const name of ["htmx:oobErrorNoTarget", "htmx:targetError", "htmx:swapError",
++                    "htmx:responseError", "htmx:sendError", "htmx:onLoadError"]) {
++  document.addEventListener(name, (e) => {
++    window.__errs.push(name + " " + JSON.stringify(e.detail?.target?.id ?? e.detail?.target ?? ""));
++  }, true);
++}
++window.__trace = [];
++document.addEventListener("htmx:beforeRequest", (e) => { window.__src = e.detail.elt; });
++document.addEventListener("htmx:beforeSwap", (e) => { window.__trace.push("beforeSwap src=" + (e.detail.elt.id || e.detail.elt.className) + " connected=" + e.detail.elt.isConnected); });
++document.addEventListener("htmx:oobAfterSwap", (e) => { window.__trace.push("oobAfterSwap src connected=" + (window.__src && window.__src.isConnected)); });
++window.__loads = 0;
++document.addEventListener("htmx:load", () => { window.__loads += 1; });
++document.addEventListener("DOMContentLoaded", () => {
++  const wait = setInterval(() => {
++    if (!window.Sortable || !window.Idiomorph) return;
++    clearInterval(wait);
++    window.__sortables = 0;
++    const create = Sortable.create;
++    Sortable.create = function (...args) { window.__sortables += 1; return create.apply(this, args); };
++    if (%s) Idiomorph.defaults.ignoreActiveValue = true;
++  }, 5);
++});
++""" % ("true" if IGNORE_ACTIVE else "false")
++
++console: list[str] = []
++
++
++def sign_in(page, login):
++    page.goto("/login")
++    page.fill("#login", login)
++    page.fill("#password", PASSWORD)
++    page.click("button[type=submit]")
++    page.wait_for_url("**/")
++
++
++def row(page, title):
++    return page.locator(f'.task-row:has(input.task-row__title[value="{title}"])').first
++
++
++def task_id(page, title):
++    return row(page, title).get_attribute("data-task-id")
++
++
++def redraw_by_tick(page, title, done="1"):
++    """Complete another task through htmx.ajax, so focus stays where it is."""
++    tid = task_id(page, title)
++    with page.expect_response(lambda r: r.url.endswith(f"/t/{tid}/complete")) as resp:
++        page.evaluate(
++            """([tid, done]) => htmx.ajax("POST", `/t/${tid}/complete`,
++                 {source: document.querySelector(`#task-${tid} button.tick`), values: {done, from: "row"}})""",
++            [tid, done],
++        )
++    page.wait_for_timeout(600)
++    return resp.value.headers
++
++
++def state(page):
++    return page.evaluate(
++        """() => {
++          const a = document.activeElement;
++          return {active: a && (a.id || a.className || a.tagName), probe: Boolean(a && a.__probe),
++                  value: a && a.value, start: a && a.selectionStart, end: a && a.selectionEnd,
++                  errs: window.__errs.slice(), loads: window.__loads, sortables: window.__sortables};
++        }"""
++    )
++
++
++def show(label, value):
++    print(f"{label}: {json.dumps(value)}")
++
++
++def run(browser, viewport, tag, base):
++    tick = lambda i: f"Filler task {base + i:02d}"
++    print(f"\n=== {tag} {viewport} ignoreActiveValue={IGNORE_ACTIVE}")
++    ctx = browser.new_context(base_url=BASE, viewport=viewport)
++    ctx.add_init_script(HOOK)
++    page = ctx.new_page()
++    page.on("console", lambda m: console.append(f"{tag} {m.type}: {m.text}"))
++    page.on("pageerror", lambda e: console.append(f"{tag} pageerror: {e}"))
++    sign_in(page, "wren")
++    page.goto(PROJECT)
++    page.wait_for_timeout(300)
++    show("sortables after load", page.evaluate("window.__sortables"))
++
++    # 1a. focus, text and caret in a row's title while another row's change redraws.
++    inp = row(page, tick(5)).locator("input.task-row__title")
++    inp.evaluate("el => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }")
++    page.keyboard.type(" typed")
++    page.evaluate("() => { const a = document.activeElement; a.__probe = 1; a.setSelectionRange(5, 5); }")
++    headers = redraw_by_tick(page, tick(0))
++    show("answer headers", {k: v for k, v in headers.items() if k.startswith("hx-")})
++    show("1a row input after redraw", state(page))
++
++    # 1c. the pane's title textarea.
++    page.keyboard.press("Escape")
++    call = task_id(page, "Draft the call for papers")
++    page.goto(f"/t/{call}")
++    page.wait_for_selector("#pane .detail")
++    page.wait_for_timeout(500)
++    ta = page.locator("#pane textarea.detail__title")
++    ta.evaluate("el => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }")
++    page.keyboard.type(" more")
++    page.evaluate("() => { const a = document.activeElement; a.__probe = 1; a.setSelectionRange(3, 7); }")
++    redraw_by_tick(page, tick(1))
++    show("1c pane textarea after redraw", state(page))
++    page.evaluate("() => document.activeElement.blur()")
++    page.wait_for_timeout(900)
++    show("trace", page.evaluate("window.__trace.slice(-6)"))
++    show("1c main children after pane title commit", page.evaluate(
++        "[...document.getElementById('main').children].map(e => e.tagName + '#' + e.id + '.' + e.className)"))
++
++    # 2. scroll: the list down and sideways, the pane's own.
++    before = page.evaluate(
++        """() => {
++          const v = document.getElementById('view'), p = document.getElementById('pane');
++          v.scrollTop = 400; v.scrollLeft = 120; p.scrollTop = 250;
++          return {vTop: v.scrollTop, vLeft: v.scrollLeft, pTop: p.scrollTop,
++                  vW: [v.scrollWidth, v.clientWidth], pH: [p.scrollHeight, p.clientHeight]};
++        }"""
++    )
++    redraw_by_tick(page, tick(2))
++    after = page.evaluate(
++        """() => { const v = document.getElementById('view'), p = document.getElementById('pane');
++          return {vTop: v.scrollTop, vLeft: v.scrollLeft, pTop: p.scrollTop}; }"""
++    )
++    show("2 scroll before", before)
++    show("2 scroll after", after)
++
++    if tag == "phone":
++        show("errors so far", page.evaluate("window.__errs"))
++        ctx.close()
++        return
++
++    # 4. client state inside #view: selection, popover, onLoad re-runs.
++    page.evaluate("() => document.getElementById('view').scrollTop = 0")
++    page.locator("#pane .detail__close").click()
++    page.wait_for_timeout(500)
++    page.locator("body").click(position={"x": 5, "y": 5})
++    page.keyboard.press("j")
++    page.keyboard.press("j")
++    sel_before = page.evaluate("document.querySelector('#view .task-row.is-selected')?.id")
++    loads_before = page.evaluate("window.__loads")
++    sortables_before = page.evaluate("window.__sortables")
++    redraw_by_tick(page, tick(3))
++    show("4 selection before/after", [sel_before, page.evaluate("document.querySelector('#view .task-row.is-selected')?.id")])
++    show("4 htmx:load events in one redraw", page.evaluate("window.__loads") - loads_before)
++    show("4 Sortable.create calls in one redraw", page.evaluate("window.__sortables") - sortables_before)
++    show("4 Sortable instances bound", page.evaluate(
++        "[...document.querySelectorAll('[data-sortable-tasks],[data-sortable-sections]')].map(e => Boolean(Sortable.get(e)))"))
++
++    # popover: a row's field picker open while a redraw lands.
++    pick = row(page, "Book the lecture hall").locator("button.fval__pick").first
++    if pick.count() and pick.is_visible():
++        pick.click()
++        page.wait_for_timeout(200)
++        pop_id = pick.get_attribute("popovertarget")
++        show("4 popover open before", page.evaluate(f"document.getElementById('{pop_id}')?.matches(':popover-open')"))
++        redraw_by_tick(page, tick(4))
++        show("4 popover open after", page.evaluate(f"document.getElementById('{pop_id}')?.matches(':popover-open')"))
++        page.keyboard.press("Escape")
++    else:
++        show("4 popover", "picker not visible at this width")
++
++    # fold: a section folded on the client, redraw right behind the fold post.
++    toggle = page.locator("#view .section [data-collapse]").nth(1)
++    sid = toggle.evaluate("t => t.closest('.section').id")
++    tid = task_id(page, tick(6))
++    toggle.click()
++    page.evaluate(
++        """(tid) => htmx.ajax("POST", `/t/${tid}/complete`,
++             {source: document.querySelector(`#task-${tid} button.tick`), values: {done: "1", from: "row"}})""",
++        tid,
++    )
++    page.wait_for_timeout(800)
++    show("4 fold kept after redraw that raced the fold post", page.evaluate(f"document.getElementById('{sid}').classList.contains('is-folded')"))
++    toggle = page.locator(f"#{sid} [data-collapse]")
++    toggle.click()
++    page.wait_for_timeout(500)
++
++    show("errors so far", page.evaluate("window.__errs"))
++    ctx.close()
++
++
++def sorted_move(browser, viewport, tag):
++    """1b. Under a sort by title, the focused row's title changes so the row moves."""
++    print(f"\n=== {tag} sorted move {viewport}")
++    ctx = browser.new_context(base_url=BASE, viewport=viewport)
++    ctx.add_init_script(HOOK)
++    page = ctx.new_page()
++    page.on("console", lambda m: console.append(f"{tag} {m.type}: {m.text}"))
++    sign_in(page, "tomas")
++    page.goto(PROJECT)
++    page.wait_for_timeout(300)
++    title = "Filler task 30" if tag == "desktop" else "Filler task 31"
++    inp = row(page, title).locator("input.task-row__title")
++    tid = task_id(page, title)
++    order = "[...document.querySelectorAll('#view .task-row')].map(r => r.id)"
++    before = page.evaluate(order).index(f"task-{tid}")
++    inp.click()
++    page.keyboard.press("Control+a")
++    page.keyboard.press("Meta+a")
++    page.keyboard.type("AAA moved " + tag)
++    page.evaluate("() => { const a = document.activeElement; a.__probe = 1; a.setSelectionRange(2, 2); }")
++    with page.expect_response(lambda r: r.url.endswith(f"/t/{tid}") and r.request.method == "POST"):
++        page.evaluate("() => document.activeElement.dispatchEvent(new Event('change', {bubbles: true}))")
++    page.wait_for_timeout(600)
++    afterpos = page.evaluate(order).index(f"task-{tid}")
++    show("1b row index before/after", [before, afterpos])
++    show("1b moveBefore available", page.evaluate("typeof Element.prototype.moveBefore"))
++    show("1b browser", browser.version)
++    show("1b focus after move", state(page))
++    ctx.close()
++
++
++def drag(browser, viewport, tag, hold=False):
++    """3. A redraw lands while a row is being dragged."""
++    print(f"\n=== {tag} drag mid-morph hold={hold}")
++    ctx = browser.new_context(base_url=BASE, viewport=viewport)
++    ctx.add_init_script(HOOK)
++    page = ctx.new_page()
++    page.on("console", lambda m: console.append(f"{tag} drag {m.type}: {m.text}"))
++    page.on("pageerror", lambda e: console.append(f"{tag} drag pageerror: {e}"))
++    moves = []
++    page.on("request", lambda r: moves.append(r.url) if r.url.endswith("/move") else None)
++    sign_in(page, "wren")
++    page.goto(PROJECT)
++    page.wait_for_timeout(300)
++    if hold:
++        page.evaluate(
++            """() => {
++              let held = null;
++              document.addEventListener("htmx:beforeSwap", (e) => {
++                if (!Sortable.dragged || !e.detail.swapOverride?.startsWith("morph")) return;
++                e.detail.shouldSwap = false;
++                held = e.detail.serverResponse;
++              });
++              window.__flush = () => {
++                if (!held) return false;
++                const html = held; held = null;
++                htmx.swap("#view", html, {swapStyle: "morph:innerHTML"}, {contextElement: document.body});
++                return true;
++              };
++            }"""
++        )
++    src = row(page, "Filler task 03")
++    dst = row(page, "Filler task 12")
++    src.scroll_into_view_if_needed()
++    grip = src.locator(".task-row__grip").bounding_box()
++    box = dst.bounding_box()
++    x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
++    tx, ty = box["x"] + box["width"] / 2, box["y"] + 6
++    page.mouse.move(x, y)
++    page.mouse.down()
++    for step in range(1, 7):
++        page.mouse.move(x + (tx - x) * step / 12, y + (ty - y) * step / 12)
++        page.wait_for_timeout(25)
++    dragging = page.evaluate("Boolean(Sortable.dragged)")
++    other = task_id(page, "Filler task 25")
++    page.evaluate(
++        """(tid) => htmx.ajax("POST", `/t/${tid}/complete`,
++             {source: document.querySelector(`#task-${tid} button.tick`), values: {done: "1", from: "row"}})""",
++        other,
++    )
++    page.wait_for_timeout(700)
++    mid = page.evaluate(
++        "() => ({dragged: Boolean(Sortable.dragged), ghost: document.querySelectorAll('.is-ghost').length,"
++        " other_row_gone: !document.getElementById('task-" + other + "')})"
++    )
++    for step in range(7, 13):
++        page.mouse.move(x + (tx - x) * step / 12, y + (ty - y) * step / 12)
++        page.wait_for_timeout(25)
++    page.mouse.up()
++    page.wait_for_timeout(600)
++    flushed = page.evaluate("window.__flush ? window.__flush() : null")
++    page.wait_for_timeout(600)
++    order = page.evaluate("[...document.querySelectorAll('#view .task-row')].map(r => r.id)")
++    left = page.evaluate("() => ({ghost: document.querySelectorAll('.is-ghost, .is-chosen, .is-dragging').length,"
++                         " other_row_gone: !document.getElementById('task-" + other + "')})")
++    page.reload()
++    page.wait_for_timeout(400)
++    fresh = page.evaluate("[...document.querySelectorAll('#view .task-row')].map(r => r.id)")
++    show("3 dragging when redraw fired", dragging)
++    show("3 mid-drag after redraw", mid)
++    show("3 move posted", moves)
++    show("3 flushed held swap", flushed)
++    show("3 after drop", left)
++    show("3 DOM order == reload order", order == fresh)
++    if order != fresh:
++        src_id = "task-" + page.evaluate("1") if False else None
++        diff = [(i, a, b) for i, (a, b) in enumerate(zip(order, fresh)) if a != b][:5]
++        show("3 first differences (dom, reload)", diff)
++    show("3 errors", page.evaluate("window.__errs"))
++    ctx.close()
++
++
++def oob_inner(browser):
++    """hx-swap-oob="morph:innerHTML" on #pane: how htmx 2.0.11 parses it."""
++    print("\n=== oob morph:innerHTML parse")
++    ctx = browser.new_context(base_url=BASE, viewport={"width": 1280, "height": 720})
++    ctx.add_init_script(HOOK)
++    page = ctx.new_page()
++    page.on("console", lambda m: console.append(f"oob {m.type}: {m.text}"))
++    sign_in(page, "wren")
++    page.goto(PROJECT)
++    page.wait_for_timeout(300)
++    page.evaluate(
++        """() => htmx.swap("#view", '<div id="pane" hx-swap-oob="morph:innerHTML"><p>x</p></div>',
++             {swapStyle: "none"}, {contextElement: document.body})"""
++    )
++    page.wait_for_timeout(200)
++    show("oob morph:innerHTML errors", page.evaluate("window.__errs"))
++    ctx.close()
++
++
++def detached(browser):
++    """The request's source leaves the page before its answer lands."""
++    print("\n=== detached source")
++    ctx = browser.new_context(base_url=BASE, viewport={"width": 1280, "height": 720})
++    ctx.add_init_script(HOOK)
++    page = ctx.new_page()
++    page.on("console", lambda m: console.append(f"detached {m.type}: {m.text}"))
++    sign_in(page, "wren")
++    page.goto(PROJECT)
++    page.wait_for_timeout(300)
++
++    def slow(route):
++        answer = route.fetch()
++        time.sleep(0.8)
++        route.fulfill(response=answer)
++
++    tid = task_id(page, "Filler task 40")
++    page.route(f"**/t/{tid}/complete", slow)
++    page.evaluate(
++        """(tid) => { htmx.ajax("POST", `/t/${tid}/complete`,
++             {source: document.querySelector(`#task-${tid} button.tick`), values: {done: "1", from: "row"}});
++           setTimeout(() => document.getElementById(`task-${tid}`).remove(), 200); }""",
++        tid,
++    )
++    page.wait_for_timeout(1800)
++    show("detached: #view still there", page.evaluate("Boolean(document.getElementById('view'))"))
++    show("detached: rows inside #view", page.evaluate("document.querySelectorAll('#view .task-row').length"))
++    show("detached: rows outside #view in main", page.evaluate("document.querySelectorAll('#main > .task-row, #main > .project, #main > *:not(#view):not(#pane):not(.pane-handle)').length"))
++    show("detached errors", page.evaluate("window.__errs"))
++    ctx.close()
++
++
++with sync_playwright() as p:
++    browser = p.chromium.launch()
++    which = [a for a in sys.argv[1:] if not a.startswith("--")] or ["main"]
++    if "main" in which:
++        run(browser, {"width": 1280, "height": 700}, "desktop", 41)
++        run(browser, {"width": 375, "height": 740}, "phone", 50)
++    if "sorted" in which:
++        sorted_move(browser, {"width": 1280, "height": 700}, "desktop")
++    if "drag" in which:
++        drag(browser, {"width": 1280, "height": 900}, "desktop", hold=False)
++    if "draghold" in which:
++        drag(browser, {"width": 1280, "height": 900}, "desktop", hold=True)
++    if "oob" in which:
++        oob_inner(browser)
++    if "detached" in which:
++        detached(browser)
++    browser.close()
++
++print("\n--- console")
++for line in console:
++    print(line)
+diff --git a/probe/race.py b/probe/race.py
+new file mode 100644
+index 0000000..96236cf
+--- /dev/null
++++ b/probe/race.py
+@@ -0,0 +1,53 @@
++"""Races: (a) trash from the pane; (b) pane title committed by clicking another row, the POST slow."""
++import sys, time
++from playwright.sync_api import sync_playwright
++
++TRACE = """
++window.__trace = [];
++document.addEventListener("htmx:beforeRequest", (e) => { window.__src = e.detail.elt; });
++document.addEventListener("htmx:oobAfterSwap", () => window.__trace.push("oob: src connected=" + window.__src?.isConnected));
++"""
++def main_children(page):
++    return page.evaluate("[...document.getElementById('main').children].map(e => e.tagName + '#' + e.id)")
++
++with sync_playwright() as p:
++    b = p.chromium.launch()
++    ctx = b.new_context(base_url="http://127.0.0.1:8951", viewport={"width": 1280, "height": 700})
++    ctx.add_init_script(TRACE)
++    page = ctx.new_page()
++    log = []
++    page.on("console", lambda m: log.append(f"{m.type}: {m.text}"))
++    page.goto("/login"); page.fill("#login", "wren"); page.fill("#password", "a long enough passphrase")
++    page.click("button[type=submit]"); page.wait_for_url("**/")
++    page.goto("/p/5"); page.wait_for_timeout(300)
++    if "--sync" in sys.argv:
++        page.evaluate("document.getElementById('main').setAttribute('hx-sync', '#main:queue all')")
++    if "trash" in sys.argv:
++        tid = page.locator('.task-row:has(input[value="Filler task 05"])').get_attribute("data-task-id")
++        page.goto(f"/t/{tid}"); page.wait_for_selector("#pane .detail"); page.wait_for_timeout(400)
++        page.locator('#pane button[aria-label="Move to trash"]').click()
++        page.wait_for_timeout(200)
++        if page.locator("#confirm[open]").count():
++            with page.expect_response(lambda r: r.request.method == "POST"):
++                page.locator("#confirm [data-confirm-ok]").click()
++        page.wait_for_timeout(800)
++        print("trash:", page.evaluate("window.__trace"), main_children(page))
++    if "slowtitle" in sys.argv:
++        tid = page.locator('.task-row:has(input[value="Filler task 06"])').get_attribute("data-task-id")
++        page.goto(f"/t/{tid}"); page.wait_for_selector("#pane .detail"); page.wait_for_timeout(400)
++        def slow(route):
++            answer = route.fetch(); time.sleep(0.6); route.fulfill(response=answer)
++        page.route(f"**/t/{tid}", lambda route: slow(route) if route.request.method == "POST" else route.continue_())
++        if "--sync" in sys.argv:
++            page.evaluate("document.getElementById('main').setAttribute('hx-sync', '#main:queue all')")
++        ta = page.locator("#pane textarea.detail__title")
++        ta.click(); page.keyboard.press("End"); page.keyboard.type(" renamed")
++        page.evaluate('''() => { document.activeElement.blur();
++            htmx.trigger(document.querySelector('.task-row:has(input[value="Filler task 09"])'), "click"); }''')
++        page.wait_for_timeout(1500)
++        print("slowtitle:", page.evaluate("window.__trace"), main_children(page),
++              "list shows rename:", page.locator('input.task-row__title[value="Filler task 06 renamed"]').count(),
++              "pane shows:", page.evaluate("document.querySelector('#pane .detail__title')?.value"),
++              "url:", page.evaluate("location.pathname"))
++    print("\n".join(log))
++    b.close()
+diff --git a/probe/seed.py b/probe/seed.py
+new file mode 100644
+index 0000000..2c4baa5
+--- /dev/null
++++ b/probe/seed.py
+@@ -0,0 +1,20 @@
++"""Prototype seed: more rows in the symposium, long comments on one task, tomas sorts by title."""
++from cairn.config import settings
++from cairn.db import Database, activity, comments, projects, sections, tasks, users, views
++
++config = settings()
++with Database(config.database) as db:
++    conn = db.read
++    wren = users.by_email(conn, "wren@example.org").id
++    tomas = users.by_email(conn, "tomas@example.org").id
++    sym = conn.execute("select id from project where name = 'Harbor Lights Symposium'").fetchone()[0]
++    secs = [r[0] for r in conn.execute("select id from section where project_id = ? order by id", (sym,))]
++    call = conn.execute("select id from task where title = 'Draft the call for papers'").fetchone()[0]
++    with db.write() as w:
++        for i in range(60):
++            t = tasks.create(w, title=f"Filler task {i:02d}", created_by=wren, project_id=sym,
++                             section_id=secs[i % len(secs)])
++        for i in range(12):
++            comments.add(w, call, wren, f"Comment {i}: " + "lorem ipsum dolor sit amet " * 12)
++        views.set_own(w, sym, tomas, "sort", "title:asc")
++    print("seeded", sym, secs, call)
+diff --git a/src/cairn/web/assets.py b/src/cairn/web/assets.py
+index e26c163..625852c 100644
+--- a/src/cairn/web/assets.py
++++ b/src/cairn/web/assets.py
+@@ -30,6 +30,7 @@ VERSION = f"{__version__}-{_digest()}"
+ # The vendored scripts carry their own versions; base.html asks for these same URLs.
+ HTMX = "/static/js/htmx.min.js?v=2.0.11"
+ SORTABLE = "/static/js/Sortable.min.js?v=1.15.7"
++IDIOMORPH = "/static/js/idiomorph-ext.min.js?v=0.8.0"
+ CSS = f"/static/css/cairn.css?v={VERSION}"
+ JS = f"/static/js/cairn.js?v={VERSION}"
+ PALETTE = f"/static/js/palette.js?v={VERSION}"
+@@ -50,4 +51,4 @@ OFFLINE = "/offline"
+ THEME_LIGHT = "#f6f5f3"
+ THEME_DARK = "#161618"
+ 
+-SHELL = [CSS, JS, PALETTE, HTMX, SORTABLE, "/static/fonts/nunito-800.woff2", *ICONS, OFFLINE]
++SHELL = [CSS, JS, PALETTE, HTMX, IDIOMORPH, SORTABLE, "/static/fonts/nunito-800.woff2", *ICONS, OFFLINE]
+diff --git a/src/cairn/web/routes/tasks.py b/src/cairn/web/routes/tasks.py
+index f17ea17..fb6517c 100644
+--- a/src/cairn/web/routes/tasks.py
++++ b/src/cairn/web/routes/tasks.py
+@@ -282,6 +282,40 @@ def add_task(
+     )
+ 
+ 
++def _redraw(request: Request, db: DB) -> Template | None:
++    """PROTOTYPE: the page as a load draws it, morphed into #view (pane out of band)."""
++    import os
++    import re as _re
++
++    if os.environ.get("PROTO_OFF"):
++        return None
++
++    from cairn.web.routes.views import current_list
++
++    current = urlparse(request.headers.get("hx-current-url", ""))
++    conn = db.read
++    if m := _re.match(r"^/p/(\d+)$", current.path):
++        project = project_or_404(conn, request.user, int(m[1]))
++    elif m := _re.match(r"^/t/(\d+)$", current.path):
++        back = pane_context(conn, request.user, tasks.get(conn, int(m[1])))["back"]
++        if not back:
++            return None
++        project = project_or_404(conn, request.user, back["id"])
++    else:
++        return None
++    answer = current_list(request, conn, project)
++    if os.environ.get("PROTO_MAIN"):
++        answer.context["layout"] = "layouts/redraw.html"
++        answer.headers["HX-Retarget"] = "#main"
++        answer.headers["HX-Reswap"] = "morph:innerHTML"
++        answer.headers["HX-Push-Url"] = "false"
++        return answer
++    answer.headers["HX-Retarget"] = "#view"
++    answer.headers["HX-Reswap"] = "morph:innerHTML"
++    answer.headers["HX-Push-Url"] = "false"
++    return answer
++
++
+ @post("/t/{task_id:int}")
+ def update_task(
+     request: Request, db: DB, task_id: FromPath[int], data: Form
+@@ -295,6 +329,8 @@ def update_task(
+             activity.task_edits(conn, actor(request), task, stored)
+     except tasks.Invalid as error:
+         return _refuse(error)
++    if (redrawn := _redraw(request, db)) is not None:
++        return redrawn
+     return _changed(request, db, task, data, main=None, event="edit")
+ 
+ 
+@@ -307,6 +343,8 @@ def complete_task(request: Request, db: DB, task_id: FromPath[int], data: Form)
+     with db.write() as conn:
+         tasks.set_done(conn, task_id, done)
+         activity.task(conn, actor(request), task_id, "completed", bool(task["completed_at"]), done)
++    if (redrawn := _redraw(request, db)) is not None:
++        return redrawn
+     main = {"row": "row", "subtask": "subtask"}.get(data.get("from", ""), "done")
+     return _changed(request, db, task, data, main=main, event="complete", just_done=done)
+ 
+@@ -540,6 +578,8 @@ def trash_task(request: Request, db: DB, task_id: FromPath[int], data: Form) ->
+         for sub in tasks.trash(conn, task_id):
+             activity.task(conn, who, sub, "trashed", False, True)
+         activity.task(conn, who, task_id, "trashed", bool(task["deleted_at"]), True)
++    if (redrawn := _redraw(request, db)) is not None:
++        return redrawn
+     context = _pane_after(db.read, request.user, task_id, data)
+     around = _around(db.read, request, data, context["detail"], "trash", context)
+     settle_rows(request, context, *around.pop("drawn"))
+diff --git a/src/cairn/web/templates/base.html b/src/cairn/web/templates/base.html
+index e485b15..a56c883 100644
+--- a/src/cairn/web/templates/base.html
++++ b/src/cairn/web/templates/base.html
+@@ -13,11 +13,12 @@
+   {# The pane's chosen width (B21), before first paint, so it never jumps. #}
+   <script>try{var w=parseInt(localStorage.getItem("cairn:pane-w"),10);if(w>0)document.documentElement.style.setProperty("--pane-w",w+"px")}catch(e){}</script>
+   <script src="{{ assets.HTMX }}" defer></script>
++  <script src="{{ assets.IDIOMORPH }}" defer></script>
+   <script src="{{ assets.SORTABLE }}" defer></script>
+   <script src="{{ assets.JS }}" defer></script>
+   <script src="{{ assets.PALETTE }}" defer></script>
+ </head>
+-<body hx-headers='{"x-csrftoken": "{{ csrf_token() }}"}'>
++<body hx-ext="morph" hx-headers='{"x-csrftoken": "{{ csrf_token() }}"}'>
+ {% block body %}{% endblock %}
+ </body>
+ </html>
+diff --git a/src/cairn/web/templates/layouts/fragment.html b/src/cairn/web/templates/layouts/fragment.html
+index 80a5a37..1d13c4a 100644
+--- a/src/cairn/web/templates/layouts/fragment.html
++++ b/src/cairn/web/templates/layouts/fragment.html
+@@ -2,4 +2,4 @@
+    and the pane is replaced out of band: open with a task, or emptied, so it matches the URL. #}
+ <title>{% block title %}Cairn{% endblock %}</title>
+ {% block main %}{% endblock %}
+-<div id="pane" hx-swap-oob="innerHTML">{% block pane %}{% endblock %}</div>
++<aside class="pane" id="pane" aria-label="Task detail" hx-swap-oob="morph">{% block pane %}{% endblock %}</aside>
+diff --git a/src/cairn/web/templates/layouts/redraw.html b/src/cairn/web/templates/layouts/redraw.html
+new file mode 100644
+index 0000000..9912a2a
+--- /dev/null
++++ b/src/cairn/web/templates/layouts/redraw.html
+@@ -0,0 +1,9 @@
++{# PROTOTYPE: the answer to a change, morphed into #main in one swap: the view, the handle, the pane. #}
++<title>{% block title %}Cairn{% endblock %}</title>
++<section class="view" id="view">
++  {% block main %}{% endblock %}
++</section>
++<div class="pane-handle" role="separator" aria-orientation="vertical" aria-controls="pane"
++     aria-label="Resize the task pane" title="Drag to resize · double-click to reset" tabindex="0"
++     aria-valuemin="360" aria-valuemax="1200" aria-valuenow="480"></div>
++<aside class="pane" id="pane" aria-label="Task detail">{% block pane %}{% endblock %}</aside>
