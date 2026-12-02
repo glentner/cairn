@@ -5,9 +5,9 @@
 
 It seeds a fresh data directory like step 10 (`step10.seed`: Ada, an admin, and Bo, on the
 Program committee, with Ada's two public projects), adds what the palette's checks need (a
-private project of Ada's, a word in more tasks than a page holds, a title holding markup, an
-unbroken title and email, a completed task and an archived project, enough projects that the
-sidebar scrolls, Cy and a disabled Zed, and comments), serves Cairn on 127.0.0.1 (port 8797
+private project of Ada's; a word in more tasks than a page holds, in enough projects that the
+sidebar scrolls and in comments; a title holding markup; an unbroken title and email; a
+completed task and an archived project; Cy and a disabled Zed), serves Cairn on 127.0.0.1 (port 8797
 unless --port), and drives Chromium at 1280 by 800 ("wide") and at 393 by 852 with touch
 ("phone"). What the search answers is read in-process with `search_for`, on a read-only
 connection to the step's database, for the same person and text.
@@ -18,15 +18,20 @@ The pieces (`seed`, `palette`) are importable, for the full smoke to run as one 
 from __future__ import annotations
 
 import argparse
+import re
 import sqlite3
 import sys
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
-from cairn.db import Database, projects, tasks
+from cairn.db import Database, comments, connect, projects, tasks, users
+from cairn.web.api.search import GROUPS, search_for
+from cairn.web.routes.palette import HEADINGS
 from tests.browser import step10
 from tests.browser.sorting import desk, settle
 
@@ -34,7 +39,11 @@ PORT = 8797
 WIDE = {"width": 1280, "height": 800}
 HINT = "Search tasks, projects, people, teams and comments · "
 LANTERNS = 24  # tasks sharing one word: more than a group shows (5) and than a page holds (20)
-COMMITTEES = 30  # public projects, so the sidebar scrolls
+COMMITTEES = 30  # public projects, so the sidebar scrolls and a phone's results do
+NOTES = 30  # comments on the call for papers: the one a result names is out of view
+MARKUP = "<b>Bold</b> **gala** plans"
+UNBROKEN = "Wayfinding" + "e" * 190  # 200 characters with nowhere to wrap
+NOTHING, FAILED = "Nothing found.", "Search isn't available right now."
 
 
 def seed(data: Path) -> SimpleNamespace:
@@ -51,7 +60,40 @@ def seed(data: Path) -> SimpleNamespace:
         world.secret = task("Lantern float budget", world.ledger)
         world.lanterns = [task(f"Lantern {n:02}", workshop) for n in range(1, LANTERNS + 1)]
         for n in range(1, COMMITTEES + 1):
-            projects.create(conn, name=f"Committee {n:02}", owner_id=ada, visibility="public")
+            projects.create(
+                conn, name=f"Lantern committee {n:02}", owner_id=ada, visibility="public"
+            )
+        world.markup = task(MARKUP, workshop)
+        world.unbroken = task(UNBROKEN, world.reading)
+        world.poster = task("Finished poster", workshop)
+        tasks.set_done(conn, world.poster, True)
+        world.almanac = projects.create(
+            conn, name="Old almanac", owner_id=ada, visibility="public", colour="sand"
+        )
+        projects.archive(conn, world.almanac)
+        world.cy = users.create(
+            conn,
+            username="cy",
+            display_name="Cy Example",
+            email="c" * 188 + "@example.org",  # 200 characters with nowhere to wrap
+            password_hash="not a password",
+        )
+        zed = users.create(
+            conn,
+            username="zed",
+            display_name="Zed Example",
+            email="zed@example.org",
+            password_hash="not a password",
+        )
+        users.set_disabled(conn, zed, True)
+        for n in range(NOTES):
+            if n == NOTES // 2:
+                world.quokka = comments.add(
+                    conn, world.call, world.bo, "Quokka catering decided here"
+                )
+            comments.add(conn, world.call, (ada, world.bo)[n % 2], f"Lantern note {n} on the call")
+        world.walrus = comments.add(conn, world.call, ada, "Walrus remark")
+        comments.delete(conn, world.walrus)
     return world
 
 
@@ -121,6 +163,80 @@ def focused(page: Page, selector: str) -> bool:
     return page.evaluate("(s) => document.activeElement.matches(s)", selector)
 
 
+def search(page: Page, text: str) -> None:
+    """Put `text` in the box, and wait until the answer for it is shown (or refused)."""
+    page.fill("#palette-box", text)
+    page.wait_for_function("!document.getElementById('palette-results').hasAttribute('aria-busy')")
+
+
+_GROUPS = """() => [...document.querySelectorAll('#palette-results [role=group]')].map((g) => [
+  document.getElementById(g.getAttribute('aria-labelledby')).textContent.trim(),
+  [...g.querySelectorAll('a[role=option]')].map((a) => a.getAttribute('href')),
+])"""
+
+
+def shown(page: Page) -> list[list]:
+    """The palette's groups as shown: each heading, and its results' links in order."""
+    return page.evaluate(_GROUPS)
+
+
+def answer(world: SimpleNamespace, who: str, text: str, **more) -> object:
+    """What the search answers this person for this text, read in this process."""
+    conn = connect(world.data / "cairn.db", readonly=True)
+    try:
+        return search_for(conn, users.get(conn, getattr(world, who)), text, **more)
+    finally:
+        conn.close()
+
+
+def expected(world: SimpleNamespace, who: str, text: str) -> list[list]:
+    found = answer(world, who, text)
+    return [
+        [HEADINGS[kind], [hit.url for hit in got.results]]
+        for kind, name in GROUPS.items()
+        if (got := getattr(found, name)).results
+    ]
+
+
+def option_text(page: Page, id: str, part: str) -> str:
+    return page.locator(f"#{id} .palette__{part}").inner_text().strip()
+
+
+class Held:
+    """Holds /palette's answers for the texts named, until released; logs every text asked."""
+
+    def __init__(self, page: Page) -> None:
+        self.page, self.texts, self.routes, self.asked = page, set(), [], []
+        page.route("**/palette?*", self.handle)
+
+    def handle(self, route) -> None:
+        text = parse_qs(urlsplit(route.request.url).query).get("q", [""])[0]
+        self.asked.append(text)
+        if text in self.texts:
+            self.routes.append(route)
+        else:
+            route.continue_()
+
+    def release(self) -> None:
+        self.texts.clear()
+        for route in self.routes:
+            with suppress(Exception):  # the page gave up on it (aborted): nothing to release
+                route.continue_()
+        self.routes.clear()
+
+    def sent(self, text: str) -> None:
+        """Wait until a request for `text` has gone out."""
+        for _ in range(100):
+            if text in self.asked:
+                return
+            self.page.wait_for_timeout(50)
+        raise AssertionError(f"no request for {text!r}: {self.asked}")
+
+    def done(self) -> None:
+        self.release()
+        self.page.unroute("**/palette?*", self.handle)
+
+
 def session(browser: Browser, base: str, who: str) -> dict:
     """One sign-in per person (sign-in is rate limited), reused at every width."""
     context = desk(browser, base, viewport=WIDE)
@@ -151,6 +267,10 @@ def palette(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
 
     opening_and_closing(page_in(wide["ada"]), world, ok, shots)
     opening_on_the_phone(page_in(phone["bo"]), world, ok, shots)
+    results_at_wide(page_in(wide["ada"]), page_in(wide["bo"]), world, ok, shots)
+    going_there_at_wide(page_in(wide["ada"]), world, ok)
+    when_search_fails(page_in(wide["bo"]), states["bo"], world, ok)
+    results_on_the_phone(page_in(phone["bo"]), page_in(phone["ada"]), world, ok, shots)
 
     for context in (*wide.values(), *phone.values()):
         context.close()
@@ -343,6 +463,347 @@ def opening_on_the_phone(page: Page, world: SimpleNamespace, ok, shots) -> None:
     page.get_by_role("button", name="Close search").tap()
     closed(page)
     ok("control over task sheet @phone", "a task's sheet has its own Search, which opens it")
+
+
+def results_at_wide(page: Page, bo: Page, world: SimpleNamespace, ok, shots) -> None:
+    for who, at in (("ada", page), ("bo", bo)):
+        at.goto("/")
+        settle(at)
+        chord(at)
+        opened(at)
+        for text in ("lantern", "e", "program"):
+            search(at, text)
+            assert shown(at) == expected(world, who, text), (who, text)
+    ok("results match search @wide", "Ada's and Bo's groups and links are the search's own")
+
+    search(page, "finished poster")
+    meta = option_text(page, f"palette-task-{world.poster}", "meta")
+    assert meta == "Spring Workshop Done", meta
+    search(page, "quokka")
+    hit = f"palette-comment-{world.quokka}"
+    assert option_text(page, hit, "title") == "Draft the call for papers"
+    assert option_text(page, hit, "meta") == "by Bo Example"
+    search(page, "cy example")
+    assert option_text(page, f"palette-person-{world.cy}", "meta").startswith("cy · ccc")
+    search(bo, "cy example")
+    assert option_text(bo, f"palette-person-{world.cy}", "meta") == "cy"
+    search(page, "almanac")
+    assert option_text(page, f"palette-project-{world.almanac}", "meta") == "Archived"
+    search(page, "ledger")
+    assert option_text(page, f"palette-project-{world.ledger}", "meta") == "Private"
+    ok("result details @wide", "homes and Done; a comment's task and author; username, email")
+
+    searched = ("lant", "flo")
+    search(page, " ".join(searched))
+    spans = page.locator("#palette-results .palette__title, #palette-results .palette__excerpt")
+    marked_any = False
+    for each in spans.evaluate_all(
+        "els => els.map((e) => [e.textContent, [...e.querySelectorAll('mark')].map((m) =>"
+        " m.textContent)])"
+    ):
+        text, marks = each
+        words = [w for w in re.findall(r"\w+", text) if w.lower().startswith(searched)]
+        assert marks == words, (text, marks)
+        marked_any |= bool(marks)
+    assert marked_any
+    ok("marks @wide", "every mark is a word a searched word starts, and every such word is marked")
+
+    search(page, "gala")
+    title = page.locator(f"#palette-task-{world.markup} .palette__title")
+    assert title.text_content() == MARKUP
+    assert page.locator(f"#palette-task-{world.markup}").locator("b, strong").count() == 0
+    ok("literal text @wide", "a title holding <b> and ** shows those characters")
+
+    search(page, "xylophone")
+    expect(page.locator("#palette-status")).to_have_text(NOTHING)
+    expect(page.locator("#palette-results [role=group]")).to_have_count(0)
+    ok("nothing found @wide", "a text that matches nothing says so, with no headings")
+
+    held = Held(page)
+    held.texts.add("lantern")
+    page.fill("#palette-box", "lantern")
+    held.sent("lantern")
+    search(page, "program")
+    held.release()
+    page.wait_for_timeout(300)
+    assert held.asked.count("lantern") == 1 and "program" in held.asked, held.asked
+    assert shown(page) == expected(world, "ada", "program")
+    assert page.locator("#palette-results").get_attribute("data-q") == "program"
+    ok("late answer dropped @wide", "an answer for earlier text, let go late, never shows")
+
+    search(page, "lantern")
+    where = page.evaluate("[location.href, history.length]")
+    held.texts.add("program")
+    page.fill("#palette-box", "program")
+    expect(page.locator("#palette-results")).to_have_attribute("aria-busy", "true")
+    page.locator("#palette-results a[role=option]").first.click()
+    page.wait_for_timeout(200)
+    assert page.evaluate("[location.href, history.length]") == where and is_open(page)
+    held.release()
+    page.wait_for_function("!document.getElementById('palette-results').hasAttribute('aria-busy')")
+    ok(
+        "stale results inert @wide",
+        "while the answer is out, a click on the old results does nothing",
+    )
+
+    held.texts.add("finished")
+    page.fill("#palette-box", "finished")
+    held.sent("finished")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    assert page.evaluate("[location.href, history.length]") == where and is_open(page)
+    first = answer(world, "ada", "finished").tasks.results[0].url
+    held.release()
+    page.wait_for_url(f"**{first}")
+    closed(page)
+    assert page.evaluate("history.length") == where[1] + 1
+    page.goto("/")
+    settle(page)
+    chord(page)
+    opened(page)
+    held.texts.add("finished")
+    held.asked.clear()
+    page.fill("#palette-box", "finished")
+    held.sent("finished")
+    page.keyboard.press("Enter")
+    url = page.url
+    search(page, "xylophone")
+    held.release()
+    page.wait_for_timeout(300)
+    assert page.url == url and is_open(page)
+    held.done()
+    ok("enter waits for current text @wide", "Enter waits for its text's answer; a change drops it")
+
+    text = "lantern" + " " * 1020 + "zzqq"
+    assert len(text) > 1024 and expected(world, "ada", "lantern zzqq") == []  # whole, nothing
+    search(page, text)
+    assert shown(page) == expected(world, "ada", text) == expected(world, "ada", "lantern")
+    expect(page.locator("#palette-status")).not_to_have_text(FAILED)
+    ok("long text @wide", "past 1,024 characters it shows what the search answers, no error")
+
+    search(page, "lantern")
+    step10.shoot(page, shots, "palette-wide-results")
+    options = page.locator("#palette-results [role=option]")
+    count = options.count()
+    assert count > 5 and page.locator("#palette-more-task").count() == 1
+
+    def at_highlight() -> int:
+        state = page.evaluate(
+            """() => {
+              const all = [...document.querySelectorAll('#palette-results [role=option]')];
+              const on = all.filter((o) => o.getAttribute('aria-selected') === 'true');
+              const list = document.getElementById('palette-results').getBoundingClientRect();
+              const r = on[0] && on[0].getBoundingClientRect();
+              return [on.length, all.indexOf(on[0]),
+                document.getElementById('palette-box').getAttribute('aria-activedescendant')
+                  === (on[0] && on[0].id),
+                Boolean(r) && r.top >= list.top - 1 && r.bottom <= list.bottom + 1];
+            }"""
+        )
+        assert state[0] == 1 and state[2] and state[3], state
+        return state[1]
+
+    assert at_highlight() == 0
+    for n in range(1, count + 1):
+        page.keyboard.press("ArrowDown")
+        assert at_highlight() == min(n, count - 1)
+    for n in range(count - 2, -2, -1):
+        page.keyboard.press("ArrowUp")
+        assert at_highlight() == max(n, 0)
+    ok(
+        "highlight moves and stops @wide",
+        f"Down and Up walk all {count} options and stop at the ends",
+    )
+
+    box = page.locator("#palette-box")
+    listbox = page.locator("#palette-results")
+    assert box.get_attribute("role") == "combobox" and listbox.get_attribute("role") == "listbox"
+    assert box.get_attribute("aria-controls") == "palette-results"
+    assert box.get_attribute("aria-expanded") == "true"
+    assert page.evaluate(
+        """() => [...document.querySelectorAll('#palette-results [role=option]')].every((o) => {
+          const g = o.closest('[role=group]');
+          const h = g && document.getElementById(g.getAttribute('aria-labelledby'));
+          return h && h.textContent.trim().length > 0;
+        })"""
+    )
+    assert page.locator("#palette-status").get_attribute("aria-live") == "polite"
+    search(page, "xylophone")
+    assert box.get_attribute("aria-expanded") == "false"
+    ok(
+        "aria combobox @wide",
+        "a combobox controlling a listbox, options in named groups, polite status",
+    )
+
+    search(page, "lantern")
+    links = page.evaluate(
+        """() => [...document.querySelectorAll('#palette-results [role=option]')].map((o) =>
+          [o.tagName, o.getAttribute('href'), o.dataset.more || null])"""
+    )
+    urls = [url for _, group in expected(world, "ada", "lantern") for url in group]
+    assert [h for tag, h, more in links if not more] == urls, links
+    assert all((tag == "A") != bool(more) for tag, _, more in links), links
+    ok("results are links @wide", "each result is a link to its url; a more item is not")
+    page.keyboard.press("Escape")
+    closed(page)
+
+
+def going_there_at_wide(page: Page, world: SimpleNamespace, ok) -> None:
+    def go(text: str, kind: str, how: str = "Enter") -> str:
+        page.goto("/")
+        settle(page)
+        start = page.evaluate("history.length")
+        page.locator("#sidebar a[data-nav='/']").focus()
+        chord(page)
+        opened(page)
+        search(page, text)
+        first = page.locator("#palette-results [role=option]").first
+        assert first.get_attribute("data-kind") == kind, (text, first.get_attribute("id"))
+        url = first.get_attribute("href")
+        first.click() if how == "click" else page.keyboard.press("Enter")
+        closed(page)
+        page.wait_for_function("(u) => location.pathname + location.hash === u", arg=url)
+        settle(page)
+        assert page.evaluate("history.length") == start + 1
+        assert not focused(page, "#sidebar a[data-nav='/']")
+        return url
+
+    url = go("reading group", "project", how="click")
+    expect(page.locator("#view .project")).to_be_visible()
+    ok("open by click @wide", f"a click on a result opens it ({url}) and closes the palette")
+    url = go("finished poster", "task")
+    expect(page.locator(f"#pane [data-task-id='{world.poster}']")).to_have_count(1)
+    ok("open task @wide", f"Enter opens the task in the pane at {url}")
+    url = go("reading group", "project")
+    expect(page.locator(f"#view [data-project-id='{world.reading}']").first).to_be_visible()
+    ok("open project @wide", f"Enter opens the project at {url}")
+    url = go("cy example", "person")
+    expect(page.locator("#view h1")).to_have_text("Cy Example")
+    ok("open person @wide", f"Enter opens the person's page at {url}")
+    url = go("program committee", "team")
+    expect(page.locator("#view h1")).to_have_text("Program committee")
+    ok("open team @wide", f"Enter opens the team's page at {url}")
+    url = go("quokka", "comment")
+    expect(page.locator(f"#pane [data-task-id='{world.call}']")).to_have_count(1)
+    ok("open comment @wide", f"Enter opens the comment's task in the pane at {url}")
+    page.go_back()
+    page.wait_for_function("location.pathname === '/'")
+    settle(page)
+    expect(page.locator("#topbar-title")).to_have_text("My Tasks")
+    ok("back returns @wide", "Back shows the page the palette was opened on")
+
+
+def when_search_fails(page: Page, state: dict, world: SimpleNamespace, ok) -> None:
+    page.goto("/")
+    settle(page)
+    url = page.url
+    chord(page)
+    opened(page)
+    status = page.locator("#palette-status")
+
+    def fails(text: str) -> None:
+        search(page, text)
+        expect(status).to_have_text(FAILED)
+        assert page.input_value("#palette-box") == text and page.url == url
+        expect(page.locator("#palette-results [role=option]")).to_have_count(0)
+
+    page.route("**/palette?*", lambda route: route.abort())
+    fails("lantern")
+    ok("unavailable offline @wide", "with the network gone it says so and keeps the text")
+    page.unroute("**/palette?*")
+    page.context.clear_cookies()
+    fails("lantern 0")
+    assert is_open(page)
+    ok("unavailable signed out @wide", "signed out it says so, stays put, keeps the text")
+    page.context.add_cookies(state["cookies"])
+    page.route("**/palette?*", lambda route: route.fulfill(status=500, body="no"))
+    fails("lantern 01")
+    ok("unavailable server error @wide", "on a server error it says so and keeps the text")
+    page.unroute("**/palette?*")
+    search(page, "lantern 02")
+    assert shown(page) == expected(world, "bo", "lantern 02")
+    expect(status).to_have_text("")
+    ok("retry on change @wide", "the next change, with search back, shows results")
+    page.keyboard.press("Escape")
+
+
+def results_on_the_phone(page: Page, ada: Page, world: SimpleNamespace, ok, shots) -> None:
+    page.goto("/")
+    settle(page)
+    control(page).tap()
+    opened(page)
+    for text in ("lantern", "e", "program"):
+        search(page, text)
+        assert shown(page) == expected(world, "bo", text), text
+    ok("results match search @phone", "Bo's groups and links are the search's own")
+
+    search(page, "lantern")
+    step10.shoot(page, shots, "palette-phone-results")
+    first = page.locator("#palette-results [role=option]").first.bounding_box()
+    assert first["y"] < 426, first
+    ok("first result high @phone", f"the first result's top is at {first['y']:.0f} px")
+    heights = page.locator("#palette-results [role=option]").evaluate_all(
+        "els => els.map((e) => e.getBoundingClientRect().height)"
+    )
+    close = page.get_by_role("button", name="Close search").bounding_box()["height"]
+    box = page.locator("#palette-box").bounding_box()["height"]
+    assert min(heights) >= 44 and close >= 44 and box >= 44, (min(heights), close, box)
+    ok("targets 44px @phone", f"{len(heights)} options, the close button and the box")
+    listbox = page.locator("#palette-results")
+    assert listbox.evaluate("(l) => l.scrollHeight > l.clientHeight")
+    behind = (
+        "() => [document.getElementById('view').scrollTop,"
+        " document.getElementById('pane').scrollTop, scrollY]"
+    )
+    still = page.evaluate(behind)
+    middle = listbox.bounding_box()
+    page.mouse.move(middle["x"] + middle["width"] / 2, middle["y"] + middle["height"] / 2)
+    page.mouse.wheel(0, 600)
+    page.wait_for_function("document.getElementById('palette-results').scrollTop > 0")
+    assert page.evaluate(behind) == still
+    ok("results scroll inside @phone", "the results scroll; the page behind doesn't")
+
+    search(page, "wayfinding")
+    step10.no_sideways(page, "a 200-character title")
+    for selector in ("#palette", "#palette-results"):
+        wide, room = page.locator(selector).evaluate("(e) => [e.scrollWidth, e.clientWidth]")
+        assert wide <= room, (selector, wide, room)
+    ada.goto("/")
+    settle(ada)
+    control(ada).tap()
+    opened(ada)
+    search(ada, "cy example")
+    assert ada.locator(f"#palette-person-{world.cy}").count() == 1
+    step10.no_sideways(ada, "a 200-character email")
+    for selector in ("#palette", "#palette-results"):
+        wide, room = ada.locator(selector).evaluate("(e) => [e.scrollWidth, e.clientWidth]")
+        assert wide <= room, (selector, wide, room)
+    ok("no sideways @phone", "an unbroken title and email wrap; nothing scrolls sideways")
+
+    start = page.evaluate("history.length")
+    search(page, "reading group")
+    page.locator("#palette-results [role=option]").first.tap()
+    closed(page)
+    page.wait_for_url(f"**/p/{world.reading}")
+    settle(page)
+    assert page.evaluate("history.length") == start + 1
+    ok("open by tap @phone", "a tap on a result opens it")
+    page.go_back()
+    page.wait_for_function("location.pathname === '/'")
+    settle(page)
+    expect(page.locator("#topbar-title")).to_have_text("My Tasks")
+    ok("back returns @phone", "Back shows My Tasks, where the palette was opened")
+
+    ada.locator("#palette-results [role=option]").first.tap()
+    ada.wait_for_url(f"**/people/{world.cy}")
+    settle(ada)
+    expect(ada.locator("#topbar-title")).to_have_text("Cy Example")
+    step10.no_sideways(ada, "a person's page")
+    rows = ada.locator("#view .task-row")
+    for index in range(rows.count()):
+        assert rows.nth(index).bounding_box()["height"] >= 44
+    expect(ada.locator("#view")).to_contain_text("Not on a team.")
+    ok("person page @phone", "a person result opens their page: name, teams, rows, no sideways")
 
 
 def main() -> int:

@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/search-palette
 base: main
-current_phase: P4
+current_phase: P5
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -48,7 +48,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && git grep -qF 'palette.js' -- docs/architecture.md && git grep -qF 'tests.browser.palette' -- AGENTS.md && git grep -qF '8797' -- AGENTS.md && git grep -qF '8797' -- tests/browser/palette.py && uv run pytest && uv run pytest -p no:cacheprovider tests/test_pwa.py tests/test_row_html.py tests/test_row_rights.py && uv run python -I spec/search-palette/verify/palette_checks.py P3 && uv run python -m tests.browser.smoke
 - id: P4
   name: Results as you type, and going to one
-  status: pending
+  status: done
   satisfies:
   - R2
   - R3
@@ -382,7 +382,7 @@ palette with the hint; Esc, the chord or the close button close it, with focus b
 **Goal:** Typing shows the search's results for exactly the current text; the keys, a click or a
 tap open one at its URL with history pushed; a failure says so and tries again.
 
-- [ ] `palette.js`: typing (80 ms, blank → hint, the 1,024 code-point cut, abort, `fetch` with
+- [x] `palette.js`: typing (80 ms, blank → hint, the 1,024 code-point cut, abort, `fetch` with
   `HX-Request` and `redirect: "manual"`, accept only a 200 `[data-palette]` whose `data-q` is the
   text sent and the box's current text), rendering, the status line (`Nothing found.`,
   `Search isn't available right now.`), the highlight (first, Down/Up, stop at the ends,
@@ -391,7 +391,7 @@ tap open one at its URL with history pushed; a failure says so and tries again.
   rest; modified clicks left alone), the previous results inert and `aria-busy` while an answer is
   pending, Enter held with its text until that text's answer renders, `pointerdown` kept off the
   box on options. "More" options are highlightable; choosing one is P6's.
-- [ ] Labels this phase owes:
+- [x] Labels this phase owes:
   - `results match search @wide` (Ada and Bo), `results match search @phone` (Bo): for three
     texts, the headings in order and each group's option hrefs in order equal `search_for`'s
     answer for that person and text, computed in-process on the step's database.
@@ -456,6 +456,14 @@ tap open one at its URL with history pushed; a failure says so and tries again.
     kept.
   - `retry on change @wide`: after a failure, with the route restored (and signed in again), the
     next change shows results.
+- **Build note (amendment):** `long text @wide` can't first assert that `search_for` on the
+  first 1,024 code points differs from `search_for` on the whole text: since search's
+  remediation, `words()` makes that cut itself, so the two are always equal. The check shows the
+  boundary deciding instead: the whole text's two words alone (`lantern zzqq`) answer nothing,
+  while the pasted text answers what `lantern` does, and the palette shows exactly that. The
+  listbox carries the shown answer's `data-q` (the fragment's root is not kept), which is what
+  `late answer dropped` reads. The seed's sidebar projects are `Lantern committee NN` and its
+  comments `Lantern note N`, so one word fills the phone's results across three kinds.
 - **Verify:** the frontmatter's `verify:` (lint, format, spec ids, the suite, the palette, people
   and PWA tests, the frozen gate's P3 and P4 labels, the smoke last).
 - **Touches:** `src/cairn/web/static/js/palette.js`, `src/cairn/web/static/css/cairn.css`,
