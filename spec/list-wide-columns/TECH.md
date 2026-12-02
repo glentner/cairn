@@ -3,7 +3,7 @@ slug: list-wide-columns
 title: Let the list scroll sideways, with the task column pinned and columns sized to their content
 kind: feature
 appetite: small
-status: in_review
+status: done
 branch: feature/list-wide-columns
 base: main
 current_phase: done
