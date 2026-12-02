@@ -4,6 +4,8 @@
    beside this element (components/field_cell.html). A team shows as its pill, the markup the
    owning team's view-only pill uses (components/team_field.html). Needs `task_id`, `field`, `value`
    (a fields.Value or none) and `where`; `value_oob` sends it out of band (fields/changed.html).
+   A picker button is named by the field and everything it holds, in full (a narrow column cuts
+   its pills), or "choose" while empty.
    For someone who can't change the task (B19, `can_edit(…, "task")`), the same value as plain
    text: no input, no picker button, no clear. #}
 {% set may_value = can_edit(task_id, "task") %}
@@ -55,7 +57,11 @@
   </button>
   {% endif %}
 {% else %}
-  <button class="fval__pick" type="button" popovertarget="pop-{{ slot }}" aria-label="{{ field.name }}: choose">
+  {% set held = value.option.label if value and value.option
+     else value.options | map(attribute="label") | join(", ") if value and value.options
+     else value.person.display_name if value and value.person
+     else value.team.name if value and value.team else "" %}
+  <button class="fval__pick" type="button" popovertarget="pop-{{ slot }}" aria-label="{{ field.name }}: {{ held or 'choose' }}">
   {% if field.type == "single_select" and value and value.option %}
     <span class="pill {{ value.option.colour | colour }}" title="{{ value.option.label }}">{{ value.option.label }}</span>
   {% elif field.type == "multi_select" and value and value.options %}

@@ -81,17 +81,18 @@ SHORT_FIELDS = (
     ("person", "By"),
 )
 LONG_PERSON = "Cyprian Maximilian Wolfgang-Montgomery Example"
-# A select as a project's only column, so its last, with a choice wider than the room by the edge.
+# A select as a project's only column, so its last. Its choices are short, so its column is
+# narrow and its picker (wider than any short choice) has less room than it needs by the edge.
 EDGE_PROJECT = "Venue contract"
 EDGE_FIELD = "Kind"
-EDGE_CHOICE = "Waiting on the venue's legal office to countersign the contract"
+EDGE_CHOICES = ("A", "Signed")
 
 
 def seed(data: Path) -> SimpleNamespace:
     """Step 10's people and projects, and Ada's long-named project: one section whose manual,
     due-date and budget orders all differ, and two fields with the longest names a field takes,
     a number right after the due date, then a text. Then a project whose fields have the
-    shortest names, the last a person; one whose only field is a select with a long choice; and
+    shortest names, the last a person; one whose only field is a narrow select; and
     someone with a long name, for the person's picker."""
     assert len(LONG_FIELD) == len(LONG_TEXT) == fields.NAME_MAX
     assert all(1 <= len(name) <= 4 for _, name in SHORT_FIELDS)
@@ -135,7 +136,7 @@ def seed(data: Path) -> SimpleNamespace:
             conn, name=EDGE_PROJECT, owner_id=world.ada, visibility="public", colour="lilac"
         )
         kind = fields.create(conn, name=EDGE_FIELD, type="single_select", created_by=world.ada)
-        for label in ("A", EDGE_CHOICE[: fields.LABEL_MAX]):
+        for label in EDGE_CHOICES:
             fields.add_option(conn, kind, label, "sky")
         fields.add_column(conn, edge, kind)
         tasks.create(conn, title="Sign the venue contract", created_by=world.ada, project_id=edge)
@@ -523,7 +524,7 @@ def short_names(browser, base, world, who: str, session, ok, errors: list) -> No
         for kind, project, name in pickers:
             page.goto(f"/p/{project}")
             settle(page)
-            opener = page.locator(f'.fval__pick[aria-label="{name}: choose"]').first
+            opener = page.locator(f'.fval__pick[aria-label^="{name}: "]').first
             kept = picker_keeps_its_place(page, opener)
             ok(
                 f"edge-picker-{kind}-{width}",

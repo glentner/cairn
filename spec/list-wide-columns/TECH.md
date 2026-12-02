@@ -6,19 +6,20 @@ appetite: small
 status: in_progress
 branch: feature/list-wide-columns
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: Columns as wide as their labels
-  status: pending
+  status: done
   satisfies:
   - R2
   - R3
   depends_on: []
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
+  attempts: 1
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_widths.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P2
   name: The pinned task column in an uncapped list, and its smoke step
@@ -83,7 +84,7 @@ code+state commit.
 **Goal:** a project's field columns start as wide as their content, computed on the server, and a
 picked cell's full value is its accessible name.
 
-- [ ] `tests/test_list_widths.py` (new), red on base: on a seeded project, `fields.widths` gives
+- [x] `tests/test_list_widths.py` (new), red on base: on a seeded project, `fields.widths` gives
       104 / 140 / 92 / 152 for date, datetime, number and text; a single select's width grows
       with its widest label (archived options count; capitals count wider), takes the floor with
       short labels and the cap with one longer than the cap; a multi select is wider than a single select with the
@@ -92,15 +93,19 @@ picked cell's full value is its accessible name.
       `--fields-w` carry those widths; an editable picked cell's button is named
       `"<field>: <label>"` with a value (all of a multi select's labels) and `"<field>: choose"`
       empty.
-- [ ] `src/cairn/db/fields.py`: `widths(conn, columns)` per PLAN § 2 (FLOOR 104, CAP 240,
+- [x] `src/cairn/db/fields.py`: `widths(conn, columns)` per PLAN § 2 (FLOOR 104, CAP 240,
       8.5 / 7.2 px a character, a chrome table by type; one statement per kind present); `WIDTHS` keeps the
       four fixed types; `Field.width` goes.
-- [ ] `src/cairn/web/routes/projects.py`: `list_context` adds `widths`.
-- [ ] `projects/list.html`: `--field-cols` and `--fields-w` from `widths`.
-- [ ] `components/field_value.html`: the pick button's name per the test; `tests/browser/sorting.py`'s
+- [x] `src/cairn/web/routes/projects.py`: `list_context` adds `widths`.
+- [x] `projects/list.html`: `--field-cols` and `--fields-w` from `widths`.
+- [x] `components/field_value.html`: the pick button's name per the test; `tests/browser/sorting.py`'s
       picker locator matches the `"<field>: "` prefix.
-- [ ] Goldens: rewrite only if a golden draws a picked cell with a value (the button's name), in
+- [x] Goldens: rewrite only if a golden draws a picked cell with a value (the button's name), in
       their own commit.
+- [x] Amendment: smoke step 14's narrowest-select fixture (`tests/browser/sorting.py`) had a
+      long choice to put its picker by the window's edge; a long choice now widens its column, so
+      the picker had room and the step's precondition went red. Its choices are now short, so the
+      column is narrow and the picker (200 px at least) still meets the edge.
 - **Verify:** the profile's verify, with the new test first and the spec-id scan.
 - **Touches:** `src/cairn/db/fields.py`, `src/cairn/web/routes/projects.py`,
   `src/cairn/web/templates/projects/list.html`, `src/cairn/web/templates/components/field_value.html`,
