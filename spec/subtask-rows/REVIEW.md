@@ -3,9 +3,158 @@
 > Adversarial QA by `code-review`, run in an isolated, clean context (a subagent), graded against
 > [`GOAL.md`](GOAL.md) and `AGENTS.md` § Invariants only. Every finding cites an executed command.
 
-- **Reviewed commit:** d27177b  ·  **Base:** feature/section-groups (4b869ad)  ·  **Date:** 2026-12-02
+- **Reviewed commit:** 4eef2aa  ·  **Base:** main (aa1ae65)  ·  **Date:** 2026-12-02
 - **Verdict:** changes-requested
-- **Cycle:** 2 of ≤3, scoped (cycle 1 at 0881d32, below)
+- **Cycle:** 3 of ≤3, scoped (cycle 2 at d27177b and cycle 1 at 0881d32, below)
+
+## Review cycle 3 — changes requested (2026-12-02)
+
+Scoped to what changed since cycle 2 (`git diff 3da9313..4eef2aa`): the move onto `main` with
+the goldens gate run as frozen (8785622), and G1's fix with G2's seed (4eef2aa). A fresh
+reviewer ran it. The scope asked it to read TECH's amendments 9 and 10 and to judge their
+mutant rulings, so this pass is not blind to TECH. The evidence is in the worktree's gitignored
+`.local/review3/`.
+
+- **Gate:** green on 4eef2aa. These are the steps of P3's `verify:` plus P1's and P2's named
+  selections:
+  - the smoke `grep`;
+  - the goldens gate, with every `ok` against `aa1ae65`;
+  - ruff, and the format check on 224 files;
+  - the named selections;
+  - the suite: 882 tests, none failed, errored or skipped;
+  - the smoke: all 16 steps, run last and alone under the shared lock.
+- **The gate switch holds.** Every `verify:` runs `verify/goldens.py --expanded` as the plan
+  froze it. That file is unchanged since the plan commit, and nothing still names the removed
+  wrapper. On this base the gate has teeth: a one-byte change staged in `restore-mine.uma` fails
+  `frozen`, and `GATE_BASE=HEAD` is refused (`goldens-teeth.log`).
+- **G1 is fixed.** Cycle 2's `probe_mine2.py` now passes B2 (no row for the line's task, no
+  console error), and A1, A2, B1 and D still pass. C fails, as seeded. The new
+  `probe_g1_class.py` covers the subtask line from every pane in both pages, and each case is
+  clean:
+  - E1–E3, the list, with the parent open or closed and from a subtask's own pane;
+  - E4, My Tasks, from a subtask's pane;
+  - B3, My Tasks, where a listed line's row turns done live.
+  - g1 is killed.
+- **G1's class is not closed:** H1 below.
+- **No regression of cycles 1–2.** Their probes were re-run from copies at this head:
+  - F1, F2 and F3 hold;
+  - G2's list case still fails, as seeded;
+  - the row and pane origins are unchanged, because n3 and n10 are still killed by
+    `restore-mine.uma`.
+- **G2 is handled as cycle 2 routed it:** seeded, not fixed, as
+  [`issues/oob-row-without-target.md`](../../issues/oob-row-without-target.md) with its
+  `ROADMAP.md` entry. The seed's three paths match the code it cites. The third is on base too:
+  base's `_changed` sends the pane's own row whenever the list is My Tasks.
+- **Mutants:** 15 run in a clone of 4eef2aa (`mutants3.py`), the clone restored after each one.
+  - **Killed (12):** g1, n1, n2, n3, o15, n7, n10 and n11 from cycle 2's sweep, re-aimed at this
+    head, and g3, g4, g5 and g6, new on the rewritten line.
+  - **Survived (3):**
+    - n6 is equivalent, as amendment 10 rules. `is_mine` is asked only of the posted task (404
+      unless visible), its parent, and the new subtask on add. A subtask's homes mirror its
+      parent's: `create` copies them, home writes cascade, the routes and the API refuse home
+      changes on a subtask, and nothing reparents a task.
+    - g2 (`came_from == "pane"`) is equivalent on reachable input: no page sends another
+      `from` where the own row is decided. Probes E1, B3, E4, T1 and T2 pass under it.
+    - n9 is **not** equivalent: H2.
+  - No mutant was unviable or timed out. The rest of cycle 2's sweep was not re-run, because this
+    round changed none of its code.
+- **Merge readiness: not observed.** `origin/main` is now at 05c8bf1, one commit past the gate's
+  base. `git merge-tree` finds no conflict, but no gate ran on the merged tree.
+
+### Findings
+
+#### [LOW/CONFIRMED] H1: a task in the trash counts as drawn, so its row is sent to a page that doesn't draw it
+
+- **Where:** `src/cairn/web/routes/tasks.py:389-395` (`is_drawn`), and `src/cairn/db/tasks.py:141-147`
+  (`IS_MINE`).
+  - The list's rule asks only whether the task's ancestors are open, never whether the task
+    or an ancestor is in the trash.
+  - `IS_MINE` leaves out the `deleted_at IS NULL` that My Tasks' own query has.
+- **Failure scenario:** a parent is trashed, taking its subtask with it. Someone loads the
+  subtask's URL, or reloads it, and presses Restore in its pane.
+  - In the list, the answer sends the parent's branch (`#branch-N`).
+  - In My Tasks, it sends the parent's row (`#task-N`).
+  - Neither page draws the trashed parent, so htmx logs `htmx:oobErrorNoTarget`. The same
+    happens when that live subtask is then changed: from its row in My Tasks, or from its
+    pane in either page.
+  - On base, none of these answers carries the parent.
+- **Evidence:** `probe_g1_class.py` X1–X4 are red at 4eef2aa (`probe_x.head.log`) and green at
+  base `aa1ae65` (`probe_x.base.log`).
+- **Touches:** no R-ID. This is G1's class, on its other dimension: not where the request
+  comes from, but whether the row is still on the page.
+- **Routing (the class):** an answer carries out-of-band rows only for rows the requesting page
+  draws, and no page draws a task in the trash or one under it. The one exception is the
+  trash's own removal of the row it has just trashed. Both ways:
+  - send nothing for a task in the trash, or under one;
+  - keep the trash's removal, and every update for a live row the page draws.
+
+  Pin these shapes, in My Tasks and in the list:
+  - a subtask restored on its own under a trashed parent (the list's 0 → 1 branch, and the
+    parent's row past it);
+  - a live subtask under a trashed parent, changed from its row (My Tasks) and from its pane;
+  - a trashed grandparent.
+
+  Sweep these mutants: `IS_MINE` without the trash test; the list's rule without it, for the
+  task and for each ancestor; and the trash's removal made to obey the new rule. X1–X4 are the
+  probes.
+
+#### [LOW/CONFIRMED] H2: n9 survives, and it breaks a reachable behaviour
+
+- **Where:** `src/cairn/web/routes/tasks.py:399-401`, the trash's removal in `_around`. The plant:
+
+  ```diff
+  -        if is_drawn(task_id, own=True):
+  +        if is_drawn(task_id):
+               out["oob_remove"] = task_id
+  ```
+- **Failure scenario:** in My Tasks, a person opens their own task's pane. While the page is
+  open, the task is reassigned to someone else, and the person trashes it from the pane.
+  - Under n9, the row stays in My Tasks until a reload, because the removal is never sent.
+  - At head, the row leaves. For a top-level task it left on base too.
+  - Amendment 10's ruling ("every task My Tasks draws is the viewer's") holds only at page
+    load. A row stays drawn after a reassignment, just as `IS_MINE`'s own comment says a ticked
+    row does.
+- **Evidence:** `mutants3.py n9`: the full suite passes (882 tests), and probes T1 (a top-level
+  task) and T2 (a subtask) fail under it (`mutants/probe-n9.log`). Both pass at head
+  (`probe_g1_class.head.log`), and T1 passes at base (`probe_g1_class.base.log`).
+- **Routing:** a trash from the pane in My Tasks removes the row My Tasks draws, whoever the
+  task belongs to by then.
+  - Pin it for top-level and subtask rows, both for a task reassigned to another person and for
+    one moved to a team the viewer isn't in.
+  - Show n9 red, and any other variant that makes this removal in My Tasks ask
+    `tasks.is_mine`.
+  - H1's fix must keep this removal.
+
+### Out of Scope
+
+- **A field's cell is sent for a row the list doesn't draw.** This happens when a subtask's
+  pane beside the list sets a column's value while its parent is closed
+  (`src/cairn/web/routes/fields.py`, `_value_changed`'s `in_list`).
+  - It is on `main` already, and the route is unchanged by this branch: probe F1 is red at base
+    and at head.
+  - It belongs to G1's class outside `_around`. Its home is a note under
+    [`issues/oob-row-without-target.md`](../../issues/oob-row-without-target.md) → Notes, filed
+    by the remediation round, so this commit stays REVIEW and TECH only.
+
+### Dropped by the reviewer after checking
+
+- **E3b**, reopening a hidden completed subtask from its line, is G2's list case, already
+  seeded.
+- **A subtask reassigned away during the page's life gets no row update** when its line is
+  ticked in My Tasks. Base never sent that line's row, so nothing regressed. The cause is the
+  page-life one the seed names.
+- **n7 is killed by a `TypeError` in the test body,** not an assertion. The error comes from
+  the missing row, which is the contract, so the kill counts.
+
+### Human-gate triggers
+
+None. Neither finding cites a path on § Invariants' high-blast-radius list or a `[human gate]`
+section.
+
+### Routing note
+
+This is cycle 3 of ≤3, and only LOW findings remain. The bounded loop escalates to the
+maintainer here. The LOW-only spot-fix route is available.
 
 ## Review cycle 2
 
