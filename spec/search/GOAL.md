@@ -204,6 +204,26 @@ options not taken are kept below for the record.
   - **(b)** Recently opened items, kept in the browser.
   - **(c)** Quick actions in the empty box.
 
+- **Q10 (2026-12-02, resolved: a; review cycle 1):** A long query, R2 against R9? **Ruled (a)
+  by the foreman, under the maintainer's prior authorization of this cycle's gates.** The plan
+  raised it (PLAN § 5, question 2) when a 400-word query took a second. If the maintainer wants
+  it changed, it becomes a follow-up issue.
+  - **(a) Ruled.** A query is searched by its first eight distinct words, each read to its first
+    64 characters. Words past those aren't searched: never refused (R8), and said so in
+    `docs/api.md`. R2's "every word" means every word searched.
+  - **(b)** No cap, and R9 widened for long queries.
+- **Q11 (2026-12-02, resolved: a; review cycle 1):** Is response time a "hint" under R3? **Ruled
+  (a) by the foreman, under the maintainer's prior authorization;** seeded for the maintainer in
+  `issues/search-timing.md`.
+  - **(a) Ruled.** R3 covers what an answer holds: its results, counts, order, `more`, page tokens
+    and errors. It doesn't cover how long the answer takes.
+    - **Why:** applying visibility at search time (Q6 (a)) makes a word with thousands of hidden
+      matches measurably slower (review 1: 1 ms with none, 9 ms with 5,000). Below about 100 it
+      is indistinguishable.
+    - **Docs:** `docs/api.md` says so.
+  - **(b)** Make the time independent of hidden matches. That means a different index design, so
+    it is its own cycle.
+
 ## Related materials
 
 - Seed: `issues/search.md` (Problem and Outcome rewritten to the maintainer's scope; retitled at

@@ -3,7 +3,7 @@ slug: search
 title: Search everything — the index, /api/v1 and the MCP
 kind: feature
 appetite: big
-status: in_review
+status: blocked
 branch: feature/search
 base: main
 current_phase: done
@@ -63,10 +63,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && ! git grep -nIP '\b[RPQ][0-9]+\b' -- src tests && ls src/cairn/db/migrations | grep -q '_search.sql$' && uv run pytest && uv run pytest -p no:cacheprovider tests/test_search.py::test_search_streams_without_sorting && grep -qF 'tests.bench.search' AGENTS.md && uv run python -m tests.bench.search && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: none
-  blocked_reason: ''
-  cycle: 0
+  last_reviewed_commit: ad63102
+  verdict: changes-requested
+  blocked_reason: F1 cap boundary unpinned; F3 email guard; F4 accents per kind; F5 real name
+  cycle: 1
 ---
 
 # TECH.md — Search everything: the index, `/api/v1` and the MCP

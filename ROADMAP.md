@@ -238,6 +238,15 @@ a new page for that person.
 
 **Seed:** [`issues/search-palette.md`](issues/search-palette.md)
 
+### Search time that doesn't grow with hidden matches
+
+*Appetite: big*
+
+A word with thousands of hidden matches answers measurably slower; the maintainer decides
+whether that matters.
+
+**Seed:** [`issues/search-timing.md`](issues/search-timing.md)
+
 ## Settled questions
 
 - **Colours for browsers without `light-dark()`**: *declined (2026-12-01)*. Releases from before
