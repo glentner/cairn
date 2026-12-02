@@ -64,11 +64,8 @@ tests, and someone who can reach a field keeps today's answers.
 
 ## Clarifications
 
-- **Q (open):** Do R1–R3 hold for an admin as for anyone else, so that a field outside an
-  admin's library answers as missing to them too? [NEEDS CLARIFICATION: (a) yes, admins
-  included: visibility has no admin exception, and the design says nothing can be edited that
-  can't be seen; (b) no, admins are out of this cycle's scope, recorded as a non-goal.
-  **Recommended: (a).**]
+- **Q:** Do R1–R3 hold for an admin as for anyone else? — **A:** Yes, admins included
+  (resolved 2026-12-01).
 
 ## Related materials
 
