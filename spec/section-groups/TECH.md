@@ -3,7 +3,7 @@ slug: section-groups
 title: Groups inside sections, as collapsible swim lanes
 kind: feature
 appetite: big
-status: blocked
+status: in_review
 branch: feature/section-groups
 base: main
 current_phase: done
@@ -42,7 +42,7 @@ phases:
   hammerable: false
   hill: downhill
   attempts: 1
-  verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest
+  verify: grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P3
   name: Folds on the server, and drag within lanes
   status: done
@@ -55,7 +55,7 @@ phases:
   parallel: false
   hammerable: false
   hill: downhill
-  verify: git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest
+  verify: grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P4
   name: The browser smoke at desktop and phone widths
   status: done
@@ -197,6 +197,21 @@ checklists below are the work. `code-build` executes the next actionable phase, 
    that step for an editor (Ada) and a reader (Bo) at both widths and asserts they are equal and
    positive; it was red (1 px against 15 px) with the editor rule taken out. Everything else in
    the approved design is unchanged.
+7. **(2026-12-01, review cycle 1) Remediation: P3 and P2 reopened, tests only.** The review's
+   F1 (R5): `views.forget_section` is right, but the one delete test removed section 9 with 19
+   kept, ids that share no leading digits, so a lane prefix without its `/` (the review's mutant
+   v05) passed it. `tests/test_group_folds.py` now also folds section 1 and sections 10 to 19,
+   with a lane in each, deletes 1, and checks that every fold of 10 to 19 is still stored and
+   drawn, sections and lanes alike; v05 turns it red. The review's two coverage notes, both P2's
+   tests: a field lane's add with the task rule refused (adding to the project still allowed) is
+   a 403 naming the task's fields that leaves no task, value or history row, red under the
+   review's t03 (the check taken out, the add goes through); and the grouped-asks test's extra
+   teams and options take ids past every task's, so a template answer asked by a lane's value id
+   can't pass for one settled by a task's, red under the review's s09. No production code
+   changed. Each reopened phase's gate is its own plus what P4's adds (the smoke script's grep
+   and the smoke). One combined run stood in for the steps they share: P2's and P3's named test
+   files, then P4's gate as written, whose full suite and smoke serve all three phases. The two
+   phases commit together: they share this amendment and that one run.
 
 ---
 
@@ -278,7 +293,10 @@ to edit, and rendering asks the rule no more than ungrouped.
       say in the commit body that it is confined to the view control's menu. A change in a
       section or a row is a finding: stop and fix it, never rewrite past it.
 - [x] `README.md`'s list paragraph names grouping by a field, same commit.
-- **Verify:** `git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest`.
+- [x] *Review cycle 1 (amendment 7):* a field lane's add refused by the task rule leaves
+      nothing; the grouped-asks test's extra teams and options take ids past every task's.
+- **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_view.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke`
+  (retuned at review cycle 1 to add P4's steps, amendment 7).
 - **Touches:** `src/cairn/web/routes/{projects,views,tasks}.py`,
   `src/cairn/web/templates/components/{section,lane_value,view_control}.html`,
   `src/cairn/web/templates/projects/list.html`, `src/cairn/web/static/css/cairn.css`,
@@ -321,7 +339,10 @@ for view-only people too; drag stays within lanes of one value.
       person).
 - [x] `AGENTS.md` § Invariants 2: `list-sort`'s bullet on a person's own view names folds too;
       `docs/architecture.md`'s matching line, same commit.
-- **Verify:** `git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest`.
+- [x] *Review cycle 1 (amendment 7):* deleting section 1 keeps every fold of sections 10 to
+      19, section and lane alike.
+- **Verify:** `grep -q 'grouping' tests/browser/smoke.py && git diff --quiet feature/list-sort -- src/cairn/db/migrations/ && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_group_folds.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke`
+  (retuned at review cycle 1 to add P4's steps, amendment 7).
 - **Touches:** `src/cairn/db/views.py`, `src/cairn/web/routes/{views,projects}.py`,
   `src/cairn/web/templates/components/section.html`, `src/cairn/web/static/js/cairn.js`,
   `tests/test_editing.py`, `tests/test_group_folds.py`, `AGENTS.md`, `docs/architecture.md`.

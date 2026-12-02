@@ -226,6 +226,36 @@ def test_deleting_a_section_forgets_its_folds_and_no_other(db, people, browser):
     assert folded_sections == set() and folded_lanes == set()
 
 
+def test_deleting_a_section_keeps_the_folds_of_ids_it_begins(db, people, browser):
+    """Folding section 1 and sections 10 to 19 (and a lane in each), then deleting 1, keeps
+    every fold of 10 to 19, section and lane alike: an id that begins another's digits matches
+    only itself."""
+    ada, bo, _, _ = people
+    project = make_project(db, ada, "Numbers")
+    with db.write() as conn:
+        made = [sections.create(conn, project, f"S{n}") for n in range(1, 20)]
+        projects.add_editor(conn, project, added_by=ada.id, user_id=bo.id)
+    kept = list(range(10, 20))
+    assert made[0] == 1 and set(kept) <= set(made)
+    with db.write() as conn:
+        for sid in (1, *kept):
+            task = tasks.create(conn, title=f"In {sid}", created_by=ada.id, project_id=project)
+            tasks.move_to_end(conn, task, project_id=project, section_id=sid)
+    sign_in(browser, "bo")
+    choose(browser, project, group="assignee")
+    for sid in (1, *kept):
+        assert post_fold(browser, project, str(sid), None, True).status_code == 204
+        assert post_fold(browser, project, str(sid), "assignee/none", True).status_code == 204
+    got = browser.post("/s/1/delete", {}, htmx=True)
+    assert got.status_code == 200
+    stored = views.effective(db.read, project, bo.id).values
+    assert stored["section_folds"] == kept
+    assert stored["group_folds"] == [f"{sid}/assignee/none" for sid in kept]
+    folded_sections, folded_lanes = drawn_folds(listing(browser, project))
+    assert folded_sections == {str(sid) for sid in kept}
+    assert folded_lanes == {(str(sid), "assignee/none") for sid in kept}
+
+
 # drag inside lanes --------------------------------------------------------------------------------
 
 

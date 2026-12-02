@@ -483,6 +483,32 @@ def test_a_lane_add_that_cant_be_made_leaves_nothing(db, people, board, browser,
     assert count() == before
 
 
+def test_a_field_lane_add_the_task_rule_refuses_leaves_nothing(
+    db, people, board, browser, monkeypatch
+):
+    """A field lane's add asks the rule for the new task's fields, apart from adding to the
+    project: with that answer refused (adding still allowed), the post is a 403 naming the
+    task's fields, and no task, value or history row is left."""
+    b = board
+    stage = f"field:{b.stage}"
+    sign_in(browser, "bo")
+    form = lane_form(browser, b, stage, str(b.options["Draft"]))
+    count = lambda table: db.read.execute(f"SELECT count(*) FROM {table}").fetchone()[0]  # noqa: E731
+    before = {
+        table: count(table) for table in ("task", "task_value", "task_value_option", "activity")
+    }
+    real = editing.can_edit
+
+    def no_task_edits(conn, user, target, action):
+        return False if Action(action) == Action.TASK else real(conn, user, target, action)
+
+    monkeypatch.setattr(editing, "can_edit", no_task_edits)
+    got = browser.post(f"/p/{b.project}/tasks", {**form, "title": "Refused"}, htmx=True)
+    assert got.status_code == 403
+    assert editing.refusal(Action.TASK, "this task's fields") in got.text
+    assert {table: count(table) for table in before} == before
+
+
 # a view-only person -------------------------------------------------------------------------------
 
 
@@ -505,8 +531,19 @@ def test_a_view_only_person_sees_lanes_and_nothing_to_edit(db, people, board, br
 # grouped asks the rule no more --------------------------------------------------------------------
 
 
+FAR = 100_000  # past every task's id
+
+
+def far(conn, table: str, made: int, k: int) -> int:
+    """Move a row just made to id `FAR + k`, so its id names no task on the page and an answer
+    asked by a value's id can't pass for one settled by a task's."""
+    conn.execute(f"UPDATE {table} SET id = ? WHERE id = ?", (FAR + k, made))
+    return FAR + k
+
+
 def more_rows(db, b, start: int, stop: int) -> None:
-    """Rows `start` to `stop`, each with its own team and its own option, so lanes multiply."""
+    """Rows `start` to `stop`, each with its own team and its own option, so lanes multiply;
+    those teams' and options' ids fall outside the tasks'."""
     with db.write() as conn:
         stage = fields.get(conn, b.stage)
         for k in range(start, stop):
@@ -517,10 +554,13 @@ def more_rows(db, b, start: int, stop: int) -> None:
                 project_id=b.project,
                 section_id=(b.where["Program"], b.where["Venue"], None)[k % 3],
             )
-            team = teams.create(conn, name=f"Team {k}", colour="mint")
+            team = far(conn, "team", teams.create(conn, name=f"Team {k}", colour="mint"), k)
             tasks.update(conn, made, {"team_id": team, "assignee_id": b.who["cy"]})
-            option = fields.add_option(conn, b.stage, f"Option {k}", "sky")
+            option = far(
+                conn, "field_option", fields.add_option(conn, b.stage, f"Option {k}", "sky"), k
+            )
             fields.set_value(conn, made, stage, str(option))
+    assert db.read.execute("SELECT max(id) FROM task").fetchone()[0] < FAR
 
 
 @pytest.mark.parametrize("viewer", ["bo", "di"])
