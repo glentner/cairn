@@ -26,7 +26,9 @@ uv run ruff check . && uv run ruff format --check .     # lint
 uv run pytest                                           # the suite (~3½ min)
 CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py # rewrite the goldens (§ Invariants 9)
 uv run playwright install --only-shell chromium         # once, for the smoke
+uv run playwright install webkit                        # once, for the smoke in WebKit
 uv run python -m tests.browser.smoke [--shots DIR]      # every step in headless Chromium
+uv run python -m tests.browser.smoke --engine webkit     # every step in WebKit, Safari's engine
 uv run python -m tests.browser.step10 [--shots DIR]     # §5 step 10 alone, at a phone viewport
 uv run python -m tests.browser.sorting [--shots DIR]    # step 14 alone, sorting a list
 uv run python -m tests.browser.grouping [--shots DIR]   # step 15 alone, grouping a list
@@ -37,6 +39,7 @@ uv run python -m tests.browser.redraw                   # step 19 alone, a chang
 uv run python -m tests.browser.dependencies [--shots DIR]  # step 20 alone, what a task waits on
 uv run python -m tests.browser.milestones [--shots DIR]    # step 21 alone, milestones
 uv run python -m tests.browser.widths [--shots DIR]     # step 22 alone, a list's column widths
+uv run python -m tests.browser.touch [--shots DIR]      # step 23 alone, a row dragged by touch
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
@@ -44,7 +47,9 @@ uv run bin/site-icons.py                                # redraw icons/<colour>/
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8802. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8803. A step run alone takes its engine from
+`CAIRN_SMOKE_ENGINE` (`chromium`, the default, or `webkit`); `tests/browser/engine.py` lists
+every check WebKit makes differently, and the smoke fails when a run's differences aren't those. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory
@@ -63,9 +68,9 @@ The method and the skills live in the operator's KB (`method/agentic-engineering
 | commit categories | `[feature]`, `[fix]`, `[perf]`, `[refactor]`, `[docs]`, `[test]`, `[ci]`, `[design]`, `[deps]`, `[release]`, and new lowercase categories where one fits. Branch commits take the GOAL's `kind` verbatim (an open set); landing subjects use these categories |
 | branch commits | `[{kind}] Build {slug} P<n>`, a body that says why; signed; no `Co-Authored-By` or other trailers |
 | landing | `squash-pr`: one PR per cycle into `main`, squashed on merge, subject `[category] Imperative summary` |
-| ci | `gh pr checks` must be green before landing: the `CI` workflow's *Lint and tests*, *Browser smoke (§5)* and *Container image* jobs |
+| ci | `gh pr checks` must be green before landing: the `CI` workflow's *Lint and tests*, *Browser smoke (§5)*, *Browser smoke (§5), WebKit* and *Container image* jobs |
 | setup | `uv sync --locked` |
-| verify | `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`. Red is a non-zero exit from any of the four; ruff findings are red, pytest warnings are not. No baseline file |
+| verify | `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit`. Red is a non-zero exit from any of the five; ruff findings are red, pytest warnings are not. No baseline file |
 | throwaway environment | `bin/throwaway.sh <cmd…>` (contract below) |
 | coupled core | `src/cairn/db/visibility.py` with `src/cairn/db/editing.py` and the templates' `can_edit(…)` calls; `src/cairn/web/api/` with `src/cairn/web/mcp.py`, `docs/api.md` and `docs/mcp.md`; `src/cairn/db/migrations/` with the `src/cairn/db/` modules that read the columns a migration adds; `src/cairn/web/static/` with `src/cairn/web/assets.py` (`shell()`, `icons()`, `VERSION`) and the service worker (`/sw.js` in `routes/system.py`) |
 | same-commit rules | see § Conventions |
@@ -76,7 +81,8 @@ The method and the skills live in the operator's KB (`method/agentic-engineering
 - `push`: by PR into `main`; no freeze window. **A merge to `main` is a deploy:** the maintainer's
   server builds and runs `main` on every push. Merges are the maintainer's.
 - `build environment`: Python 3.14 (`.python-version`) through uv; Playwright's Chromium headless
-  shell for the smoke (`uv run playwright install --only-shell chromium`). The container image is
+  shell and its WebKit for the smoke (`uv run playwright install --only-shell chromium`, `uv run
+  playwright install webkit`). The container image is
   built only in CI: the machine Cairn is developed on has no Docker.
 - `scratch`: `.local/` (gitignored), for logs, probes and screenshots a resumable step depends on.
 
@@ -103,6 +109,7 @@ release:
     - uv run ruff format --check .
     - uv run pytest
     - uv run python -m tests.browser.smoke
+    - uv run python -m tests.browser.smoke --engine webkit
     - uv build
   tag:
     message: "Release {v}"

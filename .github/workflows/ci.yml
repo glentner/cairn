@@ -45,6 +45,26 @@ jobs:
           path: .local/smoke/
           retention-days: 7
 
+  smoke-webkit:
+    name: Browser smoke (§5), WebKit
+    runs-on: ubuntu-latest
+    # Below the 15-minute envelope on purpose: past 12 minutes this job is split by steps.
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install
+      - run: uv sync --locked
+      - run: uv run playwright install --with-deps webkit
+      - run: uv run python -m tests.browser.smoke --engine webkit --shots .local/smoke
+      - name: Keep the screenshots of a failed smoke
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots-webkit
+          path: .local/smoke/
+          retention-days: 7
+
   image:
     name: Container image
     runs-on: ubuntu-latest

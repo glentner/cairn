@@ -3,7 +3,7 @@ slug: safari-and-touch
 title: Run the smoke in WebKit, and check touch and the iPhone install
 kind: test
 appetite: small
-status: in_progress
+status: in_review
 branch: test/safari-and-touch
 base: main
 current_phase: P2
@@ -28,7 +28,7 @@ phases:
   verify: sh spec/safari-and-touch/verify/gate.sh p1
 - id: P2
   name: The WebKit CI job, the iPhone check, and the docs
-  status: pending
+  status: done
   satisfies:
   - R7
   - R8
@@ -36,7 +36,7 @@ phases:
   - P1
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: sh spec/safari-and-touch/verify/gate.sh p2
 review:
   last_reviewed_commit: ''
@@ -126,12 +126,12 @@ One phase, not two: the engine switch, the WebKit fixes and step 23 share `smoke
 **Goal:** CI runs the smoke in WebKit beside Chromium; a person has the iPhone check; the docs
 name both engines.
 
-- [ ] `.github/workflows/ci.yml`: the `smoke-webkit` job, "Browser smoke (§5), WebKit", as PLAN § 2
+- [x] `.github/workflows/ci.yml`: the `smoke-webkit` job, "Browser smoke (§5), WebKit", as PLAN § 2
   says, with `timeout-minutes: 13`; the `smoke` job unchanged.
-- [ ] `docs/iphone.md` (generic; GOAL's Q4 list, each step with what a person should see), linked
+- [x] `docs/iphone.md` (generic; GOAL's Q4 list, each step with what a person should see), linked
   from `docs/deploy.md`'s `CAIRN_SITE_NAME` row. This R-ID's evidence is a committed document: the
   orchestrator grades R7's content, the gate only its presence, its words and the link.
-- [ ] `AGENTS.md`: Commands (WebKit's install, `--engine webkit`, `tests.browser.touch`, ports
+- [x] `AGENTS.md`: Commands (WebKit's install, `--engine webkit`, `tests.browser.touch`, ports
   8791–8803), the profile's `ci` row and build environment; `docs/architecture.md`'s smoke
   paragraph.
 - [ ] R8 is measured on the pull request's own CI run, which build can't start (build doesn't
@@ -139,8 +139,9 @@ name both engines.
   12 minutes is sharded in this cycle (a step range per job) before landing, and every run stays
   under 15 minutes of wall time. The new job's check name joins the required checks, or the
   merge rule reads every check (a foreman item).
-- [ ] Deferral ledger: walk P1–P2's bodies and commits for deferral words; each names an `issues/`
-  seed with a `ROADMAP.md` entry (`issues/safari-drag-scrolls-back.md` is the one known).
+- [x] Deferral ledger: walk P1–P2's bodies and commits for deferral words; each names an `issues/`
+  seed with a `ROADMAP.md` entry (`issues/safari-drag-scrolls-back.md` is the one known; walked
+  at P2, it is the only one).
 - [ ] For a person: run `docs/iphone.md` on a real iPhone once the branch is served; desktop
   Safari for the step 18 seed.
 - **Verify:** `sh spec/safari-and-touch/verify/gate.sh p2` (static; files: the CI job's shape, the
