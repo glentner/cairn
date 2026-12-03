@@ -146,6 +146,9 @@ def test_adding_and_removing_answer_with_the_page(db, people, world, browser):
         assert normalise(unmarked(view, None, w.owned)) == normalise(loaded_view)
         assert normalise(unmarked(drawn, None, w.owned)) == normalise(loaded_pane)
         assert entries(listed(drawn, "blocked-by", w.owned)) == want
+        # The add control clears what was typed once a pick is taken, and only then.
+        add = re.search(r'<div class="dep-add"[^>]*>', drawn)[0]
+        assert "event.detail.successful" in add and "value = ''" in add, add
 
     rows = db.read.execute(
         "SELECT before, after, via_api FROM activity WHERE field = 'blocked_by' ORDER BY id"

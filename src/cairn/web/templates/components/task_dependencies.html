@@ -4,7 +4,9 @@
    and its title opens its pane, as a subtask line does. Whoever may change this task
    (`may_task`, B19) removes an entry and adds one by its title; the choices load as they type
    (routes/tasks.py → blocker_choices), and a choice or a remove answers with the page,
-   redrawn. "Blocking" is set from the waiting task alone, so it is never a control here.
+   redrawn. A pick taken has sent what was typed, so the add control clears it then (a
+   refused one keeps it): its one POST, the search being a GET; the pick's own button has
+   left the page by then, so htmx tells the control. "Blocking" is set from the waiting task alone, so it is never a control here.
    A direction with no entries draws nothing but the add control; a task in the trash, neither. #}
 {% if not detail.deleted_at %}
 {% if blocked_by or may_task %}
@@ -15,7 +17,8 @@
 </ul>
 {% endif %}
 {% if may_task %}
-<div class="dep-add">
+<div class="dep-add" id="dep-add-{{ detail.id }}"
+     hx-on::after-request="if (event.detail.successful && event.detail.requestConfig.verb === 'post') this.querySelector('input').value = ''">
   <input type="search" name="q" placeholder="Add a task it waits on…" aria-label="Add a task this waits on"
          autocomplete="off" hx-get="/t/{{ detail.id }}/blockers/choices" hx-trigger="input changed delay:150ms, search"
          hx-target="#blocker-choices-{{ detail.id }}" hx-swap="innerHTML" hx-sync="this:replace">

@@ -192,7 +192,9 @@ def dependencies(browser: Browser, base: str, world: SimpleNamespace, shots: Pat
     ada.add(TIMETABLE, "print the ti")
     assert ada.entries("blocked-by", LECTURERS) == [ROOMS, TIMETABLE]
     assert ada.mark(LECTURERS) == two, ada.mark(LECTURERS)
-    ok("desk-add", "typing part of a title and picking it adds it, and the row's mark counts two")
+    assert ada.page.locator("#pane .dep-add input").input_value() == ""
+    expect(ada.page.locator("#pane .dep-add__choices .picker__item")).to_have_count(0)
+    ok("desk-add", "a picked title adds it, the field empties, and the row's mark counts two")
 
     given("desk-remove", f"the lecturers wait on {ada.entries('blocked-by', LECTURERS)}")
     ada.remove(LECTURERS, TIMETABLE)
@@ -213,7 +215,9 @@ def dependencies(browser: Browser, base: str, world: SimpleNamespace, shots: Pat
         expect(toast).to_have_text(f"“{LETTERS}” already waits on “{LECTURERS}”.")
     settle(ada.page)
     assert ada.entries("blocked-by", LECTURERS) == [ROOMS]
-    ok("desk-cycle", "a loop is refused in the toast, naming the task that already waits")
+    assert ada.page.locator("#pane .dep-add input").input_value() == "send the wel"
+    ada.page.locator("#pane .dep-add input").fill("")
+    ok("desk-cycle", "a loop is refused in the toast, naming who waits; the typing stays")
 
     ada.list()
     no_sideways = step10.no_sideways
@@ -245,6 +249,7 @@ def dependencies(browser: Browser, base: str, world: SimpleNamespace, shots: Pat
     assert answer.value.ok, answer.value.status
     settle(small.page)
     assert small.entries("blocked-by", LECTURERS) == [ROOMS, TIMETABLE]
+    assert field.input_value() == ""
     small.remove(LECTURERS, TIMETABLE)
     assert small.entries("blocked-by", LECTURERS) == [ROOMS]
     no_sideways(small.page, "the lecturers' pane on a phone")
