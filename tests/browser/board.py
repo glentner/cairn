@@ -230,6 +230,60 @@ def order(page: Page, selector: str) -> list[list[str]]:
     )
 
 
+def at_top(page: Page, selector: str) -> tuple[float, float]:
+    """A point on the upper quarter of a list's first card: a drop there would land first."""
+    box = page.locator(f"{selector} > .task-card").first.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.25
+
+
+def view_post(page: Page, values: dict) -> None:
+    """Change the person's own view from the page, as the view menu's buttons post it: the
+    page is redrawn in place, not loaded."""
+    with page.expect_response(lambda r: r.url.endswith("/view") and r.request.method == "POST"):
+        page.evaluate(
+            "(values) => htmx.ajax('POST', location.pathname.replace(/\\/t\\/\\d+$/, '')"
+            " + '/view', {target: '#view', swap: 'innerHTML', values,"
+            " source: document.querySelector('.view-sort')})",
+            values,
+        )
+    settle(page)
+
+
+def done(world: SimpleNamespace, title: str, value: bool) -> None:
+    """Complete a task, or open it again, on the server."""
+    with Database(world.data / "cairn.db") as db, db.write() as conn:
+        tasks.set_done(conn, world.made[title], value)
+
+
+def held_then_refused(page: Page, world, tick, grip, to, gone, lists: str) -> None:
+    """A tick's answer held mid-drag, and the drop then refused: Bo's editing right goes while
+    the card or row is in the air. The page ends as a reload draws it: the held redraw lands
+    (the ticked task leaves), and the dragged one is back where it was."""
+    held = Held(page, re.compile(r"/t/\d+/complete$"))
+    tick.click()
+    held.wait()
+
+    def mid_drag() -> None:
+        with page.expect_response(lambda r: r.url.endswith("/complete")):
+            held.release()
+        page.wait_for_timeout(200)
+        editing(world, bo=False)
+
+    with step10.expect_refusal(403):
+        with page.expect_response(lambda r: r.url.endswith("/move")) as got:
+            drag(page, grip, to, mid_drag)
+        page.wait_for_timeout(500)
+    assert got.value.status == 403, got.value.status
+    settle(page)
+    shown = order(page, lists)
+    reload = page.context.new_page()
+    reload.goto(page.url)
+    settle(reload)
+    assert gone().count() == 0, "the redraw held through the refused drop never landed"
+    assert shown == order(reload, lists), "the page isn't what a reload draws"
+    reload.close()
+
+
 def heights(page: Page, selector: str) -> list[float]:
     return page.locator(selector).evaluate_all(
         "els => els.filter((e) => e.offsetParent !== null)"
@@ -376,6 +430,20 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     settle(ada)
     ok("drag-held-redraw", "a redraw answered mid-drag waits; the drop's own answer lands")
 
+    doing_cards = f"#board-s-{world.parts['Doing']}-cards"
+    view_post(ada, {"sort": "title:asc"})  # redrawn in place: each column's Sortable made again
+    before = columns(ada)
+    within = before[1]["cards"]
+    assert len(within) > 1 and within == sorted(within, key=str.casefold), within
+    sent = moves(ada)
+    drag(ada, card(ada, within[-1]).locator(".task-card__grip"), at_top(ada, doing_cards))
+    ada.wait_for_timeout(600)
+    settle(ada)
+    assert not sent, f"a drag within a sorted column posted {sent}"
+    assert columns(ada) == before, "a sorted column took a new order"
+    view_post(ada, {"sort": "manual"})
+    ok("sorted-column", "after a sort change, a drag within a sorted column moves nothing")
+
     bo = fresh(desk, browser, base, bo_state, errors)
     bo.goto(fair)
     settle(bo)
@@ -392,6 +460,20 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     assert got.value.status == 403, got.value.status
     assert order(bo, "#board .board__cards") == before, "the refused card stayed where it fell"
     editing(world, bo=True)
+    bo.reload()
+    settle(bo)
+    ticked = FAIR[6][1]
+    held_then_refused(
+        bo,
+        world,
+        card(bo, ticked).locator("button.tick"),
+        card(bo, taken).locator(".task-card__grip"),
+        into(bo, doing),
+        lambda: card(bo, ticked),
+        "#board .board__cards",
+    )
+    done(world, ticked, False)
+    editing(world, bo=True)
     show_as(bo, "List")
     rows = "#sections .rows"
     first_row = bo.locator(f"{rows} .task-row").first
@@ -406,7 +488,26 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
         bo.wait_for_timeout(400)
     assert got.value.status == 403, got.value.status
     assert order(bo, rows) == before, "the refused row stayed where it fell"
-    ok("refused-drop", "a drop the server refuses puts the card, or the row, back where it was")
+    editing(world, bo=True)
+    bo.reload()
+    settle(bo)
+    first_row = bo.locator(f"{rows} .task-row").first
+    first_row.hover()
+    held_then_refused(
+        bo,
+        world,
+        step10.task_row(bo, ticked).locator("button.tick"),
+        first_row.locator(".task-row__grip"),
+        into(bo, f"#rows-{world.parts['Doing']}"),
+        lambda: step10.task_row(bo, ticked),
+        rows,
+    )
+    done(world, ticked, False)
+    ok(
+        "refused-drop",
+        "a drop the server refuses puts the card, or the row, back where it was, and a redraw"
+        " held through it lands: the page is what a reload draws",
+    )
 
     show_as(bo, "Board")
     cards = bo.locator("#board .task-card").count()
@@ -455,6 +556,29 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     opened(ada, lambda: card(ada, staged).locator(".task-card__marks").click())
     expect(ada.locator("#pane")).to_contain_text("Paid")
     ok("drag-to-value", "a card dragged into the empty Paid column posts its value once, kept")
+
+    with Database(world.data / "cairn.db") as db, db.write() as conn:
+        fields.archive_option(conn, world.options["Idea"])
+    ada.goto(fair)
+    settle(ada)
+    idea = f"#board-field-{world.stage}-{world.options['Idea']}-cards"
+    assert ada.locator(idea).get_attribute("data-drop-path") is None
+    assert columns(ada)[0]["cards"], "Idea holds no card: its column isn't drawn"
+    before = order(ada, "#board .board__cards")
+    sent.clear()
+    planned = columns(ada)[1]["cards"][0]
+    drag(ada, card(ada, planned).locator(".task-card__grip"), into(ada, idea))
+    ada.wait_for_timeout(600)
+    settle(ada)
+    assert not sent, f"a drop on an archived option's column posted {sent}"
+    assert order(ada, "#board .board__cards") == before, "an archived option's column took a card"
+    with Database(world.data / "cairn.db") as db, db.write() as conn:
+        conn.execute(
+            "UPDATE field_option SET archived_at = NULL WHERE id = ?", (world.options["Idea"],)
+        )
+    ada.goto(fair)
+    settle(ada)
+    ok("archived-column", "an archived option's column takes no card and posts nothing")
 
     if shots is not None:
         ada.goto(fair)

@@ -58,6 +58,19 @@ phases:
   hammerable: true
   hill: uphill
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f issues/board-add.md && test -f issues/board-assign-drag.md && grep -q ''issues/board-add.md'' ROADMAP.md && grep -q ''issues/board-assign-drag.md'' ROADMAP.md && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_redraw.py tests/test_group_view.py tests/test_row_rights.py tests/test_row_html.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke'
+- id: R1
+  name: 'Review 1 remediation: the script''s drops pinned, a refused drop lands its held redraw, no hourglass when done'
+  status: done
+  satisfies:
+  - R5
+  - R6
+  - R7
+  depends_on:
+  - P3
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && ! grep -nF ''dropHeld'' src/cairn/web/static/js/cairn.js && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_dependency_marks.py tests/test_redraw.py tests/test_group_folds.py && uv run pytest && uv run python -m tests.browser.smoke > .local/board-view/smoke-r1.log 2>&1 && sh spec/board-view/remediation/C1-F1-step24-labels.sh .local/board-view/smoke-r1.log'
 review:
   last_reviewed_commit: ee2cdfe
   verdict: changes-requested
@@ -340,6 +353,34 @@ last item) and P1–P2 ship.
 - **Touches:** `src/cairn/db/grouping.py`, `src/cairn/web/routes/projects.py`,
   `src/cairn/web/templates/projects/board.html`, `src/cairn/web/static/js/cairn.js`, tests,
   goldens, `tests/browser/board.py`, `issues/`, `ROADMAP.md`.
+
+
+## Phase R1 — Review 1 remediation
+**Satisfies:** R5, R6, R7 · **Depends on:** P3 · **From:** `REVIEW.md` cycle 1 and the foreman's
+ruling (F1, F2, M20).
+**Goal:** the script half of the board's drops pinned in step 24; a refused drop lands the
+redraw it held, in the list and on the board alike; the hourglass's absence on a completed
+row and card pinned.
+
+- [x] F1: step 24 (`tests/browser/board.py`) gains `sorted-column` (the board's view sorted
+      in place, as the menu does, then a drag within a sorted column posts nothing and keeps
+      the order: a stale Sortable from before the sort is caught too) and `archived-column`
+      (an archived option's column holding a card draws no drop target, takes no card, posts
+      nothing). Red: the reviewer's J01s, J03s and J04s each fail step 24 on these checks.
+- [x] F2: `cairn.js` `dropped` takes the held redraw itself (`dropHeld` goes): nothing sent,
+      it lands at once; a move answered, the answer is newer; a move refused or failed, the
+      item goes back and the held redraw lands unless a newer one has (`landed`). One code
+      for the list's rows, the board's cards and the sections. Pinned in step 24's
+      `refused-drop`: a tick answered mid-drag, the right taken away, the drop refused; the
+      page then equals a fresh load's, on the board and in the list. Red on the unfixed code
+      for each, alone.
+- [x] M20: `tests/test_board_view.py` pins that a task an open task blocks shows the hourglass
+      on its row and card while open and on neither once completed. Red: the reviewer's M20.
+- [x] `spec/board-view/remediation/C1-F1-step24-labels.sh`: the smoke passed and its step 24
+      line names `sorted-column`, `refused-drop` and `archived-column`.
+- **Verify:** the phase's `verify:`.
+- **Touches:** `src/cairn/web/static/js/cairn.js`, `tests/browser/board.py`,
+  `tests/test_board_view.py`, `spec/board-view/remediation/`.
 
 ---
 

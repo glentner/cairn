@@ -449,13 +449,14 @@ document.addEventListener("htmx:beforeRequest", (event) => {
 // it shows, and the other is redrawn alone. It lands here, at once, not by htmx's own swap,
 // which a view transition would put off past this check and which can't find <main> from a
 // control that has left the page since. One that arrives mid-drag waits for the drop
-// (`sortables`). An open dialog whose change this answers (a field added) is done; one opened
+// (`dropped`). An open dialog whose change this answers (a field added) is done; one opened
 // while another change was on its way stays open. It lands once the answer's own handlers have
 // run (a pick's clear, a form's reset), in the microtask after them, so what the person holds
 // is read as they left it.
 let entered = null;
 let kept = null;
 let heldRedraw = null;
+let landed = 0;  // redraws put so far: a held one never lands over a newer one
 
 function land(xhr, html, from) {
   queueMicrotask(() => {
@@ -485,6 +486,7 @@ function put(redraw, dropped = false) {
   const settled = () => using.forEach(askAgain);
   htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body, afterSettleCallback: settled });
   asking = new Map();
+  landed += 1;
 }
 
 const redrawn = (xhr) => xhr.status === 200 && xhr.getResponseHeader("Cairn-Pane") !== null;
@@ -624,22 +626,32 @@ function neighbours(item, key) {
   };
 }
 
-// A drop that is refused (a 403 from a page drawn before the right was taken away) or fails
-// puts the item back where it was picked up, so what shows is what is kept.
+// A drop takes the redraw held through its drag (`put`), so the page always ends as a reload
+// draws it. Put back where it was, nothing is sent and the held redraw lands now. A move sent
+// answers with the page, newer than the held one. A move refused (a 403 from a page drawn
+// before the right was taken away) or failed puts the item back where it was picked up, and
+// then the held redraw lands after all, unless a newer one has landed since.
 function dropped(event, url, values) {
-  if (event.from === event.to && event.oldIndex === event.newIndex) return null;
+  const held = heldRedraw;
+  heldRedraw = null;
+  if (event.from === event.to && event.oldIndex === event.newIndex) {
+    if (held) put(held, true);
+    return;
+  }
   const { item, from, to, oldIndex } = event;
+  const since = landed;
   const answered = (answer) => {
     if (answer.detail.elt !== to) return;
     to.removeEventListener("htmx:afterRequest", answered);
     if (answer.detail.successful) return;
     const others = [...from.children].filter((node) => node !== item);
     from.insertBefore(item, others[oldIndex] || null);
+    if (held && landed === since) put(held);
   };
   to.addEventListener("htmx:afterRequest", answered);
   // The list is the source: the request carries its CSRF header and pushes no URL; the answer
   // is the page, redrawn with the row where it landed (in its lane, when grouped).
-  return htmx.ajax("POST", url, { source: to, swap: "none", values });
+  htmx.ajax("POST", url, { source: to, swap: "none", values });
 }
 
 // A grouped list's rows drag only among lanes of one value: each lane's Sortable group is
@@ -664,14 +676,6 @@ const DRAG = {
   dragClass: "is-dragging",
 };
 
-// A redraw held through a drag lands at the drop, unless the drop sent a move: the move's own
-// answer is newer.
-function dropHeld(sent) {
-  const redraw = heldRedraw;
-  heldRedraw = null;
-  if (redraw && !sent) put(redraw, true);
-}
-
 // A redraw keeps the lists' nodes (it is morphed in), so each list's Sortable is made again
 // from what was drawn: none where the viewer can't drag, its lane's rules while grouped. A
 // list of tasks names where a drop on it posts and what it sends (`data-drop-path`,
@@ -690,7 +694,7 @@ function sortables(root) {
         const to = event.to;
         const values = JSON.parse(to.dataset.dropValues);
         if (!to.hasAttribute("data-no-reorder")) Object.assign(values, neighbours(event.item, "taskId"));
-        dropHeld(dropped(event, `/t/${event.item.dataset.taskId}${to.dataset.dropPath}`, values));
+        dropped(event, `/t/${event.item.dataset.taskId}${to.dataset.dropPath}`, values);
       },
     });
   });
@@ -700,8 +704,7 @@ function sortables(root) {
       handle: ".section__grip",
       draggable: ".section",
       onEnd: (event) => {
-        dropHeld(dropped(event, `/s/${event.item.dataset.sectionId}/move`,
-          neighbours(event.item, "sectionId")));
+        dropped(event, `/s/${event.item.dataset.sectionId}/move`, neighbours(event.item, "sectionId"));
       },
     });
   });
