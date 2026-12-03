@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -172,6 +173,67 @@ def phone(browser: Browser, base: str, **options) -> BrowserContext:
         user_agent=IPHONE,
         **options,
     )
+
+
+# The watcher -----------------------------------------------------------------------------
+
+# Every console error and uncaught error since the last `taken()`, from every context the
+# watched browser opened, but those an `expect_refusal` names.
+SEEN: list[str] = []
+REFUSALS: list[re.Pattern[str]] = []
+
+# A page whose `<main>` lost `#view` after a swap says so where the watcher hears it.
+VIEW_KEPT = """document.addEventListener("htmx:afterSettle", () => {
+  const main = document.getElementById("main");
+  if (main && !main.querySelector(":scope > #view")) console.error("#main lost #view");
+});"""
+
+
+def watch(browser: Browser) -> None:
+    """Watch every context `browser.new_context` makes from now on (each step's second people
+    too): htmx's swap and target errors, a failed answer, an exception in the morph, any
+    uncaught error, and a `#main` left without `#view`. Called once per browser."""
+    if getattr(browser, "watched", False):
+        return
+    make = browser.new_context
+
+    def new_context(*args, **kwargs) -> BrowserContext:
+        context = make(*args, **kwargs)
+        context.add_init_script(VIEW_KEPT)
+        context.on("console", lambda m: m.type == "error" and heard(m.text, m.page))
+        context.on("weberror", lambda e: heard(f"uncaught: {e.error}", e.page))
+        return context
+
+    browser.new_context = new_context
+    browser.watched = True
+
+
+def heard(text: str, page: Page | None) -> None:
+    if not any(pattern.search(text) for pattern in REFUSALS):
+        SEEN.append(f"{text} (at {page.url if page else '?'})")
+
+
+@contextmanager
+def expect_refusal(*codes: int, offline: bool = False) -> Iterator[None]:
+    """Around an action refused on purpose: the errors it logs aren't failures. Each status
+    names htmx's `Response Status Error Code <code>` and the browser's own line for it;
+    `offline`, a request the network never carried (htmx's `sendError`, `net::ERR_…`)."""
+    named = [re.compile(rf"(Error Code|status of) {code}\b") for code in codes]
+    if offline:
+        named.append(re.compile(r"sendError|net::ERR_"))
+    REFUSALS.extend(named)
+    try:
+        yield
+    finally:
+        for pattern in named:
+            REFUSALS.remove(pattern)
+
+
+def taken() -> list[str]:
+    """What the watcher heard since the last call, and an empty list from then on."""
+    heard_now = SEEN.copy()
+    SEEN.clear()
+    return heard_now
 
 
 # Checks ----------------------------------------------------------------------------------
@@ -565,11 +627,15 @@ def main() -> int:
         world = seed(data)
         with serve(data, args.port) as base, sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=not args.headed)
+            watch(browser)
             try:
                 print(f"step 10 at {PHONE['width']}x{PHONE['height']} against {base}")
                 step10(browser, base, world, args.shots)
             finally:
                 browser.close()
+    if logged := taken():
+        print(f"step 10 FAILED: the console logged {logged}")
+        return 1
     print("step 10 passed")
     return 0
 

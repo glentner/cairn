@@ -20,6 +20,7 @@ src/cairn/
 │                       index (FTS5) and the triggers that keep it current
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
 ├── backup.py           VACUUM INTO, quick_check, the blob check, retention, the scheduler
+├── bucket.py           the S3-compatible bucket backups are copied to: put, get, list, signed
 ├── files.py            attachments' bytes: the content-addressed store, type detection, links
 ├── cli/                `cairn …` subcommands, one small CmdKit Application each
 └── web/
@@ -37,8 +38,9 @@ src/cairn/
     ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
     ├── templates/      layouts/, components/ (one partial per component), and views
     └── static/         cairn.css, cairn.js, palette.js (the search palette, Cmd/Ctrl+K), vendored
-                        htmx and SortableJS; the mark (cairn.svg),
-                        icons/ (favicon and app icons), fonts/ (Nunito 800 and its OFL)
+                        htmx, idiomorph and SortableJS; the mark (cairn.svg),
+                        icons/ (favicon and app icons, and in icons/<colour>/ a copy for each
+                        site colour, drawn by bin/site-icons.py), fonts/ (Nunito 800 and its OFL)
 ```
 
 ## Conventions
@@ -100,14 +102,18 @@ and, under a task the person opened, its subtasks as rows of their own, at any d
 tasks a person opened is `expanded` in their view of the project (`cairn.db.views`); the rows
 under them come from one walk (`tasks.beneath`), and `routes/projects.py`'s `branch_steps`
 flattens each branch into open and close steps that the partial draws in one loop, so no depth
-recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back. An edit
-answers with the piece that asked and sends what changed around the task out of band:
-`routes/tasks.py`'s `_around` decides the pieces (the task's row, its parent's row, or its
-parent's branch when the live count crosses 0 and 1, a new subtask's branch, the parent pane's
-line, a trashed branch's removal), sending each only where the list beside the answer draws
-it (in My Tasks, a parent's row, or the row of a subtask ticked from its parent's pane, only
-when that task is one of the viewer's there, `tasks.is_mine`), and `tasks/oob.html` draws
-them, for `tasks/changed.html` and the pane's foot alike.
+recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back.
+A change to a task answers with the page: `routes/tasks.py`'s `redraw` draws the list the page
+shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's task
+(`Cairn-Pane`), by their GET routes' own functions, in `layouts/redraw.html`, and names both
+back. idiomorph merges it into `<main>`, which keeps focus, scroll, the pane and whatever the
+person holds and hasn't sent (a changed field, a `<details>` opened or closed, an open menu or
+picker); a region that has moved on since the change was sent keeps what it shows. No route
+chooses what to draw from where the change came from, which page asked, who owns the task or
+"Show completed" (read from the list's URL alone), so what a person sees after a change is what
+a reload would show, every row. Beside a page with no list the pane comes back alone; with no
+pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits for them, and
+of two reads of `<main>`'s regions under way, the later wins (the earlier's answer is dropped).
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their
@@ -142,9 +148,16 @@ mark opens the sidebar as a drawer, and the pane as a sheet from the right; narr
 720: one column, the task as a full-screen sheet with a back control, rows folding their meta
 under the title, quick-add floating) and the touch rules (44 px targets, 16 px fields, nothing
 only on hover, `env(safe-area-inset-*)` at every edge). A new template is built for both from
-the start. `/manifest.webmanifest`, `/sw.js` and `/offline` (`routes/system.py`) are public;
-the worker precaches only `assets.SHELL`, by `assets.VERSION`, and never a page, a fragment or
-an API answer. A browser session lasts 30 days and renews itself, a day at a time, in one
+the start. From 720 px a list fills its view; a project's list keeps a floor for its titles, so
+one with many field columns scrolls sideways, with each line's task column (`.list__task`) and
+its section and lane heads and add rows pinned at the view's left edge. Each field column starts
+as wide as what it holds (`fields.widths`: dates, numbers and text by type, a column of labels by
+its widest label), set on the list as `--field-cols`. `/manifest.webmanifest`, `/sw.js` and
+`/offline` (`routes/system.py`) are public; the worker precaches only `assets.shell(…)`, by
+`assets.VERSION`, and never a page, a fragment or an API answer. A site's name
+(`CAIRN_SITE_NAME`) ends every page title and names the installed app; its colour
+(`CAIRN_SITE_COLOUR`) picks the copy of the icons the pages, the manifest and the worker name
+(`assets.icons(colour)`). A browser session lasts 30 days and renews itself, a day at a time, in one
 response hook (`auth/sessions.py` → `renew_session`), with the `session_epoch` check intact.
 
 **Feel.** Colours are the twelve pastel names (`sky`, `lilac`, … `slate`); `{{ name | colour }}`
@@ -168,10 +181,14 @@ uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list,
 uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
 uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
 uv run python -m tests.browser.palette [--shots DIR]  # step 17, the search palette, in Chromium
+uv run python -m tests.browser.columns [--shots DIR]  # step 18, a list wider than its view, in Chromium
+uv run python -m tests.browser.redraw                 # step 19, a change morphed into the page, in Chromium
 uv run python -m tests.browser.smoke [--shots DIR]    # every step, PASS or FAIL per step
 uv run python -m tests.bench.search                   # search's timings on a full-size database
+uv run python -m tests.bench.redraw [--browser PORT] # a tick's cost at 300 rows, raw and gzipped
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
+uv run bin/site-icons.py                              # redraw icons/<colour>/ from icons/
 ```
 
 The browser smokes under `tests/browser/` drive a real headless Chromium through Playwright
@@ -179,4 +196,8 @@ The browser smokes under `tests/browser/` drive a real headless Chromium through
 them. The search bench (`tests/bench/search.py`) builds a database of the size search is held
 to (25,000 tasks, 100,000 comments) in a temporary directory, times searches through the app
 for three kinds of searcher, and fails at 200 ms; it also prints what the index costs a task
-save. pytest doesn't collect it either. `AGENTS.md` holds the rules for changing any of this.
+save. The redraw bench (`tests/bench/redraw.py`) ticks a task on a list of 300 rows with a pane
+open, through the app in process, and prints the answer's server time and bytes, raw and
+gzipped, beside the list's and the pane's loads; `--browser PORT` also times the answer's swap
+in headless Chromium. It sets no bound (`spec/list-region-refresh/MEASURED.md` has its numbers
+on the cycle's base and head). pytest doesn't collect either bench. `AGENTS.md` holds the rules for changing any of this.

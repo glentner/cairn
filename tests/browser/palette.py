@@ -714,16 +714,19 @@ def when_search_fails(page: Page, state: dict, world: SimpleNamespace, ok) -> No
         expect(page.locator("#palette-results [role=option]")).to_have_count(0)
 
     page.route("**/palette?*", lambda route: route.abort())
-    fails("lantern")
+    with step10.expect_refusal(offline=True):
+        fails("lantern")
     ok("unavailable offline @wide", "with the network gone it says so and keeps the text")
     page.unroute("**/palette?*")
     page.context.clear_cookies()
-    fails("lantern 0")
+    with step10.expect_refusal(401):
+        fails("lantern 0")
     assert is_open(page)
     ok("unavailable signed out @wide", "signed out it says so, stays put, keeps the text")
     page.context.add_cookies(state["cookies"])
     page.route("**/palette?*", lambda route: route.fulfill(status=500, body="no"))
-    fails("lantern 01")
+    with step10.expect_refusal(500):
+        fails("lantern 01")
     ok("unavailable server error @wide", "on a server error it says so and keeps the text")
     page.unroute("**/palette?*")
     search(page, "lantern 02")
@@ -1025,12 +1028,13 @@ def one_kind_at_wide(page: Page, world: SimpleNamespace, ok, errors: list[str]) 
     assert links(page) == want[0]
     page.route("**/palette?*cursor=*", lambda r: r.fulfill(status=400, body="stale cursor text"))
     before = len(paged())
-    to_end(page)
-    for _ in range(40):
-        if len(paged()) > before:
-            break
-        page.wait_for_timeout(50)
-    page.wait_for_timeout(200)
+    with step10.expect_refusal(400):
+        to_end(page)
+        for _ in range(40):
+            if len(paged()) > before:
+                break
+            page.wait_for_timeout(50)
+        page.wait_for_timeout(200)
     assert len(paged()) == before + 1, paged()
     expect(status).to_have_text("")
     expect(page.locator("#palette")).not_to_contain_text("stale cursor")
@@ -1044,8 +1048,9 @@ def one_kind_at_wide(page: Page, world: SimpleNamespace, ok, errors: list[str]) 
 
     search(page, "lantern ")  # a new text: a fresh first page, and paging again
     page.route("**/palette?*cursor=*", lambda r: r.abort())
-    to_end(page)
-    expect(status).to_have_text(FAILED)
+    with step10.expect_refusal(offline=True):
+        to_end(page)
+        expect(status).to_have_text(FAILED)
     assert links(page) == want[0]
     page.unroute("**/palette?*cursor=*")
     to_end(page)
@@ -1095,6 +1100,7 @@ def main() -> int:
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=not args.headed)
+            step10.watch(browser)
             try:
                 print(
                     f"the palette at {WIDE['width']} and {step10.PHONE['width']} px against {base}"
@@ -1102,6 +1108,9 @@ def main() -> int:
                 palette(browser, base, world, args.shots)
             finally:
                 browser.close()
+    if logged := step10.taken():
+        print(f"the palette step FAILED: the console logged {logged}")
+        return 1
     print("the palette step passed")
     return 0
 

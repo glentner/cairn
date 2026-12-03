@@ -8,7 +8,7 @@ import pytest
 
 from cairn.auth import passwords
 from cairn.db import fields, tasks, teams, users
-from tests.test_projects import PASSWORD, make_project, make_task, oob, plan, sign_in
+from tests.test_projects import HTMX, PASSWORD, make_project, make_task, on_list, plan, sign_in
 
 
 @pytest.fixture
@@ -38,10 +38,13 @@ def people(db):
 def add_field(browser, project_id: int, name: str, kind: str, **extra) -> int:
     """Make a new field through the "+" dialog; it lands as the project's last column."""
     answer = browser.post(
-        f"/p/{project_id}/fields", {"name": name, "type": kind, **extra}, htmx=True
+        f"/p/{project_id}/fields",
+        {"name": name, "type": kind, **extra},
+        htmx=True,
+        headers=on_list(f"/p/{project_id}"),
     )
     assert answer.status_code == 200, answer.text
-    assert answer.headers["hx-retarget"] == "#view"
+    assert answer.headers["hx-retarget"] == "#main"
     found = browser.client.app.state.db.read.execute(
         "SELECT id FROM field WHERE name = ?", (name,)
     ).fetchall()
@@ -58,8 +61,11 @@ def value_of(db, task_id: int, field_id: int):
 
 
 def set_value(browser, task_id: int, field_id: int, value: str, *, where="row", p=None):
-    data = {"value": value, "from": where, **({"p": str(p)} if p else {})}
-    return browser.post(f"/t/{task_id}/fields/{field_id}", data, htmx=True)
+    """A value set on project `p`'s list, from the task's row or with its pane open."""
+    pane = f"/t/{task_id}" if where == "pane" else None
+    headers = on_list(f"/p/{p}", pane) if p else {}
+    url = f"/t/{task_id}/fields/{field_id}"
+    return browser.post(url, {"value": value}, htmx=True, headers=headers)
 
 
 def stored_rows(db, task_id: int) -> list[tuple]:
@@ -138,7 +144,7 @@ def test_spike_step_4_every_type_edited_in_the_list(db, people, browser):
         for value in (first, second):
             answer = set_value(browser, task, field_id, value, p=club)
             assert answer.status_code == 200, (field_id, value, answer.text)
-            assert oob(answer.text, f"fv-row-{task}-{field_id}")  # the cell redraws itself
+            assert f'id="fv-row-{task}-{field_id}"' in answer.text  # the list, redrawn
 
     assert value_of(db, task, notes).text == "Compost and mulch"
     assert value_of(db, task, hours).number == 1234.5
@@ -180,7 +186,9 @@ def test_a_value_belongs_to_the_task_across_projects(db, people, browser):
         tasks.add_home(conn, task, fair)
     sign_in(browser, "ada")
     budget = add_field(browser, club, "Budget", "number", precision="2", unit="$")
-    browser.post(f"/p/{fair}/fields", {"field": str(budget)}, htmx=True)
+    browser.post(
+        f"/p/{fair}/fields", {"field": str(budget)}, htmx=True, headers=on_list(f"/p/{fair}")
+    )
     assert [f.id for f in fields.columns(db.read, fair)] == [budget]
 
     # Set from the club's list; the fair's list shows the same one value.
@@ -191,9 +199,8 @@ def test_a_value_belongs_to_the_task_across_projects(db, people, browser):
         assert '<span class="fval__unit">$</span>' in page  # a currency reads first
     # Changed from the fair's pane: one value, and the club's row follows when it shows it.
     answer = set_value(browser, task, budget, "99.5", where="pane", p=fair)
-    assert oob(answer.text, f"fv-pane-{task}-{budget}") and oob(
-        answer.text, f"fv-row-{task}-{budget}"
-    )
+    assert f'id="fv-pane-{task}-{budget}"' in answer.text
+    assert f'id="fv-row-{task}-{budget}"' in answer.text
     assert value_of(db, task, budget).number == 99.5
     assert db.read.execute("SELECT count(*) FROM task_value").fetchone()[0] == 1
 
@@ -210,7 +217,9 @@ def test_removing_a_column_keeps_the_value(db, people, browser):
     notes = add_field(browser, club, "Supplier", "text")
     set_value(browser, task, notes, "Example Seeds Co", p=club)
 
-    answer = browser.post(f"/p/{club}/fields/{notes}/remove", htmx=True)
+    answer = browser.post(
+        f"/p/{club}/fields/{notes}/remove", htmx=True, headers=on_list(f"/p/{club}")
+    )
     assert answer.status_code == 200
     assert fields.columns(db.read, club) == []
     assert "Supplier" not in browser.get(f"/p/{club}").text
@@ -219,7 +228,9 @@ def test_removing_a_column_keeps_the_value(db, people, browser):
     # Back from the library, the value is still there.
     dialog = browser.get(f"/p/{club}/fields/new", headers={"hx-request": "true"}).text
     assert "From the library" in dialog and "Supplier" in dialog
-    browser.post(f"/p/{club}/fields", {"field": str(notes)}, htmx=True)
+    browser.post(
+        f"/p/{club}/fields", {"field": str(notes)}, htmx=True, headers=on_list(f"/p/{club}")
+    )
     assert 'value="Example Seeds Co"' in browser.get(f"/p/{club}").text
 
 
@@ -228,10 +239,16 @@ def test_columns_move_left_and_right(db, people, browser):
     club = make_project(db, ada, "Garden club")
     sign_in(browser, "ada")
     one, two, three = (add_field(browser, club, name, "text") for name in ("One", "Two", "Three"))
-    browser.post(f"/p/{club}/fields/{three}/move", {"to": "left"}, htmx=True)
+    browser.post(
+        f"/p/{club}/fields/{three}/move", {"to": "left"}, htmx=True, headers=on_list(f"/p/{club}")
+    )
     assert [f.id for f in fields.columns(db.read, club)] == [one, three, two]
-    browser.post(f"/p/{club}/fields/{one}/move", {"to": "left"}, htmx=True)  # already first
-    browser.post(f"/p/{club}/fields/{one}/move", {"to": "right"}, htmx=True)
+    browser.post(
+        f"/p/{club}/fields/{one}/move", {"to": "left"}, htmx=True, headers=on_list(f"/p/{club}")
+    )  # already first
+    browser.post(
+        f"/p/{club}/fields/{one}/move", {"to": "right"}, htmx=True, headers=on_list(f"/p/{club}")
+    )
     assert [f.id for f in fields.columns(db.read, club)] == [three, one, two]
 
 
@@ -246,8 +263,9 @@ def test_multi_select_toggles(db, people, browser):
     def toggle(label):
         answer = browser.post(
             f"/t/{task}/fields/{tags}/toggle",
-            {"option": str(tag[label]), "from": "row", "p": str(club)},
+            {"option": str(tag[label])},
             htmx=True,
+            headers=on_list(f"/p/{club}"),
         )
         assert answer.status_code == 200, answer.text
         return answer
@@ -257,8 +275,7 @@ def test_multi_select_toggles(db, people, browser):
         return [o["label"] for o in value.options] if value else []
 
     answer = toggle("Water")
-    assert 'class="picker"' in answer.text  # the picker comes back, still open
-    assert oob(answer.text, f"fv-row-{task}-{tags}")
+    assert f'id="fv-row-{task}-{tags}"' in answer.text  # the list, redrawn
     toggle("Shade")
     assert chosen() == ["Shade", "Water"]  # in the options' order
     toggle("Water")
@@ -349,7 +366,12 @@ def test_values_follow_visibility(db, people, browser):
     assert browser.get(f"/t/{hidden}/fields/{mood}/pick").status_code == 404
     assert value_of(db, hidden, mood).text == "giddy"
     # A private project's columns aren't Bo's to change either.
-    assert browser.post(f"/p/{secret}/fields/{mood}/remove", htmx=True).status_code == 404
+    assert (
+        browser.post(
+            f"/p/{secret}/fields/{mood}/remove", htmx=True, headers=on_list(f"/p/{secret}")
+        ).status_code
+        == 404
+    )
     assert browser.get(f"/p/{secret}/fields/new").status_code == 404
 
     # On a task Bo can see, only the fields of homes Bo can see are his to edit or see; and
@@ -406,7 +428,7 @@ def test_field_dialog_renames_and_edits_options(db, people, browser):
 
     # The list, redrawn when the dialog closes, shows the new names.
     set_value(browser, task, stage, str(ids["Urgent"]), p=club)
-    page = browser.get(f"/p/{club}/list", headers={"hx-request": "true"}).text
+    page = browser.get(f"/p/{club}/list", headers={**HTMX, **on_list(f"/p/{club}")}).text
     assert '<span class="list__col-name">Priority</span>' in page and ">Now</span>" in page
 
 
@@ -437,8 +459,8 @@ def test_a_list_loads_its_values_in_set_queries(db, people):
 
 
 def test_a_forged_list_parameter_never_renders_a_private_project_s_columns(db, people, browser):
-    """Review finding 1: `p` on an edit names the list a redrawn row belongs to. A project the
-    viewer can't see (or that isn't the task's home) must not lend the row its columns."""
+    """Review finding 1: an edit's `Cairn-List` names the list its answer redraws. A project
+    the viewer can't see (or that isn't the task's home) must not lend the row its columns."""
     ada, _, _ = people
     secret = make_project(db, ada, "Ada's private", visibility="private")
     club = make_project(db, ada, "Garden club")
@@ -450,7 +472,7 @@ def test_a_forged_list_parameter_never_renders_a_private_project_s_columns(db, p
     assert set_value(browser, shared, mood, "TOPSECRET-VALUE", p=secret).status_code == 200
 
     sign_in(browser, "bo")
-    for data in ({"p": str(secret), "from": "pane"}, {"p": str(secret), "from": "row"}):
-        answer = browser.post(f"/t/{shared}", data, htmx=True)
+    for pane in (f"/t/{shared}", None):
+        answer = browser.post(f"/t/{shared}", {}, htmx=True, headers=on_list(f"/p/{secret}", pane))
         assert "TOPSECRET-VALUE" not in answer.text
         assert "Chairs secret rating" not in answer.text

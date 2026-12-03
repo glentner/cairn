@@ -19,7 +19,7 @@ from tests.test_editing import db, people, world  # noqa: F401
 from tests.test_field_activity import entries
 from tests.test_field_tools import Surface, fields_world  # noqa: F401
 from tests.test_fields import add_field
-from tests.test_projects import HTMX, sign_in
+from tests.test_projects import HTMX, on_list, sign_in
 
 # Two ways a person empties the box: nothing left, or only spaces.
 EMPTIED = pytest.mark.parametrize("emptied", ["", "   "], ids=["empty", "spaces"])
@@ -33,7 +33,9 @@ def seen(browser, w) -> dict[str, str]:
     """The Hours value as the signed-in person meets it: in Conference's list and in the
     pane of the task that holds it."""
     return {
-        "list": browser.get(f"/p/{w.conference}/list", headers=HTMX).text,
+        "list": browser.get(
+            f"/p/{w.conference}/list", headers={**HTMX, **on_list(f"/p/{w.conference}")}
+        ).text,
         "pane": browser.get(f"/t/{w.owned}", headers=HTMX).text,
     }
 

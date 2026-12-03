@@ -1,0 +1,32 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: list-wide-columns
+escaped_from: null
+planned: {date: '2026-12-02', phases: 2}
+landed:
+  date: '2026-12-02'
+  phases: 2
+  failed_verifies: 3
+  lines:
+    base: 0c56a04b9579
+    production: [135, 51]
+    tests: [941, 34]
+    spec_docs: [1012, 7]
+open: null
+runs:
+- {step: feature, start: '2026-12-02T16:50:49-05:00', stop: '2026-12-02T16:53:35-05:00', seconds: 166, end: gate, agent: claude-opus-5-5}
+- {step: plan, start: '2026-12-02T16:53:35-05:00', stop: '2026-12-02T17:18:07-05:00', seconds: 1472, end: gate, agent: claude-opus-5-5}
+- {step: 'build:P1', start: '2026-12-02T17:18:07-05:00', stop: '2026-12-02T17:29:46-05:00', seconds: 699, end: gate, agent: claude-opus-5-5}
+- {step: 'build:P2', start: '2026-12-02T17:29:46-05:00', stop: '2026-12-02T17:49:18-05:00', seconds: 1172, end: gate, agent: claude-opus-5-5}
+- {step: review, start: '2026-12-02T17:49:47-05:00', stop: '2026-12-02T18:00:23-05:00', seconds: 636, end: gate, agent: claude-opus-5-5}
+- {step: publish, start: '2026-12-02T18:23:27-05:00', stop: '2026-12-02T18:23:27-05:00', seconds: 0, end: done, agent: claude-opus-5-5}
+reviews:
+- cycle: 1
+  date: '2026-12-02'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 1, low: 2}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-02'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

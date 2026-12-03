@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:mcp-limit-literal-coverage
 kind: test
 appetite: small
 lane: public

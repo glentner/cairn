@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:list-region-refresh
 kind: refactor
 appetite: medium
 lane: public

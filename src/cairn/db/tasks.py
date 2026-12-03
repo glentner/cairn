@@ -135,17 +135,6 @@ WITH mine(id) AS (
 MY_TASKS_OPEN = _my_tasks_query(completed=False)
 MY_TASKS_ALL = _my_tasks_query(completed=True)
 
-# Whether one task is among `:me`'s in My Tasks: the same two ways in and the same visibility
-# rule, by primary key. Done, it still counts: a row ticked on the page stays drawn until the
-# page reloads.
-IS_MINE = f"""
-SELECT 1 FROM task t
- WHERE t.id = :task
-   AND (t.assignee_id = :me
-        OR t.team_id IN (SELECT m.team_id FROM team_member m WHERE m.user_id = :me))
-   AND {TASK_VISIBLE}
-"""
-
 
 def _open_tasks(where: str) -> str:
     """The open tasks `where` picks that `:me` can see, soonest due first: a team's page and a
@@ -213,29 +202,10 @@ def beneath(
     return conn.execute(BENEATH, params).fetchall()
 
 
-def ancestors(conn: sqlite3.Connection, task_id: int) -> list[int]:
-    """The tasks above a task, its parent first, up to the top-level one; empty for a
-    top-level task."""
-    rows = conn.execute(
-        "WITH RECURSIVE up(id, depth) AS ("
-        "  SELECT parent_id, 1 FROM task WHERE id = ? AND parent_id IS NOT NULL"
-        "  UNION SELECT t.parent_id, up.depth + 1 FROM task t JOIN up ON t.id = up.id"
-        "   WHERE t.parent_id IS NOT NULL"
-        ") SELECT id FROM up ORDER BY depth",
-        (task_id,),
-    )
-    return [r[0] for r in rows]
-
-
 def mine(conn: sqlite3.Connection, user_id: int, *, completed: bool = False) -> list[sqlite3.Row]:
     """My Tasks: open ones first, by due date (undated last); completed ones only if asked."""
     query = MY_TASKS_ALL if completed else MY_TASKS_OPEN
     return conn.execute(query, {"me": user_id}).fetchall()
-
-
-def is_mine(conn: sqlite3.Connection, user_id: int, task_id: int) -> bool:
-    """Whether My Tasks lists `task_id` for `user_id` (`IS_MINE`)."""
-    return conn.execute(IS_MINE, {"me": user_id, "task": task_id}).fetchone() is not None
 
 
 def for_team(conn: sqlite3.Connection, user_id: int, team_id: int) -> list[sqlite3.Row]:

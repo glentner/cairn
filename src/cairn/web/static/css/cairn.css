@@ -185,10 +185,12 @@ hr { border: 0; border-top: 1px solid var(--hairline); margin: var(--s4) 0; }
 .sidebar__top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .sidebar__brand {
   display: flex; align-items: center; gap: 4px;
-  align-self: flex-start;
+  align-self: flex-start; min-width: 0;
   padding: var(--s1) var(--s2) var(--s3) 6px;
   border-radius: var(--r1);
 }
+/* A site's own name can be long: it ends in an ellipsis, and the close button keeps its place. */
+.sidebar__brand .wordmark { min-width: 0; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; }
 
 .sidebar__heading {
   margin: var(--s4) var(--s2) var(--s1);
@@ -636,9 +638,47 @@ input.code {
 
 .list {
   /* The project's field columns (B11) slot in after the due date: --field-cols is set on the
-     list by projects/list.html from each field's width. */
-  --cols: 16px 28px minmax(0, 1fr) 156px 112px var(--field-cols,) 28px;
-  max-width: 1080px;
+     list by projects/list.html from each column's width (`fields.widths`). Every grid names
+     the line after the title, `task-end`, where the pinned task column stops. The list fills
+     its view: no cap, on any width. */
+  --cols: 16px 28px minmax(0, 1fr) [task-end] 156px 112px var(--field-cols,) 28px;
+  --row-pad: var(--s2);
+}
+
+/* A row's tint (hover, open, dragged), which the row and its pinned task column both paint;
+   registered, so it fades as one. */
+@property --row-bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+/* The task column: a list line's grip, chevron, checkbox and title (`.list__task`, a subgrid
+   of the line up to `task-end`). While the list is wider than its view it stays pinned at the
+   view's left edge and the line's other cells pass under it. It reaches back over the line's
+   own left padding (`--row-pad`, an indent included, so a subtask stays one step in) and
+   paints the page under the row's own tint, opaque. It stops 2 px inside the row's top,
+   bottom and left edges, so the selection ring and the hairline show round it; pinned, that
+   left strip sits just off the view. A hairline on its right edge, always drawn, marks where
+   the passing cells go under it. On a phone it is no box at all: the row's grid places its
+   cells. */
+.list__task { display: contents; }
+@media (min-width: 720px) {
+  .list__task {
+    grid-column: 1 / task-end;
+    display: grid; grid-template-columns: subgrid; align-items: center; align-self: stretch;
+    position: sticky; left: calc(-2px - var(--s6)); z-index: 1;
+    margin: 2px 0 2px calc(2px - var(--row-pad));
+    padding-left: calc(var(--row-pad) - 2px);
+    border-radius: var(--r1) 0 0 var(--r1);
+    background: linear-gradient(var(--row-bg), var(--row-bg)), var(--bg);
+    box-shadow: inset -1px 0 0 var(--hairline);
+  }
+  /* A project's list keeps a floor for its titles, so a list with many columns grows past its
+     view and scrolls sideways. Its full-width lines (section and lane heads, add rows) stick at
+     the view's left edge too, moving as far as the task column does before they pin, and are
+     no wider than the view, less the room an open pane adds past the list (`--pane-room`). */
+  .list:not(.list--mine) { min-width: calc(580px + var(--fields-w, 0px)); }
+  .list:not(.list--mine) :is(.section__head, .lane__head, .add-task, .add-section) {
+    position: sticky; left: calc(-4px - var(--s6));
+    max-width: calc(100cqi + 2 * var(--s2) - var(--pane-room, 0px));
+  }
 }
 
 .list__head {
@@ -740,12 +780,13 @@ input.section__name:hover { background: var(--hover); }
   border-radius: var(--r1);
   /* The hairline is drawn inset, so it stays straight under the row's rounded hover. */
   background: linear-gradient(var(--hairline), var(--hairline)) bottom center / calc(100% - 2 * var(--s2)) 1px no-repeat;
+  background-color: var(--row-bg);
   cursor: pointer;
-  transition: background var(--fast) var(--ease);
+  transition: --row-bg var(--fast) var(--ease);
 }
-.task-row:hover { background-color: var(--hover); }
+.task-row:hover { --row-bg: var(--hover); }
 .task-row:hover .grip, .task-row:hover .task-row__open { opacity: 1; }
-.task-row.is-open { background-color: var(--selected); }
+.task-row.is-open { --row-bg: var(--selected); }
 .task-row.is-fresh { animation: fade-in var(--mid) var(--spring); }
 
 .task-row__name { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
@@ -804,22 +845,25 @@ input.task-row__title:focus { background: var(--surface); }
 .task-row__chev[aria-expanded="true"] svg { transform: rotate(90deg); }
 @media (min-width: 720px) {
   .list:not(.list--mine):has(.task-row__chev) {
-    --cols: 16px var(--lead-w) 28px minmax(0, 1fr) 156px 112px var(--field-cols,) 28px;
+    --cols: 16px var(--lead-w) 28px minmax(0, 1fr) [task-end] 156px 112px var(--field-cols,) 28px;
   }
   .list:not(.list--mine):has(.task-row__chev) :is(.task-row__lead, .list__lead) { display: block; }
   .list:not(.list--mine):has(.task-row__chev) .task-row__chev { display: inline-grid; }
   .list:not(.list--mine):has(.task-row__chev) :is(.section__body, .lane__body) > .add-task {
     padding-left: calc(var(--s2) + 16px + var(--s2) + var(--lead-w) + var(--s2));
   }
-  .list--fields:has(.task-row__chev) {
-    min-width: calc(580px + var(--fields-w) + var(--lead-w) + var(--s2));
+  .list:not(.list--mine):has(.task-row__chev) {
+    min-width: calc(580px + var(--fields-w, 0px) + var(--lead-w) + var(--s2));
   }
 }
 .task-kids { --indent: min(var(--indent-step), var(--indent-cap)); }
 .task-kids .task-kids { --indent: min(2 * var(--indent-step), var(--indent-cap)); }
 .task-kids .task-kids .task-kids { --indent: min(3 * var(--indent-step), var(--indent-cap)); }
 .task-kids .task-kids .task-kids .task-kids { --indent: var(--indent-cap); }
-.list:not(.list--mine) .task-kids .task-row { padding-left: calc(var(--s2) + var(--indent)); }
+.list:not(.list--mine) .task-kids .task-row {
+  --row-pad: calc(var(--s2) + var(--indent));
+  padding-left: var(--row-pad);
+}
 /* The "Add subtask…" row closes an open task's kids, its "+" under their checkboxes. */
 .list:not(.list--mine) .task-kids > .add-task--sub {
   margin: 0 calc(-1 * var(--s2));
@@ -832,9 +876,9 @@ input.task-row__title:focus { background: var(--surface); }
 }
 
 /* While dragging (SortableJS's classes). */
-.is-ghost { opacity: 0.35; background-color: var(--selected); }
+.is-ghost { opacity: 0.35; --row-bg: var(--selected); }
 .is-chosen { cursor: grabbing; }
-.is-dragging { box-shadow: var(--shadow-3); background-color: var(--surface); }
+.is-dragging { box-shadow: var(--shadow-3); --row-bg: var(--surface); }
 
 /* Add a task, add a section: quiet rows that read like a hint until focused. */
 .add-task, .add-section {
@@ -1236,10 +1280,6 @@ input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
 
 /* Custom fields (B11): columns in the list, cells, pickers, the pane, the field dialogs ---- */
 
-/* With fields the list may grow past the view, which then scrolls sideways (the header stays
-   sticky, since .view is the scroller both ways); the title keeps at least ~260px. */
-.list--fields { max-width: none; min-width: calc(580px + var(--fields-w)); }
-
 /* A column's name stays inside its column, however long: it ends in an ellipsis, so a click
    lands on the column it is drawn over. A number's name sits at the end, over its values. */
 .list__col { min-width: 0; }
@@ -1323,6 +1363,9 @@ input.fval__input { min-width: 0; text-overflow: ellipsis; }
 .fval__btn:hover, .fval__pick:hover, .fval__pick:popover-open { background: var(--hover); }
 .fval__pick { color: var(--ink); }
 .fval__pick .pill { flex: 0 1 auto; min-width: 1.5em; }
+/* A value's pill holds only text: a block, so a label longer than its cell ends in an ellipsis
+   (`text-overflow` passes a flex box by). */
+.fcell .pill { display: inline-block; }
 .pill--more { flex: none !important; background: var(--hover); color: var(--ink-2); }
 
 /* A row's date sits under its words; the button opens the browser's own picker. */
@@ -1635,7 +1678,7 @@ input.option-row__label:hover { background: var(--hover); }
 .view:has(.list--mine) { container: view / inline-size; }
 @container view (max-width: 720px) {
   /* Beside the pane: narrower assignee and due columns, so the title keeps the room. */
-  .list--mine { --cols: 0 28px minmax(0, 1fr) 104px 84px 28px; }
+  .list--mine { --cols: 0 28px minmax(0, 1fr) [task-end] 104px 84px 28px; }
   .list--mine .task-row__team { display: inline-block; max-width: 72px; }  /* block, to ellipsize */
 }
 .list--mine .task-row__name { container-type: inline-size; }
@@ -1847,6 +1890,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
     --pane-now: clamp(360px, var(--pane-w, min(480px, 46vw)), max(360px, (100vw - 248px) * 0.7));
   }
   .main:has(> .pane:not(:empty)) .view { scroll-padding-right: var(--pane-now); }
+  .main:has(> .pane:not(:empty)) .list { --pane-room: var(--pane-now); }
   .main:has(> .pane:not(:empty)) .list::after {
     content: ""; display: block;
     width: calc(100% + var(--pane-now)); height: 1px; margin-top: -1px;
@@ -1878,15 +1922,16 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .is-resizing .pane { animation: none; }
 }
 /* A project's list in a narrow view: narrower assignee and due columns and less padding, so
-   the title keeps its room. Only on wide screens, where nothing in the view is position: fixed
-   (a container would hold the phone's quick-add button). */
-@media (min-width: 1100px) {
+   the title keeps its room; and its full-width lines are no wider than the view (`cqi`). Only
+   from 720 px, where nothing in the view is position: fixed (a container would hold the
+   phone's quick-add button). */
+@media (min-width: 720px) {
   .view:has(.list:not(.list--mine)) { container: view / inline-size; }
 }
 @container view (max-width: 640px) {
-  .list:not(.list--mine) { --cols: 16px 28px minmax(0, 1fr) 104px 84px var(--field-cols,) 28px; }
+  .list:not(.list--mine) { --cols: 16px 28px minmax(0, 1fr) [task-end] 104px 84px var(--field-cols,) 28px; }
   .list:not(.list--mine):has(.task-row__chev) {
-    --cols: 16px var(--lead-w) 28px minmax(0, 1fr) 104px 84px var(--field-cols,) 28px;
+    --cols: 16px var(--lead-w) 28px minmax(0, 1fr) [task-end] 104px 84px var(--field-cols,) 28px;
   }
   .list:not(.list--mine) .task-row__team { display: inline-block; max-width: 72px; }
   .project__header { flex-wrap: wrap; row-gap: var(--s2); }
@@ -2067,7 +2112,6 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
      the custom fields that hold a value, as pills). A tap anywhere but the checkbox opens
      the sheet, where all of it edits; the grip sits at the right for the project's editors. */
   .list__head { display: none; }
-  .list--fields { min-width: 0; }
   .task-row {
     grid-template-columns: 28px minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
@@ -2075,8 +2119,8 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
     min-height: 52px;
     padding-block: 6px;
   }
-  .task-row > :first-child { grid-column: 3; grid-row: 1 / 3; }
-  .task-row > .tick { grid-column: 1; grid-row: 1 / 3; justify-self: center; }
+  .list__task > :first-child { grid-column: 3; grid-row: 1 / 3; }
+  .list__task > .tick { grid-column: 1; grid-row: 1 / 3; justify-self: center; }
   .task-row__name { grid-column: 2; grid-row: 1; }
   .task-row__meta {
     grid-column: 2; grid-row: 2;
@@ -2238,13 +2282,13 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .list:not(.list--mine):has(.task-row__chev) .task-row {
     grid-template-columns: var(--lead-w) 28px minmax(0, 1fr) auto;
   }
-  .list:not(.list--mine):has(.task-row__chev) .task-row > .task-row__lead {
+  .list:not(.list--mine):has(.task-row__chev) .list__task > .task-row__lead {
     display: block; grid-column: 1; grid-row: 1 / 3; align-self: center;
   }
-  .list:not(.list--mine):has(.task-row__chev) .task-row > .task-row__chev { display: inline-grid; }
-  .list:not(.list--mine):has(.task-row__chev) .task-row > .tick { grid-column: 2; }
+  .list:not(.list--mine):has(.task-row__chev) .list__task > .task-row__chev { display: inline-grid; }
+  .list:not(.list--mine):has(.task-row__chev) .list__task > .tick { grid-column: 2; }
   .list:not(.list--mine):has(.task-row__chev) :is(.task-row__name, .task-row__meta) { grid-column: 3; }
-  .list:not(.list--mine):has(.task-row__chev) .task-row > :first-child { grid-column: 4; }
+  .list:not(.list--mine):has(.task-row__chev) .list__task > :first-child { grid-column: 4; }
   .list:not(.list--mine):has(.task-row__chev) :is(.section__body, .lane__body) > .add-task {
     padding-left: calc(var(--lead-w) + var(--s2));
   }

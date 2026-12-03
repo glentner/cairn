@@ -31,7 +31,7 @@ from cairn.db import (
 from cairn.files import Store
 from cairn.web import http
 from tests.test_api import bearer, mint
-from tests.test_projects import HTMX, PASSWORD, make_project, make_task, sign_in
+from tests.test_projects import HTMX, PASSWORD, make_project, make_task, on_list, sign_in
 
 
 @pytest.fixture
@@ -66,7 +66,12 @@ def test_a_field_made_in_a_private_project_stays_out_of_everyone_elses_library(d
     notes = make_project(db, ada, "Ada's notes", visibility="private")
     fair = make_project(db, bo, "Book fair")  # public, Bo's
     sign_in(browser, "ada")
-    made = browser.post(f"/p/{notes}/fields", {"name": "Secret score", "type": "text"}, htmx=True)
+    made = browser.post(
+        f"/p/{notes}/fields",
+        {"name": "Secret score", "type": "text"},
+        htmx=True,
+        headers=on_list(f"/p/{notes}"),
+    )
     assert made.status_code == 200
     (secret,) = [f.id for f in fields.library(db.read, ada.id) if f.name == "Secret score"]
     # A task in both projects holds a value for it.
@@ -79,7 +84,9 @@ def test_a_field_made_in_a_private_project_stays_out_of_everyone_elses_library(d
     assert not fields.usable(db.read, bo.id, secret)
     dialog = browser.get(f"/p/{fair}/fields/new", headers=HTMX)
     assert dialog.status_code == 200 and "Secret score" not in dialog.text
-    refused = browser.post(f"/p/{fair}/fields", {"field": str(secret)}, htmx=True)
+    refused = browser.post(
+        f"/p/{fair}/fields", {"field": str(secret)}, htmx=True, headers=on_list(f"/p/{fair}")
+    )
     assert "Pick a field to add." in refused.text
     assert secret not in [f.id for f in fields.columns(db.read, fair)]
     assert "9 of 10" not in browser.get(f"/t/{task}", headers=HTMX).text
@@ -87,7 +94,9 @@ def test_a_field_made_in_a_private_project_stays_out_of_everyone_elses_library(d
     # Once a project Bo can see shows it, he may use it too.
     sign_in(browser, "ada")
     public = make_project(db, ada, "Ada's fair")
-    browser.post(f"/p/{public}/fields", {"field": str(secret)}, htmx=True)
+    browser.post(
+        f"/p/{public}/fields", {"field": str(secret)}, htmx=True, headers=on_list(f"/p/{public}")
+    )
     assert fields.usable(db.read, bo.id, secret)
 
 
@@ -153,7 +162,8 @@ def test_trashing_a_task_trashes_its_subtasks_and_restoring_brings_back_those(
 
     sign_in(browser, "ada")
     browser.post(f"/t/{alone}/trash", {}, htmx=True)  # trashed on its own, first
-    assert browser.post(f"/t/{parent}/trash", {}, htmx=True).status_code == 200
+    trashed = browser.post(f"/t/{parent}/trash", htmx=True, headers=on_list(f"/p/{club}"))
+    assert trashed.status_code == 200 and "Spring fair" not in trashed.text
     for each in (parent, sub, deeper, alone):
         assert tasks.get(db.read, each)["deleted_at"] is not None
     assert not {sub, deeper} & {r["id"] for r in tasks.mine(db.read, bo.id)}
@@ -307,7 +317,9 @@ def test_quick_add_on_my_tasks_lands_in_your_inbox_assigned_to_you(db, people, b
     sign_in(browser, "bo")
     home = browser.get("/").text
     assert 'hx-post="/inbox/tasks"' in home and "data-quick-add" in home
-    added = browser.post("/inbox/tasks", {"title": "Call the printer"}, htmx=True)
+    added = browser.post(
+        "/inbox/tasks", {"title": "Call the printer"}, htmx=True, headers=on_list("/")
+    )
     assert added.status_code == 200 and "Call the printer" in added.text
     (row,) = tasks.mine(db.read, bo.id)
     task = tasks.get(db.read, row["id"])
@@ -345,6 +357,7 @@ def test_file_work_runs_outside_the_write_lock(client, db, people, browser, monk
         f"/t/{task}/attachments",
         files={"file": ("poster.png", b"\x89PNG\r\n\x1a\n" + b"x" * 64, "image/png")},
         htmx=True,
+        headers={"cairn-pane": f"/t/{task}"},
     )
     assert sent.status_code == 200, sent.text
     store = Store(client.app.state.config.files)

@@ -71,7 +71,7 @@ from cairn.web.http import (
     post,
 )
 from cairn.web.routes.projects import project_or_404
-from cairn.web.routes.tasks import _around, _pane_after, settle_rows, task_or_404
+from cairn.web.routes.tasks import redraw, task_or_404
 
 ENVELOPE = 64 * 1024  # room in an upload's body for the form around the file
 FIELD_MAX = 4096  # a text field in an upload form (its name, the pane's hx-vals)
@@ -118,21 +118,14 @@ def store_of(request: Request) -> Store:
     return Store(request.app.state.config.files)
 
 
-def _answer(
-    request: Request, conn: sqlite3.Connection, target: Target, data: dict[str, str]
-) -> Template:
-    """After a change: the list it came from, and (from a task's pane, beside a list) the
-    task's row out of band, for its paperclip count; for a project, its header's paperclip."""
+def _answer(request: Request, conn: sqlite3.Connection, target: Target) -> Template | Response:
+    """After a change: a task's is a change to the task, answered with the page redrawn (its
+    row's paperclip count, its pane's list and history); a project's, the list it came from and
+    its header's paperclip out of band."""
+    if target.kind == "task":
+        return redraw(request, conn)
     context = section_context(conn, target)
-    if target.kind == "task" and data.get("from") == "pane":
-        pane = _pane_after(conn, request.user, target.id, data)
-        around = _around(conn, request, data, pane["detail"], "edit", pane)
-        settle_rows(request, pane, target.id)
-        context |= {k: v for k, v in pane.items() if k not in context}
-        context["oob_row"] = around.get("oob_row")  # where the list beside it draws the row
-    if target.kind == "project":
-        context["oob_clip"] = attachments.count(conn, target)
-    return fragment("attachments/changed.html", **context)
+    return fragment("attachments/changed.html", **context, oob_clip=attachments.count(conn, target))
 
 
 # Uploads: streamed, capped, hashed ------------------------------------------------------------
@@ -278,11 +271,11 @@ async def _page_upload(request: Request, target: Target) -> Template | Response:
     if not request.headers.get("x-csrftoken"):
         return _refusal(Refused(400, "Upload from the page, which sends its CSRF header."))
     try:
-        _, sent = await upload(request, target)
+        await upload(request, target)
     except Refused as error:
         return _refusal(error)
     db = request.app.state.db
-    return await anyio.to_thread.run_sync(partial(_answer, request, db.read, target, sent.fields))
+    return await anyio.to_thread.run_sync(partial(_answer, request, db.read, target))
 
 
 @litestar.post("/t/{task_id:int}/attachments")
@@ -323,7 +316,7 @@ def _add_link(
             )
     except attachments.Invalid as error:
         return Response(str(error), status_code=400, media_type="text/plain")
-    return _answer(request, db.read, target, data)
+    return _answer(request, db.read, target)
 
 
 @post("/t/{task_id:int}/links")
@@ -358,29 +351,23 @@ def project_sheet(request: Request, db: DB, project_id: FromPath[int]) -> Templa
     )
 
 
-def _change(
-    request: Request, db: DB, attachment_id: int, data: dict[str, str], how
-) -> Template | Response:
+def _change(request: Request, db: DB, attachment_id: int, how) -> Template | Response:
     row = attachment_or_404(db.read, request.user, attachment_id)
     target = attachments.target_of(row)
     require_attach(db.read, request.user, target)
     with db.write() as conn:
         how(conn, actor(request), attachments.get(conn, attachment_id))
-    return _answer(request, db.read, target, data)
+    return _answer(request, db.read, target)
 
 
 @post("/a/{attachment_id:int}/trash")
-def trash(
-    request: Request, db: DB, attachment_id: FromPath[int], data: Form
-) -> Template | Response:
-    return _change(request, db, attachment_id, data, attachments.trash)
+def trash(request: Request, db: DB, attachment_id: FromPath[int]) -> Template | Response:
+    return _change(request, db, attachment_id, attachments.trash)
 
 
 @post("/a/{attachment_id:int}/restore")
-def restore(
-    request: Request, db: DB, attachment_id: FromPath[int], data: Form
-) -> Template | Response:
-    return _change(request, db, attachment_id, data, attachments.restore)
+def restore(request: Request, db: DB, attachment_id: FromPath[int]) -> Template | Response:
+    return _change(request, db, attachment_id, attachments.restore)
 
 
 @post("/a/{attachment_id:int}")

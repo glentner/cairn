@@ -8,7 +8,7 @@ Rows are the list's rows, with the project chips the viewer can see. A row opens
 `/t/<id>?mine=1`, which loads by itself as this page with the pane open.
 
 Quick-add sits at the top: a task with no project lands in your Inbox (B8), assigned to you so
-it shows here at once (`add_to_inbox`). On a phone the round button focuses it.
+it shows here at once (routes/tasks.py → `add_to_inbox`). On a phone the round button focuses it.
 """
 
 from __future__ import annotations
@@ -17,14 +17,13 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
-from litestar import Request, Response
+from litestar import Request
 from litestar.response import Template
 
-from cairn.db import activity, editing, projects, tasks, visibility
-from cairn.db.editing import Action
+from cairn.db import tasks, visibility
 from cairn.db.users import User
 from cairn.web.filters import today
-from cairn.web.http import DB, Form, FromQuery, actor, get, page, post, settle
+from cairn.web.http import DB, FromQuery, get, page, settle
 
 # The groups, in the order they show; "done" appears only with completed tasks shown.
 GROUPS = (
@@ -81,26 +80,4 @@ def my_tasks(request: Request, db: DB, completed: FromQuery[bool] = False) -> Te
     return mine_page(request, db.read, completed=completed)
 
 
-@post("/inbox/tasks")
-def add_to_inbox(request: Request, db: DB, data: Form) -> Template | Response:
-    """My Tasks' quick-add: a new task in your Inbox, assigned to you; answered as the page,
-    the box ready for the next one."""
-    me = request.user
-    inbox = projects.inbox_of(db.read, me.id)
-    editing.require(db.read, me, inbox, Action.PROJECT, "its tasks")  # your own: always
-    completed = data.get("completed") == "1"
-    try:
-        with db.write() as conn:
-            who = actor(request)
-            task_id = tasks.create(
-                conn, title=data.get("title", ""), created_by=me.id, project_id=inbox
-            )
-            activity.task(conn, who, task_id, "created", None, True, project_id=inbox)
-            tasks.update(conn, task_id, {"assignee_id": me.id})
-            activity.task(conn, who, task_id, "assignee_id", None, me.id)
-    except tasks.Invalid as error:
-        return Response(str(error), status_code=400, media_type="text/plain")
-    return mine_page(request, db.read, completed=completed, added=task_id, focus_quick_add=True)
-
-
-ROUTES = [my_tasks, add_to_inbox]
+ROUTES = [my_tasks]

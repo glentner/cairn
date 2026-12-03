@@ -3,7 +3,8 @@
    A file's name opens its viewer as a sheet (#dialog); a link's opens where it lives, in a new
    tab, and is never fetched. Who may add or trash (B19): `can_edit(target.id, target.kind)`,
    a task's content or a project's structure; everyone else reads the list and downloads.
-   Every answer to a change is this block again (routes/attachments.py → _answer). On a wide
+   A change to a task's answers with the page, redrawn; a project's with this block again
+   (routes/attachments.py → _answer). On a wide
    screen a file dropped on the pane uploads it (cairn.js → [data-drop-upload]). #}
 {% from "components/attachment_icons.html" import origin, what %}
 {% set may_attach = can_edit(target.id, target.kind) %}
@@ -59,7 +60,8 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.8-2.8a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0l-2.8 2.8a3 3 0 0 0 4.2 4.2l1-1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         Add link
       </summary>
-      <form class="att-link__form" hx-post="{{ base }}/links" hx-target="#{{ block_id }}" hx-swap="outerHTML">
+      <form class="att-link__form" hx-post="{{ base }}/links" hx-target="#{{ block_id }}" hx-swap="outerHTML"
+            hx-on::after-request="if (event.detail.successful && event.detail.elt === this) { this.reset(); this.closest('details').open = false; }">
         <input name="url" type="url" inputmode="url" placeholder="https://…" aria-label="Link" autocomplete="off" required>
         <input name="name" type="text" placeholder="Name (optional)" aria-label="Name (optional)" autocomplete="off" maxlength="255">
         <button class="btn btn--small btn--primary" type="submit">Add</button>

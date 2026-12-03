@@ -19,7 +19,7 @@ import pytest
 from cairn.db import fields, projects, sections, tasks, views
 from tests.test_editing import db, main_part, people  # noqa: F401
 from tests.test_group_view import board, choose, lanes_of, listing, sections_of  # noqa: F401
-from tests.test_projects import make_project, sign_in
+from tests.test_projects import make_project, on_list, sign_in
 
 
 def fold_url(project: int) -> str:
@@ -129,7 +129,9 @@ def test_reset_keeps_the_folds(db, people, board, browser):
     sign_in(browser, "bo")
     choose(browser, b.project, group="team", sort="due")
     assert post_fold(browser, b.project, program, None, True).status_code == 204
-    got = browser.post(f"/p/{b.project}/view/reset", {}, htmx=True)
+    got = browser.post(
+        f"/p/{b.project}/view/reset", {}, htmx=True, headers=on_list(f"/p/{b.project}")
+    )
     assert got.status_code == 200
     assert drawn_folds(main_part(got.text))[0] == {program}
 
@@ -361,13 +363,10 @@ def test_a_drop_between_lane_neighbours_keeps_the_lanes_order(db, people, board,
 
 
 def test_the_script_restricts_drops_to_a_lanes_value(client):
-    """The page's script makes a lane's Sortable group from its `data-lane`, gives a `put`
-    function only to an empty grouped section's rows, and counts a lane's rows with one named
-    selector, so a top-level row is counted once whatever wraps it."""
+    """The page's script makes a lane's Sortable group from its `data-lane` and gives a `put`
+    function only to an empty grouped section's rows."""
     script = client.get("/static/js/cairn.js").text
     assert "`tasks:${rows.dataset.lane}`" in script
     assert script.count("put:") == 1 and "data-lane-any" in script
-    assert 'const ROW_ITEMS = ":scope > .task-row, :scope > .task-branch";' in script
-    assert script.count(".task-row, :scope > .task-branch") == 1
     assert "cairn:folded" in script and "localStorage.removeItem" in script
     assert ".add-task:not([data-add-subtask])" in script

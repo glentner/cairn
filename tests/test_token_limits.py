@@ -1,11 +1,13 @@
-"""The token exchange's limit: only wrong tries count, per client address.
+"""The limits on API keys, at the token exchange and at `/mcp`: only wrong tries count, per
+client address.
 
 The test client's peer is fixed, so these tests trust any proxy and send `X-Forwarded-For`:
 the real `client_ip` path then picks the address, and two addresses are really two.
 
-The limit's numbers are written out here as the API docs state them, never read back from
-`limits.TOKENS`: a test that asks the code what to expect agrees with whatever the code does.
-The window is driven by a stand-in for the limits' clock, so its edges are exact.
+The limits' numbers are written out here as `docs/api.md` and `docs/mcp.md` state them, never
+read back from the limiter's own settings: a test that asks the code what to expect agrees with
+whatever the code does. The window is driven by a stand-in for the limits' clock, so its edges
+are exact.
 """
 
 from __future__ import annotations
@@ -265,11 +267,82 @@ def test_a_right_exchange_gives_back_only_the_slot_it_took(client, key, clock):
     assert stopped(client, key, B)
 
 
-# The exchange and /mcp keep separate counts -------------------------------------------------
+# /mcp's limit, by the same numbers ----------------------------------------------------------
 
 
 def bearer(key_id: str, secret: str, address: dict[str, str]) -> dict[str, str]:
     return {**address, "Authorization": f"Bearer {key_id}.{secret}"}
+
+
+def mcp_miss(client, key: api_keys.NewKey, address: dict[str, str]) -> None:
+    answer = initialize(client, bearer(key.key_id, "wrong", address))
+    assert answer.status_code == 401, answer.text
+    assert answer.json() == NO_MATCH
+
+
+def mcp_stopped(client, key: api_keys.NewKey, address: dict[str, str]) -> bool:
+    """Whether `/mcp` refuses `address`, asked with the right key, which costs nothing."""
+    answer = initialize(client, bearer(key.key_id, key.secret, address))
+    if answer.status_code == 429:
+        assert answer.json() == SLOW_DOWN
+        return True
+    assert answer.status_code == 200, answer.text
+    return False
+
+
+def test_twenty_wrong_keys_at_mcp_stop_that_address_only(client, key):
+    for _ in range(WRONG_TRIES):
+        mcp_miss(client, key, B)
+    assert mcp_stopped(client, key, B)  # even the right key waits there
+    assert not mcp_stopped(client, key, A)  # the same key from elsewhere is heard
+
+
+def test_right_keys_at_mcp_cost_nothing(client, key):
+    """A standing connection sends its key on every request, and a right exchange is no miss."""
+    for n in range(WRONG_TRIES + 5):
+        assert not mcp_stopped(client, key, A), n
+        assert exchange(client, key.key_id, key.secret, A).status_code == 200, n
+    for _ in range(WRONG_TRIES):  # all twenty wrong tries are still there
+        mcp_miss(client, key, A)
+    assert mcp_stopped(client, key, A)
+
+
+def test_mcp_stop_holds_through_five_minutes_and_lifts_just_after(client, key, clock):
+    for _ in range(WRONG_TRIES):  # all at t = 0
+        mcp_miss(client, key, B)
+    clock.at(WINDOW)  # five minutes old, not more
+    assert mcp_stopped(client, key, B)
+    clock.at(WINDOW + 0.001)
+    assert not mcp_stopped(client, key, B)
+
+
+def test_a_burst_of_wrong_keys_at_mcp_cant_slip_past_the_limit(client, key):
+    """A slot is reserved before the key is checked, so concurrent wrong keys from one address
+    get exactly the limit's worth of 401s."""
+    from litestar import Request
+
+    from cairn.web.mcp import authenticate
+
+    def attempt(_):
+        scope = {
+            "type": "http",
+            "app": client.app,
+            "method": "POST",
+            "path": "/mcp",
+            "headers": [(b"authorization", f"Bearer {key.key_id}.wrong".encode())],
+            "client": ("198.51.100.7", 1),
+            "query_string": b"",
+            "litestar_app": client.app,
+        }
+        return authenticate(Request(scope))[0]
+
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        statuses = list(pool.map(attempt, range(100)))
+    assert statuses.count(401) == WRONG_TRIES
+    assert statuses.count(429) == 100 - WRONG_TRIES
+
+
+# The exchange and /mcp keep separate counts -------------------------------------------------
 
 
 def test_misses_at_the_exchange_dont_spend_mcp_tries(client, key):
@@ -277,13 +350,13 @@ def test_misses_at_the_exchange_dont_spend_mcp_tries(client, key):
         miss(client, key.key_id, B)
     assert stopped(client, key, B)
     assert initialize(client, bearer(key.key_id, key.secret, B)).status_code == 200
-    for _ in range(limits.MCP.attempts):  # /mcp's own allowance is all still there
+    for _ in range(WRONG_TRIES):  # /mcp's own allowance is all still there
         assert initialize(client, bearer(key.key_id, "wrong", B)).status_code == 401
     assert initialize(client, bearer(key.key_id, key.secret, B)).status_code == 429
 
 
 def test_misses_at_mcp_dont_spend_the_exchanges_tries(client, key):
-    for _ in range(limits.MCP.attempts):
+    for _ in range(WRONG_TRIES):
         assert initialize(client, bearer(key.key_id, "wrong", B)).status_code == 401
     assert initialize(client, bearer(key.key_id, key.secret, B)).status_code == 429
     assert not stopped(client, key, B)

@@ -17,7 +17,8 @@ and are listed under *Settled questions*).
 
 ## Part I: now
 
-In order, top first. The first eight are the maintainer's order of 2026-12-02; after them come
+In order, top first. The first eight are the maintainer's order of 2026-12-02, with the header
+fix found while building the sideways scroll placed after the column widths; after them come
 gaps in what Cairn already does.
 
 ### Space the project dialog's labels
@@ -39,6 +40,16 @@ example unit and a short section in `docs/deploy.md` saying what it assumes. The
 
 **Seed:** [`issues/deploy-systemd.md`](issues/deploy-systemd.md)
 
+### Name and colour each site, so installed copies can be told apart
+
+*Appetite: small*
+
+Several Cairn sites installed as apps all look alike: the same icon, all named "Cairn". An
+operator sets a site's name and one of Cairn's twelve colours, and the app's name, the tab's
+title, the sidebar and the icon's capstone carry them. Unset, a site looks as today.
+
+**Seed:** [`issues/site-identity.md`](issues/site-identity.md) · *status: adopted:site-identity*
+
 ### Let the list scroll sideways, with columns sized to their content
 
 *Appetite: small*
@@ -57,6 +68,15 @@ Drag a column name's edge to set its width. Widths are kept like sort and group-
 default that editors set, and each person's own, which follows them from device to device.
 
 **Seed:** [`issues/list-column-widths.md`](issues/list-column-widths.md)
+
+### Keep the project header in view when the list scrolls sideways
+
+*Appetite: small*
+
+A project's list wider than its view scrolls sideways, and the project header (its name, sharing,
+the list's controls) scrolls off with it. The header should stay where it is.
+
+**Seed:** [`issues/list-header-scrolls-off.md`](issues/list-header-scrolls-off.md)
 
 ### Redraw the list after an edit, instead of routing rows by hand
 
@@ -205,6 +225,28 @@ A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are
 
 **Seed:** [`issues/team-pill-ellipsis.md`](issues/team-pill-ellipsis.md)
 
+- 2026-12-02: a field value's pills, in a list cell and in the pane, now end in an ellipsis; the
+  row's owning-team pill in a wide view still clips.
+
+### Bring a focused cell out from under the pinned task column
+
+*Appetite: small*
+
+Shift-tabbing back through a list scrolled sideways can leave focus on a cell under the pinned task
+column. A `scroll-padding-inline-start` fixes it once the task column has a width of its own, so
+the column-widths cycle takes it on as a must-fix.
+
+**Seed:** [`issues/list-wide-columns-focus-under-pin.md`](issues/list-wide-columns-focus-under-pin.md)
+
+### Fail the browser smoke on a logged console error
+
+*Appetite: small*
+
+The smoke's steps fail on an uncaught page error but not on a `console.error`, so a swap error the
+page survives passes unseen. Every step should fail on either. The list-redraw cycle may take it on.
+
+**Seed:** [`issues/smoke-console-error.md`](issues/smoke-console-error.md)
+
 ## Part II: next
 
 Small features a team will want soon.
@@ -249,6 +291,15 @@ Identity study 2's tiny per-project stacks.
 The mark's stones are generated; study 2 asks for a human redraw before Cairn is shown widely.
 
 **Seed:** [`issues/designer-redraw.md`](issues/designer-redraw.md)
+
+### Reload a pane on the page it was opened from
+
+*Appetite: small*
+
+A task opened from a team's or a person's page reloads as My Tasks, and one opened from a
+project that isn't its first home reloads in that first project.
+
+**Seed:** [`issues/pane-reload-from-team-page.md`](issues/pane-reload-from-team-page.md)
 
 ## Part III: later
 
@@ -296,6 +347,15 @@ A stale link loaded directly lands a signed-in person on a bare 403 or 404 page,
 control and no Cmd+K (Ctrl+K); decide whether that page offers the palette or stays bare.
 
 **Seed:** [`issues/palette-on-error-pages.md`](issues/palette-on-error-pages.md)
+
+### Keep attachments' bytes in the bucket, not on the disk
+
+*Appetite: big*
+
+With a bucket set, attachments' bytes still fill the server's disk, and the bucket holds only
+copies. Move uploads and downloads to the bucket, and move the files already on a disk there.
+
+**Seed:** [`issues/attachments-in-bucket.md`](issues/attachments-in-bucket.md)
 
 ## Part IV: not scheduled
 

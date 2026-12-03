@@ -25,7 +25,8 @@
 </header>
 <div class="section__body">
 <div class="rows">
-<div class="task-row" id="task-1" data-task-id="1" hx-get="/t/1?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
+<div class="task-row" id="task-1" data-task-id="1" hx-get="/t/1?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
+<span class="list__task">
 <span>
 </span>
 <span class="tick tick--still" role="img" aria-label="Not completed">
@@ -47,6 +48,7 @@
 </a>
 </span>
 </span>
+</span>
 <span class="task-row__meta">
 <span class="task-row__assignee">
 <span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
@@ -59,7 +61,8 @@
 </svg>
 </a>
 </div>
-<div class="task-row" id="task-9" data-task-id="9" hx-get="/t/9?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
+<div class="task-row" id="task-9" data-task-id="9" hx-get="/t/9?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
+<span class="list__task">
 <span>
 </span>
 <span class="tick tick--still" role="img" aria-label="Not completed">
@@ -81,6 +84,7 @@
 </a>
 </span>
 </span>
+</span>
 <span class="task-row__meta">
 <span class="task-row__assignee">
 <span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
@@ -94,7 +98,8 @@
 </svg>
 </a>
 </div>
-<div class="task-row" id="task-12" data-task-id="12" hx-get="/t/12?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/12?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
+<div class="task-row" id="task-12" data-task-id="12" hx-get="/t/12?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/12?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
+<span class="list__task">
 <span>
 </span>
 <span class="tick tick--still" role="img" aria-label="Not completed">
@@ -111,6 +116,7 @@
 </span>
 <span>Conference</span>
 </a>
+</span>
 </span>
 </span>
 <span class="task-row__meta">
@@ -131,5 +137,5 @@
 </section>
 </div>
 </div>
-<div id="pane" hx-swap-oob="innerHTML">
-</div>
+<aside class="pane" id="pane" aria-label="Task detail" hx-swap-oob="true">
+</aside>

@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from urllib.parse import quote
 
 import pytest
 from litestar.testing import TestClient
@@ -57,7 +58,7 @@ from tests.test_field_tools import DOCS, library_counts, surface  # noqa: F401
 from tests.test_fields import add_field, set_value
 from tests.test_mcp import history as logged_history
 from tests.test_mcp import session_for, unchanged
-from tests.test_projects import HTMX, PASSWORD, sign_in
+from tests.test_projects import HTMX, PASSWORD, on_list, sign_in
 from tests.test_teams import make_team, mine_titles
 
 RULE = "Only the assignee, the owning team and the project's editors can change this task's fields."
@@ -495,7 +496,9 @@ def test_the_web_refuses_a_team_that_isnt_there(db, people, world, browser):
     w = world
     reviewed = team_field(db, w.conference)
     sign_in(browser, "ada")
-    assert set_value(browser, w.owned, reviewed, str(w.committee)).status_code == 200
+    assert (
+        set_value(browser, w.owned, reviewed, str(w.committee), p=w.conference).status_code == 200
+    )
     before = snapshot(db)
     missing = db.read.execute("SELECT max(id) + 100 FROM team").fetchone()[0]
     for raw in (str(missing), "0", "²", "9223372036854775808", "-1", "Volunteers"):
@@ -516,8 +519,8 @@ def test_a_team_value_is_not_the_owning_team(db, people, world, browser):
     # may set the Stage select, and is refused where he may not, with the rule's sentence.
     sign_in(browser, "bo")
     for task, status in ((w.owned, 200), (w.stray, 403)):
-        stage = set_value(browser, task, w.stage, str(w.draft))
-        team = set_value(browser, task, reviewed, str(w.volunteers))
+        stage = set_value(browser, task, w.stage, str(w.draft), p=w.conference)
+        team = set_value(browser, task, reviewed, str(w.volunteers), p=w.conference)
         assert stage.status_code == team.status_code == status, (task, team.text)
         if status == 403:
             assert stage.text == team.text == RULE
@@ -529,12 +532,14 @@ def test_a_team_value_is_not_the_owning_team(db, people, world, browser):
     assert "Draft the call" not in mine_titles(db, di)
     assert not editing.can_edit(db.read, di, w.owned, Action.TASK)
     sign_in(browser, "di")
-    assert set_value(browser, w.owned, w.stage, "").status_code == 403
-    assert set_value(browser, w.owned, reviewed, "").status_code == 403
+    assert set_value(browser, w.owned, w.stage, "", p=w.conference).status_code == 403
+    assert set_value(browser, w.owned, reviewed, "", p=w.conference).status_code == 403
 
     # Nor does one naming the viewer's own team: Bo still can't change `stray`.
     sign_in(browser, "ada")
-    assert set_value(browser, w.stray, reviewed, str(w.committee)).status_code == 200
+    assert (
+        set_value(browser, w.stray, reviewed, str(w.committee), p=w.conference).status_code == 200
+    )
     assert team_of(db, w.stray, reviewed) == w.committee
     assert tasks.get(db.read, w.stray)["team_id"] is None
     assert not editing.can_edit(db.read, bo, w.stray, Action.TASK)
@@ -548,7 +553,7 @@ def test_a_team_value_is_not_the_owning_team(db, people, world, browser):
     ).fetchone()
     sign_in(browser, "ada")
     moved = browser.post(f"/t/{w.owned}", {"team_id": str(w.volunteers)}, htmx=True)
-    assert moved.status_code == 200
+    assert moved.is_success
     assert tasks.get(db.read, w.owned)["team_id"] == w.volunteers
     assert tuple(
         db.read.execute(
@@ -564,7 +569,7 @@ def test_a_team_value_is_logged_and_restored(db, people, world, browser):
     reviewed = team_field(db, w.conference)
     sign_in(browser, "bo")  # the owning team edits the task's content
     for raw in (str(w.committee), str(w.volunteers), ""):
-        assert set_value(browser, w.owned, reviewed, raw).status_code == 200
+        assert set_value(browser, w.owned, reviewed, raw, p=w.conference).status_code == 200
 
     rows = [
         r for r in activity.of_task(db.read, ada.id, w.owned) if r["field"] == f"field:{reviewed}"
@@ -600,7 +605,8 @@ def test_a_team_value_is_logged_and_restored(db, people, world, browser):
     cleared = rows[0]
     sign_in(browser, "ada")
     url = f"/t/{w.owned}/history/{cleared['id']}/restore"
-    answer = browser.post(url, {"p": str(w.conference)}, htmx=True)
+    headers = on_list(f"/p/{w.conference}", f"/t/{w.owned}")
+    answer = browser.post(url, htmx=True, headers=headers)
     assert answer.status_code == 200, answer.text
     assert "restored Reviewed by" in answer.text
     assert team_of(db, w.owned, reviewed) == w.volunteers
@@ -666,7 +672,9 @@ def test_a_team_value_draws_the_teams_pill(db, people, world, browser):
     w = world
     reviewed = team_field(db, w.conference)
     sign_in(browser, "ada")
-    assert set_value(browser, w.owned, reviewed, str(w.committee)).status_code == 200
+    assert (
+        set_value(browser, w.owned, reviewed, str(w.committee), p=w.conference).status_code == 200
+    )
     sign_in(browser, "bo")  # on the owning team, so he sees its pill but can't change it
     pill = owning_pill(browser, w.owned)
     assert pill == "pill c-lilac"
@@ -729,13 +737,15 @@ def test_the_team_picker_lists_every_team(db, people, world, browser):
     assert 'role="menuitemradio"' in picker.text
     assert "No team" not in picker.text and "Edit options" not in picker.text
 
-    assert set_value(browser, w.owned, reviewed, str(w.volunteers)).status_code == 200
+    assert (
+        set_value(browser, w.owned, reviewed, str(w.volunteers), p=w.conference).status_code == 200
+    )
     assert team_of(db, w.owned, reviewed) == w.volunteers
     picker = browser.get(f"{url}/pick?where=pane", headers=HTMX).text
     ticked = [(v, c, n, n == "Volunteers") for v, c, n, _ in every]
     assert picker_items(picker) == [*ticked, ("", "", "No team", False)]
 
-    assert set_value(browser, w.owned, reviewed, "").status_code == 200  # "No team"
+    assert set_value(browser, w.owned, reviewed, "", p=w.conference).status_code == 200  # "No team"
     assert team_of(db, w.owned, reviewed) is None
 
     sign_in(browser, "ada")  # who may edit the field itself: still no "Edit options…"
@@ -748,7 +758,9 @@ def test_a_viewer_who_cant_edit_sees_a_plain_team_pill(db, people, world, browse
     w = world
     reviewed = team_field(db, w.conference)
     sign_in(browser, "ada")
-    assert set_value(browser, w.owned, reviewed, str(w.committee)).status_code == 200
+    assert (
+        set_value(browser, w.owned, reviewed, str(w.committee), p=w.conference).status_code == 200
+    )
 
     sign_in(browser, "cy")  # neither an editor, the assignee nor on the owning team
     assert not editing.can_edit(db.read, people[2], w.owned, Action.TASK)
@@ -1172,15 +1184,15 @@ def test_the_web_refuses_digits_no_id_can_be(db, people, world, browser, raw):
         assert answer.text == WEB_REFUSALS[kind], kind
     toggled = browser.post(
         f"/t/{w.owned}/fields/{made['multi_select']}/toggle",
-        {"option": raw, "from": "row"},
+        {"option": raw},
         htmx=True,
     )
     assert toggled.status_code == 400, toggled.text[:200]
     assert toggled.text == WEB_REFUSALS["multi_select"]
     assert snapshot(db) == before  # not a value, not a log row
 
-    # The list a value was set from is a hint beside it: digits no id can be name no list.
-    answer = set_value(browser, w.owned, made["team"], str(w.committee), where="pane", p=raw)
+    # The list a value was set on is a hint beside it: digits no id can be name no list.
+    answer = set_value(browser, w.owned, made["team"], str(w.committee), where="pane", p=quote(raw))
     assert answer.status_code == 200, answer.text[:200]
     assert team_of(db, w.owned, made["team"]) == w.committee
 
@@ -1262,8 +1274,14 @@ def test_a_zero_padded_id_is_that_id(client, db, people, world, browser):
         return str(number).zfill(24)
 
     sign_in(browser, "ada")
-    assert set_value(browser, w.owned, made["person"], padded(bo.id)).status_code == 200
-    assert set_value(browser, w.owned, made["team"], padded(w.volunteers)).status_code == 200
+    assert (
+        set_value(browser, w.owned, made["person"], padded(bo.id), p=w.conference).status_code
+        == 200
+    )
+    assert (
+        set_value(browser, w.owned, made["team"], padded(w.volunteers), p=w.conference).status_code
+        == 200
+    )
     assert fields.value(db.read, w.owned, made["person"]).person["id"] == bo.id
     assert team_of(db, w.owned, made["team"]) == w.volunteers
 

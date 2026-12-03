@@ -41,7 +41,14 @@ def store(client) -> Store:
 
 
 def upload(browser: Browser, url: str, name: str, content: bytes, ctype: str, **fields):
-    return browser.post(url, fields, htmx=True, files={"file": (name, content, ctype)})
+    files_ = {"file": (name, content, ctype)}
+    return browser.post(url, fields, htmx=True, files=files_, headers=from_pane(url))
+
+
+def from_pane(url: str) -> dict[str, str]:
+    """A task's change sent from its open pane, over no list: the answer is the pane."""
+    task = re.match(r"/t/\d+", url)
+    return {"cairn-pane": task[0]} if task else {}
 
 
 def only_id(db, query: str = "SELECT id FROM attachment ORDER BY id DESC LIMIT 1") -> int:
@@ -286,6 +293,7 @@ def test_an_upload_past_the_cap_is_refused_without_reading_it(small):
         {},
         htmx=True,
         files={"file": ("fits.bin", b"y" * (64 * 1024), "application/octet-stream")},
+        headers=from_pane(f"/t/{task}"),
     )
     assert fits.status_code in (200, 201), fits.text
 
@@ -373,7 +381,8 @@ def no_network(monkeypatch):
 def test_links_are_never_fetched(client, db, people, world, browser, no_network):
     sign_in(browser, "ada")
     sheet = "https://docs.google.com/spreadsheets/d/1AbCdEf/edit#gid=0"
-    added = browser.post(f"/t/{world.owned}/links", {"url": sheet, "name": "Budget"}, htmx=True)
+    links, pane = f"/t/{world.owned}/links", from_pane(f"/t/{world.owned}")
+    added = browser.post(links, {"url": sheet, "name": "Budget"}, htmx=True, headers=pane)
     assert added.status_code in (200, 201), added.text
     assert 'data-mark="googlesheets"' in added.text and 'href="' + sheet + '"' in added.text
     browser.post(f"/t/{world.owned}/links", {"url": "https://example.org/some/thing"}, htmx=True)
