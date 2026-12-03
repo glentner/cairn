@@ -3,7 +3,7 @@ slug: migration-backup-kept
 title: Keep the backup taken before a migration
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/migration-backup-kept
 base: main
 current_phase: done
