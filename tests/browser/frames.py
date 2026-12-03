@@ -107,42 +107,65 @@ def signed_in(browser: Browser, base: str, how: str) -> Page:
     return page
 
 
+TAPS = """<!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
+<style>div { height: 120px; margin: 8px; background: #ddd; } .hand { cursor: pointer; }</style>
+<div id=plain>plain</div><div id=hand class=hand>cursor: pointer</div><div id=own>own listener</div>
+<script>
+  window.heard = [];
+  for (const type of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'click'])
+    document.addEventListener(type, (e) =>
+      heard.push(`${e.target.id || e.target.className}:${type}`));
+  document.getElementById('own').addEventListener('click', () => {});
+</script>"""
+
+LISTEN = """() => { window.heard = [];
+  for (const type of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'click'])
+    document.addEventListener(type, (e) => heard.push(`${e.target.className}:${type}`)); }"""
+
+
+def taps(browser: Browser) -> None:
+    """Which elements a tap clicks: one with no listener of its own (the document listens), one
+    with `cursor: pointer`, and one with its own click listener."""
+    context = browser.new_context(
+        viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True
+    )
+    page = context.new_page()
+    page.route("http://probe.test/**", lambda r: r.fulfill(body=TAPS, content_type="text/html"))
+    page.goto("http://probe.test/")
+    page.wait_for_timeout(1000)
+    for target in ("plain", "hand", "own"):
+        page.evaluate("window.heard = []")
+        box = page.locator(f"#{target}").bounding_box()
+        page.touchscreen.tap(box["x"] + 50, box["y"] + 50)
+        page.wait_for_timeout(500)
+        print(f"frames tap on {target}: {page.evaluate('window.heard')}")
+    context.close()
+
+
 def drawer(browser: Browser) -> None:
-    """Cairn's own pages: whether their frames run, by context; and what closes the drawer."""
+    """Cairn's drawer: what a tap on its scrim does, as it is and with `cursor: pointer`."""
     with tempfile.TemporaryDirectory(prefix="cairn-frames-") as scratch:
         data = Path(scratch) / "data"
         step10.seed(data)
         with step10.serve(data, 9091) as base:
-            for how in ("desk", "phone-no-worker", "phone"):
-                page = signed_in(browser, base, how)
-                first = frames_now(page)
-                page.wait_for_timeout(2000)
-                print(f"frames cairn {how}: {first} then {frames_now(page)} frames a second")
-                if how != "phone":
-                    page.context.close()
-            page.goto("/login")
-            print(f"frames cairn phone at /login: {frames_now(page)}")
+            page = step10.phone(browser, base).new_page()
             step10.sign_in(page, "ada")
-            page.locator(".topbar__menu").tap()
-            page.wait_for_timeout(1000)
-            under = page.evaluate(
-                "() => { const e = document.elementFromPoint(370, 600);"
-                " return e ? e.tagName + '.' + e.className : null; }"
-            )
-            print(f"frames cairn drawer: {page.evaluate(SAMPLE)}; at the scrim's point: {under}")
-            for way, act in (
-                ("touchscreen.tap", lambda: page.touchscreen.tap(370, 600)),
-                ("2 s later", lambda: page.wait_for_timeout(2000)),
-                ("mouse.click", lambda: page.mouse.click(370, 600)),
-                ("Escape", lambda: page.keyboard.press("Escape")),
-                ("dispatched click", lambda: page.locator(".scrim").dispatch_event("click")),
-            ):
-                act()
+            page.evaluate(LISTEN)
+            for way in ("as it is", "with cursor: pointer"):
+                if way != "as it is":
+                    page.add_style_tag(content=".scrim { cursor: pointer; }")
+                page.locator(".topbar__menu").tap()
                 page.wait_for_timeout(1000)
-                state = page.evaluate(SAMPLE)
-                print(f"frames cairn drawer after {way}: {state}")
-                if state.startswith("shut"):
-                    break
+                page.evaluate("window.heard = []")
+                page.touchscreen.tap(370, 600)
+                page.wait_for_timeout(1000)
+                print(
+                    f"frames cairn scrim tap {way}: {page.evaluate(SAMPLE)}; "
+                    f"{page.evaluate('window.heard')}"
+                )
+                if page.evaluate(SAMPLE).startswith("open"):
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(800)
 
 
 def main() -> int:
@@ -175,7 +198,7 @@ def main() -> int:
             )
             one.bring_to_front()
             print(f"frames {label} brought to front: {json.dumps(one.evaluate(MEASURE))}")
-        layered(browser)
+        taps(browser)
         drawer(browser)
         browser.close()
     return 0
