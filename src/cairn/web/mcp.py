@@ -83,6 +83,9 @@ The model:
 - My Tasks is every open task assigned to you or owned by a team you are in.
 - Tasks have subtasks, comments, people involved or interested, custom fields, and
   attachments (stored files, or links to things kept elsewhere, which Cairn never fetches).
+- A task can wait on other tasks: get_task's blocked_by (what must finish first) and
+  blocking (what waits on it). add_dependency and remove_dependency change what a task
+  waits on; a change that would make a task wait on itself, at any distance, is refused.
 
 Seeing: you see every public project and your own private ones, and a task when you can see
 one of its projects. Anything else answers "not found", exactly like something that doesn't
@@ -91,8 +94,8 @@ exist.
 Changing (a refused change says who may make it, and changes nothing):
 - A project's structure (sections, creating tasks in it): its editors, and admins.
 - A project's columns (creating a field there, adding one): its editors, and admins.
-- A task's content (title, notes, dates, custom-field values, completing it): its assignee,
-  its owning team's members, the editors of its projects, and admins.
+- A task's content (title, notes, dates, custom-field values, completing it, what it waits
+  on): its assignee, its owning team's members, the editors of its projects, and admins.
 - A task's assignee and team: the editors of its projects, and admins.
 - Comments: anyone who can see the task.
 
@@ -366,7 +369,9 @@ def get_task(task_id: TaskId) -> dict[str, Any]:
     """One task in full: what my_tasks gives for a task, plus its subtasks
     ([{id, title, assignee, due_date, completed}]), people ([{id, display_name, role}], role
     "involved" or "interested"), comments ([{id, author, body, created_at, edited_at}], oldest
-    first), and attachments (as list_attachments gives them)."""
+    first), blocked_by (the tasks it waits on) and blocking (the tasks waiting on it), each
+    [{id, title, completed}] of the tasks you can see, and attachments (as list_attachments
+    gives them)."""
     return _detail(caller(), task_id)
 
 
@@ -681,6 +686,35 @@ def add_field_to_project(
     new = convert(sent(path=("project_id",)), schemas.NewColumn)
     custom.add_field_to_project(c.db, c.user, c.who, project, new.field_id)
     return plain(custom.columns_for(c.db.read, c.user, project))
+
+
+@tool(idempotent=True, as_sent=True)
+def add_dependency(
+    task_id: Annotated[TaskId, Raw],
+    blocked_by: Annotated[int, Raw, Field(description="The id of the task it waits on.")],
+) -> dict[str, Any]:
+    """Say a task waits on another (blocked_by), which must finish first: whoever may change
+    the task may, and the other need only be one you can see. One it already waits on changes
+    nothing; one that would make a task wait on itself, at any distance, is refused. Returns
+    the task as get_task does."""
+    c = caller()  # POST /tasks/{id}/blocked-by: the task in the path, the rest its body
+    task = path_id(task_id, "task_id")
+    new = convert(sent(path=("task_id",)), schemas.NewDependency)
+    write.add_dependency(c.db, c.user, c.who, task, new.blocked_by)
+    return _detail(c, task)
+
+
+@tool(destructive=True, idempotent=True, as_sent=True)
+def remove_dependency(
+    task_id: Annotated[TaskId, Raw],
+    blocked_by: Annotated[int, Raw, Field(description="The id of the task it waits on.")],
+) -> dict[str, Any]:
+    """A task no longer waits on another (blocked_by): whoever may change the task may. One it
+    doesn't wait on changes nothing. Returns the task as get_task does."""
+    c = caller()  # DELETE /tasks/{id}/blocked-by/{blocked_by}: both in the path
+    task = path_id(task_id, "task_id")
+    write.remove_dependency(c.db, c.user, c.who, task, path_id(blocked_by, "blocked_by"))
+    return _detail(c, task)
 
 
 def _detail(c: Caller, task_id: int) -> dict[str, Any]:

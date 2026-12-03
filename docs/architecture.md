@@ -11,6 +11,8 @@ src/cairn/
 │   ├── migrate.py      numbered .sql files, PRAGMA user_version, a backup before migrating data
 │   ├── visibility.py   who sees what (B8); editing.py, who changes what (B19)
 │   ├── activity.py     the activity log: one row per field changed
+│   ├── dependencies.py what a task waits on: one relation read from both ends, the rule
+│   │                   that both tasks are seen and live, and the check that no loop forms
 │   ├── views.py        view settings, per project and person; ordering.py, a list's sort
 │   │                   and grouping.py, its lanes inside each section
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
@@ -63,8 +65,10 @@ it (`editing.require`) before writing: a refusal is a 403 naming the rule, plain
 (shown in the toast), `{"error": …}` for the API. Templates draw from the same rule, so a control
 appears only where the route will take it; anything else renders as plain text. A list page or
 a fragment that draws task rows settles their answers in its handler (`http.settle`, from
-`editing.can_edit_many`) before it renders; other templates ask the `can_edit(id, "task")`
-global, its arguments in `can_edit`'s order. AGENTS.md § Invariants 2 says which is which.
+`editing.can_edit_many`) before it renders, and with them each row's blocker counts
+(`dependencies.blockers`: the blocked mark and the complete controls' question); other
+templates ask the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s arguments in
+its own order. AGENTS.md § Invariants 2 says which is which.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
 own view of a project's list (its sort, grouping, folds and open rows, `routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
@@ -86,7 +90,8 @@ statement that applies the limit (`cairn.db.search`), so a project going private
 reindex. `api.search.search_for` shapes the answer for `GET /api/v1/search`, the MCP's
 `search` tool and the palette's `GET /palette` (`routes/palette.py`), which marks each title
 and excerpt by `cairn.db.search.highlight`: FTS5's `highlight()`, the index's tokenizer and
-the search's own MATCH.
+the search's own MATCH. A task pane's "Blocked by" offers its choices from the same `search_for`
+(`/t/<id>/blockers/choices`, `routes/tasks.py`).
 
 **Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
 thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values

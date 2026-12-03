@@ -64,6 +64,10 @@ class NewHome(Struct, forbid_unknown_fields=True):
     section_id: int | None = None
 
 
+class NewDependency(Struct, forbid_unknown_fields=True):
+    blocked_by: int
+
+
 class NewLink(Struct, forbid_unknown_fields=True):
     url: str
     name: str | None = None
@@ -219,10 +223,20 @@ class Comment(Struct):
     edited_at: str | None
 
 
+class Dependency(Struct):
+    """A task another waits on, or one waiting on it: only one the caller sees, never trashed."""
+
+    id: int
+    title: str
+    completed: bool
+
+
 class TaskDetail(Task):
     subtasks: list[Subtask] = []
     people: list[TaskPerson] = []
     comments: list[Comment] = []
+    blocked_by: list[Dependency] = []
+    blocking: list[Dependency] = []
 
 
 class FieldOption(Struct):

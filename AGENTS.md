@@ -34,6 +34,7 @@ uv run python -m tests.browser.subtasks [--shots DIR]   # step 16 alone, subtask
 uv run python -m tests.browser.palette [--shots DIR]    # the search palette's step alone
 uv run python -m tests.browser.columns [--shots DIR]    # step 18 alone, a list wider than its view
 uv run python -m tests.browser.redraw                   # step 19 alone, a change morphed into the page
+uv run python -m tests.browser.dependencies [--shots DIR]  # step 20 alone, what a task waits on
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
@@ -41,7 +42,7 @@ uv run bin/site-icons.py                                # redraw icons/<colour>/
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8799. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8800. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory
@@ -195,6 +196,10 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **Invisible answers like missing:** 404, never 403, so a private project's existence never leaks.
   That includes ids inside a request (a section, a project, a field), not only the path.
 - A task's project chips show only the homes the viewer can see.
+- **A dependency** ("A waits on B", `cairn.db.dependencies`) exists for a viewer exactly when
+  they can see both tasks and neither is in the trash: its lists, its counts, a task's history
+  and a refusal never name or count a task the viewer can't see, and naming one at either end
+  is a 404. The rule is in that module alone.
 
 ### 2. Editing and the activity log (`src/cairn/db/editing.py`, `src/cairn/db/activity.py`) — read before touching [human gate]
 
@@ -208,8 +213,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   project's list, a team's page, My Tasks) and every fragment that redraws a row read answers
   their handler settled before rendering, with `http.settle(…)` from `editing.can_edit_many`, in
   a number of statements that doesn't grow with rows: a page that draws more rows adds their ids
-  there, never a read in a template. The other templates ask the `can_edit(id, kind)` global as
-  they render.
+  there, never a read in a template. The same call settles each row's blocker counts
+  (`dependencies.blockers`, read by the row's blocked mark and its tick's question). The other
+  templates ask the `can_edit(id, kind)` and `blockers(id)` globals as they render.
 - **A person's own view of a project's list** (its sort and grouping, which sections and
   lanes they folded, and which tasks they opened to show their subtasks, kept in
   `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or
@@ -325,6 +331,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **The search palette reads the search only through `/palette`** (`routes/palette.py`), which
   calls the same `search_for` as `/api/v1/search` and the MCP tool and adds nothing of its own
   but the marks; `/api/v1` still refuses a session cookie.
+  The pane's "Blocked by" choices (`/t/<id>/blockers/choices`, `routes/tasks.py`) are the one
+  other page that reads it: the same `search_for`, less the task and what it already waits on.
 - Vendored scripts and fonts only; nothing is loaded from a CDN at runtime.
 - Known limitation, declined: no colours in browsers without `light-dark()` (releases from before
   early 2024). Cairn doesn't chase older browsers until someone using one reports it →

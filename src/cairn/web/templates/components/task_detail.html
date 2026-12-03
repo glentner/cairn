@@ -130,6 +130,8 @@
   </form>
   {% elif not subtasks %}<p class="faint small">None.</p>{% endif %}
 
+  {% include "components/task_dependencies.html" %}
+
   {% include "components/task_comments.html" %}
 
   {% include "components/task_history.html" %}

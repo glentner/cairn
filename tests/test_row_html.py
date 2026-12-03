@@ -111,7 +111,8 @@ def matrix(db) -> SimpleNamespace:
     `mid_t` → `leaf_t`, held only through the top by the Crew; `owned_sub`, the Crew's
     subtask; `split`, in the public Garden and the private Budget, whose listed editors can't
     see it; `hidden`, only in the Budget, with an assignee and a team; `shared`, in the
-    Conference and the Garden, with Ivy involved; `binned`, Asa's, in the trash.
+    Conference and the Garden, with Ivy involved; `binned`, Asa's, in the trash. The call
+    waits on the hall, and the desk's middle step on the badges.
     """
     with db.write() as conn:
         ids = {
@@ -198,6 +199,13 @@ def matrix(db) -> SimpleNamespace:
         tasks.set_person(conn, made["shared"], ids["ivy"], "involved")
         made["binned"] = task("Old banner", conference, program, assignee_id=ids["asa"])
         tasks.trash(conn, made["binned"])
+
+        # The call waits on the hall; the desk's middle step on the badges.
+        for task, blocker in (("owned", "stray"), ("mid_t", "badges")):
+            conn.execute(
+                "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+                (made[task], made[blocker]),
+            )
 
         fields.set_value(conn, made["owned"], fields.get(conn, venue), "Hall A")
         fields.set_value(conn, made["stray"], fields.get(conn, stage), str(draft))
@@ -482,6 +490,22 @@ def opened_by(person: str, *names: str) -> Callable[[Any, SimpleNamespace], dict
     return prepare
 
 
+def waiting(db, w: SimpleNamespace) -> dict[str, Any]:
+    """The Crew's call waits on the hall (as in every case), on the hidden money count (only
+    Owen and Ada see it) and on the binned banner; the program waits on the call."""
+    with db.write() as conn:
+        for task, blocker in (
+            ("owned", "hidden"),
+            ("owned", "binned"),
+            ("parent", "owned"),
+        ):
+            conn.execute(
+                "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+                (w.tasks[task], w.tasks[blocker]),
+            )
+    return {}
+
+
 def conference(w: SimpleNamespace, *_: Any) -> str:
     return f"/p/{w.projects['conference']}"
 
@@ -511,6 +535,12 @@ CASES = (
     # A task opened beside its list, on a direct load.
     Case("task-full.tom", full_get(task_url("owned"))),
     Case("task-full-mine.ivy", full_get(task_url("child", "?mine=1"))),
+    # A task's pane with what it waits on and what waits on it: for Tom, who may change it
+    # (the Crew's), and for Oz, who may not.
+    *(
+        Case(f"task-dependencies.{who}", htmx_get(task_url("owned")), prepare=waiting)
+        for who in ("tom", "oz")
+    ),
     # A few answers, each the page redrawn (tests/test_redraw.py walks every change).
     Case(
         "add-task.uma",

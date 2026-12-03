@@ -204,13 +204,18 @@
 <path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
 </button>
-<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/1/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/1/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML" hx-confirm="1 open task still blocks this one. Complete it anyway?" data-confirm-label="Complete anyway">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
 </button>
 <span class="task-row__name">
 <input class="task-row__title" name="title" value="Draft the call" aria-label="Task title" autocomplete="off" hx-post="/t/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<span class="task-row__blocked" role="img" aria-label="Blocked by 1 open task" title="Blocked by 1 open task">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 1.5h6M3 10.5h6M3.5 1.5c0 2.5 2.5 3 2.5 4.5S3.5 8 3.5 10.5M8.5 1.5c0 2.5-2.5 3-2.5 4.5s2.5 2 2.5 4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</span>
 <span class="task-row__subs" title="Subtasks done">
 <svg viewBox="0 0 12 12" aria-hidden="true">
 <path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -669,6 +674,12 @@
 <span class="add-task__plus" aria-hidden="true">+</span>
 <input name="title" placeholder="Add subtask…" aria-label="New subtask" autocomplete="off" required>
 </form>
+<h3 class="detail__label">Blocked by</h3>
+<div class="dep-add" id="dep-add-9" hx-on::after-request="if (event.detail.successful && event.detail.requestConfig.verb === 'post') this.querySelector('input').value = ''">
+<input type="search" name="q" placeholder="Add a task it waits on…" aria-label="Add a task this waits on" autocomplete="off" hx-get="/t/9/blockers/choices" hx-trigger="input changed delay:150ms, search" hx-target="#blocker-choices-9" hx-swap="innerHTML" hx-sync="this:replace">
+<div class="picker dep-add__choices" id="blocker-choices-9">
+</div>
+</div>
 <section class="comments" id="comments-9">
 <h3 class="detail__label">Comments</h3>
 <form class="comment-form" hx-post="/t/9/comments" hx-target="#comments-9">

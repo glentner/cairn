@@ -9,7 +9,7 @@ import pytest
 from cairn.auth import passwords
 from cairn.cli import fixtures
 from cairn.config import ConfigError
-from cairn.db import Database, fields, users, visibility
+from cairn.db import Database, dependencies, fields, users, visibility
 from cairn.db.migrate import migrate
 from tests.conftest import make_settings
 
@@ -22,6 +22,7 @@ def run(monkeypatch, settings, *args: str) -> int:
 def test_fill_makes_a_whole_committee(db):
     with db.write() as conn:
         made = fixtures.fill(conn, passwords.hash_password("a long passphrase"), date(2026, 12, 1))
+        fixtures.waits(conn, made)
     conn = db.read
     people = users.everyone(conn)
     assert {u.email for u in people} == {f"{n}@example.org" for n, _, _ in fixtures.PEOPLE}
@@ -45,6 +46,12 @@ def test_fill_makes_a_whole_committee(db):
     assert conn.execute("SELECT count(*) FROM task_person").fetchone()[0] >= 2
     assert conn.execute("SELECT 1 FROM task_home GROUP BY task_id HAVING count(*) > 1").fetchone()
     assert conn.execute("SELECT count(*) FROM comment").fetchone()[0] >= 2
+    # Tasks that wait on others, one of them on two, so a list shows the blocked mark.
+    t = made.tasks
+    assert conn.execute("SELECT count(*) FROM dependency").fetchone()[0] >= 3
+    assert (
+        dependencies.blockers(conn, made.people["wren"], [t["schedule"]])[t["schedule"]].open == 2
+    )
     assert conn.execute("SELECT count(*) FROM activity").fetchone()[0] >= len(made.tasks) - 1
     # The private project stays private: a member can't see its tasks.
     tomas = made.people["tomas"]
@@ -60,6 +67,7 @@ def test_the_command_fills_and_prints_who_can_sign_in(monkeypatch, tmp_path, cap
     with Database(settings.database) as db:
         wren = users.by_login(db.read, "wren")
         assert passwords.verify(users.password_hash(db.read, wren.id), "a long passphrase")
+        assert db.read.execute("SELECT count(*) FROM dependency").fetchone()[0] >= 3
 
 
 def test_the_command_refuses_outside_development(monkeypatch, tmp_path):
