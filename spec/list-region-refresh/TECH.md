@@ -3,7 +3,7 @@ slug: list-region-refresh
 title: Answer an edit by redrawing the list and morphing it in, not by routing rows by hand
 kind: refactor
 appetite: big
-status: in_review
+status: done
 branch: refactor/list-region-refresh
 base: main
 current_phase: done
