@@ -129,16 +129,20 @@ def list_context(
     (`cairn.db.grouping`), the subtasks of the rows the viewer opened, and what the view
     control shows.
 
-    The list query already returns rows grouped by section id and in position order. A sort
-    reorders those rows as one flat list, and bucketing them keeps each row's place, so
-    sections keep their own order and no task leaves its own; lanes split each section's rows
-    the same stable way. Sections come in their own order from their own query. The project's
+    The list query returns each section's rows in position order; they are laid out as the
+    list reads, the tasks in no section first, then each section in its order, before a sort
+    reorders them as one flat list (`flat_rows`). The sort is stable, and bucketing the rows
+    keeps each row's place, so sections keep their own order and no task leaves its own;
+    lanes split each section's rows the same stable way. The project's
     field columns and every row's values come in a few set queries of their own, read before
     sorting, which may sort and group by them. Each section is `(section, rows, lanes)`, its
     lanes None while the list isn't grouped.
 
-    The person's view is read once, for the sort, the grouping, the column widths, the folds
-    and the open rows (`cairn.db.widths`: each column's, the person's over the project's).
+    The person's view is read once, for the sort, the grouping, the column widths, List or
+    Board (`board`), the folds and the open rows (`cairn.db.widths`: each column's, the
+    person's over the project's). The board draws these same rows as cards, and no subtask,
+    so it opens none; grouped, its columns are the whole list split once, with every value a
+    task may be moved to (`board_lanes`, `every`), in place of each section's lanes.
     Subtasks under open rows come from one walk, whatever the depth; they are ordered in one
     call (in id order first) and grouped by parent, so each parent's keep the sort among
     themselves, and they never form or join a lane. `branches` is each top-level row's steps
@@ -149,8 +153,14 @@ def list_context(
     sort, own = ordering.current(conn, project["id"], me.id, columns, view=view)
     group, group_own = grouping.current(conn, project["id"], me.id, columns, view=view)
     drawn_widths, widths_own = widths.current(view, columns, fields.widths(conn, columns))
-    opened = views.expanded(view)
-    rows = tasks.for_project(conn, project["id"], completed=completed)
+    layout, layout_own = views.layout(view)
+    board = layout == "board"
+    opened = frozenset() if board else views.expanded(view)
+    homed: dict[int | None, list[sqlite3.Row]] = defaultdict(list)
+    for row in tasks.for_project(conn, project["id"], completed=completed):
+        homed[row["section_id"]].append(row)
+    in_order = sections.of_project(conn, project["id"])
+    rows = [*homed[None], *(row for s in in_order for row in homed[s["id"]])]
     subs = subtask_rows(conn, project["id"], rows, opened, completed=completed)
     drawn = [r["id"] for r in rows] + [r["id"] for r in subs]
     values = fields.values_of(conn, drawn, [f.id for f in columns])
@@ -171,7 +181,7 @@ def list_context(
             lane.folded = f"{section_id or grouping.NONE}/{lane.key}/{lane.slot}" in folds
         return lanes
 
-    parts = [(s, grouped[s["id"]]) for s in sections.of_project(conn, project["id"])]
+    parts = [(s, grouped[s["id"]]) for s in in_order]
     choices = ordering.choices(columns)
     group_choices = grouping.choices(columns)
     return {
@@ -182,8 +192,12 @@ def list_context(
         "section_folds": set(view.values.get(views.SECTION_FOLDS) or []),
         "branches": {row["id"]: branch_steps(row, kids, opened) for row in rows},
         "subtask_ids": [r["id"] for r in subs],
+        "flat_rows": rows,
+        "board_lanes": splitter(rows, every=True) if board and splitter else None,
         "completed": completed,
         "is_empty": not rows and not parts,
+        "board": board,
+        "layout_own": layout_own,
         "here": f"/p/{project['id']}",
         "attachment_count": attachments.count(conn, attachments.Target("project", project["id"])),
         "columns": columns,
@@ -233,8 +247,7 @@ def project_page(
     request: Request, conn: sqlite3.Connection, project: sqlite3.Row, **extra: Any
 ) -> Template:
     context = list_context(conn, project, request.user, completed=extra.pop("completed", False))
-    rows = [*context["loose"], *(row for _, part, _ in context["sections"] for row in part)]
-    drawn = [*(row["id"] for row in rows), *context["subtask_ids"]]
+    drawn = [*(row["id"] for row in context["flat_rows"]), *context["subtask_ids"]]
     settle(
         request,
         extra.pop("asks", {}),  # an open pane's, settled with the list's

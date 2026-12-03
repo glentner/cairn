@@ -1,0 +1,184 @@
+diff --git a/tests/browser/redraw.py b/tests/browser/redraw.py
+index e15bb35..53ed7da 100644
+--- a/tests/browser/redraw.py
++++ b/tests/browser/redraw.py
+@@ -20,9 +20,12 @@ widths); a pane title saved by opening another row while the write is slow; a si
+ while a write is slow; a title saved with Enter under a sort; the address bar after a tick and
+ a rename. On the desk, too: a tick while a pane opens or closes, a tick answered after another
+ pane opened, a pane opened while an upload is held (changes wait for it, reads don't), and a
+-typed link, a closed History and an open column menu's place across a redraw. The focus and sort
+-checks run again without `Element.prototype.moveBefore` (the browsers that lack it). It
+-prints how long the merge takes at the largest list.
++typed link, a closed History and an open column menu's place across a redraw. At both widths, in
++a Picnic of its own: a typed "Blocked by" search keeps its choices through a redraw (asked again,
++never blank), a pick clears them for good, and a cleared search shows none; on the desk, an
++open multi select's picker stays open through its choice's redraw. The focus and sort checks
++run again without `Element.prototype.moveBefore` (the browsers that lack it). It prints how long
++the merge takes at the largest list.
+ 
+ The pieces (`seed`, `redraw`) are importable, for the full smoke to run as its step 19.
+ """
+@@ -60,6 +63,7 @@ PRINTER, QUOTES = "Hire a printer", "Ask for quotes"
+ HALL, SWEEP = "Clear the hall", "Sweep the floor"
+ LONG = "Write the welcome"
+ POEMS = ("Bake bread", "Choose poems", "Dim the lights", "Find a host", "Hang lanterns")
++PICNIC = ("Pack the basket", "Pack the rug", "Pick a park", "Pick up ice", "Plan games")
+ 
+ 
+ def seed(data: Path) -> SimpleNamespace:
+@@ -124,7 +128,18 @@ def seed(data: Path) -> SimpleNamespace:
+         for title in POEMS:
+             made[title] = task(title, night)
+         views.set_own(conn, night, ada, "sort", "title:asc")
++
++        picnic = projects.create(
++            conn, name="Picnic", owner_id=ada, visibility="public", colour="sand"
++        )
++        for title in PICNIC:
++            made[title] = task(title, picnic)
++        gear = fields.create(conn, name="Gear", type="multi_select", created_by=ada)
++        for label, colour in (("Rug", "sand"), ("Ice", "sky")):
++            fields.add_option(conn, gear, label, colour)
++        fields.add_column(conn, picnic, gear)
+     world.fair, world.night, world.made, world.notes_field = fair, night, made, columns[0].id
++    world.picnic, world.gear = picnic, gear
+     return world
+ 
+ 
+@@ -239,6 +254,11 @@ def ok(name: str, what: str) -> None:
+     print(f"  ok  {name}: {what}")
+ 
+ 
++def quiet(page: Page) -> None:
++    """Nothing htmx sent is out, swapping or settling (a state, not a pause)."""
++    expect(page.locator(".htmx-request, .htmx-swapping, .htmx-settling")).to_have_count(0)
++
++
+ # Step 19 ----------------------------------------------------------------------------------
+ 
+ 
+@@ -255,6 +275,9 @@ def redraw(browser: Browser, base: str, world: SimpleNamespace) -> None:
+         step10.sign_in(page, "ada")
+         preserved(Step(page, world), name, stalls)
+         sorted_focus(Step(page, world), name, POEMS[0] if name == "desk" else POEMS[1])
++        held_search(Step(page, world), name)
++        if name == "desk":
++            picker_kept(Step(page, world))
+         context.close()
+     context = desk(browser, base, viewport=DESK)
+     context.add_init_script("delete Element.prototype.moveBefore")
+@@ -743,6 +766,114 @@ def held_state(step: Step, stalls: list[str]) -> None:
+     ok("desk-held", "a typed link and its open form, History closed, a menu's place: all kept")
+ 
+ 
++def held_search(step: Step, name: str) -> None:
++    """The pane's "Blocked by" search, typed into, across a redraw (the pane's own Done, pressed
++    where it is): the text and its choices stay, asked for again and never blank meanwhile. A
++    pick, whose answer is itself a redraw, clears the field and its choices for good; a search
++    typed and cleared again shows none after a redraw."""
++    page, made = step.page, step.world.made
++    task = made[PICNIC[0] if name == "desk" else PICNIC[1]]
++    step.go(f"/t/{task}")
++    field = page.locator("#pane .dep-add input")
++    box = page.locator("#pane .dep-add__choices")
++    choices = box.locator(".picker__item")
++    asked = lambda r: "/blockers/choices" in r.url  # noqa: E731
++    done = lambda r: r.url.endswith(f"/t/{task}/complete")  # noqa: E731
++    heard: list[str] = []
++    page.on("request", lambda r: asked(r) and heard.append(r.url))
++
++    def redrawn(where: str) -> None:
++        """The pane's Done, its answer morphed in, and everything it set off settled."""
++        step.mark()
++        heard.clear()
++        with page.expect_response(done) as answer:
++            page.locator("#pane .done-btn").evaluate("(el) => el.click()")
++        assert answer.value.ok, f"{name}: {where}: {answer.value.status}"
++        quiet(page)
++        kept = page.evaluate("document.getElementById('view').cairnSentinel")
++        assert kept == "kept", f"{name}: {where}: #view was replaced, not morphed"
++
++    with page.expect_response(asked):
++        field.fill("pick")
++    quiet(page)
++    before = choices.all_inner_texts()
++    print(f"      {name}: 'pick' offers {before}")
++    assert before, f"{name}: the search offered nothing"
++    box.evaluate(
++        """(el) => { window.cairnBlank = false;
++          new MutationObserver(() => { if (!el.querySelector('.picker__item')) cairnBlank = true; })
++            .observe(el, { childList: true, subtree: true }); }"""
++    )
++    redrawn("a redraw while typed")
++    after, blank = choices.all_inner_texts(), page.evaluate("cairnBlank")
++    lost = [
++        *(["the typed text"] if field.input_value() != "pick" else []),
++        *([f"the choices ({before} then {after})"] if after != before else []),
++        *(["the choices, blank for a moment"] if blank else []),
++        *(["the choices, not asked for again"] if not heard else []),
++    ]
++    assert not lost, f"{name}: the redraw lost {lost}"
++    ok(f"{name}-search", "a typed search keeps its choices across a redraw, asked again")
++
++    picked = choices.first.locator(".picker__label").inner_text()
++    with page.expect_response(lambda r: r.url.endswith(f"/t/{task}/blockers")):
++        if step.phone:
++            choices.first.tap()
++        else:
++            choices.first.click()
++    expect(page.locator(f"#blocked-by-{task}")).to_contain_text(picked)
++    quiet(page)
++    shown = box.inner_text().strip()
++    assert field.input_value() == "" and not shown, f"{name}: after a pick {shown!r}"
++    ok(f"{name}-search-pick", f"a pick ({picked}) clears the search and its choices")
++
++    with page.expect_response(asked):
++        field.fill("pa")
++    quiet(page)
++    assert choices.count(), f"{name}: 'pa' offered nothing"
++    with page.expect_response(asked):
++        field.fill("")
++    quiet(page)
++    redrawn("a redraw after clearing")
++    shown = box.inner_text().strip()
++    assert field.input_value() == "" and not shown, f"{name}: after clearing {shown!r}"
++    ok(f"{name}-search-cleared", "a cleared search shows no choices after a redraw")
++
++
++def picker_kept(step: Step) -> None:
++    """A multi select's picker, open, across its own choice's redraw: still open, its choices
++    there throughout, and the choice taken shown as taken."""
++    page, world = step.page, step.world
++    step.go(f"/p/{world.picnic}")
++    pop = page.locator(f"#pop-row-{world.made[PICNIC[2]]}-{world.gear}")
++    with page.expect_response(lambda r: "/pick" in r.url):
++        page.locator(f"[popovertarget='{pop.get_attribute('id')}']").click()
++    quiet(page)
++    items = pop.locator(".picker__item")
++    before = items.count()
++    assert before, "desk: the picker offered nothing"
++    pop.evaluate(
++        """(el) => { window.cairnBlank = false;
++          new MutationObserver(() => { if (!el.querySelector('.picker__item')) cairnBlank = true; })
++            .observe(el, { childList: true, subtree: true }); }"""
++    )
++    step.mark()
++    with page.expect_response(lambda r: r.url.endswith("/toggle")):
++        items.first.click()
++    quiet(page)
++    shut, blank = not pop.evaluate("(p) => p.matches(':popover-open')"), page.evaluate("cairnBlank")
++    taken = pop.evaluate("(p) => p.querySelector('.picker__item')?.getAttribute('aria-checked')")
++    lost = [
++        *(["its being open"] if shut else []),
++        *(["its choices, blank for a moment"] if blank else []),
++        *([f"its choices ({before} then {items.count()})"] if items.count() != before else []),
++        *(["the choice taken"] if taken != "true" else []),
++    ]
++    assert not lost, f"desk: the picker's redraw lost {lost}"
++    pop.evaluate("(p) => p.hidePopover()")
++    ok("desk-picker", "an open multi select's picker stays open through its choice's redraw")
++
++
+ def sorted_focus(step: Step, name: str, poem: str) -> None:
+     """Under a sort, a title saved with Enter moves its row to its sorted place, and on the
+     desk its focus goes with it. On a phone the title is the sheet's, which Enter leaves."""

@@ -640,7 +640,7 @@ input.code {
   /* My Tasks' grid, and every list's on a phone. Every grid names the line after the title,
      `task-end`, where the pinned task column stops. The list fills its view: no cap, on any
      width. */
-  --cols: 16px 28px minmax(0, 1fr) [task-end] 156px 112px var(--field-cols,) 28px;
+  --cols: 16px 28px minmax(0, 1fr) [task-end] 112px 156px var(--field-cols,) 28px;
   --row-pad: var(--s2);
 }
 /* A project's list from 720 px: one grid, read from the widths projects/list.html sets on the
@@ -663,7 +663,7 @@ input.code {
   .list:not(.list--mine) :is(.list__head, .task-row) {
     --title: calc(var(--task-set) - var(--task-chrome) - var(--indent, 0px));
     --cols: 16px var(--lead-track,) 28px var(--title, minmax(0, 1fr)) [task-end]
-      var(--w-assignee, var(--assignee-w)) var(--w-due, var(--due-w)) var(--field-cols,) 28px;
+      var(--w-due, var(--due-w)) var(--w-assignee, var(--assignee-w)) var(--field-cols,) 28px;
   }
 }
 
@@ -1769,7 +1769,7 @@ input.option-row__label:hover { background: var(--hover); }
 .view:has(.list--mine) { container: view / inline-size; }
 @container view (max-width: 720px) {
   /* Beside the pane: narrower assignee and due columns, so the title keeps the room. */
-  .list--mine { --cols: 0 28px minmax(0, 1fr) [task-end] 104px 84px 28px; }
+  .list--mine { --cols: 0 28px minmax(0, 1fr) [task-end] 84px 104px 28px; }
   .list--mine .task-row__team { display: inline-block; max-width: 72px; }  /* block, to ellipsize */
 }
 .list--mine .task-row__name { container-type: inline-size; }
@@ -2035,6 +2035,122 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .att-add__hint { display: none; }
 }
 
+/* A project's board (projects/board.html) ----------------------------------------------------
+   Columns side by side in their own sideways scroller (`#board`), under the project's header,
+   reaching the view's edges; each column its header (its name and count, as tall as a touch
+   target) over its cards, the list of cards filling the column so an empty one has room. A
+   card (`.task-card`; `.card` is the page's panel) is the row's content stacked: its grip,
+   tick and title, a line of the row's marks, then its fields, small and labelled. While the
+   pane is open over the view (from 1100 px) the columns run on past the last by the pane's
+   width, so any can be scrolled out from under it. On a phone each column is most of the
+   screen wide and the board snaps to a column. The List / Board switch in the header
+   (components/view_control.html) is a pair of pills, the one shown raised, 44 px tall by
+   touch. */
+.layout-switch {
+  flex: none; display: inline-flex; gap: 2px; padding: 2px;
+  background: var(--hover); border-radius: var(--r-pill);
+}
+.layout-switch__btn {
+  padding: 3px var(--s3);
+  font: inherit; font-size: 13px; font-weight: 560; color: var(--ink-2);
+  background: none; border: 0; border-radius: var(--r-pill);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.layout-switch__btn:hover { color: var(--ink); }
+.layout-switch__btn[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
+.layout-switch__btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
+.board {
+  display: flex; align-items: flex-start; gap: var(--s3);
+  margin: 0 calc(-1 * var(--s6));
+  padding: 0 var(--s6) var(--s3);
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--s6);
+}
+.board::after { content: ""; flex: none; width: 1px; }
+.board__empty { margin: 0; }
+.board__col {
+  flex: 0 0 280px; min-width: 0;
+  display: flex; flex-direction: column;
+  padding: 0 var(--s2) var(--s2);
+  background: var(--hover);
+  border-radius: var(--r2);
+}
+.board__head { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s1); }
+.board__name {
+  flex: 0 1 auto; min-width: 0; margin: 0;
+  font-size: 14px; font-weight: 650; letter-spacing: -0.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.board__head .lane__value .pill { font-size: 13px; padding: 2px 10px; }
+.board__count { flex: none; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.board__cards { flex: 1; display: flex; flex-direction: column; gap: var(--s2); min-height: 64px; }
+.task-card {
+  display: flex; flex-direction: column; gap: 6px;
+  min-height: 44px;
+  padding: var(--s2) var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r1);
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+  transition: box-shadow var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.task-card:hover { box-shadow: var(--shadow-2); }
+.task-card.is-open { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 35%, var(--hairline)); }
+.task-card__head { display: flex; align-items: flex-start; gap: var(--s2); }
+.task-card__head .tick { margin-top: 1px; }
+.task-card__grip { flex: none; align-self: center; margin-left: calc(-1 * var(--s1)); touch-action: none; }
+.task-card:hover .grip { opacity: 1; }
+.task-card.is-ghost { background: var(--selected); }
+.task-card__title {
+  flex: 1; min-width: 0;
+  color: var(--ink); font-size: 14px; line-height: 1.35; text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.task-card__title:hover { text-decoration: underline; text-decoration-color: var(--hairline); }
+.task-card.is-done .task-card__title { color: var(--ink-3); }
+.task-card__marks, .task-card__field { padding-left: calc(16px + var(--s2)); }
+.task-card:has(.task-card__grip) :is(.task-card__marks, .task-card__field) { padding-left: calc(10px - var(--s1) + 16px + 2 * var(--s2)); }
+.task-card__marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.task-card__marks:not(:has(*)) { display: none; }
+.task-card__marks .avatar { width: 20px; height: 20px; font-size: 9px; }
+.task-card__marks .task-row__due { font-size: 12px; }
+.task-card__field { display: flex; align-items: center; gap: var(--s2); min-width: 0; font-size: 12px; }
+.task-card__label { flex: none; max-width: 40%; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-card__field .fval { width: auto; min-width: 0; overflow: hidden; }
+.task-card__field .fval--number.fval--still { justify-content: flex-start; }
+.task-card__field .pill { font-size: 12px; }
+@media (min-width: 1100px) {
+  .main:has(> .pane:not(:empty)) .board { scroll-padding-right: var(--pane-now); }
+  .main:has(> .pane:not(:empty)) .board::after { width: calc(var(--pane-now) - var(--s6)); }
+}
+@media (max-width: 719.98px) {
+  .board {
+    margin: 0 calc(-1 * var(--s4) - env(safe-area-inset-right)) 0 calc(-1 * var(--s4) - env(safe-area-inset-left));
+    padding: 0 calc(var(--s4) + env(safe-area-inset-right)) var(--s3) calc(var(--s4) + env(safe-area-inset-left));
+    scroll-padding-inline: calc(var(--s4) + env(safe-area-inset-left));
+    scroll-snap-type: x mandatory;
+  }
+  .board__col { flex-basis: calc(100% - 40px); scroll-snap-align: start; }
+}
+@media (pointer: coarse), (max-width: 719.98px) {
+  .layout-switch__btn { min-height: 44px; padding-inline: var(--s4); }
+}
+/* By touch the grip is a 44 px ring around its dots; on a phone there is none: the board
+   scrolls sideways under a finger there, and a card moves from its sheet. */
+@media (pointer: coarse) {
+  .task-card__grip { position: relative; }
+  .task-card__grip::before {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 44px; height: 44px; transform: translate(-50%, -50%);
+  }
+}
+@media (max-width: 719.98px) {
+  .task-card__grip { display: none; }
+  .task-card:has(.task-card__grip) :is(.task-card__marks, .task-card__field) { padding-left: calc(16px + var(--s2)); }
+}
+
 /* Layout by width (B18) ---------------------------------------------------------------------
    One set of templates, no mobile site. Wide (1100 px and up): the three zones. Medium (720
    to 1100): a top bar names the view, its mark opens the sidebar as a drawer, and the pane is
@@ -2046,7 +2162,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 
 /* Only narrower screens have these. */
 .topbar, .scrim, .sidebar__close, .detail__back, .detail__search, .fab { display: none; }
-/* A row's assignee, due date and cells are its own columns on a wide screen. */
+/* A row's due date, assignee and cells are its own columns on a wide screen. */
 .task-row__meta { display: contents; }
 .soft-table__actions { text-align: right; justify-content: flex-end; }
 .offline { width: min(420px, 100%); }
@@ -2202,9 +2318,10 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .fields__pair input { flex: 1 1 8em; }
   .fields__pair input[type="time"] { width: auto; flex: 1 1 6em; }
 
-  /* Rows: the checkbox, the title, and one compact line under it (assignee, team, due, and
-     the custom fields that hold a value, as pills). A tap anywhere but the checkbox opens
-     the sheet, where all of it edits; the grip sits at the right for the project's editors. */
+  /* Rows: the checkbox, the title, and one compact line under it (due, assignee, team, and
+     the custom fields that hold a value, as pills; an empty item takes no place, so the date
+     leads whenever there is one). A tap anywhere but the checkbox opens the sheet, where all
+     of it edits; the grip sits at the right for the project's editors. */
   .list__head { display: none; }
   .task-row {
     grid-template-columns: 28px minmax(0, 1fr) auto;
@@ -2223,7 +2340,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
     font-size: 12px; color: var(--ink-2);
   }
   .task-row__meta .avatar { width: 20px; height: 20px; font-size: 9px; }
-  .task-row__assignee:not(:has(*)) { display: none; }
+  .task-row__meta > :empty { display: none; }
   .task-row__meta .task-row__team { max-width: 100%; }
   .task-row__due { font-size: 12px; }
   .task-row__open { display: none; }

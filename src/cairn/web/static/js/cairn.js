@@ -303,7 +303,7 @@ function markCurrent() {
   }
   nameView();
   const open = document.querySelector("#pane [data-task-id]");
-  document.querySelectorAll(".task-row").forEach((row) => {
+  document.querySelectorAll(".task-row, .task-card").forEach((row) => {
     row.classList.toggle("is-open", Boolean(open) && row.dataset.taskId === open.dataset.taskId);
   });
 }
@@ -402,8 +402,12 @@ document.addEventListener("htmx:beforeOnLoad", (event) => {
 // never undoes what the person holds and hasn't sent: a field, box or choice changed from what
 // was drawn (`held`, the page's value kept until one drawn agrees with it), a column's width
 // the page set (`keepWidths`), a section opened or closed (`<details>`), an open menu where it
-// was placed, and an open picker (its choices load again, as opening it does, so a multi
-// select's stays open). A form the page now draws as something else (the notes editor, read
+// was placed, and what a control in use loads for itself (`inUse`: an open picker's choices, a
+// typed search's). That stays as shown, and once the redraw has settled the control asks
+// again by its own trigger (`again`), as opening or typing does, so a newer ask wins as it
+// would over any other (the search's `hx-sync`). What is in use is read after the answer's
+// own handlers (`land`): a pick has cleared its search by then, so the search is drawn empty
+// and asks for nothing. A form the page now draws as something else (the notes editor, read
 // back as notes) stays while it holds something, and is not drawn twice. A menu drawn with the
 // page (the view's, a column's) closes on its choice, as a single select's picker does, and is
 // redrawn like the rest.
@@ -416,14 +420,18 @@ const held = (node) => {
 const holds = (node) => node?.matches?.("form") && [...node.elements].some(held);
 const agrees = (old, drawn) =>
   (["checkbox", "radio"].includes(old.type) ? old.checked === drawn.checked : old.value === drawn.value);
+const inUse = (node) => node.matches(":popover-open") || held(node);
+const loadsInto = (node) => {
+  const target = node.getAttribute("hx-target");
+  return target && target !== "this" ? document.querySelector(target) : node;
+};
+const askAgain = (node) => node.isConnected && htmx.trigger(node, "again");
+let asking = new Map();  // while a redraw merges: what each control in use loads into → the control
 
 Idiomorph.defaults.callbacks.beforeAttributeUpdated = (name, node) =>
   !((name === "open" && node.matches("details")) || (name === "style" && node.matches(":popover-open")));
 Idiomorph.defaults.callbacks.beforeNodeMorphed = (old, drawn) => {
-  if (old.matches?.(".pop[hx-get]:popover-open")) {
-    htmx.ajax("GET", old.getAttribute("hx-get"), { source: old, target: old, swap: "innerHTML" });
-    return false;
-  }
+  if (asking.has(old)) return false;
   if (old.matches?.(".list:not(.list--mine)")) keepWidths(drawn);
   return !held(old) || agrees(old, drawn);
 };
@@ -441,22 +449,28 @@ document.addEventListener("htmx:beforeRequest", (event) => {
 // it shows, and the other is redrawn alone. It lands here, at once, not by htmx's own swap,
 // which a view transition would put off past this check and which can't find <main> from a
 // control that has left the page since. One that arrives mid-drag waits for the drop
-// (`sortables`). An open dialog whose change this answers (a field added) is done.
+// (`sortables`). An open dialog whose change this answers (a field added) is done; one opened
+// while another change was on its way stays open. It lands once the answer's own handlers have
+// run (a pick's clear, a form's reset), in the microtask after them, so what the person holds
+// is read as they left it.
 let entered = null;
 let kept = null;
 let heldRedraw = null;
 
-function land(xhr, html) {
-  document.getElementById("dialog")?.close();
-  const named = { view: xhr.getResponseHeader("Cairn-List"), pane: xhr.getResponseHeader("Cairn-Pane") };
-  const target = xhr.getResponseHeader("HX-Retarget").slice(1);
-  const parts = target === "main" ? ["view", "pane"] : [target];
-  const still = parts.filter((part) => named[part] === shows[part]());
-  if (still.length === parts.length) put({ target, html });
-  else if (still.length) {
-    const drawn = new DOMParser().parseFromString(html, "text/html");
-    put({ target: still[0], html: drawn.getElementById(still[0]).innerHTML });
-  }
+function land(xhr, html, from) {
+  queueMicrotask(() => {
+    const dialog = document.getElementById("dialog");
+    if (dialog?.contains(from)) dialog.close();
+    const named = { view: xhr.getResponseHeader("Cairn-List"), pane: xhr.getResponseHeader("Cairn-Pane") };
+    const target = xhr.getResponseHeader("HX-Retarget").slice(1);
+    const parts = target === "main" ? ["view", "pane"] : [target];
+    const still = parts.filter((part) => named[part] === shows[part]());
+    if (still.length === parts.length) put({ target, html });
+    else if (still.length) {
+      const drawn = new DOMParser().parseFromString(html, "text/html");
+      put({ target: still[0], html: drawn.getElementById(still[0]).innerHTML });
+    }
+  });
 }
 
 function put(redraw, dropped = false) {
@@ -465,8 +479,12 @@ function put(redraw, dropped = false) {
     return;
   }
   keep();
+  const using = [...document.getElementById(redraw.target).querySelectorAll("[hx-get]")].filter(inUse);
+  asking = new Map(using.map((node) => [loadsInto(node), node]));
   const how = { swapStyle: "morph:innerHTML", transition: false, settleDelay: htmx.config.defaultSettleDelay };
-  htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body });
+  const settled = () => using.forEach(askAgain);
+  htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body, afterSettleCallback: settled });
+  asking = new Map();
 }
 
 const redrawn = (xhr) => xhr.status === 200 && xhr.getResponseHeader("Cairn-Pane") !== null;
@@ -474,7 +492,7 @@ const redrawn = (xhr) => xhr.status === 200 && xhr.getResponseHeader("Cairn-Pane
 document.addEventListener("htmx:beforeSwap", (event) => {
   if (!redrawn(event.detail.xhr)) return;
   event.detail.shouldSwap = false;
-  land(event.detail.xhr, event.detail.serverResponse);
+  land(event.detail.xhr, event.detail.serverResponse, event.detail.elt);
 });
 
 // A control can leave the page while its change is on its way (the person went elsewhere).
@@ -483,7 +501,7 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 const stillHere = (event) => {
   if (event.target.isConnected) return;
   event.preventDefault();
-  if (redrawn(event.detail.xhr)) land(event.detail.xhr, event.detail.xhr.responseText);
+  if (redrawn(event.detail.xhr)) land(event.detail.xhr, event.detail.xhr.responseText, event.target);
 };
 document.addEventListener("htmx:beforeRequest", (event) => {
   event.detail.elt.addEventListener("htmx:beforeOnLoad", stillHere);
@@ -593,8 +611,9 @@ function unfoldAround(element) {
   }
 }
 
-// Drag to reorder: rows within and between sections, and sections themselves. ------------
-// A drop posts the item's new neighbours; the server puts it at their midpoint.
+// Drag to reorder: rows within and between sections, a board's cards within and between its
+// columns, and sections themselves. A drop posts the item's new neighbours; the server puts
+// it at their midpoint.
 
 function neighbours(item, key) {
   const above = item.previousElementSibling;
@@ -605,22 +624,36 @@ function neighbours(item, key) {
   };
 }
 
+// A drop that is refused (a 403 from a page drawn before the right was taken away) or fails
+// puts the item back where it was picked up, so what shows is what is kept.
 function dropped(event, url, values) {
   if (event.from === event.to && event.oldIndex === event.newIndex) return null;
+  const { item, from, to, oldIndex } = event;
+  const answered = (answer) => {
+    if (answer.detail.elt !== to) return;
+    to.removeEventListener("htmx:afterRequest", answered);
+    if (answer.detail.successful) return;
+    const others = [...from.children].filter((node) => node !== item);
+    from.insertBefore(item, others[oldIndex] || null);
+  };
+  to.addEventListener("htmx:afterRequest", answered);
   // The list is the source: the request carries its CSRF header and pushes no URL; the answer
   // is the page, redrawn with the row where it landed (in its lane, when grouped).
-  return htmx.ajax("POST", url, { source: event.to, swap: "none", values });
+  return htmx.ajax("POST", url, { source: to, swap: "none", values });
 }
 
 // A grouped list's rows drag only among lanes of one value: each lane's Sortable group is
 // named by its value (`data-lane`), and Sortable joins only lists of one name. A grouped
 // section with no tasks has no lanes, so its rows take any task's row; the list then redraws,
-// to put the row in its lane.
+// to put the row in its lane. A board's columns are one group, and take a card only where
+// they name a drop (`data-drop-path`).
 function taskGroup(rows) {
   if (rows.hasAttribute("data-lane-any")) {
     return { name: "tasks:any", put: (to, from) => String(from.options.group.name).startsWith("tasks:") };
   }
-  return rows.dataset.lane ? `tasks:${rows.dataset.lane}` : "tasks";
+  if (rows.dataset.lane) return `tasks:${rows.dataset.lane}`;
+  // A board's column with nowhere to post a drop (a value no task can be given now) takes none.
+  return rows.hasAttribute("data-drop-path") ? "tasks" : { name: "tasks", put: false };
 }
 
 const DRAG = {
@@ -640,22 +673,24 @@ function dropHeld(sent) {
 }
 
 // A redraw keeps the lists' nodes (it is morphed in), so each list's Sortable is made again
-// from what was drawn: none while sorted, its lane's rules while grouped.
+// from what was drawn: none where the viewer can't drag, its lane's rules while grouped. A
+// list of tasks names where a drop on it posts and what it sends (`data-drop-path`,
+// `data-drop-values`), the list's rows and the board's columns alike; one that keeps no order
+// of its own (`data-no-reorder`, a sorted board's column) takes a drop from another but doesn't
+// reorder, and sends no neighbours.
 function sortables(root) {
-  root.querySelectorAll(".rows, .sections").forEach((list) => Sortable.get(list)?.destroy());
-  root.querySelectorAll("[data-sortable-tasks]").forEach((rows) => {
-    Sortable.create(rows, {
+  root.querySelectorAll(".rows, .board__cards, .sections").forEach((list) => Sortable.get(list)?.destroy());
+  root.querySelectorAll("[data-sortable-tasks]").forEach((list) => {
+    Sortable.create(list, {
       ...DRAG,
-      group: taskGroup(rows),
-      handle: ".task-row__grip",
+      group: taskGroup(list),
+      sort: !list.hasAttribute("data-no-reorder"),
+      handle: ".task-row__grip, .task-card__grip",
       onEnd: (event) => {
-        const project = event.item.closest("[data-project-id]");
-        const sent = dropped(event, `/t/${event.item.dataset.taskId}/move`, {
-          project: project.dataset.projectId,
-          section: event.to.dataset.section,
-          ...neighbours(event.item, "taskId"),
-        });
-        dropHeld(sent);
+        const to = event.to;
+        const values = JSON.parse(to.dataset.dropValues);
+        if (!to.hasAttribute("data-no-reorder")) Object.assign(values, neighbours(event.item, "taskId"));
+        dropHeld(dropped(event, `/t/${event.item.dataset.taskId}${to.dataset.dropPath}`, values));
       },
     });
   });

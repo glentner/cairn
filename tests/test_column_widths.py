@@ -418,7 +418,7 @@ def test_a_list_reads_the_view_store_once(db, people, fair, browser, monkeypatch
 
 
 def test_every_named_column_has_a_handle_for_every_viewer(db, people, fair, browser):
-    """The task column, Assignee, Due date and each field, not the "+": a separator named by
+    """The task column, Due date, Assignee and each field, not the "+": a separator named by
     its column, reachable by keyboard, with its bounds; for an editor and a viewer alike."""
     for who in ("bo", "cy"):
         sign_in(browser, who)
@@ -432,8 +432,8 @@ def test_every_named_column_has_a_handle_for_every_viewer(db, people, fair, brow
         n, c = fair.notes, fair.cost
         assert found == [
             ("Task name", "288", "1200", "title", "--w-title"),
-            ("Assignee", "80", "480", "assignee", "--w-assignee"),
             ("Due date", "80", "480", "due", "--w-due"),
+            ("Assignee", "80", "480", "assignee", "--w-assignee"),
             ("Notes", "80", "480", f"field:{n}", f"--w-field-{n}"),
             ("Cost", "80", "480", f"field:{c}", f"--w-field-{c}"),
         ], (who, found)

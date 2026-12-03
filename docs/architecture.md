@@ -15,9 +15,10 @@ src/cairn/
 │   ├── activity.py     the activity log: one row per field changed
 │   ├── dependencies.py what a task waits on: one relation read from both ends, the rule
 │   │                   that both tasks are seen and live, and the check that no loop forms
-│   ├── views.py        view settings, per project and person; ordering.py, a list's sort,
-│   │                   grouping.py, its lanes inside each section, and widths.py, each
-│   │                   column's width (the person's, the project's, or its starting width)
+│   ├── views.py        view settings, per project and person (List or Board among them);
+│   │                   ordering.py, a list's sort, grouping.py, its lanes inside each
+│   │                   section, and widths.py, each column's width (the person's, the
+│   │                   project's, or its starting width)
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
 │   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts,
 │   │                   and the palette's marks
@@ -77,7 +78,7 @@ them through the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s
 its own order, which never read the database: an answer nobody settled raises
 `http.Unsettled`. AGENTS.md § Invariants 2 says more.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
-own view of a project's list (its sort, grouping, column widths, folds and open rows,
+own view of a project's list (its sort, grouping, column widths, List or Board, folds and open rows,
 `routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
 
@@ -116,14 +117,31 @@ tasks a person opened is `expanded` in their view of the project (`cairn.db.view
 under them come from one walk (`tasks.beneath`), and `routes/projects.py`'s `branch_steps`
 flattens each branch into open and close steps that the partial draws in one loop, so no depth
 recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back.
+A project's board (`projects/board.html`, while the person's view says Board) draws the same
+context (`list_context`) a second way: a column per section, a card per top-level task
+(`components/task_card.html`), no subtask. A row and a card draw their marks (avatar, due date,
+what the task waits on, its subtasks) with the same macros (`components/task_marks.html`).
+A drag in either is one Sortable setup in `cairn.js`: each list of tasks (the list's rows, the
+board's columns) draws where a drop on it posts and what it sends (`data-drop-path`,
+`data-drop-values`), and whether it keeps an order of its own (`data-no-reorder`, a sorted
+board's column, whose drop names no neighbours and lands last); a refused drop goes back.
+Grouped, a board's columns are the grouping's values across every section: `list_context`
+splits the whole list once with `grouping.splitter(...)(rows, every=True)`, which adds each live
+option of a single select and "No value" though no task holds them (`board_lanes`). A drop
+there posts the column's value to the field's own route (`/t/<id>/fields/<field>`), as the
+pane's edit does; by assignee or owning team (`Group.action` is None) the board only shows.
 A change to a task answers with the page: `routes/tasks.py`'s `redraw` draws the list the page
 shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's task
 (`Cairn-Pane`), by their GET routes' own functions, in `layouts/redraw.html`, and names both
 back. idiomorph merges it into `<main>`, which keeps focus, scroll, the pane and whatever the
-person holds and hasn't sent (a changed field, a `<details>` opened or closed, an open menu or
-picker, and a column's width the page set: a variable on the list, held until a drawn list
-agrees or its save is answered); a region that has moved on since the change was sent keeps what
-it shows. No route chooses what to draw from where the change came from, which page asked, who
+person holds and hasn't sent (a changed field, a `<details>` opened or closed, an open menu, and
+a column's width the page set: a variable on the list, held until a drawn list agrees or its save
+is answered). What a control in use loads for itself, an open picker's choices or a typed
+search's, stays as shown, and once the redraw has settled the control asks again by its own
+request, as opening or typing does (the search's `hx-sync` lets the newest ask show). What is
+in use is read after the answer's own handlers have run, so a search a pick has cleared is
+drawn empty and asks for nothing. A region that has moved on since the change was sent keeps what it shows, and the
+app's dialog closes only when the change came from it. No route chooses what to draw from where the change came from, which page asked, who
 owns the task or "Show completed" (read from the list's URL alone), so what a person sees after
 a change is what a reload would show, every row. Beside a page with no list the pane comes back
 alone; with no pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits

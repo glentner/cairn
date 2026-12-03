@@ -11,6 +11,10 @@
 <rect x="2.5" y="5.25" width="7" height="5" rx="1.4" fill="currentColor"/>
 <path d="M4.2 5.25V3.9a1.8 1.8 0 0 1 3.6 0v1.35" fill="none" stroke="currentColor" stroke-width="1.2"/>
 </svg>View only</span>
+<div class="layout-switch" role="group" aria-label="Show as">
+<button class="layout-switch__btn" type="button" aria-pressed="true" hx-post="/p/9/view" hx-vals='{"layout": "list"}' hx-target="#view" hx-swap="innerHTML">List</button>
+<button class="layout-switch__btn" type="button" aria-pressed="false" hx-post="/p/9/view" hx-vals='{"layout": "board"}' hx-target="#view" hx-swap="innerHTML">Board</button>
+</div>
 <button class="btn btn--small btn--quiet view-sort" type="button" popovertarget="view-9" title="In manual order">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M5 3v10M2.5 10.5L5 13l2.5-2.5M11 13V3M8.5 5.5L11 3l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -119,13 +123,13 @@
 </span>
 </span>
 <span class="list__col">
-<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Assignee, ascending">Assignee</button>
-<span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Assignee column" aria-valuemin="80" aria-valuemax="480" data-col="assignee" data-var="--w-assignee">
+<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Due date, ascending">Due date</button>
+<span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Due date column" aria-valuemin="80" aria-valuemax="480" data-col="due" data-var="--w-due">
 </span>
 </span>
 <span class="list__col">
-<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Due date, ascending">Due date</button>
-<span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Due date column" aria-valuemin="80" aria-valuemax="480" data-col="due" data-var="--w-due">
+<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Assignee, ascending">Assignee</button>
+<span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Assignee column" aria-valuemin="80" aria-valuemax="480" data-col="assignee" data-var="--w-assignee">
 </span>
 </span>
 <span class="list__col list__col--text">
@@ -147,7 +151,7 @@
 </div>
 <section class="section section--loose">
 <div class="section__body" id="body-loose">
-<div class="rows" id="rows-loose" data-section="">
+<div class="rows" id="rows-loose" data-drop-path="/move" data-drop-values='{"project": "9", "section": ""}'>
 <div class="task-branch" id="branch-3" data-task-id="3">
 <div class="task-row" id="task-3" data-task-id="3" hx-get="/t/3" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/3" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">
@@ -165,10 +169,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Tomorrow <span class="faint">09:30</span>
+</span>
 <span class="task-row__assignee">
 <span class="avatar c-lilac" title="Asa Example">AE</span>
-</span>
-<span class="task-row__due"> Tomorrow <span class="faint">09:30</span>
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-3-1">
@@ -202,7 +206,7 @@
 <h2 class="section__title">Program</h2>
 </header>
 <div class="section__body" id="body-1">
-<div class="rows" id="rows-1" data-section="1">
+<div class="rows" id="rows-1" data-drop-path="/move" data-drop-values='{"project": "9", "section": "1"}'>
 <div class="task-branch" id="branch-1" data-task-id="1">
 <div class="task-row" id="task-1" data-task-id="1" hx-get="/t/1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">
@@ -232,10 +236,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due is-overdue">Yesterday</span>
 <span class="task-row__assignee">
 <span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
 </span>
-<span class="task-row__due is-overdue"> Yesterday </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text" id="fv-row-1-1">
 <input class="fval__input" name="value" value="Hall A" placeholder="—" aria-label="Venue" title="Hall A" autocomplete="off" hx-post="/t/1/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
@@ -247,7 +251,7 @@
 <span class="fval__empty">—</span>
 </button>
 </span>
-<div class="pop" popover id="pop-row-1-2" aria-label="Stage" hx-get="/t/1/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+<div class="pop" popover id="pop-row-1-2" aria-label="Stage" hx-get="/t/1/fields/2/pick?where=row" hx-trigger="toggle[newState=='open'], again" hx-target="this" hx-swap="innerHTML">
 </div>
 </span>
 </span>
@@ -276,10 +280,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">
+</span>
 <span class="task-row__assignee">
 <span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
-</span>
-<span class="task-row__due">
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty" id="fv-row-12-1">
@@ -292,7 +296,7 @@
 <span class="fval__empty">—</span>
 </button>
 </span>
-<div class="pop" popover id="pop-row-12-2" aria-label="Stage" hx-get="/t/12/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+<div class="pop" popover id="pop-row-12-2" aria-label="Stage" hx-get="/t/12/fields/2/pick?where=row" hx-trigger="toggle[newState=='open'], again" hx-target="this" hx-swap="innerHTML">
 </div>
 </span>
 </span>
@@ -327,9 +331,9 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Today</span>
 <span class="task-row__assignee">
 </span>
-<span class="task-row__due"> Today </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-2-1">
 <span class="fval__empty">—</span>
@@ -365,9 +369,9 @@
 </span>
 </span>
 <span class="task-row__meta">
-<span class="task-row__assignee">
-</span>
 <span class="task-row__due">
+</span>
+<span class="task-row__assignee">
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-15-1">
@@ -400,7 +404,7 @@
 <h2 class="section__title">Later</h2>
 </header>
 <div class="section__body" id="body-2">
-<div class="rows" id="rows-2" data-section="2">
+<div class="rows" id="rows-2" data-drop-path="/move" data-drop-values='{"project": "9", "section": "2"}'>
 <div class="task-branch" id="branch-4" data-task-id="4">
 <div class="task-row" id="task-4" data-task-id="4" hx-get="/t/4" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/4" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">
@@ -425,10 +429,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Saturday</span>
 <span class="task-row__assignee">
 <span class="avatar c-lilac" title="Asa Example">AE</span>
 </span>
-<span class="task-row__due"> Saturday </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-4-1">
 <span class="fval__empty">—</span>
@@ -465,10 +469,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Jul 1</span>
 <span class="task-row__assignee">
 <span class="avatar c-sage" title="Ivy Example">IE</span>
 </span>
-<span class="task-row__due"> Jul 1 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-5-1">
 <span class="fval__empty">—</span>
@@ -514,10 +518,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Jan 5, 2027</span>
 <span class="task-row__assignee">
 <span class="avatar c-lilac" title="Asa Example">AE</span>
 </span>
-<span class="task-row__due"> Jan 5, 2027 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-6-1">
 <span class="fval__empty">—</span>
@@ -561,9 +565,9 @@
 </span>
 </span>
 <span class="task-row__meta">
-<span class="task-row__assignee">
-</span>
 <span class="task-row__due">
+</span>
+<span class="task-row__assignee">
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-7-1">
@@ -601,9 +605,9 @@
 </span>
 </span>
 <span class="task-row__meta">
-<span class="task-row__assignee">
-</span>
 <span class="task-row__due">
+</span>
+<span class="task-row__assignee">
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-8-1">
@@ -653,10 +657,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">
+</span>
 <span class="task-row__assignee">
 <span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
-</span>
-<span class="task-row__due">
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty" id="fv-row-9-1">
@@ -669,7 +673,7 @@
 <span class="fval__empty">—</span>
 </button>
 </span>
-<div class="pop" popover id="pop-row-9-2" aria-label="Stage" hx-get="/t/9/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+<div class="pop" popover id="pop-row-9-2" aria-label="Stage" hx-get="/t/9/fields/2/pick?where=row" hx-trigger="toggle[newState=='open'], again" hx-target="this" hx-swap="innerHTML">
 </div>
 </span>
 </span>
@@ -710,9 +714,9 @@
 </span>
 </span>
 <span class="task-row__meta">
-<span class="task-row__assignee">
-</span>
 <span class="task-row__due">
+</span>
+<span class="task-row__assignee">
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty" id="fv-row-10-1">
@@ -725,7 +729,7 @@
 <span class="fval__empty">—</span>
 </button>
 </span>
-<div class="pop" popover id="pop-row-10-2" aria-label="Stage" hx-get="/t/10/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+<div class="pop" popover id="pop-row-10-2" aria-label="Stage" hx-get="/t/10/fields/2/pick?where=row" hx-trigger="toggle[newState=='open'], again" hx-target="this" hx-swap="innerHTML">
 </div>
 </span>
 </span>
@@ -754,9 +758,9 @@
 </span>
 </span>
 <span class="task-row__meta">
-<span class="task-row__assignee">
-</span>
 <span class="task-row__due">
+</span>
+<span class="task-row__assignee">
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty" id="fv-row-11-1">
@@ -769,7 +773,7 @@
 <span class="fval__empty">—</span>
 </button>
 </span>
-<div class="pop" popover id="pop-row-11-2" aria-label="Stage" hx-get="/t/11/fields/2/pick?where=row" hx-trigger="toggle[newState=='open']" hx-target="this" hx-swap="innerHTML">
+<div class="pop" popover id="pop-row-11-2" aria-label="Stage" hx-get="/t/11/fields/2/pick?where=row" hx-trigger="toggle[newState=='open'], again" hx-target="this" hx-swap="innerHTML">
 </div>
 </span>
 </span>

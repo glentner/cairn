@@ -3,7 +3,7 @@
    In My Tasks (`mine`) there is no dragging, a subtask names its parent, the project chips the
    viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1. When the
    row is narrow the chips fold to dots, then to the first dot and "+N" (cairn.css).
-   In a project's list, its field `columns` follow the due date, filled from `values`, and
+   In a project's list, its field `columns` follow the assignee, filled from `values`, and
    every row's second element is its lead cell: for a task with live subtasks, the chevron that
    opens or closes them in the viewer's own view (its branch, components/task_branch.html,
    comes back from the expand route), open when `is_open` (set by the branch); otherwise an
@@ -11,16 +11,21 @@
    The task just added (`added`) plays the arrival motion (`is-fresh`). An open task that waits
    on open tasks the viewer sees carries a quiet hourglass after its title (`blockers`, settled
    with the rights), its count in its name only. A milestone carries how many of the blockers
-   the viewer sees are done instead ("3/5", done or not), never the hourglass.
+   the viewer sees are done instead ("3/5", done or not), never the hourglass. Those marks, the
+   subtask count, the avatar and the due date are components/task_marks.html's, which a
+   board's card draws too.
    B19: the grip shows only to the `project`'s editors, only on a top-level task (a subtask
    moves with its parent), and only while the viewer's list is in its manual order
    (`list_sorted` false: a sorted list doesn't drag); the title, checkbox and cells are
    controls only for someone who may change the task's content, and plain text otherwise.
    `.list__task` holds the grip, lead cell, checkbox and name: the task column, which stays
    pinned at the view's left while the list scrolls sideways (cairn.css).
-   `.task-row__meta` holds the assignee, due date and field cells: columns on a wide screen
-   (it is `display: contents` there), and on a phone (B18) one compact line under the title,
-   where the cells read as pills and a tap opens the sheet to edit them. #}
+   `.task-row__meta` holds the due date, assignee and field cells, in that order everywhere:
+   columns on a wide screen (it is `display: contents` there), whose names follow it, and on a
+   phone (B18) one compact line under the title, where the cells read as pills and a tap opens
+   the sheet to edit them. The due date's and the assignee's cells hold nothing when there is
+   nothing to show, so the phone's line leaves them out (`:empty`) and starts with what follows. #}
+{% import "components/task_marks.html" as marks with context %}
 {% set may_task = can_edit(task.id, "task") %}
 {% set in_project = not mine and project is defined and project %}
 {% set may_move = not task.parent_id and in_project and can_edit(project.id, "project") and not list_sorted %}
@@ -53,23 +58,8 @@
     {% else %}
     <span class="task-row__title task-row__title--text">{{ task.title }}</span>
     {% endif %}
-    {% set waits = blockers(task.id) %}
-    {% if task.milestone %}
-    {% if waits.total %}
-    {% set done_of = "%d of %d done" % (waits.done, waits.total) %}
-    <span class="task-row__progress" role="img" aria-label="{{ done_of }}" title="{{ done_of }}">{{ waits.done }}/{{ waits.total }}</span>
-    {% endif %}
-    {% elif waits.open and not task.completed_at %}
-    {% set blocked = "Blocked by %d open task%s" % (waits.open, "" if waits.open == 1 else "s") %}
-    <span class="task-row__blocked" role="img" aria-label="{{ blocked }}" title="{{ blocked }}">
-      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5h6M3 10.5h6M3.5 1.5c0 2.5 2.5 3 2.5 4.5S3.5 8 3.5 10.5M8.5 1.5c0 2.5-2.5 3-2.5 4.5s2.5 2 2.5 4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </span>
-    {% endif %}
-    {% if task.subtask_count %}
-    <span class="task-row__subs" title="Subtasks done">
-      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>{{ task.subtask_done }}/{{ task.subtask_count }}
-    </span>
-    {% endif %}
+    {{ marks.waits(task) }}
+    {{ marks.subtasks(task) }}
     {% if task.attachment_count %}
     <span class="task-row__clip" title="{{ task.attachment_count }} attachment{{ '' if task.attachment_count == 1 else 's' }}">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14.5 9.5l-4.8 4.8a3 3 0 0 1-4.2-4.2l5.3-5.3a2 2 0 0 1 2.8 2.8l-5.2 5.2a1 1 0 0 1-1.4-1.4l4.6-4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{{ task.attachment_count }}
@@ -89,12 +79,10 @@
   </span>
   </span>
   <span class="task-row__meta">
+  {{ marks.due(task) }}
   <span class="task-row__assignee">
-    {% if task.assignee_id %}<span class="avatar {{ task.assignee_colour | colour }}" title="{{ task.assignee_name }}">{{ task.assignee_name | initials }}</span>{% endif %}
-    {% if task.team_id %}<span class="pill task-row__team {{ task.team_colour | colour }}" title="Team: {{ task.team_name }}">{{ task.team_name }}</span>{% endif %}
-  </span>
-  <span class="task-row__due{% if task.due_date | overdue and not task.completed_at %} is-overdue{% endif %}">
-    {{ task.due_date | relative_date }}{% if task.due_time %} <span class="faint">{{ task.due_time }}</span>{% endif %}
+    {{- marks.avatar(task) }}
+    {%- if task.team_id %}<span class="pill task-row__team {{ task.team_colour | colour }}" title="Team: {{ task.team_name }}">{{ task.team_name }}</span>{% endif -%}
   </span>
   {% for field in columns or [] %}
   {% with task_id=task.id, value=values.get(task.id, {}).get(field.id), where="row" %}{% include "components/field_cell.html" %}{% endwith %}

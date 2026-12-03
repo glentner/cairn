@@ -347,6 +347,25 @@ SETUPS = {
     "project-grouped": Setup(
         conference, row="stray", pane="parent", view={"group": "stage", "expanded": ("parent",)}
     ),
+    # The board: the Conference's tasks as cards, a pane open beside it; then sorted, with
+    # "Show completed" on.
+    "board": Setup(conference, row="badges", pane="stray", view={"layout": "board"}),
+    "board-sorted-completed": Setup(
+        lambda w: conference(w) + "?completed=1",
+        row="stray",
+        pane="parent",
+        view={"layout": "board", "sort": "title:asc"},
+    ),
+    # By Stage: a column per option and "No value", a drop setting the value; then sorted.
+    "board-grouped": Setup(
+        conference, row="badges", pane="stray", view={"layout": "board", "group": "stage"}
+    ),
+    "board-grouped-sorted": Setup(
+        conference,
+        row="stray",
+        pane="parent",
+        view={"layout": "board", "group": "stage", "sort": "title:asc"},
+    ),
     "mine": Setup(lambda w: "/", row="child_b", pane="lonely"),
     "mine-completed": Setup(lambda w: "/?completed=1", row="child_b"),
     "team": Setup(lambda w: f"/teams/{w.teams['stewards']}", row="lonely", pane="stray"),
@@ -427,17 +446,29 @@ def tick_and_untick(walk: Walk, where: str, find: Callable[[], Node | None], tas
 @pytest.mark.parametrize("name", SETUPS)
 def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name):
     """Rename and complete or reopen, from a row, the pane and a subtask's line: each answer is
-    the page as fresh loads draw it, with no piece sent out of band; from two places, the same."""
+    the page as fresh loads draw it, with no piece sent out of band; from two places, the same.
+    A board's card changes nothing but its tick, so there the rest comes from the pane."""
     w, setup = teds, SETUPS[name]
     page = arrive(db, browser, w, setup)
     walk = Walk(page, db, client)
     row = w.tasks[setup.row]
     pane = w.tasks[setup.pane] if setup.pane else None
     before = re.findall(r'id="task-(\d+)"', page.load()[1])
+    board = setup.view.get("layout") == "board"
 
     title = row_control(page, row, is_title)
-    assert title is not None, "the walk's row has no title to edit"
-    rename(walk, "rename from a row", title, row, f"Zz {tasks.get(db.read, row)['title']}")
+    if board:
+        assert title is None and row_control(page, row, is_tick), "the card isn't a card"
+        rename(
+            walk,
+            "rename from the pane, beside the board",
+            by_id(page.load()[2], f"detail-title-{pane}"),
+            pane,
+            f"Zz {tasks.get(db.read, pane)['title']}",
+        )
+    else:
+        assert title is not None, "the walk's row has no title to edit"
+        rename(walk, "rename from a row", title, row, f"Zz {tasks.get(db.read, row)['title']}")
     if "sort" in setup.view:
         after = re.findall(r'id="task-(\d+)"', page.load()[1])
         assert after != before, "the rename didn't move the row under the sort"
@@ -473,7 +504,7 @@ def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name)
             find = lambda: pane_control(page, f"subtask-{line}").find(is_tick)  # noqa: E731
             tick_and_untick(walk, "a subtask's line", find, line)
 
-    set_values(walk, w, row, pane)
+    set_values(walk, w, row, pane, board=board)
     add_tasks(walk, w, pane)
     if pane is not None:
         change_the_pane(walk, w, pane)
@@ -484,7 +515,10 @@ def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name)
 def wanted(db, w: SimpleNamespace, setup: Setup) -> set[str]:
     """The changes a setup's page offers, each of which the walk must have made."""
     want = {"rename from a row", "complete from a row"}
-    if "/p/" in setup.url(w):
+    if setup.view.get("layout") == "board":
+        want = {"rename from the pane, beside the board", "complete from a row"}
+        want |= {"move where the list drags", "drop in another column"}
+    elif "/p/" in setup.url(w):
         want |= {"set a value in a row", "toggle a multi select in a row", "add a task"}
         want |= {"add a subtask in the list"} if "expanded" in setup.view else set()
         want |= {"move where the list drags"} if "sort" not in setup.view else set()
@@ -509,12 +543,18 @@ def picked(page: Page, pop: Node, option: int) -> tuple[str, dict[str, str]]:
     return item.attrs["hx-post"], {**pop.vals(), **item.vals()}
 
 
-def set_values(walk: Walk, w: SimpleNamespace, row: int, pane: int | None) -> None:
+def set_values(
+    walk: Walk, w: SimpleNamespace, row: int, pane: int | None, *, board: bool = False
+) -> None:
     """A Venue typed and a Tags option toggled, in the row's cells where the list has columns
-    and in the pane; then the pane's task from its row, the same value: the same answer."""
+    and in the pane; then the pane's task from its row, the same value: the same answer. A
+    board's card only shows its values."""
     page, venue, tags = walk.page, w.fields["venue"], w.fields["tags"]
     loud = fields.options(walk.db.read, tags)[0]["id"]
     cell = row_control(page, row, lambda n: n.attrs.get("id") == f"fv-row-{row}-{venue}")
+    if board:
+        assert cell is None or cell.find(is_input) is None, "a card offers a cell to edit"
+        cell = None
     if cell is not None:
         node = inside(cell, is_input, "venue input")
         walk.change(
@@ -532,7 +572,7 @@ def set_values(walk: Walk, w: SimpleNamespace, row: int, pane: int | None) -> No
         "set a value in the pane", node.attrs["hx-post"], {**node.vals(), "value": "Hall Y"}, pane
     )
     own = row_control(page, pane, lambda n: n.attrs.get("id") == f"fv-row-{pane}-{venue}")
-    if own is not None:
+    if own is not None and not board:
         node = inside(own, is_input, "venue input")
         walk.change(
             "set it again in its row",
@@ -583,18 +623,26 @@ def add_tasks(walk: Walk, w: SimpleNamespace, pane: int | None) -> None:
     rows = view.find(lambda n: "data-sortable-tasks" in n.attrs and len(items(n)) > 1)
     if rows is not None:
         moved, *rest = items(rows)
-        project = rows
-        while "data-project-id" not in project.attrs:
-            project = project.parent
-        body = {
-            **rows.vals(),
-            "project": project.attrs["data-project-id"],
-            "section": rows.attrs.get("data-section", ""),
-            "above": rest[-1].attrs["data-task-id"],
-            "below": "",
-        }
-        task = int(moved.attrs["data-task-id"])
-        walk.change("move where the list drags", f"/t/{task}/move", body, task)
+        dropped_on(walk, "move where the list drags", moved, rows, rest[-1])
+    view = Tree(page.load()[1]).root
+    lists = [n for n in view.walk() if "data-sortable-tasks" in n.attrs]
+    there = next((n for n in lists[1:] if "data-drop-path" in n.attrs), None)
+    there = there if there is not None and classed("board__cards")(there) else None
+    if there is not None and items(lists[0]):
+        dropped_on(walk, "drop in another column", items(lists[0])[0], there, None)
+
+
+def dropped_on(walk: Walk, what: str, item: Node, target: Node, above: Node | None) -> None:
+    """A drop of `item` into the drag list `target` under `above` (None: at its top), posted
+    as cairn.js posts it, from what the list draws: its path and values, and the neighbours
+    unless the list keeps no order of its own (`data-no-reorder`)."""
+    task = int(item.attrs["data-task-id"])
+    body = {**target.vals(), **json.loads(target.attrs["data-drop-values"])}
+    if "data-no-reorder" not in target.attrs:
+        body |= {"above": above.attrs["data-task-id"] if above else "", "below": ""}
+        if above is None and items(target):
+            body["below"] = items(target)[0].attrs["data-task-id"]
+    walk.change(what, f"/t/{task}{target.attrs['data-drop-path']}", body, task)
 
 
 def items(rows: Node) -> list[Node]:
@@ -771,15 +819,16 @@ def test_a_list_url_no_page_draws_is_an_error(client, browser, db, teds):
 # The redraw's cost --------------------------------------------------------------------------------
 
 # Who ticks on each page: one who can, of the rows `more_rows` makes there.
-TICKERS = {"project": "ted", "team": "asa", "mine": "oz", "person": "oz"}
+TICKERS = {"project": "ted", "board": "ted", "team": "asa", "mine": "oz", "person": "oz"}
 
 
 def grow(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
-    """Rows `start` to `stop` of a page; a project's list also gains open parents, each with
-    two subtask rows that wait on other tasks, the first a milestone, and lanes (it is grouped
-    by Venue, which `more_rows` sets per row)."""
+    """Rows `start` to `stop` of a page; a project's list, and its board, also gain open
+    parents, each with two subtask rows that wait on other tasks, the first a milestone (the
+    board draws the parents alone), and lanes (it is grouped by Venue, which `more_rows` sets
+    per row)."""
     more_rows(db, w, page, start, stop)
-    if page != "project":
+    if page not in ("project", "board"):
         return
     owen, ted = w.people["owen"].id, w.people["ted"].id
     rows = w.extra["rows"]
