@@ -122,7 +122,7 @@ def current(
     own = "sort" in view.own
     sort = resolve(view.values.get("sort"), columns)
     if sort is None and own:
-        sort = resolve(views.default(conn, project_id, "sort"), columns)
+        sort = resolve(view.defaults.get("sort"), columns)
     return sort or Sort.MANUAL, own
 
 

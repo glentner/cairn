@@ -103,10 +103,13 @@ def test_the_list_sets_its_grid_from_the_widths(client, browser, db, ada):
     fair = make_project(db, ada, "Fair")
     field(db, ada, fair, "Notes", "text")
     field(db, ada, fair, "Status", "single_select", ["Booked", LONG])
+    notes, status = (f.id for f in fields.columns(db.read, fair))
     sign_in(browser, "ada")
     page = browser.get(f"/p/{fair}").text
-    assert "--field-cols: 152px 172px;" in page
-    assert "--fields-w: 340px" in page  # the columns and their gaps
+    assert f"--w-field-{notes}: 152px; --w-field-{status}: 172px;" in page
+    assert f"--field-cols: var(--w-field-{notes}) var(--w-field-{status});" in page
+    # the columns and their gaps, so a width the page changes moves the list's floor too
+    assert f"--fields-w: calc(var(--w-field-{notes}) + var(--w-field-{status}) + 16px)" in page
 
 
 def test_a_picked_cell_is_named_by_its_value(client, browser, db, ada):
@@ -132,5 +135,5 @@ def test_every_grid_names_the_task_columns_end():
     over every column."""
     css = (Path(__file__).parents[1] / "src/cairn/web/static/css/cairn.css").read_text()
     grids = re.findall(r"--cols:([^;]*);", css)
-    assert len(grids) >= 5
+    assert len(grids) >= 3  # every list's, a project's list's lines', My Tasks' narrow one
     assert all("[task-end]" in grid for grid in grids), grids
