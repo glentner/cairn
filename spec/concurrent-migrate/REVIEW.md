@@ -52,3 +52,27 @@ moves the app's ownership of it (`create_app`, the `db` dependency, `app.state.d
 high-blast-radius file. F3 is narrowed: `open_and_migrate` keeps taking an unopened `Database`
 and raises at once, naming the rule, if it is already open; every caller's path is exercised by a
 test, so an open-first edit fails the suite. The `ast` import rule stands.
+
+## Cycle 2: foreman, at d3c34a9 (2026-12-03)
+
+The fix merged `main` at 53e6290 (3f966d6), then built R1 under the amended ruling (d3c34a9).
+
+- **F2:** `_turn` opens the lock with `os.open(…, O_RDONLY | O_CREAT, 0o644)` and closes it in a
+  `finally`. A new test leaves the lock file at 0444, holds it, and shows a real `cairn init`
+  waits and then migrates once; red on 958c886 (`PermissionError`).
+- **F3, as amended:** `open_and_migrate` refuses a database already open (`Database.is_open`,
+  three lines); every caller's path runs in the suite, and the reviewer's `restore-with` and
+  `fixtures-with` mutants now fail on the refusal. The source rule is a parse-tree check that
+  nothing outside `db/migrate.py` imports `migrate` or its module under any name; it kills
+  `restore-alias-bypass`.
+- **F1:** each wave asserts exactly one waiting line per waiter; an in-process test asserts none
+  when the lock was free. `log-twice` and `log-always` are killed.
+- **Docs:** `docs/deploy.md` says a service stopped while waiting stops once its turn ends;
+  `AGENTS.md` § 3 names the refusal, the read-only lock and the import rule.
+- **Mutants:** 10 of 10 killed. **Gate:** ruff clean; pytest 5,235 cases, 0 failures; the smoke
+  alone under the lock, 22 of 22. The six new tests cost 3.5 s; the suite's wall time is the
+  same as `main`'s within noise.
+
+Production code under `src/`: +58 net against `main`.
+
+**Verdict: approved.**
