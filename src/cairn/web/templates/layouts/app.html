@@ -24,7 +24,7 @@
     </button>
   </header>
   {% include "components/sidebar.html" %}
-  <div class="scrim" data-close-drawer aria-hidden="true"></div>
+  <button class="scrim" type="button" tabindex="-1" aria-hidden="true" data-close-drawer></button>
   <main class="main" id="main">
     <section class="view" id="view">
       {% block main %}{% endblock %}
