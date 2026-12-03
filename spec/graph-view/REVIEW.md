@@ -143,3 +143,52 @@ room off.
 
 **Gate:** ruff check and format clean; pytest exit 0 (no failures, 1 skipped); step 26 alone in
 Chromium and in WebKit; full smoke alone under the lock, 26 of 26 (step 26 with 15 checks).
+
+## Cycle 3: blind, at 3db6b6f (2026-12-03)
+
+A fresh reviewer worked from the GOAL (with R11), the rubric, the mutation guide and the diff
+against 906c9c0. Gate: ruff; pytest exit 0 (1 skipped); the smoke alone under the lock, 26 of 26.
+It re-measured R11 with its own path parser on the repo's plans, the bench, a realistic
+well-dated plan of 34 tasks ("plan A": chains and fan-ins into three milestones, every blocker
+due before what it blocks) and 200 random plans like it; it drove the drag threshold in Chromium
+and WebKit at 8 and 64 px a day, measured stability under one-day moves and one added
+dependency, and planted 19 mutants (15 killed). Evidence is in `.local/review2/`.
+
+| ID | Grade | Where | Finding |
+|---|---|---|---|
+| F-1 | MEDIUM, CONFIRMED | `timeline._tracks`, `_order` | R11's bound fails on the common case: plan A draws 34 crossings against first-fit's 24, and 15 of 200 random realistic plans cross more. The test's fixtures and the bench pass, so the gate holds only on friendly inputs. |
+| F-2 | LOW, coverage | `routes/projects.py` `graph_mark` | Mutant W12 (drop `completed_at is None`) survives: no test draws a done task with an open blocker. |
+| F-3 | LOW, PLAUSIBLE | `timeline._route` | Arrows into and out of the tray anchor at the tray node's right end, which R11's wording doesn't allow for. |
+| D-1 | design | `graph.html`, `graph_mark` | The blocked-or-count choice is made twice: in `graph_mark` and in the template's accessible name. |
+| L1 | MEDIUM | the anchor rule | On plan A, 31 of 41 arrows end left of where they start: titles are 6 to 16 days wide and links 4 to 6, so a link leaves at the title's end, drops, runs back under its own title and enters. 7 of 41 are straight. |
+| L2 | MEDIUM | `_order` | F-1 as drawn: Design's chain climbs from bottom left to top right. |
+| L3 | MEDIUM | `corridor` | 13 arrows on plan A run over 40 px past both ends (worst 292 px, down the tray column across two lanes). |
+| L4 | LOW–MEDIUM | `SLOTS` | Unrelated arrows share runs: 8 pairs on plan A (3 under first-fit), 189 on the bench. |
+| L5 | OK | late arrows | Red, dashed, on their own tracks and clear of dates in both themes. |
+| L6 | MEDIUM, CONFIRMED | `cairn.js` initial scroll | The graph always opens scrolled to put today a third in, even when today is in view at 0, cutting the tray and lane names (73 px at 1440 and 129 px at 1024 on the dense plan); on long plans nothing keeps lane names in view. |
+| L7 | LOW | the today line | Runs through titles and dates; still legible. |
+| S-1 | MEDIUM, legibility | `_order` over all lanes | A small change re-sorts rows anywhere: on the bench, one added dependency moves 112 unrelated nodes (p50). R7 holds; the look is "at random". |
+
+F1 (the click threshold) and its WebKit companion hold at both scales in both engines, each
+guarded by step 26. R1–R10 hold. Bench: graph load 18.6 ms / 343 KB p50 against the list's
+43.9 ms / 800 KB; layout alone 4.6 ms.
+
+## Foreman ruling (2026-12-03)
+
+Changes requested. The wiring is the second finding of its class (cycle 1's L1–L3, now L1–L4,
+F-1 and S-1), so it is not patched again: the layout steps back to a construction that is clean
+by design, chosen from a short spike that draws candidates side by side on plan A, the dense
+plan and the bench, with the numbers above, before the next build. The rule the spike starts
+from: a well-dated link should never run leftward, so its wire is x-monotone by construction.
+
+Fixed in the same remediation, whatever the spike picks:
+
+- **F-1:** R11's bound is met by construction on every input (the layout is never worse than
+  first-fit by date), with plan A and the reviewer's random plans in the test.
+- **F-2:** a test with a done task and an open blocker, Show completed on. W12 killed.
+- **F-3:** R11's wording gains the tray: a tray node is entered and left at its right end.
+- **D-1:** the template reads the mark `graph_mark` chose.
+- **L6:** the graph opens at the left edge when today is in view there, else with today a third
+  in; long plans keep each lane's name in view.
+- **S-1:** a change in one lane reorders no other lane's rows except through its own links.
+- L5 and L7 stand.
