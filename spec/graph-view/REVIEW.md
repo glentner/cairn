@@ -192,3 +192,13 @@ Fixed in the same remediation, whatever the spike picks:
   in; long plans keep each lane's name in view.
 - **S-1:** a change in one lane reorders no other lane's rows except through its own links.
 - L5 and L7 stand.
+
+**The spike (2026-12-03).** Six constructions drawn and measured side by side (report and shots in
+`.local/graph-view/spike/`). Taken: "trackfall" (C4). On plan A it draws 18 crossings against
+first-fit's 24 and the wired layout's 34, 33 of 41 well-dated arrows run left to right (7 before),
+14 wires double back (68), and one added dependency moves at most 6 other nodes (13). It is
+taller (896 → 1456 px on plan A). The GOAL's R11 is amended and a Clarification records the
+construction. Build R2 implements it from the spike's spec, with the fixes above, and:
+- the crossing count is a sweep line, so the guard's second layout keeps the bench's layout cost
+  near today's; the bench reports it beside the list for the maintainer's timing call;
+- a milestone's dotted rule starts below its own row, so no wire runs along it.

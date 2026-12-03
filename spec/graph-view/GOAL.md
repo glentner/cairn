@@ -127,13 +127,17 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   dependency, drag a node to another day and see the date hold after a reload with a line in the
   task's history, open a node in the pane, and see the note at 375 px, with no console error.
 - **R11** — Each lane's rows SHALL be chosen so the dependency arrows read cleanly, as the
-  Clarification "Clean wiring" settles: a chain of tasks whose dates allow SHALL sit on one row;
-  rows SHALL be ordered to reduce arrow crossings; an arrow SHALL leave a node at its title's end,
-  enter the waiting node at its glyph, and pass through no node it does not join; a late arrow
-  SHALL keep clear of any date it passes. A node's x SHALL stay its due date, lanes their order,
-  and R2's no-overlap SHALL hold. A test SHALL count crossings and straight chain links on fixed
-  fixtures and on the R8 bench's workload, and the layout SHALL draw no more crossings than
-  first-fit by date on any of them.
+  Clarifications "Clean wiring" and "The wiring's construction" settle: a chain of tasks SHALL
+  step down its lane left to right, a task waiting on several sitting below them; rows SHALL be
+  chosen from the lane's own links, so a change in one lane moves no other lane's rows except
+  through its own links. An arrow SHALL leave a dated node at its glyph (at its title's end when
+  the link runs straight along one row) and enter a dated node at its glyph from the left; a
+  tray node SHALL be left and entered at its right end. No arrow SHALL pass through a node it does
+  not join, and a late arrow SHALL keep clear of any date it passes. A node's x SHALL stay its due
+  date, lanes their order, and R2's no-overlap SHALL hold. A test SHALL count crossings, straight
+  links and the share of well-dated arrows that never run leftward on fixed fixtures, a realistic
+  well-dated plan, random plans like it, and the R8 bench's workload, and the layout SHALL draw
+  no more crossings than first-fit rows under the same routing on any input.
 
 ## Non-goals (no-gos)
 
@@ -316,6 +320,17 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   Rows packed first-fit by date alone don't do that. R11 states it, and review 1's legibility
   findings (L1, L2, L3, L5) are fixed under it. Drawing a link by hand is not in this cycle and
   not hurried: `issues/graph-link-draw.md` stays a later, unscheduled seed. (resolved 2026-12-03)
+- **The wiring's construction (2026-12-03, foreman's ruling at review 2):** the first wired
+  layout (rows by dependency, ordered over all lanes; arrows from the title's end) measured worse
+  than first-fit on a realistic well-dated plan and read like a circuit board: titles are wider
+  than most links are long, so arrows from the title's end double back. A spike drew six
+  constructions side by side; the one taken ("trackfall") anchors arrows at the glyph, the date,
+  so a well-dated arrow runs left to right; rows are placed per lane so chains step down and a
+  task waiting on several sits below them, with each link reserved as an L where it can be; runs
+  sharing an end bundle like a harness; a first-fit layout under the same routing is kept instead
+  wherever it crosses less. It draws taller (a realistic 34-task plan grows from 896 to 1456 px).
+  R11 is amended to say so; its anchor, tray and bound wording change, and its test gains the
+  realistic and random plans. (resolved 2026-12-03)
 
 ## Related materials
 
