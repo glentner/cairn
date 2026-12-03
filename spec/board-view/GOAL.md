@@ -90,6 +90,8 @@ need `ASSIGN`; a field's value needs `TASK` on the task.
   that column. A card SHALL offer no drag to a person who may not set the board's value on its
   task, and no column SHALL take a drop the person may not make. IF such a change is sent anyway,
   THEN Cairn SHALL refuse it with 403 naming the rule, as the list's edit does, and change nothing.
+  On a board by assignee or by owning team, no card SHALL offer a drag in this cycle: its
+  columns and cards are read-only, and the value changes in the pane or sheet (Q-R8).
 - **R6** — WHILE the view's sort is manual and the columns are sections, a person who may reorder
   the project's tasks SHALL be able to drag a card within its column, or to a place in another
   column, and the new order and section SHALL hold after a reload and match the list's. WHILE the
@@ -107,6 +109,7 @@ need `ASSIGN`; a field's value needs `TASK` on the task.
 - **R8** — Rendering the board SHALL ask the editing rule, and spend SQLite statements, no more
   than rendering the list for the same project, view and person, by the measure
   `rights-before-render` sets: the same number of statements for a board of 20 cards and of 200.
+  A board by assignee or owning team asks no `ASSIGN` question (Q-R8).
 - **R9** — At phone width (375 px), the board SHALL behave as Q4 settles; the page SHALL NOT
   scroll sideways outside the board's columns, and the switch, each column header and each card
   SHALL be a target at least 44 px tall.
@@ -115,8 +118,8 @@ need `ASSIGN`; a field's value needs `TASK` on the task.
   the read-only pane or sheet. The switch SHALL still let them pick their own view.
 - **R11** — The browser smoke SHALL switch a project to Board and back, drag a card to another
   column on a sectioned board and on a board by a single-select and see the value hold after a
-  reload, and open a card in the pane, at desktop width and (opening a card only, per Q4) at
-  375 px, with no console error.
+  reload, see no drag on a board by assignee, and open a card in the pane, at desktop width and
+  (opening a card only, per Q4) at 375 px, with no console error.
 
 ## Non-goals (no-gos)
 
@@ -133,6 +136,8 @@ need `ASSIGN`; a field's value needs `TASK` on the task.
 - **`/api/v1` and the MCP.** The view setting isn't read or written there (as `list-sort`'s
   non-goal says of view settings), and `list_tasks` keeps its order and grouping.
 - **A board for My Tasks or a team's page.** Only a project's page has the switch.
+- **Drag on a board by assignee or owning team** (Q-R8): the seed
+  [`issues/board-assign-drag.md`](../../issues/board-assign-drag.md).
 - **Keyboard moves between columns.** A card is reachable and opens by keyboard; its value
   changes from the keyboard in the pane, as today.
 - **The graph view.** It follows this cycle, as its own seed on the roadmap.
@@ -221,6 +226,17 @@ need `ASSIGN`; a field's value needs `TASK` on the task.
   them: no adding on the board (seed `issues/board-add.md`, filed in this branch), no editing on
   the card beyond the tick, no `/api/v1` or MCP change, no board for My Tasks or a team's page,
   no keyboard moves between columns. (resolved 2026-12-03)
+- **Q-R8 — Drag on a board by assignee or owning team (2026-12-03, foreman's ruling at PLAN
+  sign-off):** option (C). No drag on a board by assignee or owning team in this cycle: its
+  columns and cards draw read-only, and the value changes in the pane or sheet. A board by a
+  single-select, person or team field keeps its drag (P3). Settling `ASSIGN` per card would cost
+  about two statements a card (`can_edit_many` answers only `TASK` in one), failing R8; making it
+  one statement means changing the rights module, a high-blast-radius path, the day before the
+  first release, and this cycle bounds its complexity instead. R5, R8 and R11 are amended to say
+  so. Option (A), a one-statement `ASSIGN`/`RESTORE` answer in `can_edit_many` pinned against the
+  per-target answer, is the seed [`issues/board-assign-drag.md`](../../issues/board-assign-drag.md);
+  option (B), the grip drawn from the project-editor answer, was not taken (it bends § 2).
+  (resolved 2026-12-03)
 - **Cut order (2026-12-03, foreman's ruling at GOAL sign-off):** accepted. The phases put the
   boundary at it: the first phases deliver a complete sectioned board with drag between sections,
   shippable alone; the board by a grouping's values is the last phase, with

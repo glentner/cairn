@@ -46,6 +46,4 @@ person who may add tasks to the project and, in a value's column, may set the va
   section); whether "No value" has an add row.
 - Builds on: `components/section.html`'s add row and the lane's pre-filled value; `cairn.js`'s
   quick-add.
-- Its `ROADMAP.md` entry is the foreman's to add (the board-view planner writes only under
-  `spec/board-view/` and `issues/`).
 - Found by: the board-view shaping, 2026-12-03.

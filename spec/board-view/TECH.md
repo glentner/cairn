@@ -55,7 +55,7 @@ phases:
   parallel: false
   hammerable: true
   hill: uphill
-  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f issues/board-add.md && grep -q ''issues/board-add.md'' ROADMAP.md && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_redraw.py tests/test_group_view.py tests/test_row_rights.py tests/test_row_html.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke'
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f issues/board-add.md && test -f issues/board-assign-drag.md && grep -q ''issues/board-add.md'' ROADMAP.md && grep -q ''issues/board-assign-drag.md'' ROADMAP.md && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_redraw.py tests/test_group_view.py tests/test_row_rights.py tests/test_row_html.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke'
 review:
   last_reviewed_commit: ''
   verdict: none
@@ -213,6 +213,13 @@ the list's drag posts. With P1, a complete sectioned board: the cut line falls a
 - [ ] The card's grip, drawn only where `can_edit(project.id, "project")`; hidden below 720 px;
       a 44 px ring on coarse pointers and `touch-action: none`.
 - [ ] `routes/tasks.py` `move_task`: no neighbour named → `tasks.move_to_end`.
+- [ ] A refused drop snaps back (sign-off amendment 2): the shared `onEnd` keeps `event.from`
+      and `event.oldIndex`, and when the drop's request fails (a 403 from a stale page, or any
+      error answer) puts the item back there; the same code for the list's rows and the board's
+      cards. Test: in `tests/browser/board.py`, load the board as an editor, take the editing
+      right away on the server (or post as a person whose right is gone), drag a card to another
+      column, see the 403 and the card back in its column at its index, with no console error
+      other than the expected refused request; the same for a row in the list.
 - [ ] Tests: `tests/test_board_view.py` (manual: within and across columns, order holds after a
       reload and matches the list; sorted: a cross-section drop lands last in the dragged order;
       a non-editor's cards carry no grip; a forced move 403s naming the rule and changes
@@ -245,20 +252,19 @@ last item) and P1–P2 ship.
 
 - [ ] `src/cairn/db/grouping.py`: `split(rows, *, every=False)`; `every=True` seeds every live
       single-select option and the "No value" lane from the options `_option` already read;
-      `Group.action` (`None` / `"assign"` / `"task"`). The API's call is unchanged.
+      `Group.action` (`"project"` for none, `"task"` for a field, `None` for assignee and owning
+      team). The API's call is unchanged.
 - [ ] `list_context`: `board_lanes = split(flat_rows, every=True)` on a grouped board.
-- [ ] A board by assignee or owning team, as Q-R8 is ruled at sign-off (PLAN § 5):
-      (A) `src/cairn/db/editing.py` `can_edit_many` answers `ASSIGN` and `RESTORE` with one set
-      query shaped like `_EDITABLE_TASKS`, pinned by a test against `_answer` for every person,
-      task and action in the fixtures; `project_page` settles `assign=[card ids]`; the deviation
-      row in PLAN § 3; the high-blast-radius gate named in the report. (B) the grip from the
-      project's `project` answer. (C) no drag on those boards (no grip drawn), the pane sets
-      them. The template's grip and the handler's settle read the same `Group.action`.
+- [ ] A board by assignee or owning team (Q-R8, ruled (C)): its columns and cards draw
+      read-only, with no grip and no `data-drop-path`; `project_page` settles nothing new. Do not
+      touch `src/cairn/db/editing.py` (the seed `issues/board-assign-drag.md` holds that work).
 - [ ] `board.html`: value columns from `board_lanes` (headers `lane_value.html` with counts), each
-      `data-no-reorder`, `data-drop-path` (`` for assignee and team, `/fields/{fid}` for a field),
-      `data-drop-values` (`assignee_id`, `team_id` or `value`; for "No value" the key present
-      with an empty value, never an empty body); no `data-drop-path`, so no drop, on a column
-      whose lane isn't settable; stable ids `board-{key}-{value id|none}`; the grip from `can_edit(card.id, grouping.action)`; the
+      `data-no-reorder`; on a field board `data-drop-path` (`/fields/{fid}`) and
+      `data-drop-values` (`{"value": id}`; for "No value" `{"value": ""}`, the key present with
+      an empty value, never an empty body); no `data-drop-path`, so no drop, on a column whose
+      lane isn't settable or on a board by assignee or owning team; stable ids
+      `board-{key}-{value id|none}`; the grip from `can_edit(card.id, "task")` on a field board
+      and none by assignee or owning team; the
       card leaves out the board's own field. Under manual the column draws the list's order and
       offers no within-column drag (Q5).
 - [ ] `cairn.js`: a board column takes a drop only if it draws `data-drop-path` (`group.put`);
@@ -266,22 +272,24 @@ last item) and P1–P2 ship.
       assertion still holds.
 - [ ] Tests: `tests/test_board_view.py` (grouped column order with "No value" last; Q6's empty
       live options and an archived option only while it holds a card; people and teams only when
-      present; a drop per kind (single-select, person field, team field, assignee, owning team,
-      "No value", each read back from the database) sets the value and writes the same activity
-      row as the pane's edit on a twin task, never changing section or position; the oracle's
-      value columns and orders; grips per the right; a forced drop 403s; a
+      present; a drop per field kind (single-select, person field, team field, and "No value"
+      for each, read back from the database) sets the value and writes the same activity row as
+      the pane's edit on a twin task, never changing section or position; the oracle's value
+      columns and orders; grips per the right; a board by assignee and one by owning team draw
+      no grip and no drop target, and ask no `assign` question; a forced drop 403s; a
       grouping that stops being groupable falls back as the list does); `tests/test_redraw.py`
       two grouped board setups (manual and sorted) with the drop change;
-      `tests/test_group_view.py:651` parametrized by layout (board ≤ list, plus the one `assign`
-      statement on an assignee or team board if ruled); `PAGES["board"]` grouped by Stage;
+      `tests/test_group_view.py:651` parametrized by layout (board ≤ list for every grouping,
+      assignee and owning team included); `PAGES["board"]` grouped by Stage;
       golden `project-board-stage.tom`.
 - [ ] Browser `board.py`: group by Stage, drag a card into an **empty** option's column (watching
       for the `/t/\d+/fields/\d+` post, its 200, and one POST per drop), reload, the card is there
-      and its pane shows the value; shots `board-stage-{desk,phone}-{light,dark}.png`.
+      and its pane shows the value; group by Assignee: no card shows a grip; shots
+      `board-stage-{desk,phone}-{light,dark}.png`.
 - [ ] Deferral ledger: walk every phase body above for "deferred", "follow-up", "known
       limitation" and "seed", and confirm each has an `issues/` file and a `ROADMAP.md` entry:
-      at least `issues/board-add.md` (filed at the GOAL rulings; its `ROADMAP.md` entry is added
-      here if the foreman hasn't already) — the gate checks both. If this phase is cut, write
+      at least `issues/board-add.md` and `issues/board-assign-drag.md`, both filed with their
+      `ROADMAP.md` entries at the plan sign-off — the gate checks all four. If this phase is cut, write
       `issues/board-value-columns.md` from the ISSUE template (this phase's checklist as its
       draft criteria) and its `ROADMAP.md` entry instead, and mark P3 blocked for the foreman.
 - [ ] Human check: the Stage board's screenshots read at a glance (many options, an empty "Done"

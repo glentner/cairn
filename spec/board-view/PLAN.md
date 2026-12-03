@@ -1,6 +1,6 @@
 # PLAN — A board view of a project, beside the list
 
-> **Status:** Draft for review · **Last updated:** 2026-12-03
+> **Status:** Signed off 2026-12-03 (foreman), with the amendments in § 5 · **Last updated:** 2026-12-03
 > **Authoritative technical design.** The *how*. Vision/contract is [`GOAL.md`](GOAL.md);
 > the phased executable roadmap is [`TECH.md`](TECH.md). Backing detail is in
 > [`research/`](research/). Every design element traces to a GOAL R-ID.
@@ -54,10 +54,9 @@ columns by a grouping's values, which is the cut line if the build day runs out.
   Context keys: `board` (bool), `layout_own`, `flat_rows`, `board_lanes`. Never `layout` (the
   base template's name in `http.page`), never `columns` (the field columns), never a bare `rows`
   (`section.html`'s loop variable).
-- `project_page` takes `flat_rows` from the context instead of rebuilding it, and settles as
-  today. On a board by assignee or owning team it settles `assign` for the cards, as Q-R8 is
-  ruled (§ 5): the template's grip and the handler's settle both read `Group.action`, so the
-  ask and the answer can't drift apart and `http.Unsettled` can't fire.
+- `project_page` takes `flat_rows` from the context instead of rebuilding it, and settles
+  exactly as today: every board asks only what the list already settles. A board by assignee or
+  owning team draws no grip, so it asks no `ASSIGN` (Q-R8 (C), § 5).
 - `src/cairn/db/grouping.py` `splitter` returns a function `split(rows, *, every=False)`. With
   `every=True` it seeds, before bucketing, every live option of a single-select (from the
   options `_option` already read, passed out through `_placer`) and the "No value" lane, so those
@@ -94,20 +93,19 @@ columns by a grouping's values, which is the cut line if the build day runs out.
 
 ### Drag (R5, R6)
 
-- **Who may drag a card** is one rule the board's key gives: the project's `project` answer on a
-  sectioned board; the task's `task` answer by a field; by assignee or owning team, as Q-R8 is
-  ruled (§ 5; its `assign` answer under the recommended (A)). `grouping.Group` gains `action`
-  (`None` for "none", `"assign"` for assignee and team,
-  `"task"` for a field) so the template asks `can_edit(project.id, "project")` or
-  `can_edit(card.id, grouping.action)`. A card with no right draws no grip (R5, R10).
+- **Who may drag a card** is one rule the board's key gives, `grouping.Group.action`:
+  `"project"` for "none" (a sectioned board: the project's `project` answer, already settled),
+  `"task"` for a field (the task's `task` answer, already settled), and `None` for assignee and
+  owning team, which draw no grip and no drop target in this cycle (Q-R8 (C); the seed
+  `issues/board-assign-drag.md`). A card with no right draws no grip (R5, R10).
 - **Where a drop goes** is drawn by the server on each drop list, and the client posts it:
   - `data-drop-path`: `/move` on a section column (and on the list's sections, which today hard-
-    code it in JS), `` (empty) for assignee and team, `/fields/{fid}` for a field;
-  - `data-drop-values`: `{"project", "section"}` for a section; `{"assignee_id": id}`,
-    `{"team_id": id}` or `{"value": id}` for a value. For "No value" the key is **present with
-    an empty value** (`{"assignee_id": ""}`, `{"team_id": ""}`, `{"value": ""}`):
-    `require_changes` and `tasks.clean` act only on keys that are sent, so an empty body would
-    ask no right, store nothing and answer 200 (review finding 2);
+    code it in JS), `/fields/{fid}` on a field board's columns; none on a board by assignee or
+    owning team (Q-R8 (C); the seed would draw `` with `assignee_id` or `team_id`);
+  - `data-drop-values`: `{"project", "section"}` for a section; `{"value": id}` for a field's
+    value. For "No value" the key is **present with an empty value** (`{"value": ""}`): the
+    routes act only on keys that are sent (`require_changes`, `tasks.clean`), so an empty body
+    would ask no right, store nothing and answer 200 (review finding 2);
   - `data-no-reorder` where the list keeps no manual order: every value column, and every
     section column while the view is sorted. (Not `data-sorted`, which already means "the list
     is sorted" in CSS and tests.)
@@ -127,9 +125,12 @@ columns by a grouping's values, which is the cut line if the build day runs out.
   dropped in another section's column under a sort takes the end of its dragged order". The list
   always names a neighbour except into an empty section, where both give the same place.
 - Rights, logging and the redraw come from the routes: `/t/{id}/move` (PROJECT, `position`
-  row), `POST /t/{id}` (ASSIGN through `require_changes`, `assignee_id`/`team_id` rows),
-  `POST /t/{id}/fields/{fid}` (TASK, `field:<id>` row); each refuses with 403 naming the rule and
-  answers with `redraw`.
+  row) and `POST /t/{id}/fields/{fid}` (TASK, `field:<id>` row); each refuses with 403 naming
+  the rule and answers with `redraw`.
+- **A refused drop snaps back** (sign-off amendment 2). The shared `onEnd` keeps where the item
+  came from (`event.from`, `event.oldIndex`) and, when the drop's request fails (a 403 from a
+  stale page, or any error answer), puts the card or row back there. One construction for the
+  list's rows and the board's cards.
 
 ### Phone and the page (R4, R9)
 
@@ -152,8 +153,7 @@ columns by a grouping's values, which is the cut line if the build day runs out.
 - **Adds:** one view setting, `layout`, and one idea: a drop list says where its drop goes
   (`data-drop-path`, `data-drop-values`, `data-no-reorder`).
 - **Cost:** about 60 lines of Python, 150 of templates, 80 of CSS and 20 of JS changed, ~310 in
-  all (research 01, 02), tests, goldens and spec apart; about 15 more in `editing.py` if Q-R8 is
-  ruled (A).
+  all (research 01, 02), tests, goldens and spec apart.
 - **Case analyses:** `list.html` branches once on `board`, which is the setting itself. The drop
   handler doesn't grow a board case: the target is data the server draws. `field_value.html`
   takes a flag instead of a new `where`. The value board reuses `splitter`'s case analysis on the
@@ -169,10 +169,10 @@ columns by a grouping's values, which is the cut line if the build day runs out.
 | R2 | `board.html` columns from `loose`/`sections` or `split(flat_rows, every=True)`; `lane_value.html` headers with counts; the control names the columns |
 | R3 | `list_context`'s `flat_rows` in list order, sorted stably; subtask walk skipped on the board; "Show completed" from the URL as today |
 | R4 | the card: tick, marks macros, `field_value.html` `still`; the row's `hx-get` opener into `#pane` (the sheet at phone width) |
-| R5 | grip per card from the board key's right (`Group.action`); `data-drop-*` posting the existing routes; their 403s and activity rows |
+| R5 | grip per card from the board key's right (`Group.action`; none by assignee or owning team, Q-R8); `data-drop-*` posting the existing routes; their 403s and activity rows; a refused drop snaps back |
 | R6 | `data-no-reorder` → `sort: false`; neighbours only on manual section columns; `move_task` with no neighbour → `move_to_end`; value routes never touch section or position |
 | R7 | `redraw` → `project_page` unchanged; `#board` kept by the morph; `sortables` remade on load |
-| R8 | the list's one `settle`; on an assignee or owning-team board, as Q-R8 is ruled; subtask walk skipped |
+| R8 | the list's one `settle`, unchanged, for every board (no `ASSIGN` asked, Q-R8); subtask walk skipped |
 | R9 | the board's CSS section and phone query; grip hidden < 720 px |
 | R10 | no grip, `check.html`'s still mark and `field_value.html`'s plain text for a view-only person; read-only pane |
 | R11 | `tests/browser/board.py`, step 24 |
@@ -186,9 +186,9 @@ Walked before research (intent) and again against this design.
   hidden project's `/view` posts still answer 404 (a `layout` body joins `test_list_view.py:573`).
 - **§ 2 Editing and the activity log.** Every drop goes through a route that calls
   `editing.require` and logs in its transaction; no new unsafe route, so the route walk is
-  unchanged. Controls draw from settled answers only: the grip from `project`, `task` or
-  `assign`; the tick from `task`; field values `still`. A person's own layout is a view setting
-  (no right, no activity, the allow-listed `/view` route); the project's default layout is a
+  unchanged. Controls draw from settled answers only: the grip from `project` or `task` (none
+  on a board by assignee or owning team); the tick from `task`; field values `still`. A
+  person's own layout is a view setting (no right, no activity, the allow-listed `/view` route); the project's default layout is a
   project change (`require`, one activity row), as § 2 says of the default view. The § 2 text
   that lists the view's parts ("its sort, grouping and column widths…") gains "List or Board" in
   the same commit (Conventions: a design change updates § Invariants).
@@ -201,10 +201,8 @@ Walked before research (intent) and again against this design.
   path). Nothing new for the service worker to cache (no new static file).
 - **§ 9 Tests.** Made-up people only; the browser step binds 127.0.0.1:8804; goldens rewritten
   in a commit of their own.
-- **High-blast-radius paths.** None in P1–P2: not `http.py` (`settle` already takes `assign=`),
-  `editing.py`, visibility, migrations or `mcp.py`. P3 touches `src/cairn/db/editing.py` only if
-  Q-R8 is ruled (A): a set query inside the one rule, pinned against `_answer`, which keeps § 2's
-  "one rule, in one place" and needs the human gate at landing.
+- **High-blast-radius paths.** None, in any phase: not `http.py`, `editing.py`, visibility,
+  migrations or `mcp.py` (Q-R8 (C) keeps `editing.py` out of this cycle).
 
 ### Deviation justifications
 
@@ -212,17 +210,12 @@ Walked before research (intent) and again against this design.
 |-----------|-----------|--------------------------------------|
 | — | — | — |
 
-Empty as drafted. If Q-R8 is ruled (A), one row joins it at the sign-off: "`can_edit_many`
-answers `ASSIGN` and `RESTORE` in one statement (a high-blast-radius file) · a board by assignee
-or owning team must settle ASSIGN per card within R8's constant budget · per-target asks (about
-400 statements for 200 cards) fail R8, and drawing the grip from `project` bends § 2".
-
-Each choice that could have been a row was taken the by-construction way instead: the
+Empty. Each choice that could have been a row was taken the by-construction way instead: the
 drop's target is data the server draws, not a board branch in `onEnd`; `field_value.html` takes
 a flag, not a new `where`; the no-neighbour move goes to the end in `move_task` (unifying it
-with the stale-neighbour case), not a new `end` field. The one place the design can't meet an
-R-ID as worded (R8 on an assignee or owning-team board) is a question for the sign-off (§ 5),
-never a row.
+with the stale-neighbour case), not a new `end` field. The one place the design couldn't meet
+an R-ID as worded (R8 on an assignee or owning-team board) went to the sign-off as Q-R8 and was
+ruled (C), with R5, R8 and R11 amended (§ 5), never a row.
 
 ## 4. Rabbit holes (resolved)
 
@@ -237,7 +230,7 @@ never a row.
 - **R6's "end of the dragged order".** `tasks.move` with no neighbour gives position 1.0, near
   the top. A move naming no neighbour now goes to the end, as a stale neighbour already did
   (01 §5; 02 proposed an `end` flag, not taken: [`research/00-digest.md`](research/00-digest.md)).
-- **One drop path for four kinds of value.** The server draws the target per list, the client
+- **One drop path for every kind of drop.** The server draws the target per list, the client
   posts it (01 §5, 02 §1). `POST /t/{id}` takes a partial form and ignores unknown keys
   (`tasks.clean`), and `require_changes` asks ASSIGN only for the keys sent.
 - **Touch.** The list's Sortable uses no touch options and drags by its grip; the board does the
@@ -295,39 +288,21 @@ Q6 and Q7 hold by construction (fallback groupings, archived options, multi-home
 
 ## 5. Risks & open questions
 
-- **Q-R8 (for the sign-off; blocks P3 only): the ASSIGN answers on a board by assignee or
-  owning team.** A board by assignee or owning team must know, per card, whether the person may
-  assign it (ASSIGN, R5); the list grouped the same way never asks ASSIGN (its rows show the
-  assignee and team read-only). `editing.can_edit_many` answers only `TASK` in one statement;
-  every other action is asked per target, two statements each for ASSIGN
-  (`src/cairn/db/editing.py:169-171`, `:206-207`), so settling `assign` for 200 cards costs
-  about 400 statements and fails R8's "the same number for 20 cards and 200" (review finding 1;
-  the first draft of this plan said "one statement", which was wrong). Options:
-  (A) `can_edit_many` gains a set query for `ASSIGN` (and `RESTORE`, its twin), shaped like
-  `_EDITABLE_TASKS`: one statement however many, pinned by a test against `_answer` for every
-  person, task and action in the fixtures. The board settles `assign` for its cards: one
-  statement more than the list, constant in cards, none when a pane is open. R8 is amended to
-  "…no more than the list, plus one `assign` question on a board by assignee or owning team".
-  Touches `src/cairn/db/editing.py`, a high-blast-radius path: a human gate at landing, and a
-  deviation row if ruled.
-  (B) On a board by assignee or owning team, the grip is drawn from the project's `project`
-  answer the list already settled (a project editor may assign every task homed here). No
-  statement and no `editing.py` change, but the template then draws from a rule other than
-  ASSIGN, which bends § 2 ("templates draw from the same rule"), and a person who edits only
-  another of a task's homes gets no grip though the route would take their drop: R5 is amended
-  to "on a board by assignee or owning team, the project's editors drag; others set it in the
-  pane".
-  (C) No drag on a board by assignee or owning team in this cycle (the pane sets them); R5 and
-  R11 are unchanged in wording because single-select drag is R11's case. A later seed.
-  **Recommended: (A).** It keeps the rule in one place and R5 exact, and makes `ASSIGN` as cheap
-  as `TASK` for every page that will ask it. If the human gate on `editing.py` is unwelcome
-  before Friday, (C) is the fallback that bends nothing: it is a scope cut, not a bend.
+- **Q-R8, ruled (C) at sign-off (2026-12-03, foreman).** A board by assignee or owning team
+  would have to know, per card, whether the person may assign it; `editing.can_edit_many`
+  answers only `TASK` in one statement and asks `ASSIGN` per target, about two statements a card
+  (`src/cairn/db/editing.py:169-171`, `:206-207`; review finding 1), which fails R8. Options were
+  (A) a one-statement `ASSIGN`/`RESTORE` answer in `editing.py` (a high-blast-radius path), (B) the
+  grip from the project-editor answer (bends § 2), (C) no drag on those boards this cycle. The
+  ruling took (C): their columns and cards draw read-only and the value changes in the pane or
+  sheet; single-select, person and team field boards keep drag. GOAL R5, R8 and R11 are amended,
+  and (A) is the seed `issues/board-assign-drag.md` with its `ROADMAP.md` entry.
 - **"Make this the project's view" now sends the layout.** An editor on Board who means only to
   set the sort default also makes Board the default for everyone. It is logged (R1 holds); the
   menu item's title says so ("…the sort, grouping, widths and List or Board").
-- **A refused drop stays where it was dropped until the next redraw.** Only a stale page can
-  send one (no grip, no drop target otherwise); the list has the same behaviour today. Out of
-  this cycle's R-IDs; reported to the foreman as a seed draft.
+- **A refused drop** used to stay where it was dropped until the next redraw, in the list too.
+  Ruled into P2 at sign-off (amendment 2): the shared `onEnd` puts it back, tested by a stale
+  page's drop answered 403. No seed.
 - **Goldens.** The switch in the header rewrites 15 goldens; P1's goldens commit must show only
   the switch, which proves the macro extraction left the rows golden-equal (whitespace aside,
   which the builder checks by hand). P2 rewrites the list's goldens again for the drop
@@ -351,7 +326,7 @@ Q6 and Q7 hold by construction (fallback groupings, archived options, multi-home
     (the flattened board equals the list's top-level rows on the same URL, for each sort, group
     and "Show completed"; no subtask); drops (each posted as drawn sets the value and writes the
     same activity row as the list's or pane's edit on a twin task; "No value" for each of the
-    four kinds, read back from the database; cards without the right carry no grip; a forced drop
+    field kinds, read back from the database; cards without the right carry no grip; a forced drop
     is 403 and changes nothing; R6's orders and ends).
   - **An oracle independent of `list_context`** (review finding 7: a redraw and a fresh load both
     come from `list_context`, so parity alone passes when both are wrong). The test computes, from
@@ -367,12 +342,14 @@ Q6 and Q7 hold by construction (fallback groupings, archived options, multi-home
     (`data-drop-path`, `data-drop-values`), not a hard-coded `/move`, or on a value board it
     would move a task to no section and still pass (review finding 8).
   - `tests/test_row_rights.py` and the 20/200 redraw test: `PAGES["board"]` (grouped by Stage);
-    `tests/test_group_view.py:651` parametrized by layout (board ≤ list, except Q-R8's one).
+    `tests/test_group_view.py:651` parametrized by layout (board ≤ list, every grouping).
   - `tests/test_row_html.py`: goldens `project-board.tom`, `project-board-stage.tom`,
     `project-board.oz`, which also get the settled-answers check for free.
 - **Browser:** `tests/browser/board.py`, step 24 on port 8804, through the smoke lock: switch
   and back; drag a card between section columns and (P3) between a single-select's columns,
-  reload and assert; open a card in the pane; a view-only person sees no grip or tick; at 375 px
+  reload and assert; (P2) a stale page's drop answered 403 snaps back, on the board and in
+  the list; (P3) a board by assignee shows no grip; open a card in the pane; a view-only person
+  sees no grip or tick; at 375 px
   a tap opens the sheet, `step10.no_sideways` holds, the switch, headers and the element that
   carries a card's `hx-get` are ≥ 44 px, and no grip shows; one drop sends exactly one POST
   (stacked Sortables would send more), and (P3) one drag lands in an empty option column;
