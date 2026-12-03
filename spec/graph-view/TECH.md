@@ -64,7 +64,7 @@ phases:
   parallel: false
   hammerable: true
   hill: uphill
-  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f issues/graph-link-draw.md && test -f issues/graph-multi-select.md && grep -q ''issues/graph-link-draw.md'' ROADMAP.md && grep -q ''issues/graph-multi-select.md'' ROADMAP.md && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_graph_view.py tests/test_redraw.py && uv run pytest && uv run python -m tests.browser.smoke'
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f issues/graph-link-draw.md && test -f issues/graph-multi-select.md && test -f issues/graph-touch-drag.md && grep -q ''issues/graph-link-draw.md'' ROADMAP.md && grep -q ''issues/graph-multi-select.md'' ROADMAP.md && grep -q ''issues/graph-touch-drag.md'' ROADMAP.md && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_graph_view.py tests/test_redraw.py && uv run pytest && uv run python -m tests.browser.smoke'
 review:
   last_reviewed_commit: ''
   verdict: none
@@ -170,13 +170,15 @@ with their rules; a node opens in the pane; a phone gets the note. No drag yet. 
       In this phase a grouped view draws section lanes on the graph; P3 brings value lanes.
 - [ ] `templates/projects/graph.html` (new): as PLAN § 2 "The template": `#graph` with
       `data-today-x`, one `<svg>` with `data-x0`, `data-ppd`, `data-day0`, `data-drop-path=""`;
-      `<defs>`; axis, grid lines, today, milestone rules; bands with `foreignObject` headers;
+      `<defs>`; axis, grid lines, today, milestone rules; bands with SVG `<text>` headers (the
+      name cut by the titles' budget, the full name in `<title>`, an option's or team's colour
+      swatch by class);
       arrows with ids `dep-{b}-{t}`, `is-late` and a `<title>`; nodes lane by lane in labelled
       groups, `id="task-{id}"`, `data-cx`, the SVG `<a hx-get>` opener with its accessible name
       (assignee and "overdue" included), and **SVG-only parts**: a `fill: transparent` hit rect,
       a `<circle>` or rotated `<rect>` glyph, the cut `<text>` title, the blocked mark as a
       `<path>` or the count as `<text>`, an open overdue node's relative date as `<text>`; no
-      HTML element inside the `<svg>` but in the `foreignObject` headers; no `data-drag` yet;
+      HTML element anywhere inside the `<svg>`; no `data-drag` yet;
       the empty state; the note ("This project's view is Graph…") with its List button.
       `list.html`'s `elif`.
 - [ ] `components/view_control.html`: the switch loops over `LAYOUTS`; Graph carries
@@ -201,8 +203,9 @@ with their rules; a node opens in the pane; a phone gets the note. No drag yet. 
         drawn `data-*`) for manual and a sort, "Show completed" on and off; a blocker in a
         project the viewer can't see counts in the mark only for those who see it; a dependency
         to a subtask or to another project's task draws no arrow and counts in the mark; a task
-        homed in two projects; the accessible names; no non-SVG tag inside the `<svg>` outside a
-        `foreignObject` (parsed with `html.parser`); the note and the Graph button's class.
+        homed in two projects; the accessible names; no non-SVG tag inside the `<svg>` at all
+        (parsed with `html.parser`); a long lane name cut with its full name in `<title>`; the
+        note and the Graph button's class.
       - `tests/test_dependencies.py`: `Blockers.ids` equals the visible, live blockers.
       - Statements: `PAGES["graph"]` in `tests/test_row_rights.py` with dated rows and
         dependencies among them that grow with n; `tests/test_redraw.py`'s 20/200 test for the
@@ -230,7 +233,8 @@ with their rules; a node opens in the pane; a phone gets the note. No drag yet. 
 - [ ] Human check: the shots read at a glance, light and dark, on the fixtures and on the
       bench's 300 tasks (lane headers, labels, arrow density, the tray, the height).
 - **Verify:** the phase's `verify:`.
-- **Touches:** `src/cairn/db/{views,dependencies}.py`, `src/cairn/web/timeline.py`, `src/cairn/web/routes/projects.py`,
+- **Touches:** `src/cairn/db/{views,dependencies}.py`, `src/cairn/web/timeline.py`,
+  `src/cairn/web/routes/projects.py`,
   `src/cairn/web/templates/projects/{list,board,graph}.html`,
   `src/cairn/web/templates/components/view_control.html`, `src/cairn/web/static/js/cairn.js`,
   `src/cairn/web/static/css/cairn.css`, tests, goldens, `tests/bench/redraw.py`,
@@ -251,9 +255,9 @@ for the drag falls before this phase.
       for the list, the board and the graph alike.
 - [ ] `cairn.js`: `dragging()` = `Sortable.dragged || pointerDrag`; `put()` holds while
       `dragging()`.
-- [ ] `cairn.js`, the graph's section: the pointer drag (PLAN § 2, The drag): the pointers
-      Q-T's ruling allows (recommended (C): mouse and pen at once, touch after a ~300 ms hold
-      with a non-passive `touchmove`); a 4 px threshold before capture; **the glyph snaps**:
+- [ ] `cairn.js`, the graph's section: the pointer drag (PLAN § 2, The drag): a mouse or a pen
+      only (`pointerType`; Q-T ruled (A); no `touch-action` rule, so a finger scrolls); a 4 px
+      threshold before capture; **the glyph snaps**:
       the day is `day0 + floor((cx + dx − x0) / ppd)` in UTC, `cx` from the node's `data-cx`
       and `dx` the pointer's travel; the `graph__when` label; the same day sends nothing;
       `drop(node, svg, {due_date}, putBack)`, `dropHeld(sent)`; Escape cancels; the drag's
@@ -286,7 +290,9 @@ This is the second cut: if the day runs short, this phase moves whole to
 - [ ] `project_page`: when grouped, lanes from `value_lanes` (keys `{group}-{value id|none}`, the
       board's column ids), each item in its value's lane. If the board's value columns were cut
       (`value_lanes` doesn't exist on `main`), take the cut below instead.
-- [ ] `graph.html`: value headers through `lane_value.html` in the `foreignObject`.
+- [ ] `graph.html`: value headers as SVG `<text>` with the name `lane_value.html` gives the
+      value ("No value" included), cut, full name in `<title>`, an option's or team's colour
+      swatch by class.
 - [ ] Tests: `tests/test_graph_view.py`: the oracle's lanes for Stage, assignee and owning team
       (lanes from SQL alone, "No value" last); a drag on a graph by assignee or owning team
       changes the date only and asks no `assign` question. `tests/test_redraw.py`:
@@ -316,8 +322,9 @@ moves whole to `issues/graph-tray-drag.md` (last item) and the tray stays read-o
 - [ ] Browser `graph.py`: drag a dated node into the tray and back out, reload each time.
 - [ ] Deferral ledger: walk every phase body above for "deferred", "follow-up", "known
       limitation", "seed" and "cut", and confirm each has an `issues/` file and a `ROADMAP.md`
-      entry: at least `issues/graph-link-draw.md` and `issues/graph-multi-select.md`, filed with
-      their entries at the shape commit (the gate checks all four), plus `graph-value-lanes` or
+      entry: at least `issues/graph-link-draw.md` and `issues/graph-multi-select.md` (filed at
+      the shape commit) and `issues/graph-touch-drag.md` (filed at the plan sign-off), with
+      their `ROADMAP.md` entries (the gate checks all six), plus `graph-value-lanes` or
       `graph-tray-drag` if either phase was cut. **If this phase is cut:** write
       `issues/graph-tray-drag.md` from the ISSUE template and its `ROADMAP.md` entry, mark P4
       blocked for the foreman, and run this ledger item in the last phase built.

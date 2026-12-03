@@ -356,6 +356,15 @@ dragging them moves each by the same number of days, keeping their spacing.
 
 **Seed:** [`issues/graph-multi-select.md`](issues/graph-multi-select.md)
 
+### Drag a graph node by touch on a tablet
+
+*Waited on: the graph view (graph-view) · Appetite: small*
+
+The graph's drag answers a mouse or a pen, so a tablet changes dates in the pane. A short hold
+on a node starts the same drag, and a quick swipe still scrolls the canvas.
+
+**Seed:** [`issues/graph-touch-drag.md`](issues/graph-touch-drag.md)
+
 ### A spike: `cairn-tui`, Cairn in the terminal
 
 *Appetite: big*

@@ -1,6 +1,7 @@
 # PLAN — A graph view of a project: its tasks on a timeline, with their dependencies
 
-> **Status:** For sign-off · **Last updated:** 2026-12-03
+> **Status:** Signed off 2026-12-03 (foreman), with the amendments in § 5
+> **Last updated:** 2026-12-03
 > **Authoritative technical design.** The *how*. Vision/contract is [`GOAL.md`](GOAL.md);
 > the phased executable roadmap is [`TECH.md`](TECH.md). Backing detail is in
 > [`research/`](research/). Every design element traces to a GOAL R-ID.
@@ -131,9 +132,10 @@ request, no markup). Prototyped in [`research/prototype.patch`](research/prototy
 - `<defs>`: the arrowhead `<marker>` and the title `clipPath`.
 - The axis: ticks and labels, quiet vertical grid lines at major ticks down every lane, today's
   line, and each milestone rule with its label (Q3).
-- Each band: a quiet background, the tray's column, and its header in a `<foreignObject>`
-  holding the board's column header (`lane_value.html` for a value, the section's name), so it is
-  drawn as the board's column header is (R2).
+- Each band: a quiet background, the tray's column, and its header as SVG `<text>` (sign-off
+  amendment 2, GOAL Q-H): the section's or value's name as `lane_value.html` names it, cut by the
+  titles' character budget, the full name in a `<title>`; an option or a team draws its colour as
+  a swatch `<rect>` by class beside it (R2).
 - Arrows before nodes, each `<path id="dep-{b}-{t}" class="graph__arrow[ is-late]" d=…
   marker-end=…>` with a `<title>`; a late one says "{blocker} is due after {task}, which waits
   on it" (R5, by dash and text, not colour alone).
@@ -151,9 +153,9 @@ request, no markup). Prototyped in [`research/prototype.patch`](research/prototy
   milestone, a rotated `<rect>`, open or done by class; the cut `<text>` title; the blocked
   mark as an SVG `<path>` (the row's hourglass), or the milestone's "done/total" as `<text>`;
   and, on an open overdue node, its `relative_date` as `<text>` in the overdue style after the
-  title, as the row shows it (R5, review finding 7). The only HTML is inside the lane headers'
-  `<foreignObject>`. A test parses each page with the standard library's `html.parser` and fails
-  on any non-SVG tag between `<svg` and `</svg>` outside a `foreignObject`.
+  title, as the row shows it (R5, review finding 7). There is no HTML inside the `<svg>` at
+  all. A test parses each page with the standard library's `html.parser` and fails on any
+  non-SVG tag between `<svg` and `</svg>`.
 - `data-drag` is drawn only where `can_edit(id, "task")` (R6). A focus ring by class on
   `a:focus-visible`.
 - The tray's `<rect class="graph__tray" data-drop-path="" data-drop-values='{"due_date": ""}'>`
@@ -180,7 +182,8 @@ request, no markup). Prototyped in [`research/prototype.patch`](research/prototy
   threshold, clears it at the drop, and lands a held redraw through `dropHeld(sent)` as `onEnd`
   does (R7).
 - **The graph's pointer drag** (about 60 lines, its own small section of `cairn.js`): on a
-  `pointerdown` on `[data-drag]` (the pointers Q-T allows, § 5), wait for 4 px of movement, then
+  `pointerdown` on `[data-drag]` from a mouse or a pen (Q-T, ruled (A)), wait for 4 px of
+  movement, then
   capture the pointer and move the node by whole days. **The glyph snaps, not the pointer**
   (review finding 1): `dx` is the pointer's travel since `pointerdown`, and the day is
   `day0 + floor((cx + dx − x0) / ppd)` in UTC, `cx` the node's glyph centre from its `data-cx`;
@@ -188,8 +191,8 @@ request, no markup). Prototyped in [`research/prototype.patch`](research/prototy
   A `<text class="graph__when">` shows the date it would take. On release: the same day sends
   nothing; another day calls `drop(node, svg, {due_date}, putBack)`. Below `x0` (P4) the target
   is the tray and the values are its `{"due_date": ""}`. Escape cancels and puts the node back
-  before the pane's Escape runs. A capture-phase `click` listener swallows the click a drag ends with, so a drag never
-  opens the pane, and a still click still does (research 02 §4).
+  before the pane's Escape runs. A capture-phase `click` listener swallows the click a drag ends
+  with, so a drag never opens the pane, and a still click still does (research 02 §4).
 - `markCurrent` reads `.task-row, .card, .graph__node`; on the wrapper's first sight (an
   expando), `scrollLeft` brings `data-today-x` into view.
 - **The sideways scroll is kept as a date, not a number** (review finding 6): a change that moves
@@ -373,9 +376,15 @@ empty, all-undated or single-task project lays out.
 
 ## 5. Risks & open questions
 
-- **Q-T, for the sign-off: touch drag on tablets.** Chromium honours `touch-action` only on the
-  `<svg>` or its wrapper, not on a node (research 02 §4, probed), so a finger that drags a node
-  at once costs tablets their one-finger scroll of the canvas. The graph draws at ≥ 720 px
+- **Sign-off (2026-12-03, foreman): approved, with two amendments.**
+  1. **Q-T ruled (A):** the drag answers a mouse or a pen only (`pointerType` test; no
+     `touch-action` rule), and a tablet changes the date in the pane. GOAL R6 is amended; (C) is
+     the seed `issues/graph-touch-drag.md`, which P4's gate checks with the other seeds.
+  2. **Lane headers as SVG `<text>`,** not a `foreignObject` (GOAL Q-H): § 2 above. The "no HTML
+     inside the `<svg>`" test is absolute, and the WebKit `foreignObject` risk is gone.
+- **Q-T as it went to the sign-off** (kept for the record): Chromium honours `touch-action` only
+  on the `<svg>` or its wrapper, not on a node (research 02 §4, probed), so a finger that drags a
+  node at once costs tablets their one-finger scroll of the canvas. The graph draws at ≥ 720 px
   whatever the pointer, so tablets are in R6's scope; any answer but a touch drag amends R6.
   - **(C) recommended:** touch drags after a hold of about 300 ms (Sortable's
     `delayOnTouchOnly` approach: a non-passive `touchmove` cancels scrolling only once the hold
@@ -402,9 +411,8 @@ empty, all-undated or single-task project lays out.
   (Q13); the pane fixes the date, and a person sees the stray node at once.
 - **Dense cross-lane arrows** stay a thicket at 150 random edges whatever the router does; arrows
   are quiet and a node's own lift on hover or focus. No obstacle routing.
-- **`foreignObject` headers in WebKit.** Safari has drawn transformed `foreignObject` content in the
-  wrong place; the headers sit in untransformed bands with static content. The smoke's WebKit run
-  (`safari-and-touch`) is its first check.
+- *(The WebKit `foreignObject` risk this draft carried is gone: the lane headers are SVG text,
+  sign-off amendment 2.)*
 - **The character budget** is a guess at the font's average width; the clip guards wide titles.
 - **Changing `_BLOCKERS`** touches every page's blocked marks and counts; the existing count tests
   cover it unchanged (prototype), and rows returned grow from blocked tasks to edges.
@@ -430,7 +438,7 @@ empty, all-undated or single-task project lays out.
     (or the field's value), and `day0 + floor((cx − x0) / ppd)` from the drawn `data-*` equal to
     its due date. A blocker in a project the viewer can't see counts in the mark only for those
     who can see it (the count, since it is never drawn). A subtask's dependency draws no arrow and
-    counts. No non-SVG tag inside the `<svg>` outside a `foreignObject`.
+    counts. No non-SVG tag inside the `<svg>`.
   - `Blockers.ids` in `tests/test_dependencies.py`: the ids equal the visible, live blockers.
   - Statements: `PAGES["graph"]` in `tests/test_row_rights.py` (2 vs 40 rows, with dates and
     dependencies among them); `tests/test_redraw.py`'s 20/200 test with a drag in place of a

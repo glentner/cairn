@@ -46,7 +46,8 @@ The plan starts from what the graph reuses, and adds no second construction besi
   `components/view_control.html`, the project default and "Reset to the project's view", and the
   one branch in `templates/projects/list.html`.
 - **The board's columns as the graph's lanes**: the view's grouping (`board-view` Q8),
-  `grouping.splitter`'s `split(…, every=True)` and `lane_value.html` for the headers.
+  `grouping.splitter`'s `split(…, every=True)`, with the lane headers' names and colours as
+  `lane_value.html` gives them (drawn in SVG, Q-H).
 - **The board's drop**: the shared `cairn.js` code that posts a drop to the route the server drew
   on it and puts the item back when the answer is a refusal (`board-view` PLAN § Drag, sign-off
   amendment 2).
@@ -81,9 +82,9 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   until a person picks another view, or an editor makes another the project's default.
 - **R2** — The graph SHALL draw time from left to right by due date, on an axis labelled at the
   scale Q1 settles, with today marked. It SHALL draw one lane per section, or per value of the
-  view's grouping, as Q2 settles, each lane's header drawn as the board's column header is. Tasks
-  with no due date SHALL sit in a tray at the left of the axis, each in its lane. No two nodes
-  SHALL overlap.
+  view's grouping, as Q2 settles, each lane's header naming its section or value as the board's
+  column header does, drawn in SVG (Q-H). Tasks with no due date SHALL sit in a tray at the left
+  of the axis, each in its lane. No two nodes SHALL overlap.
 - **R3** — The graph SHALL draw as nodes exactly the tasks Q10 settles, each once, in its lane at
   its due date or in the tray. A node SHALL show what Q5 settles, a milestone SHALL draw as Q3
   settles, and a completed task as Q9 settles. Each node SHALL have an accessible name that
@@ -100,7 +101,8 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   stand out as Q4 settles, by more than colour alone, and its accessible name SHALL say so. An
   open task past its due date SHALL show its date as the list's row shows an overdue one.
 - **R6** — WHERE a person may change a task's content, they SHALL be able to drag its node
-  sideways; while it moves, the node SHALL snap as Q6 settles and show the date it would take.
+  sideways with a mouse or a pen (Q-T); on a touch screen the date changes in the pane. While it
+  moves, the node SHALL snap as Q6 settles and show the date it would take.
   WHEN they drop it on another day, Cairn SHALL set the task's due date by the edit the pane's
   date field makes, keep its due time, write the same activity row, and the redraw SHALL show the
   node at its new date; a drop on its own day SHALL send nothing. Dragging into and out of the
@@ -134,6 +136,9 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   [`issues/graph-multi-select.md`](../../issues/graph-multi-select.md).
 - **The graph on a phone,** and any touch-first layout below Q11's width (the maintainer's
   ruling). A phone gets R9's note.
+- **Dragging a node by touch** (Q-T). A tablet's finger scrolls the canvas and opens a node, and
+  the date changes in the pane. Next seed:
+  [`issues/graph-touch-drag.md`](../../issues/graph-touch-drag.md).
 - **A diagram or charting library,** client-side layout, or a canvas element: the server draws
   the SVG (the maintainer's ruling).
 - **Scheduling:** no moving a task's dependents when its date moves, no critical path, no
@@ -280,6 +285,22 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   pane's due-date route, and the drop and put-back through the board's shared `cairn.js` code.
   The SVG geometry (scale, lane packing, arrow routing) is the one new part, kept in one pure
   module with no database access, tested on its own. (resolved 2026-12-03)
+- **Q-T — Touch drag on tablets (2026-12-03, foreman's ruling at PLAN sign-off):** option (A).
+  The drag answers a mouse or a pen only in this cycle; on a tablet a finger scrolls the canvas
+  and opens a node, and the date changes in the pane, as on the board's value columns. Reason:
+  the hold-to-drag code can't be checked by any gate before Friday, and the graph is already the
+  larger cycle. R6 is amended to say so. Option (C), a touch drag after a ~300 ms hold that keeps
+  one-finger scrolling, is the seed `issues/graph-touch-drag.md` with its `ROADMAP.md` entry;
+  option (B), touch drag at once at the cost of one-finger scrolling, was not taken. (resolved
+  2026-12-03)
+- **Q-H — Lane headers in SVG (2026-12-03, foreman's ruling at PLAN sign-off):** each lane's
+  header is SVG `<text>`, not the board's HTML header in a `foreignObject`: the section's name or
+  the value's name, cut by the same character budget as a node's title, with the full name in a
+  `<title>`; a single-select's option or a team draws its colour as a swatch by class beside the
+  name. That keeps the graph's "no HTML inside the `<svg>`" test absolute and removes the WebKit
+  `foreignObject` risk. R2 is amended to say the header names what the board's column header
+  names, drawn in SVG. Checked at the ruling: nothing the headers show needs HTML. (resolved
+  2026-12-03)
 
 ## Related materials
 
