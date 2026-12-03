@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/board-view
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -29,7 +29,7 @@ phases:
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''BOARD_PORT = 8804'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_list_view.py tests/test_group_view.py tests/test_editing.py tests/test_row_html.py tests/test_row_rights.py tests/test_redraw.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P2
   name: Drag between and within section columns
-  status: pending
+  status: done
   satisfies:
   - R5
   - R6
@@ -40,6 +40,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 2
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && ! grep -nF ''taskId}/move'' src/cairn/web/static/js/cairn.js && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_redraw.py tests/test_editing.py tests/test_row_html.py tests/test_group_view.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P3
   name: Columns by the view's grouping, and drops that set a value
@@ -211,28 +212,28 @@ card in the pane or the sheet, and fits a phone. No drag yet. Shippable alone.
 another section (any sort) or within its section (manual only), through the same `/t/{id}/move`
 the list's drag posts. With P1, a complete sectioned board: the cut line falls after this phase.
 
-- [ ] Drop lists draw their target: `data-drop-path` (`/move`), `data-drop-values`
+- [x] Drop lists draw their target: `data-drop-path` (`/move`), `data-drop-values`
       (`{"project", "section"}`) and `data-no-reorder` where no manual order is kept (not
       `data-sorted`, which means the list is sorted), on the board's section columns **and** the
       list's sections and lanes (`section.html`), so one `onEnd` serves both.
-- [ ] `cairn.js` `sortables`: `onEnd` posts `/t/{card}{data-drop-path}` with `data-drop-values`
+- [x] `cairn.js` `sortables`: `onEnd` posts `/t/{card}{data-drop-path}` with `data-drop-values`
       and the neighbours only where the target isn't `data-no-reorder`; `data-no-reorder` →
       `sort: false`; the handle selector is `.task-row__grip, .card__grip`; Sortables are
       destroyed by `[data-sortable-tasks]`, so a morph never stacks a second one on a kept
       column. The list's `data-lane` / `data-lane-any` groups unchanged. The hard-coded task move URL goes (the
       gate fails while `cairn.js` holds the text `taskId}/move`; the section drag's `/s/…/move`
       stays).
-- [ ] The card's grip, drawn only where `can_edit(project.id, "project")`; hidden below 720 px;
+- [x] The card's grip, drawn only where `can_edit(project.id, "project")`; hidden below 720 px;
       a 44 px ring on coarse pointers and `touch-action: none`.
-- [ ] `routes/tasks.py` `move_task`: no neighbour named → `tasks.move_to_end`.
-- [ ] A refused drop snaps back (sign-off amendment 2): the shared `onEnd` keeps `event.from`
+- [x] `routes/tasks.py` `move_task`: no neighbour named → `tasks.move_to_end`.
+- [x] A refused drop snaps back (sign-off amendment 2): the shared `onEnd` keeps `event.from`
       and `event.oldIndex`, and when the drop's request fails (a 403 from a stale page, or any
       error answer) puts the item back there; the same code for the list's rows and the board's
       cards. Test: in `tests/browser/board.py`, load the board as an editor, take the editing
       right away on the server (or post as a person whose right is gone), drag a card to another
       column, see the 403 and the card back in its column at its index, with no console error
       other than the expected refused request; the same for a row in the list.
-- [ ] Tests: `tests/test_board_view.py` (manual: within and across columns, order holds after a
+- [x] Tests: `tests/test_board_view.py` (manual: within and across columns, order holds after a
       reload and matches the list; sorted: a cross-section drop lands last in the dragged order;
       a non-editor's cards carry no grip; a forced move 403s naming the rule and changes
       nothing; the move's `position` activity row; the oracle's orders after each drop);
@@ -240,14 +241,30 @@ the list's drag posts. With P1, a complete sectioned board: the cut line falls a
       (`data-drop-path`, `data-drop-values`) instead of a hard-coded `/move`, plus a "drop in
       another column" change on the board setups and a within-column move on the manual one; the list's own drop tests still pass unchanged
       (`tests/test_group_view.py`, the redraw walk's list move).
-- [ ] Goldens: the list's drop attributes, in a commit of their own (the diff is those
+- [x] Goldens: the list's drop attributes, in a commit of their own (the diff is those
       attributes alone).
-- [ ] Browser `board.py`: drag a card into the next section column (a copy of `grouping.drag`,
+- [x] Browser `board.py`: drag a card into the next section column (a copy of `grouping.drag`,
       watching for the `/t/\d+/move` post and its 200, and exactly one POST per drop), reload,
       the card is in that column; at 375 px no grip is visible; a redraw held through a drag (the
       `redraw.py` pattern).
-- [ ] Human check: drag feel on desk; touch drag on a tablet if one is at hand (else the
+- [x] Human check: drag feel on desk; touch drag on a tablet if one is at hand (else the
       `safari-and-touch` touch step is its first check; say so in the report).
+- **Amendments (build, 2026-12-03):**
+  - The card's classes are `task-card…` (its file `components/task_card.html`), not `card…`:
+    `.card` is the page's panel (sign-in, admin, error pages), and P1's board rules restyled it
+    (a pointer cursor, a border). The browser step now checks the sign-in panel; red on P1.
+  - The list's rows draw `data-drop-values` in place of `data-section`, which only the drop
+    read; `tests/test_group_folds.py` and the grouping step (`tests/browser/grouping.py`)
+    read the section from the values.
+  - The snap-back lives in the shared `dropped`, so a refused section drag goes back too.
+  - Sortables are destroyed on every list that can hold one (`.rows, .board__cards,
+    .sections`), not by `[data-sortable-tasks]`, so a list that stops dragging (sorted, or a
+    right taken away) keeps no stale Sortable after a morph.
+  - The card's marks line puts the due date first, as main's row now does (#42).
+  - Human check: drag feel on desk is the foreman's from the shots and the step; no tablet was
+    at hand, so touch drag's first check is the `safari-and-touch` touch step.
+  - The browser drag asserts the card is where it shows after a reload, not that it is last:
+    Sortable puts it where the pointer lets go.
 - **Verify:** the phase's `verify:`.
 - **Touches:** `src/cairn/web/templates/projects/board.html`,
   `src/cairn/web/templates/components/section.html`, `src/cairn/web/static/js/cairn.js`,

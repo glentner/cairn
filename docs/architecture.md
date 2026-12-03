@@ -119,8 +119,12 @@ flattens each branch into open and close steps that the partial draws in one loo
 recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back.
 A project's board (`projects/board.html`, while the person's view says Board) draws the same
 context (`list_context`) a second way: a column per section, a card per top-level task
-(`components/card.html`), no subtask. A row and a card draw their marks (avatar, due date,
+(`components/task_card.html`), no subtask. A row and a card draw their marks (avatar, due date,
 what the task waits on, its subtasks) with the same macros (`components/task_marks.html`).
+A drag in either is one Sortable setup in `cairn.js`: each list of tasks (the list's rows, the
+board's columns) draws where a drop on it posts and what it sends (`data-drop-path`,
+`data-drop-values`), and whether it keeps an order of its own (`data-no-reorder`, a sorted
+board's column, whose drop names no neighbours and lands last); a refused drop goes back.
 A change to a task answers with the page: `routes/tasks.py`'s `redraw` draws the list the page
 shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's task
 (`Cairn-Pane`), by their GET routes' own functions, in `layouts/redraw.html`, and names both

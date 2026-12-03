@@ -507,6 +507,7 @@ def wanted(db, w: SimpleNamespace, setup: Setup) -> set[str]:
     want = {"rename from a row", "complete from a row"}
     if setup.view.get("layout") == "board":
         want = {"rename from the pane, beside the board", "complete from a row"}
+        want |= {"move where the list drags", "drop in another column"}
     elif "/p/" in setup.url(w):
         want |= {"set a value in a row", "toggle a multi select in a row", "add a task"}
         want |= {"add a subtask in the list"} if "expanded" in setup.view else set()
@@ -612,18 +613,25 @@ def add_tasks(walk: Walk, w: SimpleNamespace, pane: int | None) -> None:
     rows = view.find(lambda n: "data-sortable-tasks" in n.attrs and len(items(n)) > 1)
     if rows is not None:
         moved, *rest = items(rows)
-        project = rows
-        while "data-project-id" not in project.attrs:
-            project = project.parent
-        body = {
-            **rows.vals(),
-            "project": project.attrs["data-project-id"],
-            "section": rows.attrs.get("data-section", ""),
-            "above": rest[-1].attrs["data-task-id"],
-            "below": "",
-        }
-        task = int(moved.attrs["data-task-id"])
-        walk.change("move where the list drags", f"/t/{task}/move", body, task)
+        dropped_on(walk, "move where the list drags", moved, rows, rest[-1])
+    view = Tree(page.load()[1]).root
+    lists = [n for n in view.walk() if "data-sortable-tasks" in n.attrs]
+    there = next((n for n in lists[1:] if classed("board__cards")(n)), None)
+    if there is not None and items(lists[0]):
+        dropped_on(walk, "drop in another column", items(lists[0])[0], there, None)
+
+
+def dropped_on(walk: Walk, what: str, item: Node, target: Node, above: Node | None) -> None:
+    """A drop of `item` into the drag list `target` under `above` (None: at its top), posted
+    as cairn.js posts it, from what the list draws: its path and values, and the neighbours
+    unless the list keeps no order of its own (`data-no-reorder`)."""
+    task = int(item.attrs["data-task-id"])
+    body = {**target.vals(), **json.loads(target.attrs["data-drop-values"])}
+    if "data-no-reorder" not in target.attrs:
+        body |= {"above": above.attrs["data-task-id"] if above else "", "below": ""}
+        if above is None and items(target):
+            body["below"] = items(target)[0].attrs["data-task-id"]
+    walk.change(what, f"/t/{task}{target.attrs['data-drop-path']}", body, task)
 
 
 def items(rows: Node) -> list[Node]:

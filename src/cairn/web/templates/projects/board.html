@@ -2,12 +2,17 @@
    it holds the same tasks in the same order, and a change redraws it as it redraws the list.
    A column per section, in order, after a "No section" column while tasks have no section or
    the project has none (the list draws those above its first section); each column's header
-   names it and counts its cards, and its cards (components/card.html) run in the view's
+   names it and counts its cards, and its cards (components/task_card.html) run in the view's
    order, the section's own under the manual order. No subtask is a card: the board opens none.
    It scrolls sideways in its own box (`#board`), under the project's header. Every column and
    its card list has an id from what it shows, so a redraw keeps each one's place and scroll
    as columns come and go. There is no add row: tasks are added in the list. A card opens its
-   pane as a row does, naming the project and "Show completed" (`hx-vals`), as the list's do. #}
+   pane as a row does, naming the project and "Show completed" (`hx-vals`), as the list's do.
+   Someone who may reorder the project's tasks (`may_change`) drags a card by its grip into
+   another column, or within its own under the manual order; each column names where a drop
+   posts and what it sends (`data-drop-path`, `data-drop-values`) as the list's rows do, the
+   list's own move, and while sorted keeps no order of its own (`data-no-reorder`): a card
+   dropped there goes last in the column's dragged order. #}
 {% set by_field = none %}
 <div class="board" id="board" hx-vals='{"p": "{{ project.id }}"{% if completed %}, "completed": "1"{% endif %}}'>
   {% if is_empty %}
@@ -20,8 +25,8 @@
       <h2 class="board__name" id="{{ col }}-name">{{ section.name if section else "No section" }}</h2>
       <span class="board__count">{{ cards | length }}</span>
     </header>
-    <div class="board__cards" id="{{ col }}-cards" data-section="{{ section.id if section else '' }}">
-      {% for task in cards %}{% include "components/card.html" %}{% endfor %}
+    <div class="board__cards" id="{{ col }}-cards"{% if may_change %} data-sortable-tasks{% endif %} data-drop-path="/move" data-drop-values='{"project": "{{ project.id }}", "section": "{{ section.id if section else "" }}"}'{% if list_sorted %} data-no-reorder{% endif %}>
+      {% for task in cards %}{% include "components/task_card.html" %}{% endfor %}
     </div>
   </section>
   {% endfor %}

@@ -12,6 +12,7 @@ Bo edits the board by name; Cy and Di only see it (nothing on it is Di's); Ada o
 
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -265,7 +266,10 @@ def rows_attrs(page: str) -> list[dict[str, str]]:
     """Each `.rows` the page drew, by its attributes."""
     out = []
     for attrs in re.findall(r'<div class="rows"([^>]*)>', page):
-        found = dict(re.findall(r'([\w-]+)="([^"]*)"', attrs))
+        found = {
+            name: double or single
+            for name, double, single in re.findall(r'([\w-]+)=(?:"([^"]*)"|\'([^\']*)\')', attrs)
+        }
         found.update({flag: "" for flag in re.findall(r"\s(data-[\w-]+)(?=[\s>]|$)", attrs)})
         out.append(found)
     return out
@@ -289,7 +293,7 @@ def test_each_lane_names_its_value_for_the_drag(db, people, board, browser):
     lanes = [r for r in rows if "data-lane" in r]
     assert lanes and all("data-sortable-tasks" in r for r in lanes)
     anys = [r for r in rows if "data-lane-any" in r]
-    assert [r["data-section"] for r in anys] == [str(b.where["Later"])]
+    assert [json.loads(r["data-drop-values"])["section"] for r in anys] == [str(b.where["Later"])]
     assert all("data-lane" not in r for r in anys)
     page = choose(browser, b.project, sort="due")
     assert all("data-sortable-tasks" not in r for r in rows_attrs(page))

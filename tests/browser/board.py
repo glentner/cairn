@@ -5,9 +5,10 @@
 
 It seeds a fresh data directory like step 10 (`step10.seed`: Ada, an admin, and Bo, who only
 sees Ada's projects), adds a Spring Fair to work in (five sections, one with a long name and
-one empty; a Stage single select; cards with people, due dates and values), serves Cairn on
-127.0.0.1 (port 8804 unless --port), and drives Chromium at 1440 by 960 and at 375 by 812
-with touch. Each person signs in once (sign-in is rate limited); later pages reuse the session.
+one empty; a Stage single select; cards with people, due dates and values; Bo its editor until
+the step takes that away), serves Cairn on 127.0.0.1 (port 8804 unless --port), and drives
+Chromium at 1440 by 960 and at 375 by 812 with touch. Each person signs in once (sign-in is
+rate limited); later pages reuse the session. Drags are real pointer drags on a grip.
 
 With --shots it photographs the sectioned board at both widths, light and dark
 (`board-sections-desk-light`, `board-sections-desk-dark`, `board-sections-phone-light`,
@@ -29,6 +30,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 
 from cairn.db import Database, fields, projects, sections, tasks, users
 from tests.browser import step10
+from tests.browser.redraw import Held
 from tests.browser.sorting import desk, phone, settle
 
 PORT = 8804
@@ -76,6 +78,7 @@ def seed(data: Path) -> SimpleNamespace:
         )
         fields.add_column(conn, fair, stage)
         fields.add_column(conn, fair, budget)
+        projects.add_editor(conn, fair, added_by=ada, user_id=world.bo)
         stage_f, budget_f = fields.get(conn, stage), fields.get(conn, budget)
         made = {}
         for part, title, person, due, option, money in FAIR:
@@ -89,7 +92,7 @@ def seed(data: Path) -> SimpleNamespace:
                 fields.set_value(conn, made[title], stage_f, str(options[option]))
             if money:
                 fields.set_value(conn, made[title], budget_f, str(money))
-    world.fair, world.parts, world.made = fair, parts, made
+    world.data, world.fair, world.parts, world.made = data, fair, parts, made
     world.stage, world.options = stage, options
     return world
 
@@ -104,13 +107,14 @@ def columns(page: Page) -> list[dict]:
           id: col.id,
           name: col.querySelector('.board__name, .lane__value').textContent.trim(),
           count: Number(col.querySelector('.board__count').textContent),
-          cards: [...col.querySelectorAll('.card .card__title')].map((t) => t.textContent.trim()),
+          cards: [...col.querySelectorAll('.task-card__title')]
+            .map((t) => t.textContent.trim()),
         }))"""
     )
 
 
 def card(page: Page, title: str):
-    return page.locator(f'.card:has(.card__title:text-is("{title}"))')
+    return page.locator(f'.task-card:has(.task-card__title:text-is("{title}"))')
 
 
 def show_as(page: Page, name: str, tap: bool = False) -> None:
@@ -137,6 +141,66 @@ def opened(page: Page, action) -> str:
     title = page.locator("#pane .detail__title").first
     return (
         title.input_value() if title.evaluate("e => e.matches('textarea')") else title.inner_text()
+    )
+
+
+def editing(world: SimpleNamespace, bo: bool) -> None:
+    """Make Bo the Spring Fair's editor, or take that away, on the server, as a page he has
+    open stays as it was drawn."""
+    with Database(world.data / "cairn.db") as db, db.write() as conn:
+        if bo:
+            projects.add_editor(conn, world.fair, added_by=world.ada, user_id=world.bo)
+        else:
+            conn.execute(
+                "DELETE FROM project_editor WHERE project_id = ? AND user_id = ?",
+                (world.fair, world.bo),
+            )
+
+
+def into(page: Page, selector: str) -> tuple[float, float]:
+    """A point just above the bottom of a list: a drop there lands last in it."""
+    box = page.locator(selector).bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] - 8
+
+
+def drag(page: Page, grip, to: tuple[float, float], midway=None) -> None:
+    """Drag by `grip` to the point `to` with real pointer moves; `midway()` runs once the drag
+    has started, with the item lifted."""
+    grip.scroll_into_view_if_needed()
+    box = grip.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for n in range(1, 4):
+        page.mouse.move(x + n * 4, y + n * 2)
+        page.wait_for_timeout(25)
+    assert page.evaluate("!!Sortable.dragged"), "the drag didn't start"
+    if midway:
+        midway()
+    for n in range(1, 13):
+        page.mouse.move(x + (to[0] - x) * n / 12, y + (to[1] - y) * n / 12)
+        page.wait_for_timeout(30)
+    page.wait_for_timeout(250)  # the lists' animation settles where the item is let go
+    page.mouse.move(to[0], to[1] + 1)
+    page.mouse.up()
+
+
+def moves(page: Page) -> list[str]:
+    """The move posts the page sends from now on, as a list that fills as they go."""
+    sent: list[str] = []
+
+    def heard(request) -> None:
+        if request.method == "POST" and re.search(r"/t/\d+/move$", request.url):
+            sent.append(request.url)
+
+    page.on("request", heard)
+    return sent
+
+
+def order(page: Page, selector: str) -> list[list[str]]:
+    """Each matching list's task ids, in order."""
+    return page.locator(selector).evaluate_all(
+        "els => els.map((el) => [...el.children].map((c) => c.dataset.taskId).filter(Boolean))"
     )
 
 
@@ -173,6 +237,13 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
 
     fair = f"/p/{world.fair}"
     errors: list[str] = []
+    login = fresh(desk, browser, base, None, errors)
+    login.goto("/login")
+    panel = login.locator("form.card").evaluate(
+        "(f) => { const s = getComputedStyle(f); return [s.cursor, s.borderTopWidth]; }"
+    )
+    assert panel == ["auto", "0px"], f"the sign-in panel took a card's style: {panel}"
+    login.context.close()
     ada_state, bo_state = session(browser, base, "ada"), session(browser, base, "bo")
     by_section = {name: [t for p, t, *_ in FAIR if p == name] for name in SECTIONS}
 
@@ -196,11 +267,11 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     ok("switch-to-board", "the switch draws a column per section, kept on reload")
 
     first = FAIR[0][1]
-    shown = opened(ada, lambda: card(ada, first).locator(".card__marks").click())
+    shown = opened(ada, lambda: card(ada, first).locator(".task-card__marks").click())
     assert shown == first, shown
     expect(card(ada, first)).to_have_class(re.compile(r"\bis-open\b"))
     other = FAIR[3][1]
-    link = card(ada, other).locator(".card__title")
+    link = card(ada, other).locator(".task-card__title")
     link.focus()
     assert opened(ada, lambda: ada.keyboard.press("Enter")) == other
     ok("open-a-card", "a click on a card, and Enter on its title, open the pane")
@@ -234,17 +305,90 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     settle(ada)
     ok("tick-redraws", "a tick redraws the board in place, its sideways scroll and pane kept")
 
+    doing = f"#board-s-{world.parts['Doing']}-cards"
+    sent = moves(ada)
+    moved = FAIR[0][1]
+    with ada.expect_response(lambda r: r.url.endswith("/move")) as got:
+        drag(ada, card(ada, moved).locator(".task-card__grip"), into(ada, doing))
+    assert got.value.status == 200, got.value.status
+    settle(ada)
+    shown = columns(ada)
+    assert moved in shown[1]["cards"] and moved not in shown[0]["cards"], shown
+    assert sorted(shown[1]["cards"]) == sorted([*by_section["Doing"], moved]), shown
+    assert len(sent) == 1, sent
+    ada.reload()
+    settle(ada)
+    assert columns(ada) == shown, "a reload drew the board otherwise"
+    ok("drag-to-column", "a card dragged by its grip into the next column posts one move, as shown")
+
+    ticked, carried = FAIR[1][1], FAIR[2][1]
+    held = Held(ada, re.compile(r"/t/\d+/complete$"))
+    card(ada, ticked).locator("button.tick").click()
+    held.wait()
+
+    def mid_drag() -> None:
+        with ada.expect_response(lambda r: r.url.endswith("/complete")):
+            held.release()
+        ada.wait_for_timeout(200)
+        assert card(ada, ticked).count() == 1, "the redraw landed mid-drag"
+
+    with ada.expect_response(lambda r: r.url.endswith("/move")) as got:
+        drag(ada, card(ada, carried).locator(".task-card__grip"), into(ada, doing), mid_drag)
+    assert got.value.ok, got.value.status
+    settle(ada)
+    expect(card(ada, ticked)).to_have_count(0)
+    shown = columns(ada)
+    assert carried in shown[1]["cards"] and len(shown[1]["cards"]) == 4, shown
+    ada.reload()
+    settle(ada)
+    assert columns(ada) == shown, "a reload drew the board otherwise"
+    ada.goto(f"{fair}?completed=1")
+    settle(ada)
+    with ada.expect_response(lambda r: r.url.endswith("/complete")):
+        card(ada, ticked).locator("button.tick").click()
+    ada.goto(fair)
+    settle(ada)
+    ok("drag-held-redraw", "a redraw answered mid-drag waits; the drop's own answer lands")
+
     bo = fresh(desk, browser, base, bo_state, errors)
     bo.goto(fair)
     settle(bo)
     expect(bo.locator(".list")).to_have_count(1)  # Ada's choice is hers
     show_as(bo, "Board")
-    cards = bo.locator("#board .card").count()
+    assert bo.locator("#board .task-card__grip").count() == len(FAIR), "an editor has no grips"
+    editing(world, bo=False)
+    before = order(bo, "#board .board__cards")
+    taken = columns(bo)[0]["cards"][0]
+    with step10.expect_refusal(403):
+        with bo.expect_response(lambda r: r.url.endswith("/move")) as got:
+            drag(bo, card(bo, taken).locator(".task-card__grip"), into(bo, doing))
+        bo.wait_for_timeout(400)  # the console's lines for the refusal arrive in here
+    assert got.value.status == 403, got.value.status
+    assert order(bo, "#board .board__cards") == before, "the refused card stayed where it fell"
+    editing(world, bo=True)
+    show_as(bo, "List")
+    rows = "#sections .rows"
+    first_row = bo.locator(f"{rows} .task-row").first
+    expect(first_row.locator(".task-row__grip")).to_have_count(1)
+    editing(world, bo=False)
+    before = order(bo, rows)
+    with step10.expect_refusal(403):
+        with bo.expect_response(lambda r: r.url.endswith("/move")) as got:
+            first_row.hover()
+            to = into(bo, f"#rows-{world.parts['Doing']}")
+            drag(bo, first_row.locator(".task-row__grip"), to)
+        bo.wait_for_timeout(400)
+    assert got.value.status == 403, got.value.status
+    assert order(bo, rows) == before, "the refused row stayed where it fell"
+    ok("refused-drop", "a drop the server refuses puts the card, or the row, back where it was")
+
+    show_as(bo, "Board")
+    cards = bo.locator("#board .task-card").count()
     assert cards == len(FAIR), cards
     assert bo.locator("#board button.tick").count() == 0
     assert bo.locator("#board .tick--still").count() == cards
     assert bo.locator("#board input, #board .grip, #board [data-sortable-tasks]").count() == 0
-    opened(bo, lambda: card(bo, first).locator(".card__marks").click())
+    opened(bo, lambda: card(bo, first).locator(".task-card__marks").click())
     expect(bo.locator("#pane .detail [name=title]")).to_have_count(0)
     ok("view-only", "Bo picks Board too; no tick, grip or input, and a read-only pane")
     bo.context.close()
@@ -265,7 +409,7 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     step10.no_sideways(page, "the board at 375")
     switch = heights(page, ".layout-switch button")
     heads = heights(page, "#board .board__head")
-    cards = heights(page, "#board .card[hx-get]")
+    cards = heights(page, "#board .task-card[hx-get]")
     assert len(switch) == 2 and min(switch) >= 44, switch
     assert len(heads) == len(SECTIONS) and min(heads) >= 44, heads
     assert len(cards) == len(FAIR) and min(cards) >= 44, cards
@@ -273,12 +417,15 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     assert snap.startswith("x mandatory"), snap
     col = page.locator("#board .board__col").first.bounding_box()
     assert PHONE["width"] - 100 < col["width"] < PHONE["width"] - 20, col
-    shown = opened(page, lambda: card(page, first).locator(".card__marks").tap())
+    grips = page.locator("#board .task-card__grip")
+    assert grips.count() == len(FAIR), "Ada's cards drew no grips: nothing is tested"
+    assert not any(grips.nth(i).is_visible() for i in range(grips.count())), "a grip at 375"
+    shown = opened(page, lambda: card(page, first).locator(".task-card__marks").tap())
     assert shown == first, shown
     ok(
         "phone",
         "nothing scrolls sideways but the board, which snaps to a column; the switch, "
-        "the headers and the cards 44 px or more; a tap opens the sheet",
+        "the headers and the cards 44 px or more, no grip; a tap opens the sheet",
     )
     page.context.close()
 

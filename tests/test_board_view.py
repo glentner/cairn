@@ -14,6 +14,7 @@ by name; Cy and Di only see it; Ada owns it.
 from __future__ import annotations
 
 import html as markup
+import json
 import re
 from dataclasses import dataclass
 
@@ -63,6 +64,9 @@ def switch(page: str) -> dict[str, str]:
     }
 
 
+CARD = r'<div class="task-card[ "]'
+
+
 @dataclass
 class Column:
     id: str
@@ -81,9 +85,7 @@ def columns_of(page: str) -> list[Column]:
                 id=re.search(r'id="(board-[^"]+)"', chunk)[1],
                 name=" ".join(re.sub(r"<[^>]+>", " ", head).split()[:-1]),
                 count=int(re.search(r'<span class="board__count">(\d+)</span>', head)[1]),
-                cards=[
-                    int(t) for t in re.findall(r'<div class="card[ "][^>]*id="task-(\d+)"', chunk)
-                ],
+                cards=[int(t) for t in re.findall(CARD + r'[^>]*id="task-(\d+)"', chunk)],
             )
         )
     return out
@@ -336,14 +338,14 @@ def test_a_card_opens_its_task_and_shows_what_its_row_shows(db, people, board, b
     b = board
     on_board(db, browser, b.project, "bo")
     page = page_of(browser, b.project)
-    start = rf'<div class="card[^"]*"\s+id="task-{b.ids["Write the call"]}"'
-    card = re.search(start + r'.*?(?=<div class="card[ "]|</section>)', page, flags=re.S)[0]
+    start = rf'<div class="task-card[^"]*"\s+id="task-{b.ids["Write the call"]}"'
+    card = re.search(start + r'.*?(?=<div class="task-card[ "]|</section>)', page, flags=re.S)[0]
     url = f"/t/{b.ids['Write the call']}"
     assert f'hx-get="{url}" hx-target="#pane"' in card and f'hx-push-url="{url}"' in card
-    assert f'<a class="card__title" href="{url}" hx-get="{url}">Write the call</a>' in card
-    assert f'hx-post="{url}/complete"' in card and 'hx-target="closest .card"' in card
+    assert f'<a class="task-card__title" href="{url}" hx-get="{url}">Write the call</a>' in card
+    assert f'hx-post="{url}/complete"' in card and 'hx-target="closest .task-card"' in card
     assert 'class="avatar' in card and "task-row__due" in card
-    labels = re.findall(r'<span class="card__label">([^<]+)</span>', card)
+    labels = re.findall(r'<span class="task-card__label">([^<]+)</span>', card)
     assert labels == ["Stage", "Lead", "Squad"]  # Tags, Notes and When hold nothing
     assert "fval--still" in card and "<input" not in card and "popovertarget" not in card
     assert 'name="title"' not in page and "data-quick-add" not in page
@@ -374,6 +376,148 @@ def test_the_board_draws_from_the_same_rows_as_the_list(db, people, board, brows
     rows = [int(t) for t in re.findall(r'class="task-row[^"]*"\s+id="task-(\d+)"', page)]
     assert rows == [card for _, cards in oracle(db, b.project) for card in cards]
     assert sections.of_project(db.read, b.project)[0]["id"] == b.where["Venue"]
+
+
+# Dragging a card ---------------------------------------------------------------------------
+
+
+@dataclass
+class Drop:
+    """A list's drop target as drawn: whether it drags, the path a drop posts to (after the
+    task's own `/t/{id}`), what it sends, and whether a drop keeps where it was let go."""
+
+    sortable: bool
+    path: str
+    values: dict[str, str]
+    reorders: bool
+
+
+def drops(page: str, kind: str = "board__cards") -> dict[str, Drop]:
+    """Each drop list on the page by id: the board's columns, or the list's `rows`."""
+    out = {}
+    for tag in re.findall(rf'<div class="{kind}"[^>]*>', page):
+        named = {
+            m[1]: markup.unescape(m[2] or m[3] or "")
+            for m in re.finditer(r'([\w-]+)(?:="([^"]*)"|=\'([^\']*)\')?', tag[4:])
+        }
+        out[named["id"]] = Drop(
+            sortable="data-sortable-tasks" in named,
+            path=named["data-drop-path"],
+            values=json.loads(named["data-drop-values"]),
+            reorders="data-no-reorder" not in named,
+        )
+    return out
+
+
+def drop(browser, project: int, task: int, target: Drop, above: int | None, below: int | None):
+    """What a drop sends, as cairn.js builds it from the list it lands in: the list's values,
+    and the neighbours only where it keeps where the card was let go."""
+    data = dict(target.values)
+    if target.reorders:
+        data |= {"above": str(above or ""), "below": str(below or "")}
+    return browser.post(
+        f"/t/{task}{target.path}", data, htmx=True, headers=on_list(f"/p/{project}")
+    )
+
+
+def test_an_editor_drags_a_card_within_and_across_columns(db, people, board, browser):
+    """Under the manual order: a card dragged to the top of its column, then one into the
+    middle of the next, lands where it was let go, on the board, after a reload, and in the
+    list; each through the list's own move, each logged as a move."""
+    b = board
+    on_board(db, browser, b.project, "bo")
+    page = page_of(browser, b.project)
+    targets = drops(page)
+    program, venue = (f"board-s-{b.where[n]}-cards" for n in ("Program", "Venue"))
+    assert targets[program] == Drop(
+        True, "/move", {"project": str(b.project), "section": str(b.where["Program"])}, True
+    )
+    assert targets["board-s-none-cards"].values["section"] == ""
+    before = dict(drawn(page))
+    *_, last = before[program.removesuffix("-cards")]
+    first = before[program.removesuffix("-cards")][0]
+    got = drop(browser, b.project, last, targets[program], None, first)
+    assert got.status_code == 200, got.text
+    after = dict(drawn(main_part(got.text)))
+    assert after[program.removesuffix("-cards")][0] == last
+    assert drawn(main_part(got.text)) == oracle(db, b.project)
+    upper, lower = before[venue.removesuffix("-cards")]
+    got = drop(browser, b.project, first, targets[venue], upper, lower)
+    assert got.status_code == 200, got.text
+    assert dict(drawn(main_part(got.text)))[venue.removesuffix("-cards")] == [upper, first, lower]
+    assert drawn(page_of(browser, b.project)) == oracle(db, b.project)
+    moves = [
+        (r["target_id"], json.loads(r["after"])["section"])
+        for r in activity.of_project(db.read, b.project)
+        if r["field"] == "position"
+    ]
+    assert moves == [(first, b.where["Venue"]), (last, b.where["Program"])]
+    listed = pick(browser, b.project, layout="list")
+    rows = [int(t) for t in re.findall(r'class="task-row[^"]*"\s+id="task-(\d+)"', listed)]
+    assert rows == [card for _, cards in oracle(db, b.project) for card in cards]
+
+
+def test_a_sorted_board_drops_a_card_last_in_its_new_column(db, people, board, browser):
+    """While sorted, a column keeps no order of its own: a drop sends no neighbours, and the
+    card lands last in the column's dragged order, so the list's manual order has it last
+    too; the board shows it where the sort puts it."""
+    b = board
+    sign_in(browser, "bo")
+    pick(browser, b.project, layout="board", sort="title:asc")
+    page = page_of(browser, b.project)
+    targets = drops(page)
+    venue = targets[f"board-s-{b.where['Venue']}-cards"]
+    assert venue.sortable and not venue.reorders
+    moved = b.ids["Book the keynote"]
+    got = drop(browser, b.project, moved, venue, None, None)
+    assert got.status_code == 200, got.text
+    assert drawn(main_part(got.text)) == oracle(db, b.project, sort="title:asc")
+    held = [
+        r["task_id"]
+        for r in db.read.execute(
+            "SELECT task_id FROM task_home WHERE project_id = ? AND section_id = ?"
+            " ORDER BY position",
+            (b.project, b.where["Venue"]),
+        )
+    ]
+    assert held[-1] == moved and len(held) == 3
+
+
+def test_only_an_editor_drags_a_card(db, people, board, browser):
+    """Bo's cards each carry a grip and every column drags; Di's carry none and no column
+    drags, and a move she forces is refused, naming the rule, with nothing changed."""
+    b = board
+    on_board(db, browser, b.project, "bo")
+    page = page_of(browser, b.project)
+    cards = [card for _, cards in drawn(page) for card in cards]
+    assert page.count('class="grip task-card__grip"') == len(cards)
+    assert all(t.sortable for t in drops(page).values())
+    on_board(db, browser, b.project, "di")
+    page = page_of(browser, b.project)
+    assert "task-card__grip" not in page
+    targets = drops(page)
+    assert not any(t.sortable for t in targets.values())
+    before = list(db.read.iterdump())
+    venue = targets[f"board-s-{b.where['Venue']}-cards"]
+    got = drop(browser, b.project, b.ids["Book the keynote"], venue, None, None)
+    assert got.status_code == 403
+    assert got.text == "Only this project's editors can change the order of its tasks."
+    assert list(db.read.iterdump()) == before
+
+
+def test_the_list_draws_the_same_drop_targets(db, people, board, browser):
+    """The list's rows post their drops the way the board's columns do: one path, the
+    section in the values; a sorted list's rows don't drag."""
+    b = board
+    sign_in(browser, "bo")
+    page = page_of(browser, b.project)
+    targets = drops(page, "rows")
+    assert targets["rows-loose"] == Drop(
+        True, "/move", {"project": str(b.project), "section": ""}, True
+    )
+    assert targets[f"rows-{b.where['Venue']}"].values["section"] == str(b.where["Venue"])
+    page = pick(browser, b.project, sort="title:asc")
+    assert not any(t.sortable for t in drops(page, "rows").values())
 
 
 # What it costs ------------------------------------------------------------------------------

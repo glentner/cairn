@@ -15,7 +15,7 @@ that own work together, custom fields of eight types, lists each person can sort
 and split into lanes inside each section, by owning team, assignee or a single-select, person or
 team field, folding away any section or lane, opening a task to show its subtasks beneath it
 as rows of their own, to any depth, dragging any column to the width they want, and drawing as
-a board, a column of cards per section (all remembered for each person across devices, with a
+a board, a column of cards per section that a card drags between (all remembered for each person across devices, with a
 default view, widths and List or Board included, the project's editors set), tasks that wait on other tasks (what blocks a task and what it blocks, in its
 pane), milestones (a task marked as the end of a stretch of work, drawn with a diamond for its
 checkbox and how much of the work it waits on is done), scoped editing with

@@ -303,7 +303,7 @@ function markCurrent() {
   }
   nameView();
   const open = document.querySelector("#pane [data-task-id]");
-  document.querySelectorAll(".task-row, .card").forEach((row) => {
+  document.querySelectorAll(".task-row, .task-card").forEach((row) => {
     row.classList.toggle("is-open", Boolean(open) && row.dataset.taskId === open.dataset.taskId);
   });
 }
@@ -611,8 +611,9 @@ function unfoldAround(element) {
   }
 }
 
-// Drag to reorder: rows within and between sections, and sections themselves. ------------
-// A drop posts the item's new neighbours; the server puts it at their midpoint.
+// Drag to reorder: rows within and between sections, a board's cards within and between its
+// columns, and sections themselves. A drop posts the item's new neighbours; the server puts
+// it at their midpoint.
 
 function neighbours(item, key) {
   const above = item.previousElementSibling;
@@ -623,11 +624,22 @@ function neighbours(item, key) {
   };
 }
 
+// A drop that is refused (a 403 from a page drawn before the right was taken away) or fails
+// puts the item back where it was picked up, so what shows is what is kept.
 function dropped(event, url, values) {
   if (event.from === event.to && event.oldIndex === event.newIndex) return null;
+  const { item, from, to, oldIndex } = event;
+  const answered = (answer) => {
+    if (answer.detail.elt !== to) return;
+    to.removeEventListener("htmx:afterRequest", answered);
+    if (answer.detail.successful) return;
+    const others = [...from.children].filter((node) => node !== item);
+    from.insertBefore(item, others[oldIndex] || null);
+  };
+  to.addEventListener("htmx:afterRequest", answered);
   // The list is the source: the request carries its CSRF header and pushes no URL; the answer
   // is the page, redrawn with the row where it landed (in its lane, when grouped).
-  return htmx.ajax("POST", url, { source: event.to, swap: "none", values });
+  return htmx.ajax("POST", url, { source: to, swap: "none", values });
 }
 
 // A grouped list's rows drag only among lanes of one value: each lane's Sortable group is
@@ -658,22 +670,24 @@ function dropHeld(sent) {
 }
 
 // A redraw keeps the lists' nodes (it is morphed in), so each list's Sortable is made again
-// from what was drawn: none while sorted, its lane's rules while grouped.
+// from what was drawn: none where the viewer can't drag, its lane's rules while grouped. A
+// list of tasks names where a drop on it posts and what it sends (`data-drop-path`,
+// `data-drop-values`), the list's rows and the board's columns alike; one that keeps no order
+// of its own (`data-no-reorder`, a sorted board's column) takes a drop from another but doesn't
+// reorder, and sends no neighbours.
 function sortables(root) {
-  root.querySelectorAll(".rows, .sections").forEach((list) => Sortable.get(list)?.destroy());
-  root.querySelectorAll("[data-sortable-tasks]").forEach((rows) => {
-    Sortable.create(rows, {
+  root.querySelectorAll(".rows, .board__cards, .sections").forEach((list) => Sortable.get(list)?.destroy());
+  root.querySelectorAll("[data-sortable-tasks]").forEach((list) => {
+    Sortable.create(list, {
       ...DRAG,
-      group: taskGroup(rows),
-      handle: ".task-row__grip",
+      group: taskGroup(list),
+      sort: !list.hasAttribute("data-no-reorder"),
+      handle: ".task-row__grip, .task-card__grip",
       onEnd: (event) => {
-        const project = event.item.closest("[data-project-id]");
-        const sent = dropped(event, `/t/${event.item.dataset.taskId}/move`, {
-          project: project.dataset.projectId,
-          section: event.to.dataset.section,
-          ...neighbours(event.item, "taskId"),
-        });
-        dropHeld(sent);
+        const to = event.to;
+        const values = JSON.parse(to.dataset.dropValues);
+        if (!to.hasAttribute("data-no-reorder")) Object.assign(values, neighbours(event.item, "taskId"));
+        dropHeld(dropped(event, `/t/${event.item.dataset.taskId}${to.dataset.dropPath}`, values));
       },
     });
   });
