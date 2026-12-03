@@ -6,18 +6,18 @@ appetite: big
 status: in_progress
 branch: feature/object-storage
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: The bucket client, its settings, and the fake that tests it
-  status: in_progress
+  status: done
   satisfies:
   - R2
   depends_on: []
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_bucket_vectors.py && uv run pytest -q tests/test_bucket.py -k "test_client_ or test_settings_" && uv run pytest -q && sh spec/object-storage/verify/gate.sh hygiene
 - id: P2
@@ -113,38 +113,38 @@ code+state commit.
 **Goal:** a `Bucket` built from settings can put, get and list against the fake, signed as AWS
 signs; a half-set bucket stops every command.
 
-- [ ] `src/cairn/bucket.py` (new): `Bucket` (frozen; `secret` `field(repr=False)`), `put(key,
+- [x] `src/cairn/bucket.py` (new): `Bucket` (frozen; `secret` `field(repr=False)`), `put(key,
       path, sha256)`, `get(key, write) -> bool`, `keys(prefix) -> dict[str, int]`, module-level
       `sign(...)`, `BucketError`, `file_sha256`. PLAN § 2 "The client"; prototype for shape.
       Explicit `content-length` on PUT; `host` passed and signed; `{*}` wildcards in XML;
       errors carry status, `Code`, `Message` only.
-- [ ] `src/cairn/config.py`: the `bucket` group in `DEFAULTS` (whole group, region
+- [x] `src/cairn/config.py`: the `bucket` group in `DEFAULTS` (whole group, region
       `us-east-1`); `Settings.bucket: Bucket | None`; `Settings.build(config, environ=None)`,
       with `load` alone passing `os.environ`; `bucket(group, environ)` taking each
       `CAIRN_BUCKET_*` from `environ` as written when present (cmdkit types env values), else
       `str(x or "")` from the group; refusing a partial set with a `ConfigError` naming each
       missing `CAIRN_BUCKET_*`, and a non-http(s) endpoint.
-- [ ] `src/cairn/cli/__init__.py`: `BucketError` prints `cairn: …`, exit 1. `BackupError`'s
+- [x] `src/cairn/cli/__init__.py`: `BucketError` prints `cairn: …`, exit 1. `BackupError`'s
       handling stays as it is (R1).
-- [ ] `tests/conftest.py`: an autouse fixture removes every `CAIRN_BUCKET_*` variable from the
+- [x] `tests/conftest.py`: an autouse fixture removes every `CAIRN_BUCKET_*` variable from the
       environment, so no test can reach a bucket the developer configured (§ Invariants 9).
-- [ ] `tests/s3fake.py` (new): PLAN § 6 "Client and fake" — 127.0.0.1:0; the path and query
+- [x] `tests/s3fake.py` (new): PLAN § 6 "Client and fake" — 127.0.0.1:0; the path and query
       decoded, re-encoded and sorted by the fake itself before `cairn.bucket.sign` re-verifies
       the signature; region `auto`, key id `0012345`; body checked against its signed hash;
       400 without `list-type=2`; pages of three with tokens holding `+ / =`; every request
       logged, every completed PUT over a held key logged as an overwrite, `do_DELETE` answers
       405; `refuse`, `cut_after`, `fail` (key prefixes answered 500) faults. The `fake` fixture
       asserts no overwrite and no DELETE after every test.
-- [ ] `tests/test_bucket_vectors.py` (new): the four AWS S3 examples, verbatim, with the source
+- [x] `tests/test_bucket_vectors.py` (new): the four AWS S3 examples, verbatim, with the source
       URL ([research/02](research/02-sigv4-client.md)).
-- [ ] `tests/test_bucket.py` (new): `test_client_*` (put/get/list across pages, a missing key,
+- [x] `tests/test_bucket.py` (new): `test_client_*` (put/get/list across pages, a missing key,
       a 403 and a wrong secret as `BucketError` without the secret, a cut-short PUT stores
       nothing, an HTML answer to a listing is a `BucketError`) and `test_settings_*` (none set
       → `None`; each partial set → `ConfigError` naming the missing names; through
       `Settings.load` with the env set, `CAIRN_BUCKET_KEY_ID=0012345`,
       `CAIRN_BUCKET_KEY_SECRET=12e4` and `CAIRN_BUCKET_REGION=auto` reach the `Bucket` as
       written; `cairn serve` and `cairn backups` exit 2 on a partial set).
-- [ ] Same commit: README's and `docs/deploy.md`'s settings tables gain the five
+- [x] Same commit: README's and `docs/deploy.md`'s settings tables gain the five
       `CAIRN_BUCKET_*` rows; `docs/architecture.md` maps `bucket.py`.
 - **Verify:** the frontmatter's `verify:`: ruff, the vectors, the `client`/`settings` tests, the
   full suite, `gate.sh hygiene` (`ok no-new-dependency`, `ok no-spec-ids`).

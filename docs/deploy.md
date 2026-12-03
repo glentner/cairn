@@ -87,6 +87,11 @@ cairn`.
 | `CAIRN_MAX_UPLOAD` | `25MB` (default) | The largest attachment Cairn stores; bigger uploads are refused while they stream in. |
 | `CAIRN_SITE_NAME` | `Cairn` (default), or a short name such as `Lab` | This site's name, shown as given: the installed app's name (Dock, Cmd-Tab, a phone's home screen), the end of every page title, and the sidebar's header. Set it when people use more than one Cairn, so their copies can be told apart. |
 | `CAIRN_SITE_COLOUR` | unset (default: Cairn's own red-orange capstone), or one of `sky`, `lilac`, `rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand`, `slate` | The colour of the capstone in this site's app icons: the favicon, the touch icon and the installed app's icons. Give each of your sites a different one. Any other value stops the server at start, with a message listing these. An app already installed keeps the icon it was added with; add it again to see a new colour. |
+| `CAIRN_BUCKET_NAME` | unset (default), or your bucket's name | An S3-compatible bucket each good backup is copied to, with every attachment file it names. Setting it turns the copy on, and the endpoint and the key's id and secret are then required: with only some of them set, the app refuses to start and names the missing ones. |
+| `CAIRN_BUCKET_ENDPOINT` | `https://bucket.example.org` | The URL of the bucket's service. Cairn addresses the bucket by path, `<endpoint>/<bucket>/<key>`. |
+| `CAIRN_BUCKET_REGION` | `us-east-1` (default), or the bucket's region | The region the requests are signed for, as the provider names it. |
+| `CAIRN_BUCKET_KEY_ID` | the access key's id | The access key Cairn signs its requests with. |
+| `CAIRN_BUCKET_KEY_SECRET` | the access key's secret | Signs the requests; it is never sent, shown or logged. Keep it with `CAIRN_SECRET`, never in the repo. |
 
 Already set by the image, leave alone: `CAIRN_DATA=/var/lib/cairn`, `CAIRN_SERVER_HOST=0.0.0.0`,
 `CAIRN_SERVER_PORT=8000`. The example unit sets `CAIRN_DATA` and its address the same way. `CAIRN_MODE` defaults to `production`, which keeps cookies `Secure`.

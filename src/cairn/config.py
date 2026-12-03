@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
 from cmdkit.config import Configuration
+
+from cairn.bucket import Bucket
 
 DEFAULTS = {
     "mode": "production",  # or "development"
@@ -26,6 +29,8 @@ DEFAULTS = {
     "door": {"days": 7, "tries": 5},
     "max": {"upload": "25MB"},  # CAIRN_MAX_UPLOAD: the largest attachment Cairn stores
     "site": {"name": "", "colour": ""},  # CAIRN_SITE_NAME, CAIRN_SITE_COLOUR: telling sites apart
+    # Where good backups are copied off the server; off while none is set (cairn.bucket).
+    "bucket": {"name": "", "endpoint": "", "region": "us-east-1", "key": {"id": "", "secret": ""}},
 }
 
 DEV_SECRET = "development-only-secret-do-not-deploy"
@@ -52,6 +57,7 @@ class Settings:
     max_upload: int = 25 * 2**20  # bytes
     site_name: str = "Cairn"  # what the installed app, page titles and the sidebar call it
     site_colour: str = ""  # one of the twelve colours, for the icons' capstone; "" is today's
+    bucket: Bucket | None = None  # where good backups are copied; None: no bucket set
 
     @property
     def development(self) -> bool:
@@ -84,10 +90,12 @@ class Settings:
             system="/etc/cairn.toml",
             local=os.getenv("CAIRN_CONFIG", "cairn.toml"),
         )
-        return cls.build(config)
+        return cls.build(config, os.environ)
 
     @classmethod
-    def build(cls, config) -> Settings:
+    def build(cls, config, environ: Mapping[str, str] | None = None) -> Settings:
+        """`environ` gives the bucket's settings as written (see `bucket`); only `load` passes
+        it, so settings built in tests never see the caller's environment."""
         mode = str(config.mode)
         if mode not in ("production", "development"):
             raise ConfigError(f"CAIRN_MODE must be production or development, not {mode!r}")
@@ -112,6 +120,7 @@ class Settings:
             max_upload=parse_size(str(config.max.upload)),
             site_name=str(config.site.name or "").strip() or "Cairn",
             site_colour=site_colour(str(config.site.colour or "").strip()),
+            bucket=bucket(config.bucket, environ or {}),
         )
 
 
@@ -148,6 +157,38 @@ def site_colour(name: str) -> str:
     if name and name not in COLOURS:
         raise ConfigError(f"CAIRN_SITE_COLOUR must be one of {', '.join(COLOURS)}, not {name!r}")
     return name
+
+
+def bucket(group, environ: Mapping[str, str]) -> Bucket | None:
+    """The bucket from its settings, or None when none of them is set. Any one set needs the
+    rest (the region has a default), so a half-set bucket stops every command, as a missing
+    secret does."""
+
+    def value(name: str, setting: object) -> str:
+        # The environment's own text first: cmdkit types it ("0012345" becomes 12345).
+        return environ.get(name, str(setting or "")).strip()
+
+    given = {
+        "CAIRN_BUCKET_NAME": value("CAIRN_BUCKET_NAME", group.name),
+        "CAIRN_BUCKET_ENDPOINT": value("CAIRN_BUCKET_ENDPOINT", group.endpoint),
+        "CAIRN_BUCKET_KEY_ID": value("CAIRN_BUCKET_KEY_ID", group.key.id),
+        "CAIRN_BUCKET_KEY_SECRET": value("CAIRN_BUCKET_KEY_SECRET", group.key.secret),
+    }
+    missing = [name for name, text in given.items() if not text]
+    if len(missing) == len(given):
+        return None
+    if missing:
+        raise ConfigError(f"the bucket is only partly set: {', '.join(missing)} missing")
+    endpoint = given["CAIRN_BUCKET_ENDPOINT"].rstrip("/")
+    if not endpoint.startswith(("https://", "http://")):
+        raise ConfigError(f"CAIRN_BUCKET_ENDPOINT must be an http(s) URL, not {endpoint!r}")
+    return Bucket(
+        endpoint=endpoint,
+        name=given["CAIRN_BUCKET_NAME"],
+        region=value("CAIRN_BUCKET_REGION", group.region) or "us-east-1",
+        key_id=given["CAIRN_BUCKET_KEY_ID"],
+        secret=given["CAIRN_BUCKET_KEY_SECRET"],
+    )
 
 
 @cache

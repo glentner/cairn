@@ -7,6 +7,7 @@ triggers fails whichever test made it.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
@@ -75,6 +76,14 @@ def client(settings: Settings) -> Iterator[TestClient]:
     with TestClient(app=create_app(settings), base_url="http://127.0.0.1:8000") as test_client:
         yield test_client
         index_in_step(test_client.app.state.db)
+
+
+@pytest.fixture(autouse=True)
+def _no_bucket_from_the_environment(monkeypatch):
+    """A developer's own `CAIRN_BUCKET_*` settings never reach a test, so no test can copy to a
+    real bucket; tests that want one point it at the fake (`tests/s3fake.py`)."""
+    for name in [name for name in os.environ if name.startswith("CAIRN_BUCKET_")]:
+        monkeypatch.delenv(name)
 
 
 @pytest.fixture(autouse=True)
