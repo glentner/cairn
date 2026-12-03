@@ -24,6 +24,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
+from cairn import ids
 from cairn.db import fields, users, views
 from cairn.db.fields import Field, Value
 from cairn.db.tasks import Invalid
@@ -31,7 +32,7 @@ from cairn.db.tasks import Invalid
 NONE = "none"
 # The groupings every list has, with what the list calls them.
 LABELS = {NONE: "None", "team": "Owning team", "assignee": "Assignee"}
-_FIELD = re.compile(r"field:([0-9]+)")  # ASCII digits only: `isdigit` takes "٣" too
+_FIELD = re.compile(r"field:(.+)")
 
 
 @dataclass(frozen=True)
@@ -182,7 +183,7 @@ def _read(text: Any, columns: Sequence[Field]) -> Group | None:
     found = _FIELD.fullmatch(text)
     if found is None:
         return None
-    field_id = int(found[1])
+    field_id = ids.read(found[1])
     fld = next((f for f in columns if f.id == field_id and f.type in FIELD_LANES), None)
     return Group(f"field:{field_id}", fld) if fld else None
 

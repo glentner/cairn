@@ -381,6 +381,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
   home paths, secrets, or paths into the operator's private notes, in its files, commits, issues
   or PRs.
 - No spec R#/P# ids in source code.
+- Read an id from request text with `cairn.ids.read`, never `int()` or `isdigit`; an integer too
+  large to store answers as not found at the two edges (`web/__init__.py`, `web/mcp.py`).
 - Point to a rule; don't restate it. A rule restated in N places is a same-commit obligation in all N.
 - Prose and commit voice follow the existing docs: short, plain sentences that say what a thing
   does and why. Voice is hygiene, not a review finding.

@@ -46,7 +46,7 @@ from litestar.types import Receive, Scope, Send
 from pydantic import Field, SkipValidation
 from starlette.applications import Starlette
 
-from cairn import __version__
+from cairn import __version__, ids
 from cairn.auth import limits
 from cairn.db import Database, api_keys, users
 from cairn.db.activity import Actor
@@ -191,10 +191,10 @@ def path_id(value: Any, name: str) -> int:
     Anything else is no route, so "not found", as the API answers it."""
     if value is MISSING:
         raise ToolError(f"Object missing required field `{name}`")
+    if isinstance(value, str):
+        value = ids.read(value)
     if type(value) is int:
         return value
-    if isinstance(value, str) and value.isascii() and value.isdigit():
-        return int(value)
     raise NotFoundException()
 
 
@@ -233,7 +233,9 @@ def tool(
         def run(*args: Any, **kwargs: Any) -> Any:
             try:
                 return fn(*args, **kwargs)
-            except NotFoundException:
+            except (NotFoundException, OverflowError):
+                # An integer too large to store names nothing: `not found`, before the tool's
+                # own checks (see `web.too_large`).
                 raise ToolError(NOT_FOUND) from None
             except PermissionDeniedException as refused:
                 raise ToolError(refused.detail) from None
