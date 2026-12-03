@@ -3,15 +3,15 @@ slug: row-meta-order
 title: Put the due date first in a task's fields, so it sits in the same place on every row
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/row-meta-order
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: One order, due date first, at every width
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -95,30 +95,30 @@ code+state commit.
 project's list and in My Tasks; the heads and grid tracks follow; on a phone the date leads the
 line under the title and an empty item takes no place.
 
-- [ ] Apply `research/red-tests.patch` and run its tests on the unchanged `src/`, keeping the logs
+- [x] Apply `research/red-tests.patch` and run its tests on the unchanged `src/`, keeping the logs
       under `.local/row-meta-order/logs/`: `tests/test_row_order.py` red 4 of 4 for PLAN § 6's
       reasons, the head-order pins in `tests/test_column_widths.py` and `tests/test_list_view.py`
       red at index 1, `tests.browser.step10` red on My Tasks (the date 28 px in), `verify/row_meta.py`
       red (My Tasks' row order `assignee, due`), `verify/goldens_reorder.py` red (the goldens
       aren't rewritten yet).
-- [ ] `src/cairn/web/templates/components/task_row.html`: the due cell first in
+- [x] `src/cairn/web/templates/components/task_row.html`: the due cell first in
       `.task-row__meta`; its whitespace and the assignee cell's trimmed, so an empty one is
       `:empty`; the header comment's order sentences (PLAN § 2, change 1).
-- [ ] `src/cairn/web/templates/projects/list.html`, `src/cairn/web/templates/mine/list.html`:
+- [x] `src/cairn/web/templates/projects/list.html`, `src/cairn/web/templates/mine/list.html`:
       Due date's head cell before Assignee's; the comment's order sentences (change 2).
-- [ ] `src/cairn/web/static/css/cairn.css`: the three `--cols` with Due date's track before
+- [x] `src/cairn/web/static/css/cairn.css`: the three `--cols` with Due date's track before
       Assignee's, each keeping its own width; in the phone block,
       `.task-row__meta > :empty { display: none; }` in place of the assignee's own rule; the
       comments that list the order (change 3).
-- [ ] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, committed on their own
+- [x] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, committed on their own
       after the phase's commit (§ Invariants 9), subject `[fix] Build row-meta-order P1:
       regenerate the row goldens`. The gate runs on the tree with both.
-- [ ] No spec ids in the lines added under `src/` or `tests/` (`verify/no-spec-ids.sh`).
-- [ ] Docs: none change (PLAN § 3).
-- [ ] Before and after screenshots under `.local/row-meta-order/`: the phone list, My Tasks on a
+- [x] No spec ids in the lines added under `src/` or `tests/` (`verify/no-spec-ids.sh`).
+- [x] Docs: none change (PLAN § 3).
+- [x] Before and after screenshots under `.local/row-meta-order/`: the phone list, My Tasks on a
       phone and the desktop list (`.local/row-meta-order/probe.py` on the base and on the built
       tree).
-- [ ] Deferral ledger (last phase): walk this phase's body and the build commits' bodies for "do
+- [x] Deferral ledger (last phase): walk this phase's body and the build commits' bodies for "do
       not fix here", "known limitation", "left as a follow-up" and like phrases, and confirm each
       has an `issues/{slug}.md` seed and a `ROADMAP.md` entry. The one this cycle files,
       `issues/team-pill-under-team-section.md`, has its entry.

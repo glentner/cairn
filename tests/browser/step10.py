@@ -265,6 +265,33 @@ def no_sideways(page: Page, where: str) -> None:
     assert wide <= view, f"{where}: the page is {wide}px wide in a {view}px viewport"
 
 
+# Each row's line under its title (B18): its due date's offset from the line's start, when it
+# has one, and the line's items that are drawn with no width (an empty cell still in the line).
+_LINE = """() => [...document.querySelectorAll('.task-row')].map((row) => {
+  const line = row.querySelector('.task-row__meta'), start = line.getBoundingClientRect().left;
+  const due = row.querySelector('.task-row__due');
+  const drawn = (e) => getComputedStyle(e).display !== 'none';
+  return {
+    title: (row.querySelector('.task-row__title').value
+      ?? row.querySelector('.task-row__title').textContent).trim(),
+    due: due.textContent.trim() ? Math.round(due.getBoundingClientRect().left - start) : null,
+    empty: [...line.children].filter((e) => drawn(e) && e.getBoundingClientRect().width === 0)
+      .map((e) => e.className),
+  };
+})"""
+
+
+def lines_lead_with_the_date(page: Page, where: str) -> int:
+    """On a phone, every dated row's line under its title starts with its due date, and no
+    line holds an empty item: how many dated rows were measured (never none)."""
+    rows = page.evaluate(_LINE)
+    dated = [r for r in rows if r["due"] is not None]
+    assert dated, f"{where}: no dated rows to measure"
+    assert all(r["due"] == 0 for r in dated), (where, dated)
+    assert not any(r["empty"] for r in rows), (where, [r for r in rows if r["empty"]])
+    return len(dated)
+
+
 def sign_in(page: Page, login: str) -> None:
     page.goto("/login")
     no_sideways(page, "sign in")
@@ -318,8 +345,12 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
 
     sign_in(page, "ada")
     no_sideways(page, "My Tasks")
+    dated = lines_lead_with_the_date(page, "My Tasks")
     shoot(page, shots, "phone-my-tasks-light")
-    ok(f"signed in at {PHONE['width']}x{PHONE['height']} with touch; My Tasks fits")
+    ok(
+        f"signed in at {PHONE['width']}x{PHONE['height']} with touch; My Tasks fits; its"
+        f" {dated} dated rows lead with the date"
+    )
 
     # The manifest parses, names Cairn, and its icons load.
     manifest = page.evaluate(
@@ -380,8 +411,9 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     expect(page.locator(".list__head")).to_be_hidden()
     meta = task_row(page, "Draft the call for papers").locator(".task-row__meta")
     expect(meta).to_contain_text("Draft")  # the select's value, folded under the title
+    dated = lines_lead_with_the_date(page, "the workshop")
     shoot(page, shots, "phone-list-light")
-    ok("switched projects from the drawer; fields fold under the title")
+    ok(f"switched projects from the drawer; fields fold under the title, {dated} led by the date")
 
     # Open a task as a full-screen sheet; its URL is the task's.
     tap_row(page, "Book the lecture hall")

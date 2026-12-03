@@ -640,7 +640,7 @@ input.code {
   /* My Tasks' grid, and every list's on a phone. Every grid names the line after the title,
      `task-end`, where the pinned task column stops. The list fills its view: no cap, on any
      width. */
-  --cols: 16px 28px minmax(0, 1fr) [task-end] 156px 112px var(--field-cols,) 28px;
+  --cols: 16px 28px minmax(0, 1fr) [task-end] 112px 156px var(--field-cols,) 28px;
   --row-pad: var(--s2);
 }
 /* A project's list from 720 px: one grid, read from the widths projects/list.html sets on the
@@ -663,7 +663,7 @@ input.code {
   .list:not(.list--mine) :is(.list__head, .task-row) {
     --title: calc(var(--task-set) - var(--task-chrome) - var(--indent, 0px));
     --cols: 16px var(--lead-track,) 28px var(--title, minmax(0, 1fr)) [task-end]
-      var(--w-assignee, var(--assignee-w)) var(--w-due, var(--due-w)) var(--field-cols,) 28px;
+      var(--w-due, var(--due-w)) var(--w-assignee, var(--assignee-w)) var(--field-cols,) 28px;
   }
 }
 
@@ -1759,7 +1759,7 @@ input.option-row__label:hover { background: var(--hover); }
 .view:has(.list--mine) { container: view / inline-size; }
 @container view (max-width: 720px) {
   /* Beside the pane: narrower assignee and due columns, so the title keeps the room. */
-  .list--mine { --cols: 0 28px minmax(0, 1fr) [task-end] 104px 84px 28px; }
+  .list--mine { --cols: 0 28px minmax(0, 1fr) [task-end] 84px 104px 28px; }
   .list--mine .task-row__team { display: inline-block; max-width: 72px; }  /* block, to ellipsize */
 }
 .list--mine .task-row__name { container-type: inline-size; }
@@ -2036,7 +2036,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 
 /* Only narrower screens have these. */
 .topbar, .scrim, .sidebar__close, .detail__back, .detail__search, .fab { display: none; }
-/* A row's assignee, due date and cells are its own columns on a wide screen. */
+/* A row's due date, assignee and cells are its own columns on a wide screen. */
 .task-row__meta { display: contents; }
 .soft-table__actions { text-align: right; justify-content: flex-end; }
 .offline { width: min(420px, 100%); }
@@ -2192,9 +2192,10 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .fields__pair input { flex: 1 1 8em; }
   .fields__pair input[type="time"] { width: auto; flex: 1 1 6em; }
 
-  /* Rows: the checkbox, the title, and one compact line under it (assignee, team, due, and
-     the custom fields that hold a value, as pills). A tap anywhere but the checkbox opens
-     the sheet, where all of it edits; the grip sits at the right for the project's editors. */
+  /* Rows: the checkbox, the title, and one compact line under it (due, assignee, team, and
+     the custom fields that hold a value, as pills; an empty item takes no place, so the date
+     leads whenever there is one). A tap anywhere but the checkbox opens the sheet, where all
+     of it edits; the grip sits at the right for the project's editors. */
   .list__head { display: none; }
   .task-row {
     grid-template-columns: 28px minmax(0, 1fr) auto;
@@ -2213,7 +2214,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
     font-size: 12px; color: var(--ink-2);
   }
   .task-row__meta .avatar { width: 20px; height: 20px; font-size: 9px; }
-  .task-row__assignee:not(:has(*)) { display: none; }
+  .task-row__meta > :empty { display: none; }
   .task-row__meta .task-row__team { max-width: 100%; }
   .task-row__due { font-size: 12px; }
   .task-row__open { display: none; }

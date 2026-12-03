@@ -3,7 +3,7 @@
    In My Tasks (`mine`) there is no dragging, a subtask names its parent, the project chips the
    viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1. When the
    row is narrow the chips fold to dots, then to the first dot and "+N" (cairn.css).
-   In a project's list, its field `columns` follow the due date, filled from `values`, and
+   In a project's list, its field `columns` follow the assignee, filled from `values`, and
    every row's second element is its lead cell: for a task with live subtasks, the chevron that
    opens or closes them in the viewer's own view (its branch, components/task_branch.html,
    comes back from the expand route), open when `is_open` (set by the branch); otherwise an
@@ -18,9 +18,11 @@
    controls only for someone who may change the task's content, and plain text otherwise.
    `.list__task` holds the grip, lead cell, checkbox and name: the task column, which stays
    pinned at the view's left while the list scrolls sideways (cairn.css).
-   `.task-row__meta` holds the assignee, due date and field cells: columns on a wide screen
-   (it is `display: contents` there), and on a phone (B18) one compact line under the title,
-   where the cells read as pills and a tap opens the sheet to edit them. #}
+   `.task-row__meta` holds the due date, assignee and field cells, in that order everywhere:
+   columns on a wide screen (it is `display: contents` there), whose names follow it, and on a
+   phone (B18) one compact line under the title, where the cells read as pills and a tap opens
+   the sheet to edit them. The due date's and the assignee's cells hold nothing when there is
+   nothing to show, so the phone's line leaves them out (`:empty`) and starts with what follows. #}
 {% set may_task = can_edit(task.id, "task") %}
 {% set in_project = not mine and project is defined and project %}
 {% set may_move = not task.parent_id and in_project and can_edit(project.id, "project") and not list_sorted %}
@@ -89,12 +91,12 @@
   </span>
   </span>
   <span class="task-row__meta">
-  <span class="task-row__assignee">
-    {% if task.assignee_id %}<span class="avatar {{ task.assignee_colour | colour }}" title="{{ task.assignee_name }}">{{ task.assignee_name | initials }}</span>{% endif %}
-    {% if task.team_id %}<span class="pill task-row__team {{ task.team_colour | colour }}" title="Team: {{ task.team_name }}">{{ task.team_name }}</span>{% endif %}
-  </span>
   <span class="task-row__due{% if task.due_date | overdue and not task.completed_at %} is-overdue{% endif %}">
-    {{ task.due_date | relative_date }}{% if task.due_time %} <span class="faint">{{ task.due_time }}</span>{% endif %}
+    {{- task.due_date | relative_date }}{% if task.due_time %} <span class="faint">{{ task.due_time }}</span>{% endif -%}
+  </span>
+  <span class="task-row__assignee">
+    {%- if task.assignee_id %}<span class="avatar {{ task.assignee_colour | colour }}" title="{{ task.assignee_name }}">{{ task.assignee_name | initials }}</span>{% endif %}
+    {%- if task.team_id %}<span class="pill task-row__team {{ task.team_colour | colour }}" title="Team: {{ task.team_name }}">{{ task.team_name }}</span>{% endif -%}
   </span>
   {% for field in columns or [] %}
   {% with task_id=task.id, value=values.get(task.id, {}).get(field.id), where="row" %}{% include "components/field_cell.html" %}{% endwith %}
