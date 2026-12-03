@@ -1,7 +1,7 @@
 #!/bin/sh
 # R8: a pill that fits looks as it does on the cycle's base. Runs pill_probe.py --short (every
 # name short, so every pill fits) on a detached worktree of the base and on this tree, then
-# compares every pill's width, height and top: exit 0 only when none moved by more than half a
+# compares every pill's x, y, width and height: exit 0 only when none moved by more than half a
 # pixel, none is on one side only, and at least 100 were compared.
 #
 #     sh spec/team-pill-ellipsis/verify/r8.sh        # from the cycle worktree's root

@@ -711,7 +711,7 @@ def picker_items(html: str) -> list[tuple[str, str, str, bool]]:
     items = []
     for button in re.findall(r'<button class="picker__item[^"]*".*?</button>', html, re.S):
         value = re.search(r'value="([^"]*)"', button)[1]
-        pill = re.search(r'<span class="(pill [^"]+)">([^<]+)</span>', button)
+        pill = re.search(r'<span class="(pill [^"]+)"[^>]*>([^<]+)</span>', button)
         on = 'aria-checked="true"' in button and "is-on" in button
         name = pill[2] if pill else re.sub(r"<[^>]+>", "", button).strip()
         items.append((value, pill[1] if pill else "", name, on))
