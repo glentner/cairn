@@ -105,7 +105,8 @@ that team), `null` to clear any value, and `""` a text, number, date, date-and-t
 value (only `null` clears a team):
 `{"Venue": "Hall B", "Stage": "Review", "Reviewed by": "Program committee"}`. A key of digits
 that is one of the task's fields' ids is that field; a key `field_ids` shows is the field it is
-shown for; a bare name two of the task's fields share is refused, naming the key of each. A
+shown for; a bare name two of the task's fields share is refused, unless `field_ids` shows it,
+naming the key of each. Keys can change when a task gains or loses a home, so read before you write. A
 blank label, or a value of a
 shape its field doesn't take, is refused too, and changes nothing. It takes what
 `PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).

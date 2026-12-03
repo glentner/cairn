@@ -572,7 +572,7 @@ def update_task(
                 " exactly as get_task's field_ids shows it (list_tasks and my_tasks show the"
                 ' same keys; "Name #<id>" where the name doesn\'t pick the field out alone);'
                 " digits that are one of its fields' ids are that field, and a bare name two"
-                " of the task's fields share is refused. A"
+                " of the task's fields share is refused unless field_ids shows it. A"
                 " value is text, a number, a date (YYYY-MM-DD), a select's option by id or"
                 " label (for a multi select, a list of them, which replaces the set), a"
                 " person's id, a team's id or its name (one team has; digits that are a"
