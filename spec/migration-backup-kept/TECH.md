@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: fix/migration-backup-kept
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Retention keeps every backup taken before a migration and counts only the others
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -88,7 +88,7 @@ never cut); `hill`; `attempts` (the circuit breaker); `verify` the exact gate; `
 **Goal:** after an upgrade, the backup `migrate` took survives any number of ordinary runs and
 restores; `backup_keep` counts ordinary backups only; the docs and § Invariants say so.
 
-- [ ] Write `tests/test_backup_retention.py` first and run it on the unchanged tree:
+- [x] Write `tests/test_backup_retention.py` first and run it on the unchanged tree:
       - an upgrade: a database built to the previous schema version (the shipped migrations but
         the last, as `tests/test_bucket.py`'s pre-migration test builds one), holding a team row,
         migrated by `cairn init` (the `cairn`/`environment` helpers in `tests/test_bucket.py`),
@@ -104,19 +104,19 @@ restores; `backup_keep` counts ordinary backups only; the docs and § Invariants
         `…Z-pre-v12-3.db` → 12; `cairn.db`, `notes-pre-v9.db`, `…Z-pre-vX.db` → `None`. Red on
         base (no such function).
       Keep the red run's output in `.local/migration-backup-kept/red-p1.log`.
-- [ ] `src/cairn/backup.py`: the name pattern and `before(name) -> int | None`; a `before`
+- [x] `src/cairn/backup.py`: the name pattern and `before(name) -> int | None`; a `before`
       property on `BackupFile`; `prune` slices only the ordinary backups. Module docstring: one
       sentence on what retention keeps. Comment in `prune` says why (a pre-migration backup is the
       way back from a migration noticed late, and an operator removes it by hand).
-- [ ] `src/cairn/db/migrate.py` module docstring: the backup it writes is kept by retention.
-- [ ] `AGENTS.md` § 5: a bullet stating the retention rule (`backup_keep` counts the scheduler's,
+- [x] `src/cairn/db/migrate.py` module docstring: the backup it writes is kept by retention.
+- [x] `AGENTS.md` § 5: a bullet stating the retention rule (`backup_keep` counts the scheduler's,
       Back up now's and `cairn backup`'s backups; one taken before a migration, named
       `<stamp>-pre-v{N}.db`, is never counted or deleted, and leaves only by hand). § 3's "(keep
       that backup)" points to § 5.
-- [ ] `README.md` and `docs/deploy.md` `CAIRN_BACKUP_KEEP` rows; `docs/deploy.md`'s start-up note
+- [x] `README.md` and `docs/deploy.md` `CAIRN_BACKUP_KEEP` rows; `docs/deploy.md`'s start-up note
       ("On start the app applies any new migrations…"): the backup is kept until deleted by hand
       from `backups/`, and is named `…-pre-v{N}.db`.
-- [ ] Gate green; existing pre-migration tests (`test_field_activity.py`, `test_team_field.py`,
+- [x] Gate green; existing pre-migration tests (`test_field_activity.py`, `test_team_field.py`,
       `test_bucket.py`'s) unchanged and green.
 - **Verify:** the frontmatter `verify:` (ruff, the backup and pre-migration test files, the
   spec-id check on added lines).

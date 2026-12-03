@@ -47,7 +47,7 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 | `CAIRN_SECRET` | — | Signs sessions and tokens; required outside development |
 | `CAIRN_BASE_URL` | `http://127.0.0.1:8000` | Used to build door links |
 | `CAIRN_BACKUP_INTERVAL` | `6h` | How often the scheduler backs up; `0` turns it off |
-| `CAIRN_BACKUP_KEEP` | `30` | How many backups to keep |
+| `CAIRN_BACKUP_KEEP` | `30` | How many backups to keep; the one taken before a migration is kept apart, until deleted by hand |
 | `CAIRN_TRUSTED_PROXIES` | `127.0.0.1` | Peers (addresses or CIDRs, or `*`) whose forwarded headers are believed |
 | `CAIRN_CLIENT_IP_HEADER` | — | A header with the visitor's address (`CF-Connecting-IP` behind Cloudflare) |
 | `CAIRN_MAX_UPLOAD` | `25MB` | The largest attachment Cairn stores |
