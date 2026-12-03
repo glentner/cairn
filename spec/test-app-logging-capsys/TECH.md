@@ -37,10 +37,10 @@ phases:
   hill: uphill
   verify: sh spec/test-app-logging-capsys/verify/gate.sh p2
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 316b58589ab5c02ea79609684b2fbf2f38c11043
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — A test that starts the app or runs cairn leaves no trace on the tests after it
