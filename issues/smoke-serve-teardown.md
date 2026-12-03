@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:smoke-serve-teardown
 kind: test
 appetite: small
 lane: public

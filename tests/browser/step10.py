@@ -138,8 +138,12 @@ def seed(data: Path) -> SimpleNamespace:
 
 
 @contextmanager
-def serve(data: Path, port: int = 8787) -> Iterator[str]:
-    """`cairn serve` on 127.0.0.1 in development mode, until the block ends."""
+def serve(data: Path, port: int = 8787, grace: float = 10) -> Iterator[str]:
+    """`cairn serve` on 127.0.0.1 in development mode, until the block ends.
+
+    A server still running `grace` seconds after it is asked to stop is killed, and that is said
+    on stderr with the end of its log. It never raises: the block's own result, a pass or its
+    error, is the step's result, and a slow stop isn't a failed step."""
     env = {**os.environ, "CAIRN_MODE": "development", "CAIRN_DATA": str(data)}
     log = (data / "serve.log").open("w")
     command = [sys.executable, "-m", "cairn", "serve", "--host", "127.0.0.1", "--port", str(port)]
@@ -158,7 +162,22 @@ def serve(data: Path, port: int = 8787) -> Iterator[str]:
         yield base
     finally:
         server.terminate()
-        server.wait(timeout=10)
+        try:
+            server.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+            said = data / "serve.log"
+            tail = said.read_text(errors="replace").splitlines()[-20:]
+            sys.stdout.flush()  # so the note lands after the step's own lines in a CI log
+            print(
+                f"cairn serve on port {port} didn't stop within {grace:g} s; killed it. "
+                f"The end of {said}:",
+                *(f"    {line}" for line in tail),
+                sep="\n",
+                file=sys.stderr,
+                flush=True,
+            )
         log.close()
 
 
@@ -341,7 +360,7 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     sidebar = page.locator("#sidebar")
     expect(sidebar).to_be_visible()
     assert page.evaluate("document.querySelector('.app > .main').inert"), "main isn't inert"
-    assert page.evaluate("document.activeElement.closest('#sidebar') !== null"), "focus left"
+    expect(page.locator("#sidebar:focus-within"), "focus left the open drawer").to_have_count(1)
     page.wait_for_timeout(350)  # let the spring settle for the picture
     no_sideways(page, "the open drawer")
     shoot(page, shots, "phone-drawer-light")
@@ -471,8 +490,10 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     assert fab_box["x"] + fab_box["width"] <= PHONE["width"], fab_box
     assert fab_box["y"] + fab_box["height"] <= PHONE["height"], fab_box
     fab.tap()
-    focused = page.evaluate("document.activeElement.matches('.add-task input[name=title]')")
-    assert focused, "quick-add didn't focus an add-task field"
+    expect(
+        page.locator(".add-task input[name=title]:focus"),
+        "quick-add didn't focus an add-task field",
+    ).to_have_count(1)
     page.keyboard.type("Order name badges")
     with page.expect_response(lambda r: r.url.endswith(f"/p/{world.workshop}/tasks")) as answer:
         page.keyboard.press("Enter")
@@ -554,7 +575,7 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     expect(page.locator("#sidebar")).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.locator("#sidebar")).to_be_hidden()
-    assert page.evaluate("document.activeElement.matches('.topbar__menu')"), "focus not back"
+    expect(menu, "focus not back on the menu button").to_be_focused()
     page.evaluate(
         "Promise.all(document.getElementById('pane').getAnimations().map((a) => a.finished))"
     )
