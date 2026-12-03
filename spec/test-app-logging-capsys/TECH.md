@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: test/test-app-logging-capsys
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Fixtures and the isolation tests
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -79,18 +79,18 @@ code+state commit.
 **Goal:** the suite's apps leave the root logger to pytest and each test has its own cmdkit error
 map; `tests/test_isolation.py` shows it, red on base.
 
-- [ ] Write `tests/test_isolation.py` (PLAN § 2, tests 1–6) first; run it against base's
+- [x] Write `tests/test_isolation.py` (PLAN § 2, tests 1–6) first; run it against base's
   `conftest.py` and keep the log under `.local/test-app-logging-capsys/`: tests 1, 3, 4 and 6 fail
   (the `litestar` logger carrying its own handler, a closed stream, `caplog.text` empty, the error
   map carrying Cairn's four errors); run alone, the two "after" checks fail.
-- [ ] Add `LogsThroughPytest`, `_app_logs_through_pytest` (session) and
+- [x] Add `LogsThroughPytest`, `_app_logs_through_pytest` (session) and
   `_cmdkit_error_map_per_test` to `tests/conftest.py`, with the module docstring's two sentences.
   The session fixture's docstring names `litestar.app.LoggingConfig`, why it is patched, and what
   fails if an upgrade moves it (the gate greps for the name).
-- [ ] See the guard fail once: drop the `loggers` field, patch a name Litestar doesn't build
+- [x] See the guard fail once: drop the `loggers` field, patch a name Litestar doesn't build
   from, and patch a name that doesn't exist; each turns `tests/test_isolation.py` red. Restore,
   `cmp`.
-- [ ] Nothing under `src/` changes.
+- [x] Nothing under `src/` changes.
 - [ ] For a human (review): the fixtures are short and read at a glance (ruling Q1, condition 2).
 - **Verify:** `sh spec/test-app-logging-capsys/verify/gate.sh p1`: ruff; `src/` untouched against
   the base (the gate refuses a base equal to HEAD); `tests/conftest.py` contains

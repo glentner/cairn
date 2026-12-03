@@ -3,6 +3,9 @@
 Every test that made a database through `db` or `client` ends by checking the search index
 agrees with what it indexes (`assert_index_in_step`), so a write that slips past the index's
 triggers fails whichever test made it.
+
+Starting the app or running `cairn` sets process-wide state a process sets once, as it starts: its
+logging, and cmdkit's error map. Two fixtures keep that from carrying from one test to the next.
 """
 
 from __future__ import annotations
@@ -10,9 +13,13 @@ from __future__ import annotations
 import os
 import sqlite3
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
+import litestar.app
 import pytest
+from cmdkit.app import Application
+from litestar.logging.config import LoggingConfig
 from litestar.testing import TestClient
 
 from cairn.config import DEFAULTS, Settings
@@ -76,6 +83,38 @@ def client(settings: Settings) -> Iterator[TestClient]:
     with TestClient(app=create_app(settings), base_url="http://127.0.0.1:8000") as test_client:
         yield test_client
         index_in_step(test_client.app.state.db)
+
+
+@dataclass
+class LogsThroughPytest(LoggingConfig):
+    """Litestar's default logging, except that the root logger stays pytest's and the `litestar`
+    logger hands its records up to it rather than to a handler of its own."""
+
+    configure_root_logger: bool = False
+    loggers: dict = field(
+        default_factory=lambda: {"litestar": {"level": "INFO", "handlers": [], "propagate": True}}
+    )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _app_logs_through_pytest() -> Iterator[None]:
+    """An app given no logging config takes Litestar's default, which binds a handler to whatever
+    `sys.stderr` is (under `capsys`, a stream closed when the test ends) and puts it on the root
+    logger in place of pytest's, `caplog`'s among them. So every app in the session gets
+    `LogsThroughPytest` instead, through `litestar.app.LoggingConfig`, the name `Litestar.__init__`
+    builds its default from: a Litestar internal. If an upgrade moves it, the patch raises; if
+    Litestar stops building from it, `tests/test_isolation.py` fails. Session-wide, so
+    module-scoped apps get it too."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(litestar.app, "LoggingConfig", LogsThroughPytest)
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _cmdkit_error_map_per_test(monkeypatch):
+    """`cairn`'s `main` adds Cairn's errors to `Application.exceptions`, which every cmdkit
+    command shares; each test gets its own copy."""
+    monkeypatch.setattr(Application, "exceptions", dict(Application.exceptions))
 
 
 @pytest.fixture(autouse=True)
