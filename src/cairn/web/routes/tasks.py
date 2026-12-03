@@ -58,6 +58,7 @@ from cairn.web.http import (
     get,
     is_htmx,
     post,
+    settle,
 )
 from cairn.web.routes.mine import mine_page
 from cairn.web.routes.people import person_page
@@ -73,37 +74,56 @@ def task_or_404(conn: sqlite3.Connection, me: User, task_id: int) -> sqlite3.Row
 
 
 def pane_context(
+    request: Request,
     conn: sqlite3.Connection,
-    me: User,
     task: sqlite3.Row,
     back: int | None = None,
     *,
     mine: bool = False,
 ) -> dict[str, Any]:
-    """Everything the pane shows. `back` is the project the list shows, if the task is in it.
+    """Everything the pane shows, and under `asks` what its templates ask (`settle`'s
+    keywords): the handler settles them, alone or with the list's when a page draws one
+    around the pane, so each is asked once. `back` is the project the list shows, if the task
+    is in it.
 
     Only the homes the viewer can see become chips, and only projects they can see are
     offered as new homes, so a private project's name never reaches a public view.
     """
+    me = request.user
     homes = visibility.visible_homes(conn, me.id, task["id"])
     here = next((h for h in homes if h["id"] == back), homes[0])
     parent = tasks.get(conn, task["parent_id"]) if task["parent_id"] else None
     everyone = users.everyone(conn, include_disabled=False)
     task_fields = fields.of_task(conn, me.id, task["id"], first=here["id"])
     blocked_by, blocking = dependencies.of_task(conn, me.id, task["id"])
+    subtasks = tasks.subtasks(conn, task["id"])
+    said = comments.of_task(conn, task["id"])
+    drawn = [task["id"], *(sub["id"] for sub in subtasks)]
+    asks = {
+        "task": drawn,
+        "blockers": drawn,
+        "assign": [task["id"]],
+        "trash": [task["id"]],
+        "restore": [task["id"]],
+        "comment": [task["id"]],
+        "comment_edit": [c["id"] for c in said],
+        # A subtask's homes are its parent's, so its pane draws no control for them.
+        "project": [] if parent else [home["id"] for home in homes],
+    }
     return {
+        "asks": asks,
         "detail": task,
         "homes": homes,
         "back": here,
         "parent": parent,
-        "subtasks": tasks.subtasks(conn, task["id"]),
+        "subtasks": subtasks,
         "blocked_by": blocked_by,
         "blocking": blocking,
         "people": everyone,
         "teams": teams.everything(conn),
         "places": [] if parent else _places(conn, me, task, homes),
         "history": history.lines(conn, me.id, task["id"], task_fields),
-        "comments": comments.of_task(conn, task["id"]),
+        "comments": said,
         **_attachments(conn, task["id"]),
         "view_only": view_only(conn, me, task["id"]),
         "note": sight_note(conn, me, task),
@@ -216,7 +236,7 @@ def redraw(request: Request, conn: sqlite3.Connection, **marks: Any) -> Template
     if kind_shown == "t" and shown and visibility.can_see_task(conn, request.user.id, shown):
         back = list_id if kind == "p" else None
         task = tasks.get(conn, shown)
-        pane = pane_context(conn, request.user, task, back, mine=bool(listed.path) and not back)
+        pane = pane_context(request, conn, task, back, mine=bool(listed.path) and not back)
         pane["open_id"] = task["id"]
     try:
         answer = _draw(request, conn, listed, {**pane, **marks}) if listed.path else None
@@ -226,6 +246,7 @@ def redraw(request: Request, conn: sqlite3.Connection, **marks: Any) -> Template
         answer.context["layout"] = "layouts/redraw.html"
         answer.headers.update({"HX-Retarget": "#main", "Cairn-List": listed.geturl()})
     elif pane:
+        settle(request, pane.pop("asks"))
         answer = fragment("components/task_detail.html", **pane, **marks)
         answer.headers["HX-Retarget"] = "#pane"
     else:
@@ -280,9 +301,11 @@ def task_view(
     open: My Tasks for `?mine=1`, otherwise the task's project."""
     conn = db.read
     task = task_or_404(conn, request.user, task_id)
-    context = pane_context(conn, request.user, task, back=p, mine=mine)
+    context = pane_context(request, conn, task, back=p, mine=mine)
     if is_htmx(request):
+        settle(request, context.pop("asks"))
         return fragment("components/task_detail.html", **context)
+    # The list page settles the pane's asks with its own.
     if mine:
         return mine_page(
             request, conn, completed=bool(task["completed_at"]), open_id=task_id, **context
@@ -567,7 +590,7 @@ def notes(
     task = task_or_404(db.read, request.user, task_id)
     if edit:
         editing.require(db.read, request.user, task_id, Action.TASK, "this task's notes")
-    return fragment("components/notes.html", detail=task, editing=edit)
+    return _notes(request, task, editing=edit)
 
 
 @post("/t/{task_id:int}/notes")
@@ -577,7 +600,12 @@ def save_notes(request: Request, db: DB, task_id: FromPath[int], data: Form) -> 
     with db.write() as conn:
         stored = tasks.update(conn, task_id, {"notes": data.get("notes", "")})
         activity.task_edits(conn, actor(request), task, stored)
-    return fragment("components/notes.html", detail=tasks.get(db.read, task_id), editing=False)
+    return _notes(request, tasks.get(db.read, task_id), editing=False)
+
+
+def _notes(request: Request, task: sqlite3.Row, *, editing: bool) -> Template:
+    settle(request, task=[task["id"]])
+    return fragment("components/notes.html", detail=task, editing=editing)
 
 
 # Homes (B7) --------------------------------------------------------------------------------
@@ -664,7 +692,7 @@ def set_person(request: Request, db: DB, task_id: FromPath[int], data: Form) -> 
             activity.task(conn, actor(request), task_id, "people", before, after)
     except tasks.Invalid as error:
         return _refuse(error)
-    return fragment("components/task_people.html", detail=task, **people_context(db.read, task))
+    return _people(request, db.read, task)
 
 
 @post("/t/{task_id:int}/people/{user_id:int}/remove")
@@ -677,10 +705,16 @@ def remove_person(
         before = _listed(conn, task_id, user_id)
         tasks.remove_person(conn, task_id, user_id)
         activity.task(conn, actor(request), task_id, "people", before, None)
-    return fragment("components/task_people.html", detail=task, **people_context(db.read, task))
+    return _people(request, db.read, task)
 
 
 PEOPLE = "who is on this task"
+
+
+def _people(request: Request, conn: sqlite3.Connection, task: sqlite3.Row) -> Template:
+    """The people block alone, as a change to it answers."""
+    settle(request, task=[task["id"]], assign=[task["id"]])
+    return fragment("components/task_people.html", detail=task, **people_context(conn, task))
 
 
 def _listed(conn: sqlite3.Connection, task_id: int, user_id: int) -> dict[str, Any] | None:
@@ -751,13 +785,12 @@ def remove_blocker(
 # Comments ---------------------------------------------------------------------------------
 
 
-def _comments(conn: sqlite3.Connection, task: sqlite3.Row, **extra: Any) -> Template:
-    return fragment(
-        "components/task_comments.html",
-        detail=task,
-        comments=comments.of_task(conn, task["id"]),
-        **extra,
-    )
+def _comments(
+    request: Request, conn: sqlite3.Connection, task: sqlite3.Row, **extra: Any
+) -> Template:
+    said = comments.of_task(conn, task["id"])
+    settle(request, comment=[task["id"]], comment_edit=[c["id"] for c in said])
+    return fragment("components/task_comments.html", detail=task, comments=said, **extra)
 
 
 @post("/t/{task_id:int}/comments")
@@ -772,8 +805,8 @@ def add_comment(request: Request, db: DB, task_id: FromPath[int], data: Form) ->
                 conn, actor(request), task_id, None, comments.ref(comments.get(conn, made))
             )
     except comments.Invalid as error:
-        return _comments(db.read, task, error=str(error), draft=data.get("body", ""))
-    return _comments(db.read, task)
+        return _comments(request, db.read, task, error=str(error), draft=data.get("body", ""))
+    return _comments(request, db.read, task)
 
 
 def comment_or_404(
@@ -786,16 +819,31 @@ def comment_or_404(
     return found, task_or_404(conn, me, found["task_id"])
 
 
-def _comment(conn: sqlite3.Connection, comment_id: int, task: sqlite3.Row, **extra: Any):
+def _comment(
+    request: Request,
+    conn: sqlite3.Connection,
+    comment_id: int,
+    task: sqlite3.Row,
+    *,
+    editing_comment: bool = False,
+    **extra: Any,
+):
     shown = next(c for c in comments.of_task(conn, task["id"]) if c["id"] == comment_id)
-    return fragment("components/comment.html", comment=shown, detail=task, **extra)
+    settle(request, comment_edit=[] if editing_comment else [comment_id])  # its editor offers none
+    return fragment(
+        "components/comment.html",
+        comment=shown,
+        detail=task,
+        editing_comment=editing_comment,
+        **extra,
+    )
 
 
 @get("/c/{comment_id:int}")
 def show_comment(request: Request, db: DB, comment_id: FromPath[int]) -> Template:
     """One comment as the conversation shows it (what *Cancel* on its editor asks for)."""
     _, task = comment_or_404(db.read, request.user, comment_id)
-    return _comment(db.read, comment_id, task)
+    return _comment(request, db.read, comment_id, task)
 
 
 @get("/c/{comment_id:int}/edit")
@@ -803,7 +851,7 @@ def edit_comment_form(request: Request, db: DB, comment_id: FromPath[int]) -> Te
     """The comment, as a box to change its words in; its author's, or an admin's."""
     _, task = comment_or_404(db.read, request.user, comment_id)
     editing.require(db.read, request.user, comment_id, Action.COMMENT_EDIT, "a comment")
-    return _comment(db.read, comment_id, task, editing_comment=True)
+    return _comment(request, db.read, comment_id, task, editing_comment=True)
 
 
 @post("/c/{comment_id:int}")
@@ -817,8 +865,8 @@ def edit_comment(request: Request, db: DB, comment_id: FromPath[int], data: Form
             after = comments.ref(comments.get(conn, comment_id))
             comments.log(conn, actor(request), task["id"], comments.ref(found), after)
     except comments.Invalid as error:
-        return _comment(db.read, comment_id, task, editing_comment=True, error=str(error))
-    return _comments(db.read, task)
+        return _comment(request, db.read, comment_id, task, editing_comment=True, error=str(error))
+    return _comments(request, db.read, task)
 
 
 @post("/c/{comment_id:int}/delete")
@@ -829,7 +877,7 @@ def delete_comment(request: Request, db: DB, comment_id: FromPath[int]) -> Templ
     with db.write() as conn:
         comments.delete(conn, comment_id)
         comments.log(conn, actor(request), task["id"], comments.ref(found), None)
-    return _comments(db.read, task)
+    return _comments(request, db.read, task)
 
 
 # History (B19) ------------------------------------------------------------------------------
