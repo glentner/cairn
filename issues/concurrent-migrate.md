@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:concurrent-migrate
 kind: fix
 appetite: small
 lane: public

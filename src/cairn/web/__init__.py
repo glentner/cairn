@@ -38,7 +38,7 @@ from cairn.auth.sessions import build_auth, renew_session
 from cairn.backup import Scheduler
 from cairn.config import Settings, settings
 from cairn.db import Database
-from cairn.db.migrate import migrate
+from cairn.db.migrate import open_and_migrate
 from cairn.web import api, assets, filters, http, mcp
 from cairn.web.routes import ROUTES
 from cairn.web.routes.attachments import upload_router
@@ -55,8 +55,7 @@ def create_app(config: Settings | None = None) -> Litestar:
 
     @asynccontextmanager
     async def lifespan(app: Litestar) -> AsyncIterator[None]:
-        db.open()
-        migrate(db, config.backups)
+        open_and_migrate(db, config.backups)
         scheduler = Scheduler(
             db,
             config.backups,
