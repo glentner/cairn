@@ -119,13 +119,13 @@
 </span>
 </span>
 <span class="list__col">
-<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Assignee, ascending">Assignee</button>
-<span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Assignee column" aria-valuemin="80" aria-valuemax="480" data-col="assignee" data-var="--w-assignee">
+<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Due date, ascending">Due date</button>
+<span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Due date column" aria-valuemin="80" aria-valuemax="480" data-col="due" data-var="--w-due">
 </span>
 </span>
 <span class="list__col">
-<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Due date, ascending">Due date</button>
-<span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Due date column" aria-valuemin="80" aria-valuemax="480" data-col="due" data-var="--w-due">
+<button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Assignee, ascending">Assignee</button>
+<span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Assignee column" aria-valuemin="80" aria-valuemax="480" data-col="assignee" data-var="--w-assignee">
 </span>
 </span>
 <span class="list__col list__col--text">
@@ -165,10 +165,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Tomorrow <span class="faint">09:30</span>
+</span>
 <span class="task-row__assignee">
 <span class="avatar c-lilac" title="Asa Example">AE</span>
-</span>
-<span class="task-row__due"> Tomorrow <span class="faint">09:30</span>
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-3-1">
@@ -228,10 +228,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due is-overdue">Yesterday</span>
 <span class="task-row__assignee">
 <span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
 </span>
-<span class="task-row__due is-overdue"> Yesterday </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text fval--still" id="fv-row-1-1">
 <span class="fval__text" title="Hall A">Hall A</span>
@@ -267,9 +267,9 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Today</span>
 <span class="task-row__assignee">
 </span>
-<span class="task-row__due"> Today </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-2-1">
 <span class="fval__empty">—</span>
@@ -305,9 +305,9 @@
 </span>
 </span>
 <span class="task-row__meta">
-<span class="task-row__assignee">
-</span>
 <span class="task-row__due">
+</span>
+<span class="task-row__assignee">
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty" id="fv-row-15-1">
@@ -369,10 +369,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Saturday</span>
 <span class="task-row__assignee">
 <span class="avatar c-lilac" title="Asa Example">AE</span>
 </span>
-<span class="task-row__due"> Saturday </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-4-1">
 <span class="fval__empty">—</span>
@@ -409,10 +409,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Jul 1</span>
 <span class="task-row__assignee">
 <span class="avatar c-sage" title="Ivy Example">IE</span>
 </span>
-<span class="task-row__due"> Jul 1 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty" id="fv-row-5-1">
 <input class="fval__input" name="value" value="" placeholder="—" aria-label="Venue" title="" autocomplete="off" hx-post="/t/5/fields/1" hx-trigger="change" hx-swap="none" data-enter-blurs>
@@ -462,10 +462,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">Jan 5, 2027</span>
 <span class="task-row__assignee">
 <span class="avatar c-lilac" title="Asa Example">AE</span>
 </span>
-<span class="task-row__due"> Jan 5, 2027 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-6-1">
 <span class="fval__empty">—</span>
@@ -508,10 +508,10 @@
 </span>
 </span>
 <span class="task-row__meta">
+<span class="task-row__due">
+</span>
 <span class="task-row__assignee">
 <span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
-</span>
-<span class="task-row__due">
 </span>
 <span class="fcell fcell--text" hx-push-url="false">
 <span class="fval fval--text is-empty fval--still" id="fv-row-9-1">
