@@ -17,7 +17,7 @@ team field, folding away any section or lane, and opening a task to show its sub
 as rows of their own, to any depth (all remembered for each person across devices, with a default
 view the project's editors set), tasks that wait on other tasks (what blocks a task and what it
 blocks, in its pane), milestones (a task marked as the end of a stretch of work, drawn with a
-diamond for its checkbox), scoped editing with
+diamond for its checkbox and how much of the work it waits on is done), scoped editing with
 an activity log,
 attachments and links, a search palette (Cmd/Ctrl+K, or the Search control) that finds tasks,
 projects, people, teams and comments as you type, a page for each person with their teams and

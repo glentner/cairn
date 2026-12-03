@@ -776,8 +776,8 @@ TICKERS = {"project": "ted", "team": "asa", "mine": "oz", "person": "oz"}
 
 def grow(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
     """Rows `start` to `stop` of a page; a project's list also gains open parents, each with
-    two subtask rows that wait on other tasks, and lanes (it is grouped by Venue, which
-    `more_rows` sets per row)."""
+    two subtask rows that wait on other tasks, the first a milestone, and lanes (it is grouped
+    by Venue, which `more_rows` sets per row)."""
     more_rows(db, w, page, start, stop)
     if page != "project":
         return
@@ -790,6 +790,8 @@ def grow(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
             for n in range(2):
                 kid = tasks.create(conn, title=f"Sub {k}.{n}", created_by=owen, parent_id=top)
                 waits(conn, w, kid, k + n)
+                if n == 0:
+                    tasks.update(conn, kid, {"milestone": True})
             parents.append(top)
         opened = views.expanded(views.effective(conn, rows, ted))
         views.set_own(conn, rows, ted, "expanded", sorted({*opened, *parents}))

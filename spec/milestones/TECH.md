@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/milestones
 base: main
-current_phase: P3
+current_phase: P4
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -37,7 +37,7 @@ phases:
   verify: sh spec/milestones/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_milestone_rows.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P3
   name: The count, from the one settled blocker answer
-  status: pending
+  status: done
   satisfies:
   - R3
   - R4
@@ -47,6 +47,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: sh spec/milestones/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_milestone_counts.py tests/test_dependencies.py tests/test_dependency_marks.py tests/test_row_rights.py tests/test_redraw.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P4
   name: Smoke step 21, the evidence, and the ledger
@@ -210,18 +211,18 @@ an editor marks and unmarks it from the pane; a viewer reads "Yes" or "No".
 **Goal:** a milestone's row and pane show "done/total" of its visible live blockers, in place of
 the blocked mark, from the one statement `settle` already makes.
 
-- [ ] `src/cairn/db/dependencies.py`: `open_blockers` becomes `blockers(conn, me, task_ids) ->
+- [x] `src/cairn/db/dependencies.py`: `open_blockers` becomes `blockers(conn, me, task_ids) ->
       dict[int, Blockers]`, `Blockers(done, total)` with `open`, one statement (`count(*)`,
       `count(t.completed_at)`, `IN (SELECT value FROM json_each(…))`), an answer for every id
       asked. Skip if `task-dependencies` already shipped it (PLAN Q-B).
-- [ ] `web/http.py` `settle`, the global in `web/__init__.py` (renamed `blockers`, the one
+- [x] `web/http.py` `settle`, the global in `web/__init__.py` (renamed `blockers`, the one
       line), `blocked_confirm.html` and the mark read `.open`.
-- [ ] `components/task_row.html`: one either/or after the title — a milestone with `total`
+- [x] `components/task_row.html`: one either/or after the title — a milestone with `total`
       draws `span.task-row__progress` ("d/t", `role="img"`, `aria-label` and `title` "d of t
       done"); any other open task with `open` draws the blocked mark. CSS: one rule.
-- [ ] `components/task_dependencies.html`: for a milestone with `blockers(detail.id).total`, the
+- [x] `components/task_dependencies.html`: for a milestone with `blockers(detail.id).total`, the
       "Blocked by" heading gains `· d/t` with the same name.
-- [ ] Tests, red on base first: `tests/test_milestone_counts.py` per PLAN § 6 (P3's list):
+- [x] Tests, red on base first: `tests/test_milestone_counts.py` per PLAN § 6 (P3's list):
       done and open blockers that are visible, hidden and trashed, exact "d/t" and names in the
       row and the pane heading; the mark on an ordinary task with the same blockers; the confirm
       at 1/2, 2/2 and hidden-only, on the row and the pane's button; a blocker in another
@@ -233,7 +234,7 @@ the blocked mark, from the one statement `settle` already makes.
       covers `blockers`; `blockers`' `EXPLAIN QUERY PLAN` fails on a `SCAN` other than
       `json_each` and on a temp B-tree. Goldens for a counted milestone row and pane, their own
       commit.
-- [ ] AGENTS.md § 2: the settle sentence names the blocker counts (`blockers`).
+- [x] AGENTS.md § 2: the settle sentence names the blocker counts (`blockers`).
       `docs/architecture.md`: `settle`'s count.
 - **Verify:** the frontmatter's `verify:`.
 - **Touches:** `src/cairn/db/dependencies.py`, `src/cairn/web/http.py`, `src/cairn/web/__init__.py`
@@ -297,6 +298,16 @@ milestone through the confirm, unmarks it, and the PR has its eight screenshots.
   `no-spec-ids.sh`, so nothing saw it. It is this cycle's own unlanded text, so it is
   reformatted in place (four lines, no change of meaning), recorded as P1's attempt 1, and
   the gate re-run from its first step.
+- **2026-12-03, build, P3 — what was left to build.** Per the first amendment, P3's first and
+  second items and its AGENTS.md and `docs/architecture.md` lines were already true on
+  `main`; they are ticked as found, not rebuilt. P3 built the either/or on the row, the
+  heading's count, one CSS rule, the tests, and a README word for the count. The golden
+  world's `milestones` case (from P2) also waits on its own done subtask, so the counted row
+  reads "1/2" beside its subtask count "1/1". The statement-count tests seed through their
+  shared `waits` (every fifth row a milestone that also waits on a hidden task) and `grow`
+  (the first subtask under each opened parent a milestone). The gate's first run was red on
+  `ruff format --check` over that test change (this phase's own work): recorded as P3's
+  attempt 1, formatted, and the gate re-run from its first step.
 
 ## How `code-build` drives this
 

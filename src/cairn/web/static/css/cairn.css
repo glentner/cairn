@@ -1795,6 +1795,9 @@ a.att__name:hover { color: var(--accent); }
 .task-row__clip { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--ink-3); }
 .task-row__blocked { flex: none; display: inline-flex; align-items: center; color: var(--ink-3); }
 .task-row__blocked svg { width: 12px; height: 12px; }
+/* A milestone's progress, where the hourglass would be: plainer than the subtask count's
+   hook and paler ink, so the two read apart on a parent milestone. */
+.task-row__progress { flex: none; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .task-row__clip svg { width: 12px; height: 12px; }
 .project__clip { gap: 4px; padding: 0 var(--s2); }
 .project__clip-count { font-variant-numeric: tabular-nums; }

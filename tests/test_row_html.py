@@ -508,12 +508,14 @@ def waiting(db, w: SimpleNamespace) -> dict[str, Any]:
 
 def milestones(db, w: SimpleNamespace) -> dict[str, Any]:
     """The Crew's call (which waits on the hall), Asa's signs and Ivy's invitation (the
-    program's subtask) are milestones; the call also waits on the hidden money count and the
-    binned banner, and Ivy opened the program in the Conference's list."""
+    program's subtask) are milestones; the call also waits on its own proofreading, done (so
+    its row carries both counts), on the hidden money count and on the binned banner, and Ivy
+    opened the program in the Conference's list."""
     with db.write() as conn:
         for name in ("owned", "top_a", "child"):
             tasks.update(conn, w.tasks[name], {"milestone": True})
-        for blocker in ("hidden", "binned"):
+        tasks.set_done(conn, w.tasks["owned_sub"], True)
+        for blocker in ("owned_sub", "hidden", "binned"):
             conn.execute(
                 "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
                 (w.tasks["owned"], w.tasks[blocker]),
