@@ -669,12 +669,16 @@ def test_listing_says_where_each_backup_is(db, settings, fake, monkeypatch, caps
 
 def test_listing_shows_the_disk_when_the_bucket_fails(db, settings, fake, monkeypatch, capsys):
     made = take(db, settings, None)
+    kept = settings.backups / "20261101T000000Z-pre-v12.db"
+    kept.write_bytes(made.read_bytes())  # one a migration took, older than the run
     fake.refuse = True
     environment(monkeypatch, settings.data, fake.bucket())
     assert cairn(monkeypatch, "backups") == 1
     said = capsys.readouterr()
-    assert said.out.splitlines()[0].split()[0] == made.name
-    assert said.out.rstrip().endswith("disk")
+    lines = said.out.splitlines()
+    assert lines[0].split()[0] == made.name and lines[0].rstrip().endswith("disk")
+    assert lines[1].split()[0] == kept.name
+    assert lines[1].rstrip().endswith("disk  kept: taken before migrating to v12")
     assert len(said.err.splitlines()) == 1 and "403" in said.err
 
 

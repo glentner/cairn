@@ -97,6 +97,7 @@ def test_retention_counts_only_ordinary_backups(db: Database, settings):
         ("notes-pre-v9.db", None),
         ("20261203T072733Z-pre-vX.db", None),
         ("20261203T072733Z-pre-v9.db.partial", None),
+        ("x20261203T072733Z-pre-v9.db", None),
     ],
 )
 def test_a_name_says_whether_a_migration_took_it(name: str, version: int | None):
