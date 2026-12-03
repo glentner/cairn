@@ -49,8 +49,8 @@ Cairn itself.
 - **R2** — IF a step raises inside a `serve` block, THEN the step's own exception SHALL be the one
   that propagates, whether the server stops in time or is killed.
 - **R3** — WHEN `serve` kills the server, it SHALL print one line, where the smoke's CI log shows
-  it, naming the port and how long it waited, together with what the server was doing
-  [NEEDS CLARIFICATION: Q3, how far the diagnostics go].
+  it, naming the port and how long it waited, followed by the last lines of that server's
+  `serve.log` (Q3).
 - **R4** — R1–R3 SHALL each be shown by a test that makes the server stop slowly on purpose (one
   that ignores the stop request, for example) and runs without a browser.
 
@@ -69,14 +69,15 @@ Cairn itself.
   - `tests/browser/redraw.py:766`: focus on the renamed row after it moved.
 - **R6** — After the change, every `document.activeElement` read left in `tests/browser/` (per
   `git grep -n activeElement -- tests/browser/`) SHALL be one of: an action rather than a check
-  (`palette.py:345`, `blur()`), or a read this GOAL's Clarifications keep as a one-shot read
-  [NEEDS CLARIFICATION: Q1 and Q2].
+  (`palette.py:345`, `blur()`), or a read this GOAL's Clarifications keep as a one-shot read: the
+  negative reads through `focused()` at `palette.py:359` and `palette.py:674` (Q1), and the
+  kept-focus pair at `redraw.py:363` and `redraw.py:369` (Q2).
 - **R7** — The profile's `verify` recipe SHALL pass, including `uv run python -m tests.browser.smoke`,
   with no step's checks loosened: each focus check still names the same element it named before.
 
 ## Non-goals (no-gos)
 
-- No change to Cairn's behaviour: `src/` is untouched unless Q3 rules otherwise. The palette's
+- No change to Cairn's behaviour: `src/` is untouched (Q3). The palette's
   focus contract (`spec/search-palette/GOAL.md`, the chord and Esc return focus) stands as written;
   this cycle only changes when the check reads it.
 - Other one-shot state reads in `tests/browser/` that are not about focus are out of scope, though
@@ -92,31 +93,24 @@ Cairn itself.
 
 ## Clarifications
 
-- **Q1 (open):** `palette.py:359` and `palette.py:674` assert focus is *not* on an element
-  (`assert not focused(...)`). A late focus can't make these fail; at worst they pass early.
-  [NEEDS CLARIFICATION: what happens to negative focus reads?]
-  - (a) **Recommended**: keep them as one-shot reads, named in R6, since they can't fail a passing
-    step, which is this GOAL's outcome.
-  - (b) Hold for a bound and assert focus never lands there: a stronger check, at about the bound's
-    cost per check.
-  - (c) Rewrite them as waits for "not focused", which pass at once: the same check in a new form.
-- **Q2 (open):** `redraw.py:363` and `redraw.py:369` read `[focused, value, caret]` before and after
-  a held tick, and assert the two are equal: focus is *kept* across a redraw, read after the
-  change has settled. [NEEDS CLARIFICATION: is the kept-focus pair in scope?]
-  - (a) **Recommended**: keep both as one-shot reads, named in R6. The check is that focus never
-    left; a wait would pass a redraw that drops focus and then restores it, which is what step 19
-    is there to catch.
-  - (b) Make the `after` read wait for focus like R5's reads, and keep the value and caret
-    comparison.
-- **Q3 (open):** R3's "what the server was doing" when it was killed. The data directory, and with
-  it `serve.log`, is temporary, so CI sees only what the smoke prints.
-  [NEEDS CLARIFICATION: how far do R3's diagnostics go?]
-  - (a) **Recommended**: the kill line names the port and the wait, and the smoke prints the last
-    lines of that server's `serve.log` with it. Test code only; `src/` untouched.
-  - (b) As (a), and `cairn serve` also logs what it is still waiting on at shutdown (open
-    connections, the MCP session manager). This touches `src/`, so it is more than a test change
-    and may round the appetite up.
-  - (c) The kill line only; nothing from `serve.log`.
+- **Q1:** `palette.py:359` and `palette.py:674` assert focus is *not* on an element
+  (`assert not focused(...)`). A late focus can't make these fail; at worst they pass early. What
+  happens to negative focus reads? Options were (a) keep them as one-shot reads, (b) hold for a
+  bound and assert focus never lands there, (c) rewrite them as waits for "not focused". — **A:**
+  (a): they stay one-shot reads, named in R6, since they can't fail a passing step (foreman's
+  ruling, resolved 2026-12-03).
+- **Q2:** `redraw.py:363` and `redraw.py:369` read `[focused, value, caret]` before and after a
+  held tick, and assert the two are equal: focus is *kept* across a redraw, read after the change
+  has settled. Is the kept-focus pair in scope? Options were (a) keep both as one-shot reads,
+  (b) make the `after` read wait. — **A:** (a): both stay one-shot reads, named in R6. The check is
+  that focus never left; a wait would pass a redraw that drops focus and then restores it, which
+  is what step 19 is there to catch (foreman's ruling, resolved 2026-12-03).
+- **Q3:** How far do R3's diagnostics go, given that the data directory, and with it `serve.log`,
+  is temporary, so CI sees only what the smoke prints? Options were (a) the kill line plus the
+  last lines of that server's `serve.log`, test code only, (b) as (a) plus shutdown logging in
+  `cairn serve`, touching `src/`, (c) the kill line only. — **A:** (a): the kill line names the port
+  and the wait, followed by the last lines of `serve.log`; `src/` untouched (foreman's ruling,
+  resolved 2026-12-03).
 
 ## Related materials
 
