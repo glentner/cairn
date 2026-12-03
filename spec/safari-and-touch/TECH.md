@@ -3,7 +3,7 @@ slug: safari-and-touch
 title: Run the smoke in WebKit, and check touch and the iPhone install
 kind: test
 appetite: small
-status: in_review
+status: done
 branch: test/safari-and-touch
 base: main
 current_phase: R1
