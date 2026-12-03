@@ -164,8 +164,10 @@ mark opens the sidebar as a drawer, and the pane as a sheet from the right; narr
 under the title, quick-add floating) and the touch rules (44 px targets, 16 px fields, nothing
 only on hover, `env(safe-area-inset-*)` at every edge). A new template is built for both from
 the start. From 720 px a list fills its view; a project's list keeps a floor for its titles, so
-one with many field columns scrolls sideways, with each line's task column (`.list__task`) and
-its section and lane heads and add rows pinned at the view's left edge; a `focusin` listener in
+one with many field columns scrolls sideways, with each line's task column (`.list__task`), its
+section and lane heads, add rows and empty state, and the project's header and archived notice
+pinned at the view's left edge (the project's own box takes none, `display: contents`, so its
+header and notice are lines of the view); a `focusin` listener in
 `cairn.js` scrolls a control focused under the pinned column out beside it. Each field column starts
 as wide as what it holds (`fields.widths`: dates, numbers and text by type, a column of labels by
 its widest label), set on the list as `--field-cols`. `/manifest.webmanifest`, `/sw.js` and

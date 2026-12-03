@@ -896,7 +896,8 @@ class Smoke:
             for line in said.getvalue().splitlines()
             if line.strip().startswith("ok")
         ]
-        return f"{len(checks)} wide-list checks at 1280, 1440, 768 and 375 px: {', '.join(checks)}"
+        widths = "1280, 1440, 1024, 768 and 375 px"
+        return f"{len(checks)} wide-list checks at {widths}: {', '.join(checks)}"
 
     # Step 19 -------------------------------------------------------------------------------
 
