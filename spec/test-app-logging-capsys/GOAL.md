@@ -135,7 +135,7 @@ capture handlers on the root logger aside.
   (0.26–0.30 s against 0.31–0.32 s), about 0.05 s on this suite, or 0.02 %. (`AGENTS.md`'s
   "~30 s" for the suite is stale.)
   - **(a) No wall-time R-ID: review reports the fixture's per-test cost on 1,000 empty tests and a
-    pre/post median of three full runs, and Geoffrey judges. Recommended.** A percentage bound on
+    pre/post median of three full runs, and the maintainer judges. Recommended.** A percentage bound on
     a 225 s suite sits inside the noise a concurrent cycle makes.
   - (b) The fixture SHALL add no more than 1 ms per test, measured on 1,000 empty tests.
   - (c) The suite's median of three full runs SHALL grow by no more than 2 % over base.
