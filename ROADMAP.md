@@ -39,6 +39,15 @@ the list's controls) scrolls off with it. The header should stay where it is.
 
 **Seed:** [`issues/list-header-scrolls-off.md`](issues/list-header-scrolls-off.md)
 
+### Put the due date first in a row's fields
+
+*Appetite: small*
+
+On a phone a row's fields wrap onto one line, and the due date comes after the assignee and the
+team, so it sits in a different place on every row. Draw the due date first, at every width.
+
+**Seed:** [`issues/row-meta-order.md`](issues/row-meta-order.md)
+
 ### Tasks that block other tasks
 
 *Appetite: big*
@@ -143,9 +152,36 @@ the column-widths cycle takes it on as a must-fix.
 
 **Seed:** [`issues/list-wide-columns-focus-under-pin.md`](issues/list-wide-columns-focus-under-pin.md)
 
+### Two backups in the same second each get their own file
+
+*Appetite: small*
+
+Two backup runs that start in the same second without a bucket pick one name and write one
+partial file, and the second fails. Each should end with a good backup, or wait for the first.
+
+**Seed:** [`issues/backup-same-second-race.md`](issues/backup-same-second-race.md)
+
+### Restore logging after a test that builds the app
+
+*Appetite: small*
+
+A test that builds the app or runs the CLI in-process under `capsys` leaves later tests logging
+into a closed stream, and drops `caplog`'s handler. One shared fixture should put logging back.
+
+**Seed:** [`issues/test-app-logging-capsys.md`](issues/test-app-logging-capsys.md)
+
+### A smoke server slow to stop doesn't fail the step
+
+*Appetite: small*
+
+A `cairn serve` that takes more than 10 s to stop raises from the smoke helper's cleanup and hides
+the step's own result. Kill it, log it, and report the step's own outcome.
+
+**Seed:** [`issues/smoke-serve-teardown.md`](issues/smoke-serve-teardown.md)
+
 ## Part II: next
 
-Small features a team will want soon.
+Features a team will want soon, most of them small.
 
 ### A project's history on screen
 
@@ -196,6 +232,25 @@ A task opened from a team's or a person's page reloads as My Tasks, and one open
 project that isn't its first home reloads in that first project.
 
 **Seed:** [`issues/pane-reload-from-team-page.md`](issues/pane-reload-from-team-page.md)
+
+### Reorder a list's columns, for the project and for yourself
+
+*Appetite: medium*
+
+Only a field's column can move, one place at a time, and its order is everyone's. Any column after
+the task should move, by drag or by key: an editor's order is the project's default, and each
+person may keep their own, as with sort and grouping.
+
+**Seed:** [`issues/column-order.md`](issues/column-order.md)
+
+### A menu of your other Cairn sites
+
+*Appetite: small*
+
+Someone on several Cairn sites can't get from one to another inside Cairn. The account menu
+lists their other sites by name, as links to each.
+
+**Seed:** [`issues/site-switcher.md`](issues/site-switcher.md)
 
 ## Part III: later
 
@@ -252,6 +307,15 @@ With a bucket set, attachments' bytes still fill the server's disk, and the buck
 copies. Move uploads and downloads to the bucket, and move the files already on a disk there.
 
 **Seed:** [`issues/attachments-in-bucket.md`](issues/attachments-in-bucket.md)
+
+### A spike: make the list's redraw cheaper
+
+*Waits on: the first multi-site deployment · Appetite: small*
+
+Every change answers with the whole list, at about 2.3 KB and 0.1 ms per row. Measure which cuts
+buy the most without the server guessing again what the page shows.
+
+**Seed:** [`issues/redraw-efficiency.md`](issues/redraw-efficiency.md)
 
 ## Part IV: not scheduled
 
