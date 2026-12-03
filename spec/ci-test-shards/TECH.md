@@ -3,7 +3,7 @@ slug: ci-test-shards
 title: Split CI's tests into parallel shards
 kind: test
 appetite: small
-status: in_review
+status: done
 branch: test/ci-test-shards
 base: main
 current_phase: done
