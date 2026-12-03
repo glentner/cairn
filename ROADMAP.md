@@ -115,6 +115,17 @@ menu ring already reaches, so a tap on its edge can open that menu instead.
 
 **Seed:** [`issues/add-field-touch-target.md`](issues/add-field-touch-target.md)
 
+### One touch target per column name in the list's head
+
+*Appetite: small*
+
+By touch an editor's column name cell splits its middle between the name (sort) and the menu
+chevron, so neither is 44 px wide in a narrow column. One target that opens a small menu (sort,
+and an editor's field actions) removes the trade-off, but changes how a tablet sorts: the
+maintainer's call.
+
+**Seed:** [`issues/touch-head-one-target.md`](issues/touch-head-one-target.md)
+
 ### End a long team name in an ellipsis
 
 *Appetite: small*
@@ -218,6 +229,17 @@ the task should move, by drag or by key: an editor's order is the project's defa
 person may keep their own, as with sort and grouping.
 
 **Seed:** [`issues/column-order.md`](issues/column-order.md)
+
+### Put one column of a project's default view back to its starting width
+
+*Appetite: small*
+
+Once an editor makes their column widths the project's view, a column can't go back to the width
+Cairn computes from what it holds: a double-click falls back to the project's width, and making
+the view again stores it. An editor should be able to take one column out of the project's
+default.
+
+**Seed:** [`issues/project-default-width-clear.md`](issues/project-default-width-clear.md)
 
 ## Part III: later
 
