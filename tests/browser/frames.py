@@ -55,6 +55,24 @@ MEASURE = """async () => {
 }"""
 
 
+LAYER = PAGE + (
+    '<div style="position: fixed; inset: 0 auto 0 0; width: 300px; transform: translateX(-100%);'
+    ' box-shadow: 0 0 9px #000; transition: transform 0.4s">drawer</div>'
+)
+
+
+def layered(browser: Browser) -> None:
+    """A plain page with a fixed, moved-aside panel, as Cairn's drawer is."""
+    for label, options in (("desk", {}), ("phone", {"is_mobile": True, "has_touch": True})):
+        page = browser.new_context(viewport={"width": 393, "height": 852}, **options).new_page()
+        page.route(
+            "http://probe.test/**", lambda r: r.fulfill(body=LAYER, content_type="text/html")
+        )
+        page.goto("http://probe.test/")
+        print(f"frames layered {label}: {json.dumps(page.evaluate(MEASURE))}")
+        page.context.close()
+
+
 def focus_ms(page: Page) -> float | None:
     page.route(
         "http://probe.test/**", lambda route: route.fulfill(body=PAGE, content_type="text/html")
@@ -73,32 +91,58 @@ SAMPLE = """() => { const s = getComputedStyle(document.getElementById('sidebar'
     + `${s.visibility} ${s.transform}`; }"""
 
 
+def frames_now(page: Page) -> int:
+    return page.evaluate(MEASURE)["frames"]
+
+
+def signed_in(browser: Browser, base: str, how: str) -> Page:
+    if how == "desk":
+        context = browser.new_context(base_url=base, viewport={"width": 1280, "height": 900})
+    elif how == "phone-no-worker":
+        context = step10.phone(browser, base, service_workers="block")
+    else:
+        context = step10.phone(browser, base)
+    page = context.new_page()
+    step10.sign_in(page, "ada")
+    return page
+
+
 def drawer(browser: Browser) -> None:
-    """Cairn's own drawer at a phone's size: its style every 150 ms after opening and closing."""
+    """Cairn's own pages: whether their frames run, by context; and what closes the drawer."""
     with tempfile.TemporaryDirectory(prefix="cairn-frames-") as scratch:
         data = Path(scratch) / "data"
         step10.seed(data)
         with step10.serve(data, 9091) as base:
-            page = step10.phone(browser, base).new_page()
-            began = time.monotonic()
+            for how in ("desk", "phone-no-worker", "phone"):
+                page = signed_in(browser, base, how)
+                first = frames_now(page)
+                page.wait_for_timeout(2000)
+                print(f"frames cairn {how}: {first} then {frames_now(page)} frames a second")
+                if how != "phone":
+                    page.context.close()
             page.goto("/login")
-            for _ in range(40):
-                if page.evaluate("document.activeElement && document.activeElement.id") == "login":
-                    break
-                page.wait_for_timeout(50)
-            print(f"frames cairn login autofocus: {round((time.monotonic() - began) * 1000)} ms")
+            print(f"frames cairn phone at /login: {frames_now(page)}")
             step10.sign_in(page, "ada")
-            print(f"frames cairn page: {json.dumps(page.evaluate(MEASURE))}")
-            for act, how in (
-                ("open", lambda: page.locator(".topbar__menu").tap()),
-                ("close", lambda: page.touchscreen.tap(370, 600)),
+            page.locator(".topbar__menu").tap()
+            page.wait_for_timeout(1000)
+            under = page.evaluate(
+                "() => { const e = document.elementFromPoint(370, 600);"
+                " return e ? e.tagName + '.' + e.className : null; }"
+            )
+            print(f"frames cairn drawer: {page.evaluate(SAMPLE)}; at the scrim's point: {under}")
+            for way, act in (
+                ("touchscreen.tap", lambda: page.touchscreen.tap(370, 600)),
+                ("2 s later", lambda: page.wait_for_timeout(2000)),
+                ("mouse.click", lambda: page.mouse.click(370, 600)),
+                ("Escape", lambda: page.keyboard.press("Escape")),
+                ("dispatched click", lambda: page.locator(".scrim").dispatch_event("click")),
             ):
-                how()
-                seen = []
-                for _ in range(10):
-                    seen.append(page.evaluate(SAMPLE))
-                    page.wait_for_timeout(150)
-                print(f"frames cairn drawer {act}: {' | '.join(seen)}")
+                act()
+                page.wait_for_timeout(1000)
+                state = page.evaluate(SAMPLE)
+                print(f"frames cairn drawer after {way}: {state}")
+                if state.startswith("shut"):
+                    break
 
 
 def main() -> int:
@@ -131,6 +175,7 @@ def main() -> int:
             )
             one.bring_to_front()
             print(f"frames {label} brought to front: {json.dumps(one.evaluate(MEASURE))}")
+        layered(browser)
         drawer(browser)
         browser.close()
     return 0
