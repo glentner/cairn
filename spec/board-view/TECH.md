@@ -3,7 +3,7 @@ slug: board-view
 title: A board view of a project, beside the list
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/board-view
 base: main
 current_phase: done
