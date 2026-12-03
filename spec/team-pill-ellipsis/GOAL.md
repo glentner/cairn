@@ -66,14 +66,13 @@ themes, with an 80-character team name and a 60-character option label (the prob
 - **R2** — WHILE a list cell, a lane head or a value picker shows a value too long for its room,
   its pill SHALL end in an ellipsis inside its colour, as it does on `main`.
 - **R3** — WHEN the task's pane shows a custom field's value or the owning team, and the value is
-  longer than the pane has room for, the value SHALL stay inside the pane, the pane SHALL NOT
-  scroll sideways, and [NEEDS CLARIFICATION: Q2, whether the pane ends a long value in an ellipsis
-  or shows it whole].
+  longer than the pane has room for, the value SHALL show in full, wrapped onto more lines inside
+  its colour, the value SHALL stay inside the pane, and the pane SHALL NOT scroll sideways.
 - **R4** — WHEN an editor sees the pane's owning-team control holding a name too long for it, the
-  control SHALL end the name in an ellipsis. [NEEDS CLARIFICATION: Q4, whether this is in scope]
+  control SHALL end the name in an ellipsis.
 - **R5** — WHEN Project settings lists a team as an editor and its name is too long for the
   dialog, the name SHALL end in an ellipsis and the team's remove button SHALL stay in view and
-  work. [NEEDS CLARIFICATION: Q3, whether this is in scope]
+  work.
 - **R6** — WHEN Admin → Teams shows a team whose name is too long for its card, the team's pill
   SHALL end in an ellipsis, and the page SHALL NOT scroll sideways.
 - **R7** — WHEN a pill ends in an ellipsis, pointing at it with a mouse SHALL show its full text.
@@ -86,7 +85,7 @@ themes, with an 80-character team name and a 60-character option label (the prob
 - **Longer or shorter limits.** A team name stays up to 80 characters and an option label up to
   60; a column's width rules (`list-wide-columns`) stay as they are.
 - **A new way to read a cut name.** No tap-to-reveal, tooltip widget or popover: the full text is
-  the pill's `title` with a mouse, and the pane by touch (per Q2's ruling).
+  the pill's `title` with a mouse, and the pane by touch (Q2).
 - **Restyling pills.** Colours, sizes, padding and radii of a pill that fits stay as they are
   (R8). The short fixed pills (Public, Private, View only, Admin, via API) only have to keep
   their look.
@@ -105,9 +104,9 @@ themes, with an 80-character team name and a 60-character option label (the prob
   place the probe measures, with the editors list and the select gated by Q3 and Q4. The foreman's
   brief for this cycle sets that scope ("Check the option pills and the owning-team pill on
   screen too … a fix in the shared rule carries to [the board card]"). (resolved 2026-12-03)
-- **Q2 — in the pane, does a long value end in an ellipsis, or show whole?**
-  [NEEDS CLARIFICATION: the pane is where the seed's Outcome sends a touch reader for the full
-  name, but today a long value runs past the pane's edge either way.]
+- **Q2 — in the pane, does a long value end in an ellipsis, or show whole?** The pane is where the
+  seed's Outcome sends a touch reader for the full name, but today a long value runs past the
+  pane's edge either way.
   - **(a)** Show it whole: in the pane, a value too long for one line wraps inside its colour,
     so the pane is where anyone, by touch or mouse, reads the full name. Everywhere else ends
     in an ellipsis. **Recommended:** it is the only place a touch reader can see a team's or an
@@ -115,18 +114,33 @@ themes, with an 80-character team name and a 60-character option label (the prob
     wraps a multi-select's pills onto more lines.
   - **(b)** Ellipsis in the pane too, the same as everywhere. One behaviour, but on a phone the
     full name is then shown nowhere a member can reach (Admin → Teams is for admins).
-- **Q3 — is the editors list (Project settings) in scope?**
-  [NEEDS CLARIFICATION: its team pill holds a button, so the shared rule alone won't end it in an
-  ellipsis; it needs its own change in `projects/editors.html`, which no other cycle is touching.]
+  - **A:** (a), the foreman's ruling (resolved 2026-12-03): the pane shows a long value in full,
+    wrapped inside its colour, and everywhere else ends in an ellipsis. The wrap is one rule for
+    the pane's values, the way the pane already wraps a multi-select's pills, not an override per
+    field, and it ends the pane's sideways scroll (R3).
+- **Q3 — is the editors list (Project settings) in scope?** Its team pill holds a button, so the
+  shared rule alone won't end it in an ellipsis; it needs its own change in
+  `projects/editors.html`, which no other cycle is touching.
   - **(a)** In scope (R5). **Recommended:** a long team name hides the button that removes the
     team as an editor, which is a lost control, not only a cut word.
   - **(b)** Seed it; drop R5.
-- **Q4 — is the editor's owning-team control in the pane in scope?**
-  [NEEDS CLARIFICATION: it is a native select dressed as a pill, not a `.pill`.]
+  - **A:** (a), the foreman's ruling (resolved 2026-12-03): in scope; a hidden remove button is a
+    real defect.
+- **Q4 — is the editor's owning-team control in the pane in scope?** It is a native select
+  dressed as a pill, not a `.pill`.
   - **(a)** In scope (R4). **Recommended:** it is the most visible place a long team name sits,
     and a select's text ends in an ellipsis with one declaration in Chromium and WebKit (checked,
     `select_ellipsis.py`); opening it lists the names in full.
   - **(b)** Out of scope: leave the browser's own cut; drop R4.
+  - **A:** (a), the foreman's ruling (resolved 2026-12-03): in scope.
+- **Q5 — how the fix is built.** **A:** the foreman's ruling (resolved 2026-12-03): one rule in
+  `.pill` that every pill gets, `inline-block` with an explicit `vertical-align` or another
+  construction, whichever keeps R8's comparison clean in the fewest lines with no override per
+  place. The per-place ellipsis rules the shared one makes redundant (the lane head's, the narrow
+  row's owning-team pill's) are removed, so there is one way to end a pill, not three. The lock
+  icon inside a pill gets its own spacing. The missing `title`s are added (R7). Before anything
+  is reworded or moved, `tests/` is searched for it; goldens that move are rewritten in a commit
+  of their own whose diff is only what the R-IDs name.
 
 ## Related materials
 
