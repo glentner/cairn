@@ -59,10 +59,10 @@ phases:
   hill: uphill
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f issues/board-add.md && test -f issues/board-assign-drag.md && grep -q ''issues/board-add.md'' ROADMAP.md && grep -q ''issues/board-assign-drag.md'' ROADMAP.md && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_redraw.py tests/test_group_view.py tests/test_row_rights.py tests/test_row_html.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke'
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: ee2cdfe
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — A board view of a project, beside the list
