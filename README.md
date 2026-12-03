@@ -88,8 +88,9 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 
 **Smoke:** `uv run python -m tests.browser.smoke [--shots DIR]` runs the design's acceptance path
 (§5, steps 1–13), sorting a list (step 14), grouping one (step 15), opening subtasks in one
-(step 16), the search palette (step 17) and scrolling a list wider than its view (step 18) in
-headless Chromium on 127.0.0.1:8791–8798 and prints PASS or FAIL per step
+(step 16), the search palette (step 17), scrolling a list wider than its view (step 18), a
+change morphed into the page (step 19) and what a task waits on (step 20) in headless Chromium
+on 127.0.0.1:8791–8800 and prints PASS or FAIL per step
 (`uv run playwright install --only-shell chromium` once). The palette's step runs alone as
 `uv run python -m tests.browser.palette [--shots DIR]`.
 

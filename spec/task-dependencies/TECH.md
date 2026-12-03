@@ -56,7 +56,7 @@ phases:
   verify: sh spec/task-dependencies/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_dependency_marks.py tests/test_row_rights.py tests/test_redraw.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P4
   name: Smoke step 20, the evidence, and the ledger
-  status: pending
+  status: done
   satisfies:
   - R1
   - R5
@@ -66,6 +66,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: sh spec/task-dependencies/verify/no-spec-ids.sh && grep -q 'DEPENDENCIES_PORT = 8800' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.dependencies && uv run pytest && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: ''
@@ -252,7 +253,7 @@ first while blockers are open, and both read one count answered in one statement
 **Goal:** a real browser adds, removes, sees the mark, is asked before completing, and the PR
 has its eight screenshots.
 
-- [ ] `tests/browser/dependencies.py`, modelled on `tests/browser/subtasks.py` (seed, one `step`
+- [x] `tests/browser/dependencies.py`, modelled on `tests/browser/subtasks.py` (seed, one `step`
       printing `ok` lines, `main` with `--port/--shots/--headed`), and `smoke.py`'s step 20 with
       `DEPENDENCIES_PORT = 8800`. At 1440 and 375 px: add a blocker by typing its title and
       picking it; remove it; the remove button and a choice are ≥ 44 px (a `::before` ring is
@@ -263,12 +264,12 @@ has its eight screenshots.
       ticking its blocker in the same list removes the mark on the redraw; a cycle shows the
       toast (named in the console watcher's allowed refusals). Each check prints its
       precondition before its verdict.
-- [ ] `--shots`: the pane with both lists and a project's list with a marked row, light and
+- [x] `--shots`: the pane with both lists and a project's list with a marked row, light and
       dark × desk and phone (eight files) for the PR's `question`.
-- [ ] `cairn fixtures`: two or three dependencies in the made-up committee, so a development
+- [x] `cairn fixtures`: two or three dependencies in the made-up committee, so a development
       database shows the mark.
-- [ ] AGENTS.md's Commands: the step's line; the smoke's port range to 8800.
-- [ ] **Deferral ledger:** walk every earlier phase body and commit body since the plan's last
+- [x] AGENTS.md's Commands: the step's line; the smoke's port range to 8800.
+- [x] **Deferral ledger:** walk every earlier phase body and commit body since the plan's last
       commit for "do not fix here", "known limitation", "left as a follow-up", "deferred"; each
       has an `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry (or
       `.security/` for a sensitive one). None is expected; an unrecorded one fails this phase.
