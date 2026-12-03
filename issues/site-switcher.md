@@ -22,7 +22,7 @@ SQLite file per site by design, so a single-window switcher would mean multi-ten
 
 `site-identity` (#21) gave each site a name and a colour, so installed copies can be told apart,
 and left a switcher out as a non-goal, to be seeded on its own (`spec/site-identity/GOAL.md`).
-The maintainer asked for it on 2026-12-02 and wants to live with labelled icons first.
+The maintainer asked for it on 2026-12-02 and wants to live with labelled icons first, so it is not scheduled (Part IV).
 
 ## Outcome / vision
 

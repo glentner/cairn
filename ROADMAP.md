@@ -244,15 +244,6 @@ person may keep their own, as with sort and grouping.
 
 **Seed:** [`issues/column-order.md`](issues/column-order.md)
 
-### A menu of your other Cairn sites
-
-*Appetite: small*
-
-Someone on several Cairn sites can't get from one to another inside Cairn. The account menu
-lists their other sites by name, as links to each.
-
-**Seed:** [`issues/site-switcher.md`](issues/site-switcher.md)
-
 ## Part III: later
 
 ### Search time that doesn't grow with hidden matches
@@ -322,6 +313,15 @@ buy the most without the server guessing again what the page shows.
 
 Views and tools the maintainer named on 2026-12-02, to build once the work above has landed.
 Not yet ordered.
+
+### A menu of your other Cairn sites
+
+*Appetite: small*
+
+Someone on several Cairn sites can't get from one to another inside Cairn. The account menu
+lists their other sites by name, as links to each.
+
+**Seed:** [`issues/site-switcher.md`](issues/site-switcher.md)
 
 ### A board view of a project, beside the list
 
