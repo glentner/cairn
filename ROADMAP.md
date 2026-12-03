@@ -49,6 +49,16 @@ team, so it sits in a different place on every row. Draw the due date first, at 
 
 **Seed:** [`issues/row-meta-order.md`](issues/row-meta-order.md)
 
+### Apply each migration once when two processes start together
+
+*Appetite: small*
+
+The app and `cairn init`, `invite` or `reset` each migrate as they start. Two at once can read the
+same pending list, and the second re-runs what the first applied and fails. It matters at the
+first real deployment, where an operator runs CLI commands beside the running service.
+
+**Seed:** [`issues/concurrent-migrate.md`](issues/concurrent-migrate.md)
+
 ### Run the smoke in WebKit, and check touch and the iPhone install
 
 *Appetite: small*
@@ -125,6 +135,15 @@ column. A `scroll-padding-inline-start` fixes it once the task column has a widt
 the column-widths cycle takes it on as a must-fix.
 
 **Seed:** [`issues/list-wide-columns-focus-under-pin.md`](issues/list-wide-columns-focus-under-pin.md)
+
+### Keep a typed search's choices through a redraw
+
+*Appetite: small*
+
+A redraw that lands while the pane's "Blocked by" search shows choices keeps the typed text but
+empties the choices. The morph's held-state rule should keep them, as it reloads an open picker's.
+
+**Seed:** [`issues/held-search-choices.md`](issues/held-search-choices.md)
 
 ### Restore logging after a test that builds the app
 
