@@ -47,3 +47,28 @@ an empty field by construction, not by timing. Fix by construction:
   cleared (R1, R3). Route the reviewer's `probe_search.py` S1 and `probe_race.py` checks there.
 - The reviewer's two observations (`loadsInto` reading only the control's own `hx-target`) are
   hardening; leave them unless the construction above touches that code anyway.
+
+## Cycle 2: foreman, at 63da7dc (2026-12-03)
+
+R1 follows the ruling by construction. A redraw lands in the microtask after the answer's own
+handlers (`land`), so a pick's cleared search is not in use: it is drawn empty, as on base, and
+nothing is asked. The ask again is the control's own trigger (`again`, added to the search's and
+the picker's `hx-trigger`), sent from `htmx.swap`'s `afterSettleCallback`, so `hx-sync` governs
+it and htmx handles a failure; `htmx.ajax` and its promise are gone. Production `src/`: +6 net
+(+2 code).
+
+Evidence (`.local/r1/`): F1, F2 and F3 red on the reviewed `cairn.js` and green after, by the
+reviewer's own probes and by four new step 19 checks (`search-pick` read the moment the pick's
+redraw settles with any ask held; `search-race` and `search-race-cleared` answered newest first;
+`search-failed`). 11 of 11 mutants killed, the template triggers and `hx-sync` included. Gate:
+pytest 5,299, 0 failures; the smoke alone under the lock, 22 of 22, step 19 with 51 checks.
+
+**Residual, pre-existing, seeded:** htmx re-processes a held field when a redraw settles (its
+`htmx-request` class changes the attribute hash), which drops that field's in-flight request
+from htmx's records, so an ask still out across a second redraw escapes `hx-sync`. Base does
+the same to a typed ask. It needs two redraws within one round trip, then typing. Seeded as
+`issues/held-request-reprocessed.md`.
+
+## Foreman ruling (2026-12-03)
+
+Approved.
