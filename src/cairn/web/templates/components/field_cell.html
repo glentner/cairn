@@ -1,6 +1,7 @@
 {# A field's place on a task: a list cell (`where` "row") or the pane's (`where` "pane"). It
    holds the value (components/field_value.html), and for selects and people the popover
-   whose choices load each time it opens (fields/picker.html). Nothing inside pushes a URL or
+   whose choices load each time it opens, and again after a redraw while it is open
+   (fields/picker.html; cairn.js → `held`). Nothing inside pushes a URL or
    opens the pane: the row leaves clicks on `.fcell` alone. Someone who can't change the
    task's content (B19) gets the value as plain text, with no popover. #}
 {% set may_value = can_edit(task_id, "task") %}
@@ -8,7 +9,7 @@
   {% include "components/field_value.html" %}
   {% if field.picked and may_value %}
   <div class="pop" popover id="pop-{{ where }}-{{ task_id }}-{{ field.id }}" aria-label="{{ field.name }}"
-       hx-get="/t/{{ task_id }}/fields/{{ field.id }}/pick?where={{ where }}" hx-trigger="toggle[newState=='open']"
+       hx-get="/t/{{ task_id }}/fields/{{ field.id }}/pick?where={{ where }}" hx-trigger="toggle[newState=='open'], again"
        hx-target="this" hx-swap="innerHTML"></div>
   {% endif %}
 </span>

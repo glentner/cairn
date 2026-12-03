@@ -1,0 +1,24 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: team-pill-ellipsis
+escaped_from: null
+planned: null
+landed:
+  date: '2026-12-03'
+  phases: 1
+  failed_verifies: 0
+  lines:
+    base: e6659bc58578
+    production: [22, 21]
+    tests: [301, 6]
+    spec_docs: [1539, 5]
+open: null
+runs:
+- {step: build, start: '2026-12-03T08:19:19-05:00', stop: '2026-12-03T09:18:21-05:00', seconds: 3542, end: gate, agent: null}
+- {step: review, start: '2026-12-03T09:18:21-05:00', stop: '2026-12-03T09:18:32-05:00', seconds: 11, end: gate, agent: null}
+- {step: publish, start: '2026-12-03T09:18:33-05:00', stop: '2026-12-03T09:18:33-05:00', seconds: 0, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

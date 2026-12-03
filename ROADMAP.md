@@ -148,6 +148,25 @@ A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are
 - 2026-12-02: a field value's pills, in a list cell and in the pane, now end in an ellipsis; the
   row's owning-team pill in a wide view still clips.
 
+### End a long team name on a person's page in an ellipsis
+
+*Appetite: small*
+
+A person's page lists their teams as coloured chips, flex boxes that cut a long team name off
+mid-letter, with no title: the same defect the team pills had, in a chip.
+
+**Seed:** [`issues/person-team-chip-ellipsis.md`](issues/person-team-chip-ellipsis.md)
+
+### Leave out a row's team pill under its team's own heading
+
+*Appetite: small*
+
+A list grouped by team puts each row under a lane headed by its team, and the row still draws
+the same team's pill. Under a team's own heading the pill says nothing new, and on a phone it
+takes the line.
+
+**Seed:** [`issues/team-pill-under-team-section.md`](issues/team-pill-under-team-section.md)
+
 ### Bring a focused cell out from under the pinned task column
 
 *Appetite: small*
@@ -166,6 +185,16 @@ A redraw that lands while the pane's "Blocked by" search shows choices keeps the
 empties the choices. The morph's held-state rule should keep them, as it reloads an open picker's.
 
 **Seed:** [`issues/held-search-choices.md`](issues/held-search-choices.md)
+
+### Keep a held control's newest ask through a second redraw
+
+*Appetite: small*
+
+A redraw that settles over a held search or picker with an ask in flight drops that ask from
+htmx's records, so a newer ask can't replace it and an older answer can show last. Read from
+htmx's source; reproduce first.
+
+**Seed:** [`issues/held-request-reprocessed.md`](issues/held-request-reprocessed.md)
 
 ### Restore logging after a test that builds the app
 

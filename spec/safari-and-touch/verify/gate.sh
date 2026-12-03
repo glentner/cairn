@@ -6,7 +6,7 @@
 #                                                           a |-separated list of fixed strings, optional)
 #   sh spec/safari-and-touch/verify/gate.sh files           the CI job, docs/iphone.md and its link, AGENTS.md
 #   sh spec/safari-and-touch/verify/gate.sh p1|p2           the phase's modes in order (see TECH.md)
-# The smoke binds the shared ports 8791-8803: set SMOKE_WRAP to the host's smoke lock command, and
+# The smoke binds the shared ports 8791-8806: set SMOKE_WRAP to the host's smoke lock command, and
 # run the smoke modes alone. Footprint: one pytest or one smoke (a browser and a server) at a time.
 # Base: ${GATE_BASE:-merge-base of HEAD and origin/main}, so it survives the squash; branch-only
 # without GATE_BASE. Logs: .local/safari-and-touch/gate-<mode>[-<engine>].log (git-ignored, kept).
@@ -71,7 +71,7 @@ PY
     ! grep -nE '@[a-z0-9.-]+\.(com|edu|net|io)|https?://[a-z]' docs/iphone.md || fail "a real address in docs/iphone.md"
     grep -q 'smoke-webkit\|Browser smoke (§5), WebKit' AGENTS.md || fail "AGENTS.md's ci row doesn't name the WebKit job"
     grep -q 'tests.browser.smoke --engine webkit' AGENTS.md || fail "AGENTS.md Commands lack the WebKit smoke"
-    grep -q '8791–8803' AGENTS.md || fail "AGENTS.md ports aren't 8791–8803"
+    grep -q '8791–8806' AGENTS.md || fail "AGENTS.md ports aren't 8791–8806"
     say "ok docs and AGENTS.md"
 }
 
@@ -92,22 +92,22 @@ main() {
     webkit="$known|skip results scroll inside @phone (webkit)|skip touch drag (webkit)"
     webkit="$webkit|skip swipe scrolls the list (webkit)|instead chevron focus (webkit)"
     webkit="$webkit|instead pages by scroll @phone (webkit)|instead service worker (webkit)"
-    webkit="$webkit|touch-drag|PASS 23  2 touch checks"
-    chromium='touch-drag|PASS 23  2 touch checks|home-screen icon'
+    webkit="$webkit|touch-drag|PASS 24  2 touch checks"
+    chromium='touch-drag|PASS 24  2 touch checks|home-screen icon'
     case $mode in
     static) static ;;
     smoke) smoke "${2:?engine}" "${3:?steps}" ;;
     files) files ;;
     p1)
         static
-        SMOKE_EXPECT="$chromium" smoke chromium 23
-        SMOKE_EXPECT="$webkit" smoke webkit 23
+        SMOKE_EXPECT="$chromium" smoke chromium 24
+        SMOKE_EXPECT="$webkit" smoke webkit 24
         ;;
     p2)
         static
         files
-        SMOKE_EXPECT="$chromium" smoke chromium 23
-        SMOKE_EXPECT="$webkit" smoke webkit 23
+        SMOKE_EXPECT="$chromium" smoke chromium 24
+        SMOKE_EXPECT="$webkit" smoke webkit 24
         ;;
     *) fail "unknown mode $mode" ;;
     esac
