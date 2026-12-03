@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/board-view
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: The List / Board switch and a sectioned board of read-only cards
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -25,6 +25,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''BOARD_PORT = 8804'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_list_view.py tests/test_group_view.py tests/test_editing.py tests/test_row_html.py tests/test_row_rights.py tests/test_redraw.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P2
   name: Drag between and within section columns
@@ -126,22 +127,22 @@ board), R9, R10, R11 (switch, opening a card, the phone) · **Depends on:** —
 default; the board draws the sections as columns of read-only cards in the list's order, opens a
 card in the pane or the sheet, and fits a phone. No drag yet. Shippable alone.
 
-- [ ] `src/cairn/db/views.py`: `layout` in `VIEW_KEYS`; `LAYOUTS`; `layout(view) -> (value, own)`
+- [x] `src/cairn/db/views.py`: `layout` in `VIEW_KEYS`; `LAYOUTS`; `layout(view) -> (value, own)`
       with the own → default → `"list"` fallback; docstring names the key.
-- [ ] `src/cairn/web/routes/views.py`: `_settings` returns `(sort, group, layout)`, refuses an
+- [x] `src/cairn/web/routes/views.py`: `_settings` returns `(sort, group, layout)`, refuses an
       unknown layout with `tasks.Invalid`, and accepts a body naming only `layout`; `set_view`
       stores it; `set_default_view` adds `"layout": (layout, "list")` to `made`. Docstring.
-- [ ] `src/cairn/web/routes/projects.py` `list_context`: `board`, `layout_own` from the view it
+- [x] `src/cairn/web/routes/projects.py` `list_context`: `board`, `layout_own` from the view it
       holds; the pre-sort input in section order (loose first), exposed as `flat_rows`; subtask
       walk skipped on the board. `project_page` uses `flat_rows`. Context keys never `layout`,
       `columns` or a bare `rows`.
-- [ ] `components/task_marks.html`: the row's avatar, due date, blocked/milestone mark and
+- [x] `components/task_marks.html`: the row's avatar, due date, blocked/milestone mark and
       subtask count as macros with whitespace control; `task_row.html` calls them and its rows
       stay golden-equal (run `tests/test_row_html.py` before touching the header: no golden
       changes), and one raw row diffed by hand keeps its spaces (the goldens normalise them).
-- [ ] `components/field_value.html`: a `still` flag (default false), `may_value = not still and
+- [x] `components/field_value.html`: a `still` flag (default false), `may_value = not still and
       can_edit(…)`.
-- [ ] `templates/projects/board.html`: `#board`, a "No section" column first while it holds a card
+- [x] `templates/projects/board.html`: `#board`, a "No section" column first while it holds a card
       or the project has no sections, then each section; header with its count; stable ids per
       column and card list (`board-s-{sid}`, `board-s-none`); card lists fill their column so an
       empty one takes a drop later; an empty project's one-line state pointing to List. Cards
@@ -151,13 +152,13 @@ card in the pane or the sheet, and fits a phone. No drag yet. Shippable alone.
       `target="closest .card"`, the marks line, each shown field holding a value through
       `field_value.html` with `still=true`. No grip yet, no quick-add button.
       `projects/list.html` includes it in place of `<div class="list">` when `board`.
-- [ ] `components/view_control.html`: the List / Board switch (buttons posting `/p/{id}/view`,
+- [x] `components/view_control.html`: the List / Board switch (buttons posting `/p/{id}/view`,
       not inputs), for every viewer; the default button's `hx-vals` gains `"layout"` after
       `"sort"`, and its title says it sets List or Board too; Reset also while `layout_own`; on
       the board the grouping half names the columns ("Sections" for none).
-- [ ] `cairn.js`: `markCurrent` reads `.task-row, .card`. `cairn.css`: the board's own section
+- [x] `cairn.js`: `markCurrent` reads `.task-row, .card`. `cairn.css`: the board's own section
       and phone query (PLAN § 2, Phone and the page).
-- [ ] Tests: `tests/test_board_view.py` (the setting: per person, across sign-ins, others
+- [x] Tests: `tests/test_board_view.py` (the setting: per person, across sign-ins, others
       unchanged, no activity, unknown 400, `layout` alone accepted, default + one `layout`
       activity row, editor only 403 naming the rule, Reset, hidden project 404; sectioned columns
       and Q7; cards equal the list's top-level rows on the same URL for manual, a sort, and "Show
@@ -171,8 +172,8 @@ card in the pane or the sheet, and fits a phone. No drag yet. Shippable alone.
       sorted with `?completed=1`), its board guard skipping row-only changes (title, cells, add
       rows) and keeping the tick and every pane change; the `hx-vals` assertions in
       `tests/test_group_view.py` and the 404 body in `tests/test_list_view.py`.
-- [ ] Goldens: rewrite in a commit of its own; its diff is the header switch alone.
-- [ ] Browser: `tests/browser/board.py` (a copy of `grouping.py`'s shape; launch through
+- [x] Goldens: rewrite in a commit of its own; its diff is the header switch alone.
+- [x] Browser: `tests/browser/board.py` (a copy of `grouping.py`'s shape; launch through
       `engine.launch` if `tests/browser/engine.py` exists on the rebased base), step 24 in
       `tests/browser/smoke.py` with `BOARD_PORT = 8804` (the gate greps for that literal) and the
       registry line; checks: switch to Board, reload holds; a card opens `#pane .detail`; back to
@@ -180,13 +181,24 @@ card in the pane or the sheet, and fits a phone. No drag yet. Shippable alone.
       `step10.no_sideways`, the switch, the column headers and each card's `hx-get` element
       ≥ 44 px; `--shots` light/dark × desk/phone;
       `step10.taken()` empty. `AGENTS.md` § Commands gains the step's line and the port range.
-- [ ] Docs, same commit: `docs/architecture.md` (the view's parts), § Invariants 2 (a person's
+- [x] Docs, same commit: `docs/architecture.md` (the view's parts), § Invariants 2 (a person's
       own view includes List or Board), `README.md` or the docs page that describes the list's
       view, if one does.
-- [ ] Human check: the screenshots read at a glance, light and dark, desk and phone (long section
-      names, many cards, an empty column).
+- [x] Human check: the screenshots read at a glance, light and dark, desk and phone (long section
+      names, many cards, an empty column). Taken by `tests/browser/board.py --shots` and handed
+      to the foreman for the maintainer's look.
 - **Verify:** the phase's `verify:` (the spec-id grep, the port literal, lint, the narrowed tests,
   the suite, the smoke under the lock).
+- **Amendments (build, 2026-12-03):**
+  - The board carries the list's `hx-vals` (the project and "Show completed"), so a card opens
+    its pane with the list's project, as a row does; the redraw walk's board setup found it.
+  - The card's fields draw through `field_value.html` with `where="row"` (the row's compact
+    forms) and `still=true`; the walk's board guard skips the row cells, which a card only shows.
+  - The pre-sort input in section order changes no list or sectioned-board output (both bucket
+    by section); its mutant survives P1's tests and is pinned by P3's value columns under the
+    manual order, which read `flat_rows` in order.
+  - Until P3, a grouped person's board still draws section columns; the control already names
+    the grouping, which P3 makes true.
 - **Touches:** `src/cairn/db/views.py`, `src/cairn/web/routes/views.py`,
   `src/cairn/web/routes/projects.py`, `src/cairn/web/templates/projects/{list,board}.html`,
   `src/cairn/web/templates/components/{task_row,task_marks,field_value,view_control}.html`,

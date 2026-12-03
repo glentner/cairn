@@ -37,6 +37,7 @@ uv run python -m tests.browser.redraw                   # step 19 alone, a chang
 uv run python -m tests.browser.dependencies [--shots DIR]  # step 20 alone, what a task waits on
 uv run python -m tests.browser.milestones [--shots DIR]    # step 21 alone, milestones
 uv run python -m tests.browser.widths [--shots DIR]     # step 22 alone, a list's column widths
+uv run python -m tests.browser.board [--shots DIR]      # step 24 alone, a project's board
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
@@ -44,7 +45,7 @@ uv run bin/site-icons.py                                # redraw icons/<colour>/
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8802. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8802 and 8804. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory
@@ -225,9 +226,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `can_edit(id, action)` and `blockers(id)` template globals only read those answers: one
   nobody settled raises `http.Unsettled`, in tests and in production alike, so a handler that
   draws a new control settles it there.
-- **A person's own view of a project's list** (its sort, grouping and column widths, which
-  sections and lanes they folded, and which tasks they opened to show their subtasks, kept in
-  `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or
+- **A person's own view of a project's list** (its sort, grouping and column widths, List or
+  Board, which sections and lanes they folded, and which tasks they opened to show their
+  subtasks, kept in `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or
   opening it needs only that they can see the project, and writes no activity, which is why
   its five routes are in the route walk's allow-list. A project's
   default view is a project change: `editing.require` first, and an activity row on the

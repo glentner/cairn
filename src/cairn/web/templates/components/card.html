@@ -1,0 +1,31 @@
+{# One task on a project's board: what its row in the list shows, as a card. A click or tap
+   on the card opens the pane (the sheet on a phone), as a row's does, and its title is the
+   link a keyboard opens it by; the tick keeps its click. Then a line of the row's marks
+   (components/task_marks.html: the assignee's avatar, the due date, what it waits on, its
+   subtasks) and each of the project's field `columns` holding a value, small and labelled,
+   less the one the board's columns are by (`by_field`): only shown (`still`), for everyone,
+   since a card changes nothing but its tick, which is a control only for someone who may
+   change the task (B19). Shaped by tasks.row() / LIST_QUERY. #}
+{% import "components/task_marks.html" as marks with context %}
+{% set open_url = "/t/%d" % task.id %}
+<div class="card{% if task.completed_at %} is-done{% endif %}{% if open_id == task.id %} is-open{% endif %}"
+     id="task-{{ task.id }}" data-task-id="{{ task.id }}"
+     hx-get="{{ open_url }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="{{ open_url }}"
+     hx-trigger="click[!target.closest('input, button, a, .grip')]">
+  <div class="card__head">
+    {% with id=task.id, done=task.completed_at, milestone=task.milestone, target="closest .card" %}{% include "components/check.html" %}{% endwith %}
+    <a class="card__title" href="{{ open_url }}" hx-get="{{ open_url }}">{{ task.title }}</a>
+  </div>
+  <div class="card__marks">
+    {{ marks.avatar(task) }}
+    {% if task.due_date %}{{ marks.due(task) }}{% endif %}
+    {{ marks.waits(task) }}
+    {{ marks.subtasks(task) }}
+  </div>
+  {% for field in columns if field.id != by_field and values.get(task.id, {}).get(field.id) %}
+  <div class="card__field">
+    <span class="card__label">{{ field.name }}</span>
+    {% with task_id=task.id, value=values[task.id][field.id], where="row", still=true %}{% include "components/field_value.html" %}{% endwith %}
+  </div>
+  {% endfor %}
+</div>

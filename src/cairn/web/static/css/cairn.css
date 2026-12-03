@@ -2035,6 +2035,104 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .att-add__hint { display: none; }
 }
 
+/* A project's board (projects/board.html) ----------------------------------------------------
+   Columns side by side in their own sideways scroller (`#board`), under the project's header,
+   reaching the view's edges; each column its header (its name and count, as tall as a touch
+   target) over its cards, the list of cards filling the column so an empty one has room. A
+   card is the row's content stacked: its tick and title, a line of the row's marks, then its
+   fields, small and labelled. While the pane is open over the view (from 1100 px) the columns
+   run on past the last by the pane's width, so any can be scrolled out from under it. On a
+   phone each column is most of the screen wide and the board snaps to a column. The List /
+   Board switch in the header (components/view_control.html) is a pair of pills, the one shown
+   raised, 44 px tall by touch. */
+.layout-switch {
+  flex: none; display: inline-flex; gap: 2px; padding: 2px;
+  background: var(--hover); border-radius: var(--r-pill);
+}
+.layout-switch__btn {
+  padding: 3px var(--s3);
+  font: inherit; font-size: 13px; font-weight: 560; color: var(--ink-2);
+  background: none; border: 0; border-radius: var(--r-pill);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.layout-switch__btn:hover { color: var(--ink); }
+.layout-switch__btn[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
+.layout-switch__btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
+.board {
+  display: flex; align-items: flex-start; gap: var(--s3);
+  margin: 0 calc(-1 * var(--s6));
+  padding: 0 var(--s6) var(--s3);
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--s6);
+}
+.board::after { content: ""; flex: none; width: 1px; }
+.board__empty { margin: 0; }
+.board__col {
+  flex: 0 0 280px; min-width: 0;
+  display: flex; flex-direction: column;
+  padding: 0 var(--s2) var(--s2);
+  background: var(--hover);
+  border-radius: var(--r2);
+}
+.board__head { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s1); }
+.board__name {
+  flex: 0 1 auto; min-width: 0; margin: 0;
+  font-size: 14px; font-weight: 650; letter-spacing: -0.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.board__head .lane__value .pill { font-size: 13px; padding: 2px 10px; }
+.board__count { flex: none; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.board__cards { flex: 1; display: flex; flex-direction: column; gap: var(--s2); min-height: 64px; }
+.card {
+  display: flex; flex-direction: column; gap: 6px;
+  min-height: 44px;
+  padding: var(--s2) var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r1);
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+  transition: box-shadow var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.card:hover { box-shadow: var(--shadow-2); }
+.card.is-open { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 35%, var(--hairline)); }
+.card__head { display: flex; align-items: flex-start; gap: var(--s2); }
+.card__head .tick { margin-top: 1px; }
+.card__title {
+  flex: 1; min-width: 0;
+  color: var(--ink); font-size: 14px; line-height: 1.35; text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.card__title:hover { text-decoration: underline; text-decoration-color: var(--hairline); }
+.card.is-done .card__title { color: var(--ink-3); }
+.card__marks, .card__field { padding-left: calc(16px + var(--s2)); }
+.card__marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.card__marks:not(:has(*)) { display: none; }
+.card__marks .avatar { width: 20px; height: 20px; font-size: 9px; }
+.card__marks .task-row__due { font-size: 12px; }
+.card__field { display: flex; align-items: center; gap: var(--s2); min-width: 0; font-size: 12px; }
+.card__label { flex: none; max-width: 40%; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card__field .fval { width: auto; min-width: 0; overflow: hidden; }
+.card__field .fval--number.fval--still { justify-content: flex-start; }
+.card__field .pill { font-size: 12px; }
+@media (min-width: 1100px) {
+  .main:has(> .pane:not(:empty)) .board { scroll-padding-right: var(--pane-now); }
+  .main:has(> .pane:not(:empty)) .board::after { width: calc(var(--pane-now) - var(--s6)); }
+}
+@media (max-width: 719.98px) {
+  .board {
+    margin: 0 calc(-1 * var(--s4) - env(safe-area-inset-right)) 0 calc(-1 * var(--s4) - env(safe-area-inset-left));
+    padding: 0 calc(var(--s4) + env(safe-area-inset-right)) var(--s3) calc(var(--s4) + env(safe-area-inset-left));
+    scroll-padding-inline: calc(var(--s4) + env(safe-area-inset-left));
+    scroll-snap-type: x mandatory;
+  }
+  .board__col { flex-basis: calc(100% - 40px); scroll-snap-align: start; }
+}
+@media (pointer: coarse), (max-width: 719.98px) {
+  .layout-switch__btn { min-height: 44px; padding-inline: var(--s4); }
+}
+
 /* Layout by width (B18) ---------------------------------------------------------------------
    One set of templates, no mobile site. Wide (1100 px and up): the three zones. Medium (720
    to 1100): a top bar names the view, its mark opens the sidebar as a drawer, and the pane is

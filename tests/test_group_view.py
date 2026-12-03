@@ -403,7 +403,8 @@ def test_an_editor_makes_the_projects_grouping(db, people, board, browser):
     sign_in(browser, "bo")
     page = choose(browser, b.project, group="team")
     made = re.search(r'hx-post="/p/\d+/view/default" hx-vals=\'([^\']+)\'', page)
-    assert made and markup.unescape(made[1]) == '{"sort": "manual", "group": "team"}'
+    sent = '{"sort": "manual", "group": "team", "layout": "list"}'
+    assert made and markup.unescape(made[1]) == sent
     assert "Reset to the project" in page
     got = browser.post(
         f"/p/{b.project}/view/default",

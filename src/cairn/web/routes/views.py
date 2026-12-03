@@ -1,16 +1,15 @@
-"""How a person sees a project's list: their own sort, grouping and column widths, the
-sections and lanes they folded and the tasks they opened to show their subtasks, kept on the
-server, and the project's default view, which its editors set.
+"""How a person sees a project's list: their own sort, grouping and column widths, List or
+Board, the sections and lanes they folded and the tasks they opened to show their subtasks,
+kept on the server, and the project's default view, which its editors set.
 
 A person's own view is theirs alone (`cairn.db.views`): picking, changing or clearing a sort, a
-grouping or a column's width, or going back to the project's view, needs only that they can
-see the project, changes no one else's list and writes no activity, because it changes nothing
-about the project. Making a sort (or the manual order), a grouping and the widths they see the
-project's view is a change to the project: it asks `cairn.db.editing` first, is refused with a
-403 naming the rule, and writes one activity row per setting that changed, in the same
-transaction. Every route asks
-`cairn.db.visibility` before anything else, so a project the person can't see answers 404
-like one that doesn't exist.
+grouping or a column's width, picking List or Board, or going back to the project's view,
+needs only that they can see the project, changes no one else's page and writes no activity,
+because it changes nothing about the project. Making a sort (or the manual order), a grouping,
+the widths and List or Board they see the project's view is a change to the project: it asks
+`cairn.db.editing` first, is refused with a 403 naming the rule, and writes one activity row per
+setting that changed, in the same transaction. Every route asks `cairn.db.visibility` before
+anything else, so a project the person can't see answers 404 like one that doesn't exist.
 
 Each answers with the page redrawn (`routes/tasks.py` → `redraw`), as the column routes in
 `routes/fields.py` do; a fold answers nothing, and opening or closing a task answers with its
@@ -39,17 +38,21 @@ DEFAULT_VIEW = "its default view"
 
 def _settings(
     conn: sqlite3.Connection, project_id: int, data: dict[str, str]
-) -> tuple[Sort | None, Group | None]:
-    """The sort and the grouping a request names, each if it names one and it is one of this
-    list's (`tasks.Invalid` if not). A request that names neither names a sort, and is
-    refused as an empty one."""
+) -> tuple[Sort | None, Group | None, str | None]:
+    """The sort, the grouping and the layout a request names, each if it names one and it is
+    one of this list's (`tasks.Invalid` if not). A request that names none of them names a
+    sort, and is refused as an empty one."""
     columns = fields.columns(conn, project_id)
-    sort = group = None
-    if "sort" in data or "group" not in data:
+    sort = group = layout = None
+    if "sort" in data or not ({"group", "layout"} & data.keys()):
         sort = ordering.parse(data.get("sort", ""), columns)
     if "group" in data:
         group = grouping.parse(data["group"], columns)
-    return sort, group
+    if "layout" in data:
+        layout = data["layout"]
+        if layout not in views.LAYOUTS:
+            raise tasks.Invalid(f"layout: \"{layout}\" isn't one of this list's layouts.")
+    return sort, group, layout
 
 
 @post("/p/{project_id:int}/view")
@@ -57,10 +60,10 @@ def set_view(
     request: Request, db: DB, project_id: FromPath[int], data: Form
 ) -> Template | Response:
     """Pick, change or clear (`manual`, `none`) the sort or the grouping of your own view of a
-    project."""
+    project, or pick its list or its board (`layout`)."""
     project_or_404(db.read, request.user, project_id)
     try:
-        sort, group = _settings(db.read, project_id, data)
+        sort, group, layout = _settings(db.read, project_id, data)
     except tasks.Invalid as error:
         return _refuse(error)
     with db.write() as conn:
@@ -68,6 +71,8 @@ def set_view(
             views.set_own(conn, project_id, request.user.id, "sort", str(sort))
         if group is not None:
             views.set_own(conn, project_id, request.user.id, "group", str(group))
+        if layout is not None:
+            views.set_own(conn, project_id, request.user.id, "layout", layout)
     return redraw(request, db.read)
 
 
@@ -92,8 +97,8 @@ def set_width(
 
 @post("/p/{project_id:int}/view/reset")
 def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template | Response:
-    """Back to the project's view: drop your own sort, grouping and widths, so you follow it
-    from now on. Your folds are yours, not the view's, and stay."""
+    """Back to the project's view: drop your own sort, grouping, widths and List or Board, so
+    you follow it from now on. Your folds are yours, not the view's, and stay."""
     project_or_404(db.read, request.user, project_id)
     with db.write() as conn:
         views.reset(conn, project_id, request.user.id)
@@ -104,16 +109,20 @@ def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template 
 def set_default_view(
     request: Request, db: DB, project_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """Make a sort (or the manual order), a grouping (or none) and the column widths the
-    editor sees the project's view: what everyone without their own sees. The editor who makes
-    it follows it too, so their own sort, grouping and widths go."""
+    """Make a sort (or the manual order), a grouping (or none), the column widths and List or
+    Board the editor sees the project's view: what everyone without their own sees. The editor
+    who makes it follows it too, so their own sort, grouping, widths and layout go."""
     project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, DEFAULT_VIEW)
     try:
-        sort, group = _settings(db.read, project_id, data)
+        sort, group, layout = _settings(db.read, project_id, data)
     except tasks.Invalid as error:
         return _refuse(error)
-    made = {"sort": (sort, ordering.MANUAL), "group": (group, grouping.NONE)}
+    made = {
+        "sort": (sort, ordering.MANUAL),
+        "group": (group, grouping.NONE),
+        "layout": (layout, views.LAYOUTS[0]),
+    }
     view = views.effective(db.read, project_id, request.user.id)
     seen, _ = widths.current(view, fields.columns(db.read, project_id))
     with db.write() as conn:

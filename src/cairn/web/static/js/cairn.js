@@ -303,7 +303,7 @@ function markCurrent() {
   }
   nameView();
   const open = document.querySelector("#pane [data-task-id]");
-  document.querySelectorAll(".task-row").forEach((row) => {
+  document.querySelectorAll(".task-row, .card").forEach((row) => {
     row.classList.toggle("is-open", Boolean(open) && row.dataset.taskId === open.dataset.taskId);
   });
 }

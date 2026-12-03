@@ -490,6 +490,21 @@ def opened_by(person: str, *names: str) -> Callable[[Any, SimpleNamespace], dict
     return prepare
 
 
+def laid_out(person: str, **view: Any) -> Callable[[Any, SimpleNamespace], dict[str, Any]]:
+    """A `prepare`: this person's own view of the Conference (its board, say), with the tasks
+    that have subtasks opened, which a board draws none of."""
+
+    def prepare(db, w: SimpleNamespace) -> dict[str, Any]:
+        with db.write() as conn:
+            for key, value in view.items():
+                set_own(conn, w.projects["conference"], w.people[person].id, key, value)
+            opened = sorted(w.tasks[name] for name in OPENED)
+            set_own(conn, w.projects["conference"], w.people[person].id, "expanded", opened)
+        return {}
+
+    return prepare
+
+
 def waiting(db, w: SimpleNamespace) -> dict[str, Any]:
     """The Crew's call waits on the hall (as in every case), on the hidden money count (only
     Owen and Ada see it) and on the binned banner; the program waits on the call."""
@@ -627,6 +642,11 @@ CASES = (
         htmx_post(
             task_url("owned_sub"), lambda w: in_list(w, milestone="1"), pane_open="owned_sub"
         ),
+    ),
+    # A project's board: Tom's, who edits the Crew's tasks, and Oz's, who only reads it.
+    *(
+        Case(f"project-board.{who}", htmx_get(conference), prepare=laid_out(who, layout="board"))
+        for who in ("tom", "oz")
     ),
     Case(
         "complete-subtask-pane-open.tom",

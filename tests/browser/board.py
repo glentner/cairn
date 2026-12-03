@@ -1,0 +1,328 @@
+"""Smoke step 24: a project's board, in a real headless browser, at desktop and phone widths.
+
+    uv run python -m tests.browser.board                 # the step; prints each check
+    uv run python -m tests.browser.board --shots DIR     # and the PR's screenshots into DIR
+
+It seeds a fresh data directory like step 10 (`step10.seed`: Ada, an admin, and Bo, who only
+sees Ada's projects), adds a Spring Fair to work in (five sections, one with a long name and
+one empty; a Stage single select; cards with people, due dates and values), serves Cairn on
+127.0.0.1 (port 8804 unless --port), and drives Chromium at 1440 by 960 and at 375 by 812
+with touch. Each person signs in once (sign-in is rate limited); later pages reuse the session.
+
+With --shots it photographs the sectioned board at both widths, light and dark
+(`board-sections-desk-light`, `board-sections-desk-dark`, `board-sections-phone-light`,
+`board-sections-phone-dark`), for the PR.
+
+The pieces (`seed`, `board`) are importable, for the full smoke to run as its step 24.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+
+from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+
+from cairn.db import Database, fields, projects, sections, tasks, users
+from tests.browser import step10
+from tests.browser.sorting import desk, phone, settle
+
+PORT = 8804
+DESK = {"width": 1440, "height": 960}
+PHONE = {"width": 375, "height": 812}
+
+LONG_SECTION = "Waiting on the city's permits and the insurance paperwork"
+SECTIONS = ("To do", "Doing", LONG_SECTION, "Review", "Done")
+STAGES = (("Idea", "slate"), ("Planned", "sky"), ("Booked", "mint"), ("Paid", "butter"))
+PEOPLE = {"mara": "Mara Ito", "kofi": "Kofi Mensah"}
+# Each card: (section, title, assignee, due, stage, budget).
+FAIR = (
+    ("To do", "Sketch the stall map", "mara", "2026-12-08", "Idea", None),
+    ("To do", "Ask the bakery about a stall", None, None, "Idea", None),
+    ("To do", "Print the posters for the library and the three schools", "kofi", None, None, 40),
+    ("Doing", "Book the bouncy castle", "ada", "2026-12-05", "Planned", 300),
+    ("Doing", "Find volunteers for the gate", "mara", "2026-12-10", None, None),
+    (LONG_SECTION, "Street closure permit", "kofi", "2026-12-02", "Booked", 85),
+    ("Review", "Check the raffle prizes", None, "2026-12-12", "Planned", None),
+)
+
+
+def seed(data: Path) -> SimpleNamespace:
+    """Step 10's people, and Ada's Spring Fair, which Bo only sees."""
+    world = step10.seed(data)
+    with Database(data / "cairn.db") as db, db.write() as conn:
+        ada = world.ada
+        who = {"ada": ada}
+        for username, name in PEOPLE.items():
+            who[username] = users.create(
+                conn,
+                username=username,
+                display_name=name,
+                email=f"{username}@example.org",
+                password_hash="x",
+            )
+        fair = projects.create(
+            conn, name="Spring Fair", owner_id=ada, visibility="public", colour="peach"
+        )
+        parts = {name: sections.create(conn, fair, name) for name in SECTIONS}
+        stage = fields.create(conn, name="Stage", type="single_select", created_by=ada)
+        options = {label: fields.add_option(conn, stage, label, c) for label, c in STAGES}
+        budget = fields.create(
+            conn, name="Budget", type="number", created_by=ada, settings={"unit": "$"}
+        )
+        fields.add_column(conn, fair, stage)
+        fields.add_column(conn, fair, budget)
+        stage_f, budget_f = fields.get(conn, stage), fields.get(conn, budget)
+        made = {}
+        for part, title, person, due, option, money in FAIR:
+            made[title] = tasks.create(
+                conn, title=title, created_by=ada, project_id=fair, section_id=parts[part]
+            )
+            tasks.update(
+                conn, made[title], {"assignee_id": who[person] if person else None, "due_date": due}
+            )
+            if option:
+                fields.set_value(conn, made[title], stage_f, str(options[option]))
+            if money:
+                fields.set_value(conn, made[title], budget_f, str(money))
+    world.fair, world.parts, world.made = fair, parts, made
+    world.stage, world.options = stage, options
+    return world
+
+
+# Helpers ---------------------------------------------------------------------------------
+
+
+def columns(page: Page) -> list[dict]:
+    """The board's columns as drawn: each name, count and card titles, in order."""
+    return page.evaluate(
+        """() => [...document.querySelectorAll('#board .board__col')].map((col) => ({
+          id: col.id,
+          name: col.querySelector('.board__name, .lane__value').textContent.trim(),
+          count: Number(col.querySelector('.board__count').textContent),
+          cards: [...col.querySelectorAll('.card .card__title')].map((t) => t.textContent.trim()),
+        }))"""
+    )
+
+
+def card(page: Page, title: str):
+    return page.locator(f'.card:has(.card__title:text-is("{title}"))')
+
+
+def show_as(page: Page, name: str, tap: bool = False) -> None:
+    """Pick List or Board with the header's switch, and wait for the server to keep it."""
+    button = page.locator(".layout-switch button", has_text=name)
+    with page.expect_response(
+        lambda r: r.url.endswith("/view") and r.request.method == "POST"
+    ) as got:
+        button.tap() if tap else button.click()
+    assert got.value.ok, got.value.status
+    settle(page)
+    expect(button).to_have_attribute("aria-pressed", "true")
+
+
+def opened(page: Page, action) -> str:
+    """Do `action`, which opens a task; the title the pane (or the sheet) then shows."""
+    with page.expect_response(lambda r: "/t/" in r.url and r.request.method == "GET"):
+        action()
+    settle(page)
+    expect(page.locator("#pane .detail")).to_be_visible()
+    page.evaluate(
+        "Promise.all(document.getElementById('pane').getAnimations().map((a) => a.finished))"
+    )
+    title = page.locator("#pane .detail__title").first
+    return (
+        title.input_value() if title.evaluate("e => e.matches('textarea')") else title.inner_text()
+    )
+
+
+def heights(page: Page, selector: str) -> list[float]:
+    return page.locator(selector).evaluate_all(
+        "els => els.filter((e) => e.offsetParent !== null)"
+        ".map((e) => e.getBoundingClientRect().height)"
+    )
+
+
+def session(browser: Browser, base: str, who: str) -> dict:
+    signed_in = desk(browser, base)
+    step10.sign_in(signed_in.new_page(), who)
+    state = signed_in.storage_state()
+    signed_in.close()
+    return state
+
+
+def fresh(make, browser: Browser, base: str, state: dict, errors: list, **options) -> Page:
+    context: BrowserContext = make(browser, base, storage_state=state, **options)
+    page = context.new_page()
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    return page
+
+
+# Step 24 ---------------------------------------------------------------------------------
+
+
+def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | None = None):
+    """Each check prints as it passes; any failure raises."""
+
+    def ok(name: str, what: str) -> None:
+        print(f"  ok  {name}: {what}")
+
+    fair = f"/p/{world.fair}"
+    errors: list[str] = []
+    ada_state, bo_state = session(browser, base, "ada"), session(browser, base, "bo")
+    by_section = {name: [t for p, t, *_ in FAIR if p == name] for name in SECTIONS}
+
+    ada = fresh(desk, browser, base, ada_state, errors)
+    ada.goto(fair)
+    settle(ada)
+    expect(ada.locator(".list")).to_have_count(1)
+    expect(ada.locator(".layout-switch button", has_text="List")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    show_as(ada, "Board")
+    drawn = columns(ada)
+    assert [c["name"] for c in drawn] == list(SECTIONS), drawn
+    assert [c["cards"] for c in drawn] == [by_section[n] for n in SECTIONS], drawn
+    assert all(c["count"] == len(c["cards"]) for c in drawn), drawn
+    expect(ada.locator(".list")).to_have_count(0)
+    expect(ada.locator(".view-sort__group")).to_contain_text("Columns: Sections")
+    ada.reload()
+    settle(ada)
+    assert columns(ada) == drawn, "a reload lost the board"
+    ok("switch-to-board", "the switch draws a column per section, kept on reload")
+
+    first = FAIR[0][1]
+    shown = opened(ada, lambda: card(ada, first).locator(".card__marks").click())
+    assert shown == first, shown
+    expect(card(ada, first)).to_have_class(re.compile(r"\bis-open\b"))
+    other = FAIR[3][1]
+    link = card(ada, other).locator(".card__title")
+    link.focus()
+    assert opened(ada, lambda: ada.keyboard.press("Enter")) == other
+    ok("open-a-card", "a click on a card, and Enter on its title, open the pane")
+
+    scroller = ada.locator("#board")
+    wide = scroller.evaluate("(b) => b.scrollWidth - b.clientWidth")
+    assert wide > 100, f"the board doesn't scroll sideways ({wide} px): nothing is tested"
+    scroller.evaluate("(b) => { b.scrollLeft = 120; }")
+    step10.no_sideways(ada, "the board at 1440")
+    tick = card(ada, FAIR[5][1]).locator("button.tick")
+    # Where the board stood as the tick was sent (a click scrolls its target into view first).
+    scroller.evaluate(
+        "(b) => document.addEventListener('htmx:beforeRequest',"
+        " () => { window.sentAt = b.scrollLeft; }, {once: true})"
+    )
+    with ada.expect_response(lambda r: r.url.endswith("/complete")):
+        tick.click()
+    settle(ada)
+    expect(card(ada, FAIR[5][1])).to_have_count(0)  # "Show completed" is off: it leaves
+    at, now = scroller.evaluate("(b) => [window.sentAt, b.scrollLeft]")
+    assert at > 0, "the board wasn't scrolled sideways: nothing is tested"
+    assert now == at, f"the redraw moved the board from {at} px to {now} px"
+    expect(ada.locator("#pane .detail")).to_be_visible()
+    ada.goto(f"{fair}?completed=1")
+    settle(ada)
+    with ada.expect_response(lambda r: r.url.endswith("/complete")):
+        card(ada, FAIR[5][1]).locator("button.tick").click()
+    settle(ada)
+    expect(card(ada, FAIR[5][1])).not_to_have_class(re.compile(r"\bis-done\b"))
+    ada.goto(fair)
+    settle(ada)
+    ok("tick-redraws", "a tick redraws the board in place, its sideways scroll and pane kept")
+
+    bo = fresh(desk, browser, base, bo_state, errors)
+    bo.goto(fair)
+    settle(bo)
+    expect(bo.locator(".list")).to_have_count(1)  # Ada's choice is hers
+    show_as(bo, "Board")
+    cards = bo.locator("#board .card").count()
+    assert cards == len(FAIR), cards
+    assert bo.locator("#board button.tick").count() == 0
+    assert bo.locator("#board .tick--still").count() == cards
+    assert bo.locator("#board input, #board .grip, #board [data-sortable-tasks]").count() == 0
+    opened(bo, lambda: card(bo, first).locator(".card__marks").click())
+    expect(bo.locator("#pane .detail [name=title]")).to_have_count(0)
+    ok("view-only", "Bo picks Board too; no tick, grip or input, and a read-only pane")
+    bo.context.close()
+
+    show_as(ada, "List")
+    expect(ada.locator("#board")).to_have_count(0)
+    expect(ada.locator(".list")).to_have_count(1)
+    ada.reload()
+    settle(ada)
+    expect(ada.locator(".list")).to_have_count(1)
+    ok("back-to-list", "the switch draws the list again, kept on reload")
+    ada.context.close()
+
+    page = fresh(phone, browser, base, ada_state, errors)
+    page.goto(fair)
+    settle(page)
+    show_as(page, "Board", tap=True)
+    step10.no_sideways(page, "the board at 375")
+    switch = heights(page, ".layout-switch button")
+    heads = heights(page, "#board .board__head")
+    cards = heights(page, "#board .card[hx-get]")
+    assert len(switch) == 2 and min(switch) >= 44, switch
+    assert len(heads) == len(SECTIONS) and min(heads) >= 44, heads
+    assert len(cards) == len(FAIR) and min(cards) >= 44, cards
+    snap = page.locator("#board").evaluate("(b) => getComputedStyle(b).scrollSnapType")
+    assert snap.startswith("x mandatory"), snap
+    col = page.locator("#board .board__col").first.bounding_box()
+    assert PHONE["width"] - 100 < col["width"] < PHONE["width"] - 20, col
+    shown = opened(page, lambda: card(page, first).locator(".card__marks").tap())
+    assert shown == first, shown
+    ok(
+        "phone",
+        "nothing scrolls sideways but the board, which snaps to a column; the switch, "
+        "the headers and the cards 44 px or more; a tap opens the sheet",
+    )
+    page.context.close()
+
+    if shots is not None:
+        for scheme in ("light", "dark"):
+            for width, make in (("desk", desk), ("phone", phone)):
+                shot = fresh(make, browser, base, ada_state, errors, color_scheme=scheme)
+                shot.goto(fair)
+                settle(shot)
+                if shot.locator("#board").count() == 0:
+                    show_as(shot, "Board", tap=width == "phone")
+                shot.wait_for_timeout(300)
+                shot.screenshot(path=str(shots / f"board-sections-{width}-{scheme}.png"))
+                shot.context.close()
+    assert not errors, errors
+    if shots is not None:
+        ok("shots", f"in {shots}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--shots", type=Path, default=None, help="save screenshots here")
+    parser.add_argument("--headed", action="store_true", help="show the browser")
+    args = parser.parse_args()
+    if args.shots:
+        args.shots.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="cairn-board-") as scratch:
+        data = Path(scratch) / "data"
+        world = seed(data)
+        with step10.serve(data, args.port) as base, sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=not args.headed)
+            step10.watch(browser)
+            try:
+                print(f"step 24 at {DESK['width']} and {PHONE['width']} px against {base}")
+                board(browser, base, world, args.shots)
+            finally:
+                browser.close()
+    if logged := step10.taken():
+        print(f"step 24 FAILED: the console logged {logged}")
+        return 1
+    print("step 24 passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

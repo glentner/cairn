@@ -15,9 +15,10 @@ src/cairn/
 │   ├── activity.py     the activity log: one row per field changed
 │   ├── dependencies.py what a task waits on: one relation read from both ends, the rule
 │   │                   that both tasks are seen and live, and the check that no loop forms
-│   ├── views.py        view settings, per project and person; ordering.py, a list's sort,
-│   │                   grouping.py, its lanes inside each section, and widths.py, each
-│   │                   column's width (the person's, the project's, or its starting width)
+│   ├── views.py        view settings, per project and person (List or Board among them);
+│   │                   ordering.py, a list's sort, grouping.py, its lanes inside each
+│   │                   section, and widths.py, each column's width (the person's, the
+│   │                   project's, or its starting width)
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
 │   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts,
 │   │                   and the palette's marks
@@ -77,7 +78,7 @@ them through the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s
 its own order, which never read the database: an answer nobody settled raises
 `http.Unsettled`. AGENTS.md § Invariants 2 says more.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
-own view of a project's list (its sort, grouping, column widths, folds and open rows,
+own view of a project's list (its sort, grouping, column widths, List or Board, folds and open rows,
 `routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
 
@@ -116,6 +117,10 @@ tasks a person opened is `expanded` in their view of the project (`cairn.db.view
 under them come from one walk (`tasks.beneath`), and `routes/projects.py`'s `branch_steps`
 flattens each branch into open and close steps that the partial draws in one loop, so no depth
 recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back.
+A project's board (`projects/board.html`, while the person's view says Board) draws the same
+context (`list_context`) a second way: a column per section, a card per top-level task
+(`components/card.html`), no subtask. A row and a card draw their marks (avatar, due date,
+what the task waits on, its subtasks) with the same macros (`components/task_marks.html`).
 A change to a task answers with the page: `routes/tasks.py`'s `redraw` draws the list the page
 shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's task
 (`Cairn-Pane`), by their GET routes' own functions, in `layouts/redraw.html`, and names both
