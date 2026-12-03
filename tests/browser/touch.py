@@ -1,4 +1,4 @@
-"""Smoke step 24: a row dragged by its grip with a finger, and a list swiped, on a phone.
+"""Smoke step 25: a row dragged by its grip with a finger, and a list swiped, on a phone.
 
     uv run python -m tests.browser.touch                  # the step; prints each check
     uv run python -m tests.browser.touch --shots DIR      # and a picture of the list after
@@ -18,7 +18,7 @@ iPhone). In the engine `engine.py` names:
   only trusted touches show the engine choosing scroll over drag, and events made in the page
   never scroll, so WebKit's run says it skipped that part.
 
-The pieces (`seed`, `touch`) are importable, for the full smoke to run as its step 24.
+The pieces (`seed`, `touch`) are importable, for the full smoke to run as its step 25.
 """
 
 from __future__ import annotations
@@ -185,14 +185,14 @@ def main() -> int:
             browser = engine.launch(playwright, args.headed)
             step10.watch(browser)
             try:
-                print(f"step 24 in {engine.name()} at {step10.PHONE['width']} px against {base}")
+                print(f"step 25 in {engine.name()} at {step10.PHONE['width']} px against {base}")
                 touch(browser, base, world, args.shots)
             finally:
                 browser.close()
     if logged := step10.taken():
-        print(f"step 24 FAILED: the console logged {logged}")
+        print(f"step 25 FAILED: the console logged {logged}")
         return 1
-    print("step 24 passed")
+    print("step 25 passed")
     return 0
 
 

@@ -403,7 +403,8 @@ def test_an_editor_makes_the_projects_grouping(db, people, board, browser):
     sign_in(browser, "bo")
     page = choose(browser, b.project, group="team")
     made = re.search(r'hx-post="/p/\d+/view/default" hx-vals=\'([^\']+)\'', page)
-    assert made and markup.unescape(made[1]) == '{"sort": "manual", "group": "team"}'
+    sent = '{"sort": "manual", "group": "team", "layout": "list"}'
+    assert made and markup.unescape(made[1]) == sent
     assert "Reset to the project" in page
     got = browser.post(
         f"/p/{b.project}/view/default",
@@ -647,24 +648,27 @@ def more_rows(db, b, start: int, stop: int) -> None:
     assert db.read.execute("SELECT max(id) FROM task").fetchone()[0] < FAR
 
 
+@pytest.mark.parametrize("layout", ["list", "board"])
 @pytest.mark.parametrize("viewer", ["bo", "di"])
 def test_a_grouped_list_asks_the_rule_no_more_than_ungrouped(
-    client, db, people, board, browser, monkeypatch, viewer
+    client, db, people, board, browser, monkeypatch, viewer, layout
 ):
     """Grouped by each key, a page's rights statements are at most the ungrouped page's, at
     2 extra rows and at 40, and its totals don't grow as rows and lanes multiply; every answer
-    it reads was settled before it rendered."""
+    it reads was settled before it rendered. The same for the board, whose columns are the
+    lanes, and which asks no more than the list grouped the same way."""
     b = board
     sign_in(browser, viewer)
     url = f"/p/{b.project}"
 
-    def measure(group: str) -> tuple[int, int, int]:
-        choose(browser, b.project, group=group)
+    def measure(group: str, shown: str = layout) -> tuple[int, int, int]:
+        choose(browser, b.project, group=group, layout=shown)
         browser.get(url, headers=HTMX)  # once unmeasured: every reader opened
         with unsettled_asks(client) as missed, statements(db, monkeypatch) as seen:
             got = browser.get(url, headers=HTMX)
         assert got.status_code == 200 and not missed, missed
-        lanes = len(lanes_of(main_part(got.text)))
+        page = main_part(got.text)
+        lanes = page.count('class="board__col"') if shown == "board" else len(lanes_of(page))
         return sum(s.rights for s in seen), len(seen), lanes
 
     counts = {}
@@ -676,6 +680,8 @@ def test_a_grouped_list_asks_the_rule_no_more_than_ungrouped(
             rights, total, lanes = measure(key)
             assert rights <= plain_rights, (key, n)
             counts[(key, n)] = (total, lanes)
+            if layout == "board":
+                assert rights <= measure(key, "list")[0], (key, n)
     for key in ("team", f"field:{b.stage}"):
         assert counts[(key, 40)][1] > counts[(key, 2)][1] + 30, key  # the lanes multiplied
         assert counts[(key, 40)][0] == counts[(key, 2)][0], key

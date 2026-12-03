@@ -575,7 +575,7 @@ def test_the_view_routes_hide_a_project_you_cant_see(db, people, shop, browser, 
     project Bo can see (and edits, for the default)."""
     sign_in(browser, "bo")
     before = list(db.read.iterdump())
-    for body in ({"sort": "due:asc"}, {"sort": "bogus"}):
+    for body in ({"sort": "due:asc"}, {"sort": "bogus"}, {"layout": "board"}):
         hidden = browser.post(f"/p/{shop.retreat}/view{route}", body, htmx=True)
         assert hidden.status_code == 404, hidden.text
     assert list(db.read.iterdump()) == before

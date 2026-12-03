@@ -49,5 +49,5 @@ Each step says what you should see; anything else is worth a report.
     tap *Try again*: the project opens.
 
 Where the smoke stands in for these: step 10 checks the manifest, the home-screen icon (a 180 px
-PNG), the service worker and the offline page in both engines; step 24 drags a row by touch and
+PNG), the service worker and the offline page in both engines; step 25 drags a row by touch and
 swipes a list. Neither can see the installed app itself, the notch, the keyboard or a real finger.

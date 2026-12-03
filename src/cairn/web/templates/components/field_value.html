@@ -7,8 +7,9 @@
    A picker button is named by the field and everything it holds, in full (a narrow column cuts
    its pills), or "choose" while empty.
    For someone who can't change the task (B19, `can_edit(…, "task")`), the same value as plain
-   text: no input, no picker button, no clear. #}
-{% set may_value = can_edit(task_id, "task") %}
+   text: no input, no picker button, no clear. So for everyone where the value is only shown
+   (`still`, a board's card, compact like a row's). #}
+{% set may_value = not still and can_edit(task_id, "task") %}
 {% set row = where == "row" %}
 {% set slot = "%s-%d-%d" % (where, task_id, field.id) %}
 {% set url = "/t/%d/fields/%d" % (task_id, field.id) %}

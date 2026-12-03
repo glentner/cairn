@@ -40,7 +40,8 @@ uv run python -m tests.browser.dependencies [--shots DIR]  # step 20 alone, what
 uv run python -m tests.browser.milestones [--shots DIR]    # step 21 alone, milestones
 uv run python -m tests.browser.widths [--shots DIR]     # step 22 alone, a list's column widths
 uv run python -m tests.browser.pills [--shots DIR]      # step 23 alone, long names in pills
-uv run python -m tests.browser.touch [--shots DIR]      # step 24 alone, a row dragged by touch
+uv run python -m tests.browser.board [--shots DIR]      # step 24 alone, a project's board
+uv run python -m tests.browser.touch [--shots DIR]      # step 25 alone, a row dragged by touch
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
@@ -233,9 +234,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `can_edit(id, action)` and `blockers(id)` template globals only read those answers: one
   nobody settled raises `http.Unsettled`, in tests and in production alike, so a handler that
   draws a new control settles it there.
-- **A person's own view of a project's list** (its sort, grouping and column widths, which
-  sections and lanes they folded, and which tasks they opened to show their subtasks, kept in
-  `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or
+- **A person's own view of a project's list** (its sort, grouping and column widths, List or
+  Board, which sections and lanes they folded, and which tasks they opened to show their
+  subtasks, kept in `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or
   opening it needs only that they can see the project, and writes no activity, which is why
   its five routes are in the route walk's allow-list. A project's
   default view is a project change: `editing.require` first, and an activity row on the

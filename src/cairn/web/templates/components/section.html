@@ -8,7 +8,10 @@
    and its count), its rows, and an add row that gives a new task the lane's value, shown
    where adding is (`may_change`) and the value can still be set. A grouped section with no
    tasks has no lanes and draws the plain body, whose rows take a dropped row of any value
-   (`data-lane-any`). Grouped or not, the rows are drawn by one loop with one body, over the
+   (`data-lane-any`). Each list of rows names where a drop on it posts and what it sends
+   (`data-drop-path`, `data-drop-values`: the project and the section), and that it keeps no
+   order of its own while sorted (`data-no-reorder`), as the board's columns do, so cairn.js
+   has one drop for both. Grouped or not, the rows are drawn by one loop with one body, over the
    lanes or over one stand-in with no header. Sections and lanes draw folded from the person's
    folds (`section_folds`, `lane.folded`), kept on the server; a lane's `data-fold` is what
    cairn.js posts to fold it. Each row is drawn as its branch (components/task_branch.html,
@@ -51,7 +54,7 @@
       </h3>
       <div class="lane__body" id="body-{{ slot }}">
     {% endif %}
-    <div class="rows" id="{{ here_id }}"{% if may_change and not list_sorted %} data-sortable-tasks{% endif %} data-section="{{ sid }}"{% if lane %} data-lane="{{ lane.token }}"{% elif lanes is not none %} data-lane-any{% endif %}>
+    <div class="rows" id="{{ here_id }}"{% if may_change and not list_sorted %} data-sortable-tasks{% endif %} data-drop-path="/move" data-drop-values='{"project": "{{ project.id }}", "section": "{{ sid }}"}'{% if list_sorted %} data-no-reorder{% endif %}{% if lane %} data-lane="{{ lane.token }}"{% elif lanes is not none %} data-lane-any{% endif %}>
       {% for task in (lane.rows if lane else rows) %}{% with steps=branches[task.id] %}{% include "components/task_branch.html" %}{% endwith %}{% endfor %}
     </div>
     {% if lane %}

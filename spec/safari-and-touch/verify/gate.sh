@@ -92,22 +92,22 @@ main() {
     webkit="$known|skip results scroll inside @phone (webkit)|skip touch drag (webkit)"
     webkit="$webkit|skip swipe scrolls the list (webkit)|instead chevron focus (webkit)"
     webkit="$webkit|instead pages by scroll @phone (webkit)|instead service worker (webkit)"
-    webkit="$webkit|touch-drag|PASS 24  2 touch checks"
-    chromium='touch-drag|PASS 24  2 touch checks|home-screen icon'
+    webkit="$webkit|touch-drag|PASS 25  2 touch checks"
+    chromium='touch-drag|PASS 25  2 touch checks|home-screen icon'
     case $mode in
     static) static ;;
     smoke) smoke "${2:?engine}" "${3:?steps}" ;;
     files) files ;;
     p1)
         static
-        SMOKE_EXPECT="$chromium" smoke chromium 24
-        SMOKE_EXPECT="$webkit" smoke webkit 24
+        SMOKE_EXPECT="$chromium" smoke chromium 25
+        SMOKE_EXPECT="$webkit" smoke webkit 25
         ;;
     p2)
         static
         files
-        SMOKE_EXPECT="$chromium" smoke chromium 24
-        SMOKE_EXPECT="$webkit" smoke webkit 24
+        SMOKE_EXPECT="$chromium" smoke chromium 25
+        SMOKE_EXPECT="$webkit" smoke webkit 25
         ;;
     *) fail "unknown mode $mode" ;;
     esac

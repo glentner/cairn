@@ -477,7 +477,7 @@ def grouping(browser: Browser, base: str, world: SimpleNamespace, shots: Path | 
           const from = (name) => ({options: {group: {name}}});
           const me = Sortable.get(el);
           return {lane: el.dataset.lane || null, any: el.hasAttribute('data-lane-any'),
-                  section: el.dataset.section, empty: !el.children.length,
+                  section: JSON.parse(el.dataset.dropValues).section, empty: !el.children.length,
                   name: g.name, takesOther: g.checkPut(me, from('tasks:other:1'), null, null),
                   takesOwn: g.checkPut(me, from(g.name), null, null)};
         })"""
