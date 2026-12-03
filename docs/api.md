@@ -322,7 +322,7 @@ a project's list, My Tasks, or this PATCH's answer; keys are above). A key is re
 order: digits that are one of the task's fields' ids name that field; a key `field_ids` shows
 names the field it is shown for; a field's own name names it, and a bare name two of the task's
 fields share is a 400 naming the key of each; only text that is no field's name is read as
-`Name #<id>`, a field of that name and id. **A literal name always beats a parsed `#<id>`.** A field in a project you can't see is none
+`Name #<id>`, a field of that name and id. **A key a read shows always writes the field it was shown for; past that, a literal name beats a parsed `#<id>`.** A field in a project you can't see is none
 of the task's fields, by name or by id. Values
 are typed as a task reads them: text, a number, `YYYY-MM-DD`, a person's id (or the `{id, name}`
 object a task reads back), an option's id or its label (case and extra spaces aside; or the

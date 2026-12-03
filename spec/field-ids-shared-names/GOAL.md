@@ -134,6 +134,13 @@ task write answers with, and the MCP's `get_task`, `list_tasks`, `my_tasks` and 
   bare name would reach another field is keyed so that it writes back to itself, and no field
   drops out of `field_ids`. The docs' "reach that one by its id" exception goes. Rejected: (B)
   shared names only, with a seed for the rest.
+- **Q4 (foreman's ruling, 2026-12-03, at review cycle 1's remediation):** When a key a read
+  shows is also a literal name two other fields share (Venue, shared, keyed `Venue #1`, beside
+  two fields literally named "Venue #1"), which wins? — **A:** The shown key: R3 over R4. R1
+  forces that key, so no keying avoids the overlap, and a client that read `field_ids` meant the
+  field it was shown for. The precedence is: an integer id, then a key a read shows, then a
+  literal name (a shared one refused, R4), then `Name #<id>`. The docs say "a key a read shows
+  always writes the field it was shown for; past that, a literal name beats a parsed `#<id>`."
 - **Construction (foreman's ruling, 2026-12-03, binding):** One function builds a task's key map
   (its visible fields → keys). Every read shows keys from it, and the write resolves a string key
   by that same map, so a key a read shows can only ever write the field it was shown for. An

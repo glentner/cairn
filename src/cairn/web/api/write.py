@@ -17,8 +17,9 @@ or its label, and a team by its id or its name, so a program or a model can use 
 person sees. Ids mean exactly what they always have: digits that are one of the task's fields'
 ids are that field. A key `field_ids` shows reaches the field it is shown for; then a
 field's own name, where a bare name two of the task's fields share is refused, not guessed;
-and only then `Name #<id>`, a field of that name and id. A literal name always beats a parsed
-`#<id>` (`_field_for`). A value of a shape its field's type doesn't take is refused too.
+and only then `Name #<id>`, a field of that name and id. A key a read shows always writes the
+field it was shown for; past that, a literal name beats a parsed `#<id>` (`_field_for`). A
+value of a shape its field's type doesn't take is refused too.
 `null` clears any value, and `""` a text, number, date, date-and-time or person value, as it
 always has; a blank select label names no option and is refused, and a team takes only `null`
 to clear.
@@ -192,7 +193,7 @@ def _field_for(key: str, shown: list[Field]) -> Field:
     shows it (`shape.field_keys`) names the field it is shown for; a field's own name names it,
     and a name more than one field has is refused, naming the key `field_ids` shows for each;
     only text no field has as its name is read as `Name #<id>`, a field of that name and id.
-    A literal name always beats a parsed `#<id>`.
+    A key a read shows always writes its field; past that, a literal name beats a parsed `#<id>`.
     """
     by_id = {f.id: f for f in shown}
     if (ident := ids.read(key)) in by_id:
