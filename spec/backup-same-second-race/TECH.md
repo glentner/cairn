@@ -3,7 +3,7 @@ slug: backup-same-second-race
 title: Two backups in the same second each get their own file
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/backup-same-second-race
 base: main
 current_phase: done
