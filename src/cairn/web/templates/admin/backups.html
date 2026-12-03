@@ -12,6 +12,11 @@
   {% else %}
     {{ empty("No backups yet", "Back up now makes the first one.", compact=True) }}
   {% endif %}
+  {% if bucket %}
+  <p class="small muted" id="bucket">Copied to bucket <code>{{ bucket.name }}</code> at <code>{{ bucket.endpoint }}</code>{% if not last_copy or last_copy.copy_ok is none %}; the newest backup isn't in it yet{% elif last_copy.copy_ok %}; the last copy went through {{ last_copy.copy_finished_at | relative_time }}{% else %}; the last copy failed {{ last_copy.copy_finished_at | relative_time }}: {{ last_copy.copy_error }}{% endif %}.</p>
+  {% else %}
+  <p class="small muted" id="bucket">No bucket: backups stay on this disk.</p>
+  {% endif %}
   {% if backups %}
   <table class="soft-table">
     <thead><tr><th>File</th><th>Size</th></tr></thead>

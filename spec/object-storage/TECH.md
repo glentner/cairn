@@ -3,10 +3,10 @@ slug: object-storage
 title: Copy backups off the server to an S3-compatible bucket, and restore from one
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/object-storage
 base: main
-current_phase: P4
+current_phase: done
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -49,7 +49,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_bucket.py -k "test_listing_ or test_restore_" && uv run pytest -q && sh spec/object-storage/verify/gate.sh hygiene
 - id: P4
   name: Admin → System's bucket line, the docs, and the container's CA check
-  status: pending
+  status: done
   satisfies:
   - R5
   - R9
@@ -57,7 +57,7 @@ phases:
   - P3
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_bucket.py -k "test_admin_ or test_secret_" && uv run pytest -q && sh spec/object-storage/verify/gate.sh hygiene && sh spec/object-storage/verify/gate.sh docs
 review:
   last_reviewed_commit: ''
@@ -217,16 +217,16 @@ site back whole onto an empty data directory.
 **Goal:** an admin sees whether a bucket is set and how the last copy went; an operator can set
 one up, lock it down, limit it and drill a restore from the docs alone.
 
-- [ ] `web/routes/admin.py` `_system_context` adds `bucket` and `last_copy` (the newest good
+- [x] `web/routes/admin.py` `_system_context` adds `bucket` and `last_copy` (the newest good
       run's copy columns, so an unfinished copy reads "isn't in it yet");
       `templates/admin/backups.html` shows the line (PLAN § 2 "Admin → System").
-- [ ] `tests/test_bucket.py`: `test_admin_*` — `/admin/system` says "No bucket" with none; with
+- [x] `tests/test_bucket.py`: `test_admin_*` — `/admin/system` says "No bucket" with none; with
       one, the name, the endpoint and the last copy's result, before and after *Back up now*
       (the fragment); a good run whose copy hasn't finished (`copy_ok` NULL) reads "isn't in it
       yet". `test_secret_*` — after a refused and a cut-short copy, the secret is in
       none of: the page, the fragment, `caplog`, `backup_run.copy_error`, any raised message,
       `repr(settings)`.
-- [ ] `docs/deploy.md` (R9): the bucket's settings and layout (`files/<aa>/<sha256>`,
+- [x] `docs/deploy.md` (R9): the bucket's settings and layout (`files/<aa>/<sha256>`,
       `backups/<name>.db`); that a copy holds the whole database, password hashes included, and
       how to lock it down (a private bucket, credentials limited to it); an example lifecycle
       rule (`Expiration`, `"Prefix": "backups/"`) on the `backups/` prefix only; an example
@@ -236,10 +236,10 @@ one up, lock it down, limit it and drill a restore from the docs alone.
       off the server now and then" and "The backups to copy off the server are in" (R9 replaces
       them); the local drill stays as written. `README.md` says what the bucket is for in a line
       beside its settings rows.
-- [ ] `.github/workflows/ci.yml` *Container image*: one step that fails unless the image's
+- [x] `.github/workflows/ci.yml` *Container image*: one step that fails unless the image's
       Python loads CAs: `docker run --rm --entrypoint python cairn:ci -c "import ssl, sys;
       sys.exit(ssl.create_default_context().cert_store_stats()['x509_ca'] == 0)"`.
-- [ ] **Deferral ledger:** walk P1–P4's bodies and commit bodies (after the plan's last commit)
+- [x] **Deferral ledger:** walk P1–P4's bodies and commit bodies (after the plan's last commit)
       for "do not fix here", "known limitation", "left as a follow-up", "deferred"; each has an
       `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry. Headings are not
       entries.

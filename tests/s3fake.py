@@ -33,7 +33,8 @@ class FakeS3:
         self.fail: tuple[str, ...] = ()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
         self.endpoint = f"http://127.0.0.1:{self.server.server_port}"
-        self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        # A short poll, so `shutdown` at each test's end returns at once rather than in 0.5 s.
+        self._thread = threading.Thread(target=self.server.serve_forever, args=(0.05,), daemon=True)
 
     def bucket(self, **changes) -> Bucket:
         """A client for this fake, as settings would build it."""

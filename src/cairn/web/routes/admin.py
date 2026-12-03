@@ -128,6 +128,12 @@ def _system_context(db: DB, config: Config) -> dict[str, Any]:
         "runs": backup.last_runs(conn, limit=8),
         "interval": config.backup_interval,
         "keep": config.backup_keep,
+        "bucket": config.bucket,
+        # The newest good backup's copy: NULL until it is in the bucket, or if its copy stopped.
+        "last_copy": conn.execute(
+            "SELECT copy_finished_at, copy_ok, copy_error FROM backup_run"
+            " WHERE ok = 1 ORDER BY id DESC LIMIT 1"
+        ).fetchone(),
     }
 
 

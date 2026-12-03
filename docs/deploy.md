@@ -69,8 +69,8 @@ PATH=/opt/cairn/.venv/bin:$PATH
 cairn invite --email you@example.org --admin
 ```
 
-The container-only steps translate directly. The backups to copy off the server are in
-`/var/lib/cairn/backups/`. A real restore is `systemctl stop cairn` from your own shell, then
+The container-only steps translate directly; the backups are in `/var/lib/cairn/backups/`, and
+**Off the server: a bucket** (section 5) copies them away. A real restore is `systemctl stop cairn` from your own shell, then
 `cairn restore /var/lib/cairn/backups/<file>.db` in the `cairn` shell, then `systemctl start
 cairn`.
 
@@ -168,8 +168,8 @@ cairn backups                # list them, newest first
 ```
 
 The backups sit on the same volume as the database: they protect against bad writes and make
-moving easy, not against losing the disk. Copy one off the server now and then (from the
-host, the volume's `_data/backups/` directory under Docker's volume path).
+moving easy, not against losing the disk. A bucket covers that (**Off the server: a bucket**,
+below).
 
 **Drill** (safe on the live container: it restores into a scratch directory):
 
@@ -202,6 +202,107 @@ sets the current database aside (with its `-wal` and `-shm` files) as
    backup's check; prefer the container.
 4. **Start** the app in Coolify. It migrates the restored database if it is older, and
    **Admin → System** shows its counts.
+
+### Off the server: a bucket
+
+Set the five `CAIRN_BUCKET_*` settings (section 2) and every good backup is copied to an
+S3-compatible bucket as the run's last step: AWS S3, Cloudflare R2, Backblaze B2, MinIO and the
+like, anything that speaks the S3 API with signature version 4. Make one bucket for this site
+alone. The copy sends what the bucket lacks: each good backup on the disk that isn't there yet,
+oldest first, and before each one every attachment file it names that isn't there yet. So the
+first copy after you set a bucket also sends the good backups already on the disk, and after an
+outage the next good run catches up. Attachments are still stored and served from the disk; the
+bucket holds copies.
+
+The bucket looks like the data directory:
+
+```text
+backups/<name>.db         one per backup, named by when it was taken
+files/<aa>/<sha256>       attachments' bytes, named by their hash
+```
+
+Cairn never deletes or overwrites anything in the bucket: when the disk prunes a backup, its copy
+stays. **Admin → System** says where the copies go and how the last one went; a failed copy (the
+bucket unreachable, the key refused, an upload cut short) is logged, shown there, and leaves the
+local backup good, and the next good run sends whatever is still missing. `cairn backups` lists
+the bucket's backups beside the disk's, saying where each one is.
+
+**Lock it down.** A copy holds the whole database, password hashes included (argon2id, but
+still), every task and comment, and the attachments' bytes. Keep the bucket private, and give
+Cairn an access key limited to that one bucket that can list, read and write but not delete. On
+AWS, a policy like this, with your bucket's name; other providers have the same idea under
+their own names (an R2 API token scoped to one bucket with object read and write, a B2
+application key restricted to one bucket):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::site-backups"},
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::site-backups/*"
+    }
+  ]
+}
+```
+
+Leave the provider's encryption at rest on (it is on by default on the ones above). Cairn
+doesn't encrypt the copies itself.
+
+**Limit it with a lifecycle rule.** Cairn keeps every copy. To keep, say, 90 days of backups,
+give the bucket a rule that expires objects under `backups/` only. Never expire `files/`: a
+backup still in the bucket may name any file there. In the S3 JSON form (`aws s3api
+put-bucket-lifecycle-configuration`; R2 and B2 have the same setting in their dashboards):
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "expire-old-backups",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "backups/"},
+      "Expiration": {"Days": 90}
+    }
+  ]
+}
+```
+
+Keep the days longer than the disk keeps backups (`CAIRN_BACKUP_KEEP` times
+`CAIRN_BACKUP_INTERVAL`, a week by default), or a backup the bucket expired is sent again while
+the disk still holds it. Files whose attachments were deleted stay in the bucket; that is the
+price of every backup there restoring whole.
+
+**Bucket drill** (safe on the live site: it restores into a scratch directory). From the
+container terminal, or the `cairn` shell without a container:
+
+```sh
+cairn backups                                    # each one: disk, bucket, or disk + bucket
+CAIRN_DATA=/tmp/drill cairn restore --bucket <newest>.db
+# → restored <file> to /tmp/drill/cairn.db: schema N, P people, Q projects, T tasks
+# → all F attachment file(s) are in /tmp/drill/files
+```
+
+It downloads the backup and every file it names into `/tmp/drill`, checks each against its
+hash, and restores as the local drill does. The counts should match **Admin → System**. A file
+missing from the bucket, or with the wrong bytes, is named (`missing <hash>`, `corrupted
+<hash>`) and never kept. Delete `/tmp/drill` afterwards.
+
+**After losing the disk**, bring the site back on a new machine with the same settings,
+`CAIRN_BUCKET_*` included, and an empty data directory, before starting the app:
+
+- With the container: create the app and its volume as in section 1 but don't start it, then
+  run the restore in a one-off container as in **A real restore** above, with the settings:
+  `docker run --rm -v <volume>:/var/lib/cairn --env-file <your settings> <image> cairn restore
+  --bucket <name>.db`. Start the app.
+- Without a container: install as in **Without a container**, leave the service stopped, then
+  `cairn restore --bucket <name>.db` in the `cairn` shell, and `systemctl start cairn`.
+
+Hosts whose Python doesn't find the system's CA certificates (seen with uv's own Python on some
+RHEL-family systems) fail every copy with a certificate error; set
+`SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt` in the environment file. The container image
+has its CAs, and CI checks it does.
 
 ## 6. Moving to another server
 

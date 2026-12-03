@@ -121,7 +121,7 @@ def test_client_an_answer_that_is_not_a_listing_is_an_error():
             self.wfile.write(body)
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     try:
         with FakeS3() as fake:
             bucket = fake.bucket(endpoint=f"http://127.0.0.1:{server.server_port}")
@@ -617,3 +617,74 @@ def test_restore_a_name_not_in_the_bucket_says_so(fake, tmp_path: Path, monkeypa
     assert "20261130T170000Z.db is not in bucket site-backups" in capsys.readouterr().err
     assert not (tmp_path / "data" / "cairn.db").exists()
     assert list((tmp_path / "data" / "backups").iterdir()) == []  # no partial left behind
+
+
+# Admin → System, and the secret --------------------------------------------------------------
+
+
+@contextlib.contextmanager
+def signed_in_admin(site: Settings):
+    """A browser signed in as the site's first admin, on an app over `site`."""
+    from cairn.web import create_app
+
+    with TestClient(app=create_app(site), base_url="http://127.0.0.1:8000") as client:
+        browser = Browser(client)
+        door = doors.make(
+            client.app.state.db, site, purpose="join", email="ada@example.org", is_admin=True
+        )
+        join(browser, door, username="ada", name="Ada Example", password="a long passphrase")
+        yield browser
+
+
+def bucket_line(html: str) -> str:
+    start = html.index('id="bucket"')
+    return " ".join(html[start : html.index("</p>", start)].split())
+
+
+def test_admin_says_when_there_is_no_bucket(tmp_path: Path):
+    with signed_in_admin(make_settings(tmp_path / "data")) as browser:
+        page = browser.get("/admin/system")
+        assert page.status_code == 200
+        assert "No bucket: backups stay on this disk." in bucket_line(page.text)
+
+
+def test_admin_shows_the_bucket_and_how_the_last_copy_went(tmp_path: Path, fake):
+    site = make_settings(tmp_path / "data", bucket=fake.bucket())
+    with signed_in_admin(site) as browser:
+        line = bucket_line(browser.get("/admin/system").text)
+        assert "site-backups" in line and fake.endpoint in line
+        assert "the newest backup isn't in it yet" in line
+        made = browser.post("/admin/system/backup", htmx=True)
+        assert "the last copy went through" in bucket_line(made.text)
+        assert "the last copy went through" in bucket_line(browser.get("/admin/system").text)
+        fake.refuse = True
+        failed = bucket_line(browser.post("/admin/system/backup", htmx=True).text)
+        assert "the last copy failed" in failed and "403" in failed
+        fake.refuse = False
+        db = browser.client.app.state.db
+        backup.run(db, site.backups, files=site.files)  # good, and not (yet) copied
+        assert "isn't in it yet" in bucket_line(browser.get("/admin/system").text)
+
+
+def test_secret_appears_nowhere_after_failed_copies(tmp_path: Path, fake, caplog):
+    site = make_settings(tmp_path / "data", bucket=fake.bucket())
+    seen: list[str] = [repr(site), repr(site.bucket)]
+    with signed_in_admin(site) as browser:
+        # The app sets up logging as it starts, which drops caplog's handler from the root.
+        logging.getLogger("cairn").addHandler(caplog.handler)
+        caplog.set_level(logging.DEBUG)
+        for fault in ("refuse", "cut_after"):
+            setattr(fake, fault, True if fault == "refuse" else 10)
+            seen.append(browser.post("/admin/system/backup", htmx=True).text)
+            seen.append(browser.get("/admin/system").text)
+            with pytest.raises(BucketError) as raised:
+                site.bucket.put("files/aa/x", Path(__file__), "0" * 64)
+            seen.append(str(raised.value))
+            setattr(fake, fault, False if fault == "refuse" else None)
+        db = browser.client.app.state.db
+        errors = [row[0] for row in db.read.execute("SELECT copy_error FROM backup_run")]
+        logging.getLogger("cairn").removeHandler(caplog.handler)
+    assert len(errors) == 2 and all(errors)
+    seen += [*errors, caplog.text]
+    assert all(SECRET not in text for text in seen)
+    assert "copy to bucket site-backups failed" in caplog.text

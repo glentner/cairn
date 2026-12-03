@@ -57,10 +57,14 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 | `CAIRN_BUCKET_KEY_ID` | — | The access key's id; required with a bucket |
 | `CAIRN_BUCKET_KEY_SECRET` | — | The access key's secret; required with a bucket, never shown or logged |
 
+The bucket is for losing the disk: with one set, each good backup and every attachment file it
+names are copied off the server, and `cairn restore --bucket <name>` brings the site back from
+there ([docs/deploy.md](docs/deploy.md), *Off the server: a bucket*).
+
 ## Commands
 
 `cairn init`, `serve`, `invite --email <addr> [--admin]`, `reset --email <addr>`, `backup`,
-`backups`, `restore <file>`, `fixtures`; `cairn -h` for the rest.
+`backups`, `restore [--bucket] <file>`, `fixtures`; `cairn -h` for the rest.
 
 `cairn fixtures` fills a development database (`CAIRN_MODE=development`) with a made-up
 team (a conference's organisers) to click around in, and prints who can sign in and their password. It refuses a
