@@ -1,0 +1,52 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: graph-view
+escaped_from: null
+planned: {date: '2026-12-03', phases: 4}
+landed:
+  date: '2026-12-03'
+  phases: 4
+  failed_verifies: 0
+  lines:
+    base: 0fff55520c9a
+    production: [1562, 63]
+    tests: [3545, 37]
+    spec_docs: [3148, 14]
+open: null
+runs:
+- {step: plan, start: '2026-12-03T07:42:41-05:00', stop: '2026-12-03T08:08:07-05:00', seconds: 1526, end: gate, agent: null}
+- {step: build, start: '2026-12-03T09:16:03-05:00', stop: '2026-12-03T11:22:05-05:00', seconds: 7562, end: gate, agent: null}
+- {step: review, start: '2026-12-03T11:22:05-05:00', stop: '2026-12-03T11:45:38-05:00', seconds: 1413, end: gate, agent: null}
+- {step: 'build:R1', start: '2026-12-03T11:45:38-05:00', stop: '2026-12-03T12:24:45-05:00', seconds: 2347, end: gate, agent: null}
+- {step: review, start: '2026-12-03T12:25:19-05:00', stop: '2026-12-03T12:52:19-05:00', seconds: 1620, end: gate, agent: null}
+- {step: 'build:R2', start: '2026-12-03T13:19:52-05:00', stop: '2026-12-03T14:11:28-05:00', seconds: 3096, end: gate, agent: null}
+- {step: review, start: '2026-12-03T14:11:28-05:00', stop: '2026-12-03T14:54:01-05:00', seconds: 2553, end: gate, agent: null}
+- {step: 'build:R3', start: '2026-12-03T14:54:24-05:00', stop: '2026-12-03T15:30:01-05:00', seconds: 2137, end: gate, agent: null}
+- {step: review, start: '2026-12-03T15:30:19-05:00', stop: '2026-12-03T16:16:32-05:00', seconds: 2773, end: gate, agent: null}
+- {step: 'build:R4', start: '2026-12-03T16:16:33-05:00', stop: '2026-12-03T16:47:27-05:00', seconds: 1854, end: gate, agent: null}
+- {step: publish, start: '2026-12-03T16:53:14-05:00', stop: '2026-12-03T16:53:24-05:00', seconds: 10, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 1, medium: 2, low: 0}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 2, low: 1}
+  plausible: 1
+- cycle: 3
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 1, high: 2, medium: 3, low: 1}
+  plausible: 0
+- cycle: 4
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 3, low: 0}
+  plausible: 0
+- cycle: 5
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0
