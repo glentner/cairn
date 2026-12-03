@@ -105,9 +105,10 @@ Changing (a refused change says who may make it, and changes nothing):
 Custom fields: a project shows fields from a shared library as columns. list_fields finds
 them; create_field makes one on a project, add_field_to_project shows a library field on
 another. A task's values are set with update_task(fields=…), by a field's id or its name as
-get_task's field_ids shows it (list_tasks shows only that project's fields); a select's option
-by id or label; a team by id or name. Making or adding a column is for the project's editors,
-and admins; a task's values are its content.
+get_task's field_ids shows it ("Name #<id>" when the name doesn't pick it out alone; list_tasks
+and my_tasks show the same keys); a select's option by id or label; a team by id or name.
+Making or adding a column is for the project's editors, and admins; a task's values are its
+content.
 
 Finding things: search looks across the tasks, projects, people, teams and comments you can
 see by the words they start with. Use it first, rather than reading list after list, then
@@ -285,10 +286,11 @@ Kind = Annotated[
     ),
 ]
 Colour = Annotated[
-    str,
+    str | None,
     Field(
-        description="One of the twelve colours; else the next one round the wheel.",
-        json_schema_extra={"enum": list(COLOURS)},
+        description="One of the twelve colours; null, or left out, takes the next one round"
+        " the wheel.",
+        json_schema_extra={"enum": [*COLOURS, None]},
     ),
 ]
 
@@ -567,9 +569,10 @@ def update_task(
             default_factory=lambda: MISSING,  # optional, but never null: PATCH refuses that
             description=(
                 "Custom-field values to set, {key: value}. A key is a field's id or its name,"
-                " exactly as get_task's field_ids shows it (list_tasks shows only one"
-                " project's), digits that are one of its fields' ids being that id; a name two"
-                ' of the task\'s fields share is refused, so give the id or "Name #<id>". A'
+                " exactly as get_task's field_ids shows it (list_tasks and my_tasks show the"
+                ' same keys; "Name #<id>" where the name doesn\'t pick the field out alone);'
+                " digits that are one of its fields' ids are that field, and a bare name two"
+                " of the task's fields share is refused unless field_ids shows it. A"
                 " value is text, a number, a date (YYYY-MM-DD), a select's option by id or"
                 " label (for a multi select, a list of them, which replaces the set), a"
                 " person's id, a team's id or its name (one team has; digits that are a"

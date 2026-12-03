@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:field-ids-shared-names
 kind: fix
 appetite: small
 lane: public
