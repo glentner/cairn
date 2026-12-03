@@ -16,7 +16,7 @@
 {% set direction = "ascending" if sort.direction == "asc" else "descending" %}
 <div class="layout-switch" role="group" aria-label="Show as">
   {% for value, name in (("list", "List"), ("board", "Board")) %}
-  <button class="layout-switch__btn" type="button" aria-pressed="{{ 'true' if board == (value == 'board') else 'false' }}"
+  <button class="layout-switch__btn" type="button" aria-pressed="{{ 'true' if drawn_as == value else 'false' }}"
           hx-post="{{ view_url }}" hx-vals='{"layout": "{{ value }}"}' hx-target="#view" hx-swap="innerHTML">{{ name }}</button>
   {% endfor %}
 </div>
@@ -28,7 +28,7 @@
   {% else %}
   <span class="view-sort__label">Manual order</span>
   {% endif %}
-  {% if board %}<span class="view-sort__group"> · Columns: {{ "Sections" if not grouping.grouped else dict(group_choices)[grouping.key] }}</span>
+  {% if drawn_as == "board" %}<span class="view-sort__group"> · Columns: {{ "Sections" if not grouping.grouped else dict(group_choices)[grouping.key] }}</span>
   {% elif grouping.grouped %}<span class="view-sort__group"> · Grouped by {{ group_name }}</span>{% endif %}
 </button>
 <div class="pop pop--menu" popover id="view-{{ project.id }}" aria-label="Sort and group the list">
@@ -60,12 +60,12 @@
               hx-target="#view" hx-swap="innerHTML">Clear sort</button>
     </div>
     {% endif %}
-    {% set group_heading = "Columns" if board else "Group by" %}
+    {% set group_heading = "Columns" if drawn_as == "board" else "Group by" %}
     <div class="picker__foot picker" role="group" aria-label="{{ group_heading }}">
       <p class="picker__heading">{{ group_heading }}</p>
       {% for key, name in group_choices %}
       <button class="picker__item{% if grouping.key == key %} is-on{% endif %}" type="button" hx-post="{{ view_url }}" hx-vals='{"group": "{{ key }}"}'
-              hx-target="#view" hx-swap="innerHTML"><span class="picker__label">{{ "Sections" if board and key == "none" else name }}</span>
+              hx-target="#view" hx-swap="innerHTML"><span class="picker__label">{{ "Sections" if drawn_as == "board" and key == "none" else name }}</span>
         <svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>
       </button>
       {% endfor %}
@@ -77,7 +77,7 @@
               hx-target="#view" hx-swap="innerHTML">Reset to the project's view</button>
       {% endif %}
       {% if may_change %}
-      <button class="picker__item picker__item--quiet" type="button" hx-post="{{ view_url }}/default" hx-vals='{"sort": "{{ sort }}", "group": "{{ grouping }}", "layout": "{{ 'board' if board else 'list' }}"}'
+      <button class="picker__item picker__item--quiet" type="button" hx-post="{{ view_url }}/default" hx-vals='{"sort": "{{ sort }}", "group": "{{ grouping }}", "layout": "{{ drawn_as }}"}'
               hx-target="#view" hx-swap="innerHTML" title="What everyone without a view of their own sees: the sort, grouping, widths and List or Board">Make this the project's view</button>
       {% endif %}
     </div>

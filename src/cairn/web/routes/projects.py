@@ -138,11 +138,12 @@ def list_context(
     sorting, which may sort and group by them. Each section is `(section, rows, lanes)`, its
     lanes None while the list isn't grouped.
 
-    The person's view is read once, for the sort, the grouping, the column widths, List or
-    Board (`board`), the folds and the open rows (`cairn.db.widths`: each column's, the
-    person's over the project's). The board draws these same rows as cards, and no subtask,
-    so it opens none; grouped, its columns are the whole list split once, with every value a
-    task may be moved to (`board_lanes`, `every`), in place of each section's lanes.
+    The person's view is read once, for the sort, the grouping, the column widths, how the
+    page is drawn (`drawn_as`, one of `views.LAYOUTS`), the folds and the open rows
+    (`cairn.db.widths`: each column's, the person's over the project's). The board draws these
+    same rows as cards, and no subtask, so it opens none; grouped, its columns are the whole
+    list split once, with every value a task may be moved to (`value_lanes`, `every`), in
+    place of each section's lanes.
     Subtasks under open rows come from one walk, whatever the depth; they are ordered in one
     call (in id order first) and grouped by parent, so each parent's keep the sort among
     themselves, and they never form or join a lane. `branches` is each top-level row's steps
@@ -153,9 +154,8 @@ def list_context(
     sort, own = ordering.current(conn, project["id"], me.id, columns, view=view)
     group, group_own = grouping.current(conn, project["id"], me.id, columns, view=view)
     drawn_widths, widths_own = widths.current(view, columns, fields.widths(conn, columns))
-    layout, layout_own = views.layout(view)
-    board = layout == "board"
-    opened = frozenset() if board else views.expanded(view)
+    drawn_as, layout_own = views.layout(view)
+    opened = frozenset() if drawn_as != "list" else views.expanded(view)
     homed: dict[int | None, list[sqlite3.Row]] = defaultdict(list)
     for row in tasks.for_project(conn, project["id"], completed=completed):
         homed[row["section_id"]].append(row)
@@ -193,10 +193,10 @@ def list_context(
         "branches": {row["id"]: branch_steps(row, kids, opened) for row in rows},
         "subtask_ids": [r["id"] for r in subs],
         "flat_rows": rows,
-        "board_lanes": splitter(rows, every=True) if board and splitter else None,
+        "value_lanes": splitter(rows, every=True) if drawn_as != "list" and splitter else None,
         "completed": completed,
         "is_empty": not rows and not parts,
-        "board": board,
+        "drawn_as": drawn_as,
         "layout_own": layout_own,
         "here": f"/p/{project['id']}",
         "attachment_count": attachments.count(conn, attachments.Target("project", project["id"])),

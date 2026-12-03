@@ -21,7 +21,7 @@
    has one (cairn.css). While "Show completed" is on, the list's `hx-vals` say so, so a
    chevron's answer draws the completed subtasks too: the page's URL can't, once a pane has
    pushed /t/<id>.
-   While the person's view says Board (`board`), the same context is drawn as columns of cards
+   While the person's view says Board (`drawn_as`), the same context is drawn as columns of cards
    (projects/board.html) in place of the list, under the same header. #}
 {% macro col_var(key) %}--w-{{ key | replace(":", "-") }}{% endmacro %}
 {% macro handle(key, name) -%}
@@ -79,7 +79,7 @@
   </div>
   {% endif %}
 
-  {% if board %}
+  {% if drawn_as == "board" %}
   {% include "projects/board.html" %}
   {% else %}
   <div class="list" hx-vals='{"p": "{{ project.id }}"{% if completed %}, "completed": "1"{% endif %}}'{% if list_sorted %} data-sorted{% endif %}
