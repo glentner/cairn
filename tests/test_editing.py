@@ -26,7 +26,15 @@ from cairn.db import (
 )
 from cairn.db.editing import Action
 from tests.test_api import bearer, mint
-from tests.test_projects import HTMX, PASSWORD, make_editor, make_project, make_task, sign_in
+from tests.test_projects import (
+    HTMX,
+    PASSWORD,
+    make_editor,
+    make_project,
+    make_task,
+    on_list,
+    sign_in,
+)
 from tests.test_teams import home_ids, make_team
 
 
@@ -129,7 +137,7 @@ def edit_controls(html: str) -> list[str]:
 
 def main_part(html: str) -> str:
     """An htmx list answer without the pane that rides along out of band."""
-    return html.split('<div id="pane" hx-swap-oob')[0]
+    return html.split('<aside class="pane" id="pane" aria-label="Task detail" hx-swap-oob')[0]
 
 
 # §5 step 11, end to end, through the pages and through /api/v1 ------------------------------
@@ -334,7 +342,7 @@ def test_the_assignee_and_the_team_edit_content_but_not_assignments(db, people, 
             (f"/t/{task}/subtasks", {"title": "A step"}),
         ]
         for url, data in content:
-            assert browser.post(url, data, htmx=True).status_code == 200, (name, url)
+            assert browser.post(url, data, htmx=True).is_success, (name, url)
         assignments = [
             (f"/t/{task}", {"assignee_id": str(di.id)}),
             (f"/t/{task}", {"team_id": ""}),
@@ -349,7 +357,7 @@ def test_the_assignee_and_the_team_edit_content_but_not_assignments(db, people, 
     assert tasks.people(db.read, w.owned) == []
     # A subtask inherits its parent's rule: the team edits it; Cy, holding only the other
     # task, does not.
-    assert browser.post(f"/t/{sub}", {"title": "Ask twice"}, htmx=True).status_code == 200
+    assert browser.post(f"/t/{sub}", {"title": "Ask twice"}, htmx=True).is_success
     sign_in(browser, "cy")
     assert browser.post(f"/t/{sub}", {"title": "Mine"}, htmx=True).status_code == 403
     # Being assigned isn't being a project editor: the structure stays out of reach.
@@ -409,7 +417,12 @@ def test_a_field_is_changed_by_an_editor_of_any_project_you_can_see_showing_it(
     w = world
     mine = make_project(db, bo, "Bo's fair")
     sign_in(browser, "bo")
-    made = browser.post(f"/p/{mine}/fields", {"name": "Tent", "type": "text"}, htmx=True)
+    made = browser.post(
+        f"/p/{mine}/fields",
+        {"name": "Tent", "type": "text"},
+        htmx=True,
+        headers=on_list(f"/p/{mine}"),
+    )
     assert made.status_code == 200
     (tent,) = [f.id for f in fields.library(db.read, bo.id) if f.name == "Tent"]
     assert browser.post(f"/f/{tent}", {"name": "Big tent"}, htmx=True).status_code == 204
@@ -632,7 +645,7 @@ def test_restore_a_previous_value(client, db, people, world, browser):
     sign_in(browser, "ada")
     pane = browser.get(f"/t/{w.owned}", headers=HTMX).text
     assert f'hx-post="{url}"' in pane
-    answer = browser.post(url, {"p": str(w.conference)}, htmx=True)
+    answer = browser.post(url, htmx=True, headers=on_list(f"/p/{w.conference}", f"/t/{w.owned}"))
     assert answer.status_code == 200 and "restored the due date" in answer.text
     assert tasks.get(db.read, w.owned)["due_date"] == "2026-12-10"
     browser.post(f"/t/{w.owned}/history/{stage['id']}/restore", htmx=True)
@@ -778,6 +791,10 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
             "https://example.org/b",
             None,
         )
+        # A dependency for the remove routes to refuse: "Book the hall" waits on Bo's task.
+        conn.execute(
+            "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)", (w.stray, w.owned)
+        )
     (editor,) = projects.editors(db.read, w.conference)
     api = api_for(client, browser, "bo")
     sign_in(browser, "bo")
@@ -792,6 +809,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         "comment_id": comment,
         "activity_id": logged,
         "attachment_id": attached,
+        "blocker_id": w.owned,
     }
     form = {
         "name": "x",
@@ -814,6 +832,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         "url": "https://example.org/c",
         "sort": "due:asc",
         "group": "assignee",
+        "blocker": str(w.owned),
     }
     v1 = "/api/v1"
     bodies = {  # a body each API write would take, were it allowed
@@ -836,6 +855,8 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         # Venue is already one of Conference's columns: the rule is asked before the no-op.
         ("POST", f"{v1}/projects/{{project_id:int}}/fields"): {"field_id": w.venue},
         ("POST", f"{v1}/fields"): {"project_id": w.conference, "name": "x", "type": "text"},
+        ("POST", f"{v1}/tasks/{{task_id:int}}/blocked-by"): {"blocked_by": w.owned},
+        ("DELETE", f"{v1}/tasks/{{task_id:int}}/blocked-by/{{blocker_id:int}}"): None,
     }
 
     checked = []
@@ -871,6 +892,10 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     assert ("DELETE", "/api/v1/tasks/{task_id:int}/homes/{project_id:int}") in checked
     assert ("POST", "/api/v1/projects/{project_id:int}/fields") in checked
     assert ("POST", "/api/v1/fields") in checked
+    assert ("POST", "/api/v1/tasks/{task_id:int}/blocked-by") in checked
+    assert ("DELETE", "/api/v1/tasks/{task_id:int}/blocked-by/{blocker_id:int}") in checked
+    assert ("POST", "/t/{task_id:int}/blockers") in checked
+    assert ("POST", "/t/{task_id:int}/blockers/{blocker_id:int}/remove") in checked
     for path in ("/t/{task_id:int}/attachments", "/api/v1/tasks/{task_id:int}/attachments"):
         assert ("POST", path) in checked
     assert ("POST", "/a/{attachment_id:int}/trash") in checked

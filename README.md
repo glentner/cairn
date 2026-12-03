@@ -15,7 +15,8 @@ that own work together, custom fields of eight types, lists each person can sort
 and split into lanes inside each section, by owning team, assignee or a single-select, person or
 team field, folding away any section or lane, and opening a task to show its subtasks beneath it
 as rows of their own, to any depth (all remembered for each person across devices, with a default
-view the project's editors set), scoped editing with
+view the project's editors set), tasks that wait on other tasks (what blocks a task and what it
+blocks, in its pane), scoped editing with
 an activity log,
 attachments and links, a search palette (Cmd/Ctrl+K, or the Search control) that finds tasks,
 projects, people, teams and comments as you type, a page for each person with their teams and
@@ -49,11 +50,22 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 | `CAIRN_TRUSTED_PROXIES` | `127.0.0.1` | Peers (addresses or CIDRs, or `*`) whose forwarded headers are believed |
 | `CAIRN_CLIENT_IP_HEADER` | — | A header with the visitor's address (`CF-Connecting-IP` behind Cloudflare) |
 | `CAIRN_MAX_UPLOAD` | `25MB` | The largest attachment Cairn stores |
+| `CAIRN_SITE_NAME` | `Cairn` | This site's name, as given: the installed app's name, the end of every page title, the sidebar's header |
+| `CAIRN_SITE_COLOUR` | — | The app icon's capstone: one of `sky`, `lilac`, `rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand`, `slate`; anything else stops the server at start |
+| `CAIRN_BUCKET_NAME` | — | An S3-compatible bucket to copy each good backup to, with the files it names; unset, backups stay on the disk |
+| `CAIRN_BUCKET_ENDPOINT` | — | The bucket's service, as a URL (`https://bucket.example.org`); required with a bucket |
+| `CAIRN_BUCKET_REGION` | `us-east-1` | The bucket's region, as its provider names it |
+| `CAIRN_BUCKET_KEY_ID` | — | The access key's id; required with a bucket |
+| `CAIRN_BUCKET_KEY_SECRET` | — | The access key's secret; required with a bucket, never shown or logged |
+
+The bucket is for losing the disk: with one set, each good backup and every attachment file it
+names are copied off the server, and `cairn restore --bucket <name>` brings the site back from
+there ([docs/deploy.md](docs/deploy.md), *Off the server: a bucket*).
 
 ## Commands
 
 `cairn init`, `serve`, `invite --email <addr> [--admin]`, `reset --email <addr>`, `backup`,
-`backups`, `restore <file>`, `fixtures`; `cairn -h` for the rest.
+`backups`, `restore [--bucket] <file>`, `fixtures`; `cairn -h` for the rest.
 
 `cairn fixtures` fills a development database (`CAIRN_MODE=development`) with a made-up
 team (a conference's organisers) to click around in, and prints who can sign in and their password. It refuses a
@@ -76,9 +88,11 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 
 **Smoke:** `uv run python -m tests.browser.smoke [--shots DIR]` runs the design's acceptance path
 (§5, steps 1–13), sorting a list (step 14), grouping one (step 15), opening subtasks in one
-(step 16) and the search palette (step 17) in headless Chromium on 127.0.0.1:8791–8797 and
-prints PASS or FAIL per step (`uv run playwright install --only-shell chromium` once). The
-palette's step runs alone as `uv run python -m tests.browser.palette [--shots DIR]`.
+(step 16), the search palette (step 17), scrolling a list wider than its view (step 18), a
+change morphed into the page (step 19) and what a task waits on (step 20) in headless Chromium
+on 127.0.0.1:8791–8800 and prints PASS or FAIL per step
+(`uv run playwright install --only-shell chromium` once). The palette's step runs alone as
+`uv run python -m tests.browser.palette [--shots DIR]`.
 
 [AGENTS.md](AGENTS.md) holds the rules the code rests on and how changes are made;
 [ROADMAP.md](ROADMAP.md) and [issues/](issues/) the work ahead.
@@ -88,4 +102,5 @@ itself, and the two studies behind the pebble mark.
 ## License
 
 Apache-2.0; see [LICENSE](LICENSE). Nunito, the wordmark's face, is under the SIL Open Font
-License ([OFL.txt](src/cairn/web/static/fonts/OFL.txt)); htmx and SortableJS are MIT.
+License ([OFL.txt](src/cairn/web/static/fonts/OFL.txt)); htmx and SortableJS are MIT; idiomorph
+0.8.0 is Zero-Clause BSD (0BSD), which asks for no notice to be kept.

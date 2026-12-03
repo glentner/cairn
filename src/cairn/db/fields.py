@@ -51,17 +51,15 @@ UNIT_MAX = 8
 PRECISION_MAX = 6
 OPTIONS_MAX = 100
 
-# A list column's width by type, in px: wide enough for its pills, narrow enough to fit.
-WIDTHS = {
-    "text": 152,
-    "number": 92,
-    "date": 104,
-    "datetime": 140,
-    "single_select": 120,
-    "multi_select": 164,
-    "person": 116,
-    "team": 120,
-}
+# A list column's starting width, in px (`widths`). Dates, times, numbers and text have one
+# by type. A column of labels is as wide as its widest label, between a floor (today's narrowest
+# column, so its name and menu still fit) and a cap. A label's width is estimated, so no browser
+# measures it: 8.5 px a capital or digit and 7.2 px any other character cover the 12 px pills and
+# 13 px names measured, plus what the cell draws around the text (a pill's and its button's
+# padding, with a little to spare; room for a multi select's "+N" pill; a person's avatar).
+WIDTHS = {"text": 152, "number": 92, "date": 104, "datetime": 140}
+LABEL_FLOOR, LABEL_CAP = 104, 240
+CHROME = {"single_select": 26, "multi_select": 60, "team": 26, "person": 36}
 _PREFIX_UNITS = ("$", "€", "£", "¥", "₹")  # currencies read before the number
 
 
@@ -79,10 +77,6 @@ class Field:
     @property
     def type_label(self) -> str:
         return TYPES[self.type]
-
-    @property
-    def width(self) -> int:
-        return WIDTHS[self.type]
 
     @property
     def picked(self) -> bool:
@@ -335,6 +329,42 @@ def columns(conn: sqlite3.Connection, project_id: int) -> list[Field]:
         (project_id,),
     )
     return [Field.from_row(r) for r in rows]
+
+
+def widths(conn: sqlite3.Connection, shown: list[Field]) -> dict[int, int]:
+    """Each column's starting width in px, by field id (see `WIDTHS`). A column of labels
+    counts every label it can hold: a select's options, archived ones too, since a task keeps
+    one; every team; every person's first name, which is what a row shows. One statement per
+    kind of label the columns hold, however many columns."""
+    selects = [f.id for f in shown if f.type in SELECTS]
+    kinds = {f.type for f in shown}
+    labels: dict[int | str, list[str]] = {}  # by a select's field id, or "team" / "person"
+    if selects:
+        rows = conn.execute(
+            "SELECT field_id, label FROM field_option"
+            " WHERE field_id IN (SELECT value FROM json_each(?))",
+            (json.dumps(selects),),
+        )
+        for field_id, label in rows:
+            labels.setdefault(field_id, []).append(label)
+    if "team" in kinds:
+        labels["team"] = [name for (name,) in conn.execute("SELECT name FROM team")]
+    if "person" in kinds:
+        people = conn.execute("SELECT display_name FROM user")
+        labels["person"] = [name.split()[0] for (name,) in people if name.strip()]
+
+    def width(f: Field) -> int:
+        if f.type in WIDTHS:
+            return WIDTHS[f.type]
+        held = labels.get(f.id if f.type in SELECTS else f.type, [])
+        widest = max((_label_px(label) for label in held), default=0)
+        return min(max(CHROME[f.type] + widest, LABEL_FLOOR), LABEL_CAP)
+
+    return {f.id: width(f) for f in shown}
+
+
+def _label_px(label: str) -> int:
+    return math.ceil(sum(8.5 if c.isupper() or c.isdigit() else 7.2 for c in label))
 
 
 def add_column(conn: sqlite3.Connection, project_id: int, field_id: int) -> bool:

@@ -1,6 +1,7 @@
 {# A picker's choices, loaded into its popover as it opens (routes/fields.py → pick).
-   Single select, person and team: a choice saves and closes. Multi select: a choice toggles and the
-   picker comes back redrawn, still open. Selects end with a way to edit their options. #}
+   Single select, person and team: a choice saves and closes. Multi select: a choice toggles, the
+   page is redrawn and the picker stays open (cairn.js reloads its choices). Selects end with a
+   way to edit their options. #}
 {% set url = "/t/%d/fields/%d" % (task_id, field.id) %}
 <div class="picker">
 {% if field.type == "multi_select" %}

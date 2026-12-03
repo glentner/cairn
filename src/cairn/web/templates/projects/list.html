@@ -1,7 +1,8 @@
 {# A project's list view: header, the sticky column names, the loose tasks above the first
    section, the sections in order, and an add-section row. The pane opens beside it.
    The project's custom fields (`columns`) follow the due date, each name a small menu, and
-   the "+" at the end adds one; their widths set the grid (`--field-cols`).
+   the "+" at the end adds one; their widths (`widths`, from `fields.widths`) set the grid
+   (`--field-cols`).
    Only the project's editors (B19, `can_edit(…, "project")`) get the structure's controls:
    settings, the column menus and "+", section names and menus, add-section, add-task and
    dragging. Everyone else reads the same list as plain text.
@@ -26,7 +27,7 @@
 {%- endmacro %}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
-{% block title %}{{ project.name }} · Cairn{% endblock %}
+{% block title %}{{ project.name }} · {{ site_name }}{% endblock %}
 {% block main %}
 {% set may_change = can_edit(project.id, "project") %}
 <div class="project {{ project.colour | colour }}" data-nav-here="{{ here }}" data-project-id="{{ project.id }}"
@@ -65,12 +66,12 @@
   </div>
   {% endif %}
 
-  {% set fields_w = columns | sum(attribute="width") + 8 * columns | length %}
-  <div class="list{% if columns %} list--fields{% endif %}" hx-vals='{"p": "{{ project.id }}"{% if completed %}, "completed": "1"{% endif %}}'{% if list_sorted %} data-sorted{% endif %}
-       {%- if columns %} style="--field-cols: {{ columns | map(attribute='width') | join('px ') }}px; --fields-w: {{ fields_w }}px"{% endif %}>
+  {% set fields_w = widths.values() | sum + 8 * columns | length %}
+  <div class="list" hx-vals='{"p": "{{ project.id }}"{% if completed %}, "completed": "1"{% endif %}}'{% if list_sorted %} data-sorted{% endif %}
+       {%- if columns %} style="--field-cols: {% for field in columns %}{{ widths[field.id] }}px{{ ' ' if not loop.last }}{% endfor %}; --fields-w: {{ fields_w }}px"{% endif %}>
     <div class="list__head">
-      <span></span><span class="list__lead"></span><span></span>
-      <span class="list__col">{{ sort_button("title", "Task name") }}</span>
+      <span class="list__task"><span></span><span class="list__lead"></span><span></span>
+      <span class="list__col">{{ sort_button("title", "Task name") }}</span></span>
       <span class="list__col">{{ sort_button("assignee", "Assignee") }}</span>
       <span class="list__col">{{ sort_button("due", "Due date") }}</span>
       {% for field in columns %}

@@ -50,7 +50,7 @@ what each line does and mark the lines a site changes. It assumes:
   passes requests to `127.0.0.1:8000` with an `X-Forwarded-For` header, the only forwarded
   header Cairn reads. Let it accept request bodies a little over `CAIRN_MAX_UPLOAD` (Cairn allows
   64 KB for the form around a file), so that Cairn, not the proxy, refuses a file that is too
-  big.
+  big. Cairn gzips its pages itself; a proxy that compresses too changes nothing.
 - **`CAIRN_TRUSTED_PROXIES` names that proxy.** Its default, `127.0.0.1`, already is the address
   of a proxy on the same host. Leave `CAIRN_CLIENT_IP_HEADER` unset unless a CDN sits in front,
   as in section 3.
@@ -69,8 +69,8 @@ PATH=/opt/cairn/.venv/bin:$PATH
 cairn invite --email you@example.org --admin
 ```
 
-The container-only steps translate directly. The backups to copy off the server are in
-`/var/lib/cairn/backups/`. A real restore is `systemctl stop cairn` from your own shell, then
+The container-only steps translate directly; the backups are in `/var/lib/cairn/backups/`, and
+**Off the server: a bucket** (section 5) copies them away. A real restore is `systemctl stop cairn` from your own shell, then
 `cairn restore /var/lib/cairn/backups/<file>.db` in the `cairn` shell, then `systemctl start
 cairn`.
 
@@ -85,6 +85,13 @@ cairn`.
 | `CAIRN_BACKUP_INTERVAL` | `6h` (default) | How often the scheduler backs up (`30m`, `6h`, `1d`; `0` turns it off). |
 | `CAIRN_BACKUP_KEEP` | `30` (default) | How many backups to keep; older ones are deleted after each good backup. |
 | `CAIRN_MAX_UPLOAD` | `25MB` (default) | The largest attachment Cairn stores; bigger uploads are refused while they stream in. |
+| `CAIRN_SITE_NAME` | `Cairn` (default), or a short name such as `Lab` | This site's name, shown as given: the installed app's name (Dock, Cmd-Tab, a phone's home screen), the end of every page title, and the sidebar's header. Set it when people use more than one Cairn, so their copies can be told apart. |
+| `CAIRN_SITE_COLOUR` | unset (default: Cairn's own red-orange capstone), or one of `sky`, `lilac`, `rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand`, `slate` | The colour of the capstone in this site's app icons: the favicon, the touch icon and the installed app's icons. Give each of your sites a different one. Any other value stops the server at start, with a message listing these. An app already installed keeps the icon it was added with; add it again to see a new colour. |
+| `CAIRN_BUCKET_NAME` | unset (default), or your bucket's name | An S3-compatible bucket each good backup is copied to, with every attachment file it names. Setting it turns the copy on, and the endpoint and the key's id and secret are then required: with only some of them set, the app refuses to start and names the missing ones. |
+| `CAIRN_BUCKET_ENDPOINT` | `https://bucket.example.org` | The URL of the bucket's service. Cairn addresses the bucket by path, `<endpoint>/<bucket>/<key>`. |
+| `CAIRN_BUCKET_REGION` | `us-east-1` (default), or the bucket's region | The region the requests are signed for, as the provider names it. |
+| `CAIRN_BUCKET_KEY_ID` | the access key's id | The access key Cairn signs its requests with. |
+| `CAIRN_BUCKET_KEY_SECRET` | the access key's secret | Signs the requests; it is never sent, shown or logged. Keep it with `CAIRN_SECRET`, never in the repo. |
 
 Already set by the image, leave alone: `CAIRN_DATA=/var/lib/cairn`, `CAIRN_SERVER_HOST=0.0.0.0`,
 `CAIRN_SERVER_PORT=8000`. The example unit sets `CAIRN_DATA` and its address the same way. `CAIRN_MODE` defaults to `production`, which keeps cookies `Secure`.
@@ -161,8 +168,8 @@ cairn backups                # list them, newest first
 ```
 
 The backups sit on the same volume as the database: they protect against bad writes and make
-moving easy, not against losing the disk. Copy one off the server now and then (from the
-host, the volume's `_data/backups/` directory under Docker's volume path).
+moving easy, not against losing the disk. A bucket covers that (**Off the server: a bucket**,
+below).
 
 **Drill** (safe on the live container: it restores into a scratch directory):
 
@@ -195,6 +202,105 @@ sets the current database aside (with its `-wal` and `-shm` files) as
    backup's check; prefer the container.
 4. **Start** the app in Coolify. It migrates the restored database if it is older, and
    **Admin → System** shows its counts.
+
+### Off the server: a bucket
+
+Set the five `CAIRN_BUCKET_*` settings (section 2) and every good backup is copied to an
+S3-compatible bucket as the run's last step: AWS S3, Cloudflare R2, Backblaze B2, MinIO and the
+like, anything that speaks the S3 API with signature version 4. Make one bucket for this site
+alone. Each copy sends the run's own backup, after every attachment file it names that the
+bucket doesn't hold yet, so the first copy sends every file in use and later ones only what is
+new. Backups taken before the bucket was set stay on the disk. Attachments are still stored and
+served from the disk; the bucket holds copies.
+
+The bucket looks like the data directory:
+
+```text
+backups/<name>.db         one per backup, named by when it was taken
+files/<aa>/<sha256>       attachments' bytes, named by their hash
+```
+
+Cairn never deletes or overwrites anything in the bucket: when the disk prunes a backup, its copy
+stays. **Admin → System** says where the copies go and how the last one went; a failed copy (the
+bucket unreachable, the key refused, an upload cut short) is logged, shown there, and leaves the
+local backup good. The next good run's copy supersedes it: its backup is newer, and it sends
+every file that backup names which the bucket still lacks. `cairn backups` lists the bucket's
+backups beside the disk's, saying where each one is.
+
+**Lock it down.** A copy holds the whole database, password hashes included (argon2id, but
+still), every task and comment, and the attachments' bytes. Keep the bucket private, and give
+Cairn an access key limited to that one bucket that can list, read and write but not delete. On
+AWS, a policy like this, with your bucket's name; other providers have the same idea under
+their own names (an R2 API token scoped to one bucket with object read and write, a B2
+application key restricted to one bucket):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::site-backups"},
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::site-backups/*"
+    }
+  ]
+}
+```
+
+Check that your provider encrypts the bucket at rest, and turn it on where it isn't the
+default. Cairn doesn't encrypt the copies itself.
+
+**Limit it with a lifecycle rule.** Cairn keeps every copy. To keep, say, 90 days of backups,
+give the bucket a rule that expires objects under `backups/` only. Never expire `files/`: a
+backup still in the bucket may name any file there. In the S3 JSON form (`aws s3api
+put-bucket-lifecycle-configuration`; R2 and B2 have the same setting in their dashboards):
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "expire-old-backups",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "backups/"},
+      "Expiration": {"Days": 90}
+    }
+  ]
+}
+```
+
+Files whose attachments were deleted stay in the bucket; that is the price of every backup
+there restoring whole.
+
+**Bucket drill** (safe on the live site: it restores into a scratch directory). From the
+container terminal, or the `cairn` shell without a container:
+
+```sh
+cairn backups                                    # each one: disk, bucket, or disk + bucket
+CAIRN_DATA=/tmp/drill cairn restore --bucket <newest>.db
+# → restored <file> to /tmp/drill/cairn.db: schema N, P people, Q projects, T tasks
+# → all F attachment file(s) are in /tmp/drill/files
+```
+
+It downloads the backup and every file it names into `/tmp/drill`, checks each against its
+hash, and restores as the local drill does. The counts should match **Admin → System**. A file
+missing from the bucket, or with the wrong bytes, is named (`missing <hash>`, `corrupted
+<hash>`) and never kept. Delete `/tmp/drill` afterwards.
+
+**After losing the disk**, bring the site back on a new machine with the same settings,
+`CAIRN_BUCKET_*` included, and an empty data directory, before starting the app:
+
+- With the container: create the app and its volume as in section 1 but don't start it, then
+  run the restore in a one-off container as in **A real restore** above, with the settings:
+  `docker run --rm -v <volume>:/var/lib/cairn --env-file <your settings> <image> cairn restore
+  --bucket <name>.db`. Start the app.
+- Without a container: install as in **Without a container**, leave the service stopped, then
+  `cairn restore --bucket <name>.db` in the `cairn` shell, and `systemctl start cairn`.
+
+Hosts whose Python doesn't find the system's CA certificates (seen with uv's own Python on some
+RHEL-family systems) fail every copy with a certificate error; set
+`SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt` in the environment file. The container image
+has its CAs, and CI checks it does.
 
 ## 6. Moving to another server
 

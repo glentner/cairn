@@ -2,9 +2,9 @@
 
 Everyone in it is invented, with `example.org` addresses: four people (one an admin), two
 teams, public projects with sections and custom fields of every type, a private one, tasks
-with dates, assignees, teams and people, and a comment or two. Every person gets the same
-password, printed at the end. It refuses outside development mode, and on a database that
-already has people unless `--force`.
+with dates, assignees, teams and people, a few waiting on others, and a comment or two. Every
+person gets the same password, printed at the end. It refuses outside development mode, and on
+a database that already has people unless `--force`.
 """
 
 from __future__ import annotations
@@ -19,7 +19,18 @@ from cmdkit.cli import Interface
 
 from cairn.auth import passwords
 from cairn.config import ConfigError, settings
-from cairn.db import Database, activity, comments, fields, projects, sections, tasks, teams, users
+from cairn.db import (
+    Database,
+    activity,
+    comments,
+    dependencies,
+    fields,
+    projects,
+    sections,
+    tasks,
+    teams,
+    users,
+)
 from cairn.db.migrate import migrate
 
 USAGE = "usage: cairn fixtures [-h] [--force] [--password TEXT]"
@@ -27,7 +38,8 @@ HELP = f"""\
 {USAGE}
 
 Fill the database in CAIRN_DATA with a made-up committee: people, teams, public and
-private projects, tasks, custom fields of every type and a few comments. Development
+private projects, tasks (a few waiting on others), custom fields of every type and a few
+comments. Development
 mode only (CAIRN_MODE=development). Prints who can sign in, and their password.
 
 options:
@@ -226,6 +238,20 @@ def fill(conn: sqlite3.Connection, password_hash: str, today: date | None = None
     return made
 
 
+def waits(conn: sqlite3.Connection, made: Made) -> None:
+    """Have a few of the committee's tasks wait on others (the schedule on its reviewers and
+    its keynote, the coffee and the signs on the hall), in the caller's write. Apart from
+    `fill`, which also fills databases from before task dependencies."""
+    t, wren = made.tasks, activity.Actor(made.people["wren"])
+    for waiting, blocker in (
+        ("schedule", "reviewers"),
+        ("schedule", "keynote"),
+        ("coffee", "hall"),
+        ("signs", "hall"),
+    ):
+        dependencies.add(conn, wren, t[waiting], t[blocker])
+
+
 class Fixtures(Application):
     interface = Interface("cairn fixtures", USAGE, HELP)
     ALLOW_NOARGS = True
@@ -251,6 +277,7 @@ class Fixtures(Application):
                 )
             with db.write() as conn:
                 made = fill(conn, hashed)
+                waits(conn, made)
         print(f"filled {config.database} with a made-up committee:")
         for username, name, admin in PEOPLE:
             role = "admin" if admin else "member"

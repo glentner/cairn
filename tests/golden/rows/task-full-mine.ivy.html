@@ -21,6 +21,8 @@
 <script>try{var w=parseInt(localStorage.getItem("cairn:pane-w"),10);if(w>0)document.documentElement.style.setProperty("--pane-w",w+"px")}catch(e){}</script>
 <script src="/static/js/htmx.min.js?v=" defer>
 </script>
+<script src="/static/js/idiomorph-ext.min.js?v=" defer>
+</script>
 <script src="/static/js/Sortable.min.js?v=" defer>
 </script>
 <script src="/static/js/cairn.js?v=" defer>
@@ -28,7 +30,7 @@
 <script src="/static/js/palette.js?v=" defer>
 </script>
 </head>
-<body hx-headers='{"x-csrftoken": "CSRF"}'>
+<body hx-ext="morph" hx-headers='{"x-csrftoken": "CSRF"}'>
 <div class="app">
 <header class="topbar">
 <button class="topbar__menu" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" data-open-drawer>
@@ -136,8 +138,7 @@
 <button class="btn btn--small btn--quiet" type="button" aria-pressed="false" hx-get="/?completed=1" hx-target="#view" hx-swap="innerHTML" hx-push-url="/?completed=1"> Show completed </button>
 </header>
 <p class="mine__lede muted">Assigned to you, or to a team you're on.</p>
-<form class="add-task add-task--inbox" hx-post="/inbox/tasks" hx-target="#view" hx-swap="innerHTML">
-<input type="hidden" name="completed" value="">
+<form class="add-task add-task--inbox" hx-post="/inbox/tasks" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
 <span class="add-task__plus" aria-hidden="true">+</span>
 <input name="title" placeholder="Add a task to your Inbox…" aria-label="New task in your Inbox" autocomplete="off" enterkeyhint="done" required>
 </form>
@@ -165,7 +166,8 @@
 </header>
 <div class="section__body" id="body-mine-later">
 <div class="rows">
-<div class="task-row is-open" id="task-5" data-task-id="5" hx-get="/t/5?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/5?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
+<div class="task-row is-open" id="task-5" data-task-id="5" hx-get="/t/5?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/5?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
+<span class="list__task">
 <span>
 </span>
 <button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/5/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
@@ -182,6 +184,7 @@
 </span>
 <span>Conference</span>
 </a>
+</span>
 </span>
 </span>
 <span class="task-row__meta">
@@ -210,7 +213,7 @@
 <div class="pane-handle" role="separator" aria-orientation="vertical" aria-controls="pane" aria-label="Resize the task pane" title="Drag to resize · double-click to reset" tabindex="0" aria-valuemin="360" aria-valuemax="1200" aria-valuenow="480">
 </div>
 <aside class="pane" id="pane" aria-label="Task detail">
-<div class="detail c-sky" data-task-id="5" hx-vals='{"from": "pane", "p": "9", "mine": "1"}'>
+<div class="detail c-sky" data-task-id="5" hx-vals='{"p": "9", "mine": "1"}'>
 <div class="detail__bar">
 <button class="detail__back" type="button" data-close-pane hx-get="/" hx-target="#view" hx-swap="innerHTML" hx-push-url="/">
 <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -367,7 +370,7 @@
 <svg viewBox="0 0 20 20" aria-hidden="true">
 <path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.8-2.8a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0l-2.8 2.8a3 3 0 0 0 4.2 4.2l1-1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
 </svg> Add link </summary>
-<form class="att-link__form" hx-post="/t/5/links" hx-target="#attachments-task-5" hx-swap="outerHTML">
+<form class="att-link__form" hx-post="/t/5/links" hx-target="#attachments-task-5" hx-swap="outerHTML" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) { this.reset(); this.closest('details').open = false; }">
 <input name="url" type="url" inputmode="url" placeholder="https://…" aria-label="Link" autocomplete="off" required>
 <input name="name" type="text" placeholder="Name (optional)" aria-label="Name (optional)" autocomplete="off" maxlength="255">
 <button class="btn btn--small btn--primary" type="submit">Add</button>
@@ -383,6 +386,12 @@
 <span class="add-task__plus" aria-hidden="true">+</span>
 <input name="title" placeholder="Add subtask…" aria-label="New subtask" autocomplete="off" required>
 </form>
+<h3 class="detail__label">Blocked by</h3>
+<div class="dep-add" id="dep-add-5" hx-on::after-request="if (event.detail.successful && event.detail.requestConfig.verb === 'post') this.querySelector('input').value = ''">
+<input type="search" name="q" placeholder="Add a task it waits on…" aria-label="Add a task this waits on" autocomplete="off" hx-get="/t/5/blockers/choices" hx-trigger="input changed delay:150ms, search" hx-target="#blocker-choices-5" hx-swap="innerHTML" hx-sync="this:replace">
+<div class="picker dep-add__choices" id="blocker-choices-5">
+</div>
+</div>
 <section class="comments" id="comments-5">
 <h3 class="detail__label">Comments</h3>
 <form class="comment-form" hx-post="/t/5/comments" hx-target="#comments-5">

@@ -3,7 +3,9 @@
    browser's picker, the pane's are the plain inputs; selects and people open the popover
    beside this element (components/field_cell.html). A team shows as its pill, the markup the
    owning team's view-only pill uses (components/team_field.html). Needs `task_id`, `field`, `value`
-   (a fields.Value or none) and `where`; `value_oob` sends it out of band (fields/changed.html).
+   (a fields.Value or none) and `where`.
+   A picker button is named by the field and everything it holds, in full (a narrow column cuts
+   its pills), or "choose" while empty.
    For someone who can't change the task (B19, `can_edit(…, "task")`), the same value as plain
    text: no input, no picker button, no clear. #}
 {% set may_value = can_edit(task_id, "task") %}
@@ -11,7 +13,7 @@
 {% set slot = "%s-%d-%d" % (where, task_id, field.id) %}
 {% set url = "/t/%d/fields/%d" % (task_id, field.id) %}
 {% set empty_mark = "—" if row else "Empty" %}
-<span class="fval fval--{{ field.type }}{% if not value %} is-empty{% endif %}{% if not may_value %} fval--still{% endif %}" id="fv-{{ slot }}"{% if value_oob %} hx-swap-oob="true"{% endif %}>
+<span class="fval fval--{{ field.type }}{% if not value %} is-empty{% endif %}{% if not may_value %} fval--still{% endif %}" id="fv-{{ slot }}">
 {% if not may_value %}
   {% if not value %}<span class="fval__empty">{{ empty_mark }}</span>
   {% elif field.type == "text" %}<span class="fval__text" title="{{ value.text }}">{{ value.text }}</span>
@@ -55,7 +57,11 @@
   </button>
   {% endif %}
 {% else %}
-  <button class="fval__pick" type="button" popovertarget="pop-{{ slot }}" aria-label="{{ field.name }}: choose">
+  {% set held = value.option.label if value and value.option
+     else value.options | map(attribute="label") | join(", ") if value and value.options
+     else value.person.display_name if value and value.person
+     else value.team.name if value and value.team else "" %}
+  <button class="fval__pick" type="button" popovertarget="pop-{{ slot }}" aria-label="{{ field.name }}: {{ held or 'choose' }}">
   {% if field.type == "single_select" and value and value.option %}
     <span class="pill {{ value.option.colour | colour }}" title="{{ value.option.label }}">{{ value.option.label }}</span>
   {% elif field.type == "multi_select" and value and value.options %}

@@ -21,7 +21,7 @@ import pytest
 from cairn.db import activity, editing, fields, sections, tasks, teams, views
 from cairn.db.editing import Action
 from tests.test_editing import api_for, db, edit_controls, main_part, people  # noqa: F401
-from tests.test_projects import HTMX, make_editor, make_project, sign_in
+from tests.test_projects import HTMX, make_editor, make_project, on_list, sign_in
 from tests.test_row_rights import statements, unsettled_asks
 
 # Each task: (section, stage option, assignee, owning team, lead, due, squad). People by
@@ -134,7 +134,7 @@ def listing(browser, project: int) -> str:
 
 def choose(browser, project: int, **data: str) -> str:
     """Pick a grouping (and a sort) for your own view, as the control's items post them."""
-    got = browser.post(f"/p/{project}/view", data, htmx=True)
+    got = browser.post(f"/p/{project}/view", data, htmx=True, headers=on_list(f"/p/{project}"))
     assert got.status_code == 200, got.text
     return main_part(got.text)
 
@@ -386,7 +386,9 @@ def test_a_grouping_that_isnt_the_lists_is_refused(db, people, board, browser):
     _, _, cy, _ = people
     sign_in(browser, "cy")
     for group in (f"field:{b.tags}", f"field:{b.notes}", "Team", "field:99999"):
-        got = browser.post(f"/p/{b.project}/view", {"group": group}, htmx=True)
+        got = browser.post(
+            f"/p/{b.project}/view", {"group": group}, htmx=True, headers=on_list(f"/p/{b.project}")
+        )
         assert got.status_code == 400
         assert got.text == f"group: \"{group}\" isn't one of this list's groupings."
     assert views.effective(db.read, b.project, cy.id).values == {}
@@ -404,7 +406,10 @@ def test_an_editor_makes_the_projects_grouping(db, people, board, browser):
     assert made and markup.unescape(made[1]) == '{"sort": "manual", "group": "team"}'
     assert "Reset to the project" in page
     got = browser.post(
-        f"/p/{b.project}/view/default", {"sort": "manual", "group": "team"}, htmx=True
+        f"/p/{b.project}/view/default",
+        {"sort": "manual", "group": "team"},
+        htmx=True,
+        headers=on_list(f"/p/{b.project}"),
     )
     assert got.status_code == 200
     assert "Reset to the project" not in got.text
@@ -419,7 +424,9 @@ def test_an_editor_makes_the_projects_grouping(db, people, board, browser):
     assert lanes_of(listing(browser, b.project))
     page = choose(browser, b.project, group="assignee")
     assert "Reset to the project" in page
-    got = browser.post(f"/p/{b.project}/view/reset", {}, htmx=True)
+    got = browser.post(
+        f"/p/{b.project}/view/reset", {}, htmx=True, headers=on_list(f"/p/{b.project}")
+    )
     assert {lane.data_lane.split(":")[0] for lane in lanes_of(got.text)} == {"team"}
     assert views.effective(db.read, b.project, cy.id).own == frozenset()
 
@@ -427,7 +434,12 @@ def test_an_editor_makes_the_projects_grouping(db, people, board, browser):
 def test_only_an_editor_makes_the_projects_grouping(db, people, board, browser):
     b = board
     sign_in(browser, "cy")
-    got = browser.post(f"/p/{b.project}/view/default", {"group": "team"}, htmx=True)
+    got = browser.post(
+        f"/p/{b.project}/view/default",
+        {"group": "team"},
+        htmx=True,
+        headers=on_list(f"/p/{b.project}"),
+    )
     assert got.status_code == 403
     assert views.default(db.read, b.project, "group") is None
 
@@ -499,7 +511,8 @@ def test_an_editor_adds_a_task_in_each_lane(db, people, board, browser):
                 assert (form["group"], form["value"]) == (key, value)
             title = f"New {n} for {key}"
             data = {k: v for k, v in form.items() if not k.startswith("hx-")}
-            got = browser.post(form["hx-post"], {**data, "title": title}, htmx=True)
+            sent = {**data, "title": title}
+            got = browser.post(form["hx-post"], sent, htmx=True, headers=on_list(f"/p/{b.project}"))
             assert got.status_code == 200, got.text
             made = db.read.execute("SELECT id FROM task WHERE title = ?", (title,)).fetchone()[0]
             home = tasks.home(db.read, made, b.project)

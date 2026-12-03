@@ -43,9 +43,9 @@ public project is not editing it.
   creating tasks in it, adding a task to it or taking one out, moving tasks in it): its
   *project editors*, who are its owner, the people and teams listed in its settings under
   Editors, and admins. Public or private is the owner's alone.
-- **A task's content** (title, notes, dates, custom-field values, completing, comments aside):
-  its assignee, the members of its owning team, the project editors of any of its projects, and
-  admins. A subtask counts its parent's assignee and team too.
+- **A task's content** (title, notes, dates, custom-field values, completing, what it waits
+  on, comments aside): its assignee, the members of its owning team, the project editors of any
+  of its projects, and admins. A subtask counts its parent's assignee and team too.
 - **A task's assignments** (assignee, team, the projects it lives in): project editors and
   admins only. An assignee can't hand a task off.
 - **Comments:** anyone who can see the task comments; a comment's author (and admins) edits or
@@ -82,10 +82,12 @@ as made through the API.
 | `POST /fields` | Make a field on a project, as its last column (201; project editors; 409 for a name already in your library). |
 | `GET /projects/{id}/fields` | A project's fields, in column order. |
 | `POST /projects/{id}/fields` | Show a field from your library as its last column: `{field_id}`; answers with its fields (201; project editors). |
-| `GET /tasks/{id}` | One task, with subtasks, people and comments. |
+| `GET /tasks/{id}` | One task, with subtasks, people, comments, and what it waits on and what waits on it. |
 | `PATCH /tasks/{id}` | Change a task (403 for a part you may not change). |
 | `POST /tasks/{id}/homes` | Add it to another project: `{project_id, section_id?}` (201; project editors). |
 | `DELETE /tasks/{id}/homes/{project_id}` | Take it out of a project; its last one stays (project editors). |
+| `POST /tasks/{id}/blocked-by` | Say what it waits on: `{blocked_by}`, a task's id; answers with the task (201; who may change the task). One it already waits on changes nothing; 400 if it would wait on itself, at any distance. |
+| `DELETE /tasks/{id}/blocked-by/{blocker_id}` | It no longer waits on that task; answers with the task (who may change the task). One it doesn't wait on changes nothing. |
 | `POST /tasks/{id}/comments` | Comment: `{body}` (201; anyone who can see it). |
 | `PATCH /comments/{id}` | Change a comment's words: `{body}` (its author, or an admin). |
 | `DELETE /comments/{id}` | Delete a comment; answers with its task (its author, or an admin). |
@@ -111,6 +113,12 @@ columns of every home you can see. A select's value is `{id, label}` (a list for
 select), a person's or a team's `{id, name}`, a date `YYYY-MM-DD`; unset is null (or `[]`). A
 team field's value is a team by reference, not the task's owning `team`, so a renamed team reads
 with its new name.
+
+`GET /tasks/{id}` (and every write that answers with a task in full) also carries
+`blocked_by`, the tasks it waits on, and `blocking`, the tasks waiting on it, each
+`[{id, title, completed}]`. They hold only tasks you can see, never one in the trash; a
+dependency comes back when its task is restored. A task you can't see, at either end of
+`blocked-by`, is a 404, as a missing one is. A list's tasks don't carry them.
 
 A field carries `id`, `name`, `type` (`text`, `number`, `date`, `datetime`, `single_select`,
 `multi_select`, `person` or `team`), `precision` and `unit` (a number's decimal places and unit, null

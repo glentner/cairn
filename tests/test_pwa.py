@@ -104,7 +104,7 @@ def test_the_service_worker_is_public_uncached_and_scoped_to_the_site(client):
 
 def test_the_worker_precaches_only_the_versioned_static_shell(client):
     shell = shell_of(client.get("/sw.js").text)
-    assert shell == assets.SHELL
+    assert shell == assets.shell("")
     assert "/offline" in shell
     for url in shell:
         path = url.split("?", 1)[0]
@@ -123,7 +123,7 @@ def test_a_page_loads_exactly_the_shell_the_worker_keeps(client, browser, ada):
         page = client.get(url).text
         head = page.split("</head>", 1)[0]
         loaded = re.findall(r'<(?:script src|link rel="stylesheet" href)="([^"]+)"', head)
-        assert loaded and set(loaded) <= set(assets.SHELL), (url, loaded)
+        assert loaded and set(loaded) <= set(assets.shell("")), (url, loaded)
 
 
 def test_the_worker_never_caches_pages_fragments_or_answers(client):

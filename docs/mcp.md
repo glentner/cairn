@@ -59,7 +59,7 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `my_tasks(include_completed=False)` | Tasks assigned to you or your teams, soonest due first. |
 | `list_projects()` | Your projects (public, then your private ones), each with its sections. |
 | `list_tasks(project_id, include_completed=False, sort?, group?)` | A project's top-level tasks in list order; `sort` and `group` as `GET /api/v1/projects/{id}/tasks` takes them, and each task's `group` as it gives it (`docs/api.md` → Routes). |
-| `get_task(task_id)` | One task with subtasks, people, fields, comments, attachments, its visible homes. |
+| `get_task(task_id)` | One task with subtasks, people, fields, comments, attachments, its visible homes, and what it waits on (`blocked_by`) and what waits on it (`blocking`). |
 | `list_teams()` | Teams, with their members' ids. |
 | `list_people()` | Active people; your own entry carries `"you": true`. |
 | `create_task(project_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?)` | Add a task to a project. |
@@ -68,6 +68,8 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `add_comment(task_id, body)` | Comment on a task. |
 | `list_attachments(task_id or project_id)` | A task's or a project's files and links. |
 | `add_link(url, task_id or project_id, title?)` | Attach a link. **Cairn never fetches it.** |
+| `add_dependency(task_id, blocked_by)` | Say a task waits on another; one it already waits on changes nothing, and one that would make it wait on itself, at any distance, is refused. Returns the task as `get_task` does. |
+| `remove_dependency(task_id, blocked_by)` | A task no longer waits on another; one it doesn't wait on changes nothing. Returns the task as `get_task` does. |
 | `list_fields(project_id?)` | Your field library by name; with `project_id`, that project's fields in column order. Each has its id, name, type, a number's `precision` and `unit`, and a select's live `options` (`{id, label, colour}`). |
 | `add_field_to_project(project_id, field_id)` | Show a field from your library as the project's last column; one it already shows changes nothing. Returns the project's fields. |
 | `create_field(project_id, name, type, options?, precision?, unit?)` | Make a field on a project, as its last column. Returns the field as `list_fields` gives it. |
@@ -107,8 +109,8 @@ naming a key for each that works (`Name #<id>`, or the id). A blank label, or a 
 shape its field doesn't take, is refused too, and changes nothing. It takes what
 `PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).
 
-`list_fields`, `add_field_to_project`, `create_field`, `update_task`'s `fields` and `search`'s
-`kind`, `limit` and `cursor` take their
+`list_fields`, `add_field_to_project`, `create_field`, `add_dependency`, `remove_dependency`,
+`update_task`'s `fields` and `search`'s `kind`, `limit` and `cursor` take their
 arguments exactly as their routes do, and refuse the rest in the routes' words: a body's
 values are converted as the API converts its body (digits are a number, `true` is not, `null`
 is null, an unknown argument is refused), and a project's id as its route's path takes it
@@ -124,7 +126,8 @@ A key carries exactly its owner's rights (B19): every tool goes through the same
   exist.
 - **Changing:** a project's structure (its sections, its columns, creating tasks in it) is for
   its editors and admins; a task's content (title, notes, dates, custom-field values,
-  completing) for its assignee, its owning team's members, its projects' editors and admins;
+  completing, what it waits on) for its assignee, its owning team's members, its projects'
+  editors and admins;
   its assignee and team for its projects' editors and admins; comments for anyone who sees
   the task. A refusal is a tool error with the rule's sentence,
   the same one the web page shows ("Only the project's editors can change who this task is

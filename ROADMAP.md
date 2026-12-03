@@ -17,37 +17,10 @@ and are listed under *Settled questions*).
 
 ## Part I: now
 
-In order, top first. The first eight are the maintainer's order of 2026-12-02; after them come
-gaps in what Cairn already does.
-
-### Space the project dialog's labels
-
-*Appetite: small*
-
-In the new-project and settings dialog, "Who can see it" sits on its switch's background and
-"Colour" crowds the emoji box. Each label should sit above its control with the dialog's usual gap.
-
-**Seed:** [`issues/project-dialog-spacing.md`](issues/project-dialog-spacing.md)
-
-### Run Cairn without a container: an example systemd unit
-
-*Appetite: small*
-
-A site that runs Cairn on its own Linux host, behind its own reverse proxy, gets a commented
-example unit and a short section in `docs/deploy.md` saying what it assumes. The shared sections
-(settings, the first admin, backups) apply to both setups as written.
-
-**Seed:** [`issues/deploy-systemd.md`](issues/deploy-systemd.md)
-
-### Let the list scroll sideways, with columns sized to their content
-
-*Appetite: small*
-
-When a project's columns need more room than the screen has, the list scrolls sideways with the
-task column pinned. Each column starts as wide as its longest label, up to a cap. Phones are
-unchanged.
-
-**Seed:** [`issues/list-wide-columns.md`](issues/list-wide-columns.md)
+In order, top first. Column widths, task dependencies and milestones keep the maintainer's order
+of 2026-12-02. Two fixes that touch the same list sit after the widths: keeping the project
+header in view, found while building the sideways scroll, and the due date's place in a row.
+After them come gaps in what Cairn and its tests already do.
 
 ### Drag list columns to the width you want
 
@@ -58,16 +31,23 @@ default that editors set, and each person's own, which follows them from device 
 
 **Seed:** [`issues/list-column-widths.md`](issues/list-column-widths.md)
 
-### Redraw the list after an edit, instead of routing rows by hand
+### Keep the project header in view when the list scrolls sideways
 
-*Appetite: medium*
+*Appetite: small*
 
-An edit's answer redraws the region the person is looking at, with the same code that draws the
-page, and morphs it in. What you see after an edit is what a reload would show. This retires
-hand-routed row updates and their console errors before dependencies and milestones put one
-task in several places.
+A project's list wider than its view scrolls sideways, and the project header (its name, sharing,
+the list's controls) scrolls off with it. The header should stay where it is.
 
-**Seed:** [`issues/list-region-refresh.md`](issues/list-region-refresh.md)
+**Seed:** [`issues/list-header-scrolls-off.md`](issues/list-header-scrolls-off.md)
+
+### Put the due date first in a row's fields
+
+*Appetite: small*
+
+On a phone a row's fields wrap onto one line, and the due date comes after the assignee and the
+team, so it sits in a different place on every row. Draw the due date first, at every width.
+
+**Seed:** [`issues/row-meta-order.md`](issues/row-meta-order.md)
 
 ### Tasks that block other tasks
 
@@ -87,15 +67,6 @@ when the work that leads to it is done, and shows how much of that work is.
 
 **Seed:** [`issues/milestones.md`](issues/milestones.md)
 
-### Keep attachments and backup copies in object storage
-
-*Appetite: big*
-
-Optional S3-compatible storage. With a bucket, attachments live there and each good backup is also
-copied there, so rotated-out backups survive; without one, nothing changes.
-
-**Seed:** [`issues/object-storage.md`](issues/object-storage.md)
-
 ### Run the smoke in WebKit, and check touch and the iPhone install
 
 *Appetite: small*
@@ -113,33 +84,6 @@ editing rule as they render. Their targets don't grow with a list, but they are 
 template.
 
 **Seed:** [`issues/pane-rights-before-render.md`](issues/pane-rights-before-render.md)
-
-### The token-limit guard sees state on slotted objects
-
-*Appetite: small*
-
-A count kept on a `slots=True` object of Cairn's own class has no `__dict__`, so the in-memory
-guard doesn't walk into it.
-
-**Seed:** [`issues/token-limit-walk-slots.md`](issues/token-limit-walk-slots.md)
-
-### Pin `/mcp`'s limit by its stated numbers
-
-*Appetite: small*
-
-`/mcp`'s limit tests read their numbers from the limiter itself and fake a second address, so a
-change to its twenty, its window or its key would pass the suite.
-
-**Seed:** [`issues/mcp-limit-literal-coverage.md`](issues/mcp-limit-literal-coverage.md)
-
-### Pin that the limiter counts each key's tries under one lock
-
-*Appetite: small*
-
-The suite passes with `allow()`'s lock replaced by one that excludes nothing, so losing it would
-go unnoticed; without it, a burst could get one try past a limit.
-
-**Seed:** [`issues/rate-limit-lock-unpinned.md`](issues/rate-limit-lock-unpinned.md)
 
 ### Key every same-named field the same way in `field_ids`
 
@@ -169,15 +113,6 @@ ids still answer 500 where they should refuse it.
 
 **Seed:** [`issues/field-value-id-parse.md`](issues/field-value-id-parse.md)
 
-### Keep the list's URL when a row is edited in place
-
-*Appetite: small*
-
-Renaming or ticking a task in its row pushes the task's URL, so a reload opens its pane instead
-of the list.
-
-**Seed:** [`issues/row-controls-push-url.md`](issues/row-controls-push-url.md)
-
 ### A time budget for every search
 
 *Appetite: small*
@@ -205,9 +140,58 @@ A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are
 
 **Seed:** [`issues/team-pill-ellipsis.md`](issues/team-pill-ellipsis.md)
 
+- 2026-12-02: a field value's pills, in a list cell and in the pane, now end in an ellipsis; the
+  row's owning-team pill in a wide view still clips.
+
+### Bring a focused cell out from under the pinned task column
+
+*Appetite: small*
+
+Shift-tabbing back through a list scrolled sideways can leave focus on a cell under the pinned task
+column. A `scroll-padding-inline-start` fixes it once the task column has a width of its own, so
+the column-widths cycle takes it on as a must-fix.
+
+**Seed:** [`issues/list-wide-columns-focus-under-pin.md`](issues/list-wide-columns-focus-under-pin.md)
+
+### Two backups in the same second each get their own file
+
+*Appetite: small*
+
+Two backup runs that start in the same second without a bucket pick one name and write one
+partial file, and the second fails. Each should end with a good backup, or wait for the first.
+
+**Seed:** [`issues/backup-same-second-race.md`](issues/backup-same-second-race.md)
+
+### Restore logging after a test that builds the app
+
+*Appetite: small*
+
+A test that builds the app or runs the CLI in-process under `capsys` leaves later tests logging
+into a closed stream, and drops `caplog`'s handler. One shared fixture should put logging back.
+
+**Seed:** [`issues/test-app-logging-capsys.md`](issues/test-app-logging-capsys.md)
+
+### A smoke server slow to stop doesn't fail the step
+
+*Appetite: small*
+
+A `cairn serve` that takes more than 10 s to stop raises from the smoke helper's cleanup and hides
+the step's own result. Kill it, log it, and report the step's own outcome.
+
+**Seed:** [`issues/smoke-serve-teardown.md`](issues/smoke-serve-teardown.md)
+
+### The palette's smoke step waits for focus to come back
+
+*Appetite: small*
+
+Step 17 reads focus once right after closing the palette, and CI has failed on it twice when the
+page put focus back a moment later. Wait for focus instead, wherever a browser step reads it.
+
+**Seed:** [`issues/palette-focus-race.md`](issues/palette-focus-race.md)
+
 ## Part II: next
 
-Small features a team will want soon.
+Features a team will want soon, most of them small.
 
 ### A project's history on screen
 
@@ -250,16 +234,26 @@ The mark's stones are generated; study 2 asks for a human redraw before Cairn is
 
 **Seed:** [`issues/designer-redraw.md`](issues/designer-redraw.md)
 
+### Reload a pane on the page it was opened from
+
+*Appetite: small*
+
+A task opened from a team's or a person's page reloads as My Tasks, and one opened from a
+project that isn't its first home reloads in that first project.
+
+**Seed:** [`issues/pane-reload-from-team-page.md`](issues/pane-reload-from-team-page.md)
+
+### Reorder a list's columns, for the project and for yourself
+
+*Appetite: medium*
+
+Only a field's column can move, one place at a time, and its order is everyone's. Any column after
+the task should move, by drag or by key: an editor's order is the project's default, and each
+person may keep their own, as with sort and grouping.
+
+**Seed:** [`issues/column-order.md`](issues/column-order.md)
+
 ## Part III: later
-
-### A search palette, and a page for each person
-
-*Appetite: big*
-
-Cmd+K (Ctrl+K), and a control on the phone, open one box over the search; a person result opens
-a new page for that person.
-
-**Seed:** [`issues/search-palette.md`](issues/search-palette.md) · *status: adopted:search-palette*
 
 ### Search time that doesn't grow with hidden matches
 
@@ -297,10 +291,46 @@ control and no Cmd+K (Ctrl+K); decide whether that page offers the palette or st
 
 **Seed:** [`issues/palette-on-error-pages.md`](issues/palette-on-error-pages.md)
 
+### Recent items and quick actions in the empty palette
+
+*Appetite: small*
+
+The palette opens with a hint and nothing to pick. It could offer what a person opened recently,
+quick actions, or both; shaping chooses.
+
+**Seed:** [`issues/palette-recent-items.md`](issues/palette-recent-items.md)
+
+### Keep attachments' bytes in the bucket, not on the disk
+
+*Appetite: big*
+
+With a bucket set, attachments' bytes still fill the server's disk, and the bucket holds only
+copies. Move uploads and downloads to the bucket, and move the files already on a disk there.
+
+**Seed:** [`issues/attachments-in-bucket.md`](issues/attachments-in-bucket.md)
+
+### A spike: make the list's redraw cheaper
+
+*Waits on: the first multi-site deployment · Appetite: small*
+
+Every change answers with the whole list, at about 2.3 KB and 0.1 ms per row. Measure which cuts
+buy the most without the server guessing again what the page shows.
+
+**Seed:** [`issues/redraw-efficiency.md`](issues/redraw-efficiency.md)
+
 ## Part IV: not scheduled
 
 Views and tools the maintainer named on 2026-12-02, to build once the work above has landed.
 Not yet ordered.
+
+### A menu of your other Cairn sites
+
+*Appetite: small*
+
+Someone on several Cairn sites can't get from one to another inside Cairn. The account menu
+lists their other sites by name, as links to each.
+
+**Seed:** [`issues/site-switcher.md`](issues/site-switcher.md)
 
 ### A board view of a project, beside the list
 
@@ -346,3 +376,10 @@ settles.
   early 2024 show an uncoloured page; current Chrome, Firefox and Safari are fine. Cairn doesn't
   chase older browsers; a report from someone using one reopens it. **Seed:**
   [`issues/light-dark-fallback.md`](issues/light-dark-fallback.md)
+- **The token-limit guard sees state on slotted objects**: *declined (2026-12-02)*. Test-only
+  hardening against a constructed fault: Cairn has no slotted class, and the code the guard
+  checks is correct. **Seed:**
+  [`issues/token-limit-walk-slots.md`](issues/token-limit-walk-slots.md)
+- **Pin that the limiter counts each key's tries under one lock**: *declined (2026-12-02)*.
+  Test-only hardening against a constructed fault: `allow()` holds its lock as it should.
+  **Seed:** [`issues/rate-limit-lock-unpinned.md`](issues/rate-limit-lock-unpinned.md)

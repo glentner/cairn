@@ -32,12 +32,17 @@ uv run python -m tests.browser.sorting [--shots DIR]    # step 14 alone, sorting
 uv run python -m tests.browser.grouping [--shots DIR]   # step 15 alone, grouping a list
 uv run python -m tests.browser.subtasks [--shots DIR]   # step 16 alone, subtasks in a list
 uv run python -m tests.browser.palette [--shots DIR]    # the search palette's step alone
+uv run python -m tests.browser.columns [--shots DIR]    # step 18 alone, a list wider than its view
+uv run python -m tests.browser.redraw                   # step 19 alone, a change morphed into the page
+uv run python -m tests.browser.dependencies [--shots DIR]  # step 20 alone, what a task waits on
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
+uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
+uv run bin/site-icons.py                                # redraw icons/<colour>/ after an icon changes
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8797. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8800. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory
@@ -60,7 +65,7 @@ The method and the skills live in the operator's KB (`method/agentic-engineering
 | setup | `uv sync --locked` |
 | verify | `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`. Red is a non-zero exit from any of the four; ruff findings are red, pytest warnings are not. No baseline file |
 | throwaway environment | `bin/throwaway.sh <cmd…>` (contract below) |
-| coupled core | `src/cairn/db/visibility.py` with `src/cairn/db/editing.py` and the templates' `can_edit(…)` calls; `src/cairn/web/api/` with `src/cairn/web/mcp.py`, `docs/api.md` and `docs/mcp.md`; `src/cairn/db/migrations/` with the `src/cairn/db/` modules that read the columns a migration adds; `src/cairn/web/static/` with `src/cairn/web/assets.py` (`SHELL`, `VERSION`) and the service worker (`/sw.js` in `routes/system.py`) |
+| coupled core | `src/cairn/db/visibility.py` with `src/cairn/db/editing.py` and the templates' `can_edit(…)` calls; `src/cairn/web/api/` with `src/cairn/web/mcp.py`, `docs/api.md` and `docs/mcp.md`; `src/cairn/db/migrations/` with the `src/cairn/db/` modules that read the columns a migration adds; `src/cairn/web/static/` with `src/cairn/web/assets.py` (`shell()`, `icons()`, `VERSION`) and the service worker (`/sw.js` in `routes/system.py`) |
 | same-commit rules | see § Conventions |
 | high-blast-radius paths | see § Invariants |
 | security lane | on: undisclosed security findings go to gitignored `.security/`, never `issues/` |
@@ -177,6 +182,7 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - `src/cairn/db/migrate.py`
 - `src/cairn/db/migrations/`
 - `src/cairn/backup.py`
+- `src/cairn/bucket.py`
 - `src/cairn/files.py`
 - `src/cairn/web/mcp.py`
 - `src/cairn/web/http.py`
@@ -190,6 +196,10 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **Invisible answers like missing:** 404, never 403, so a private project's existence never leaks.
   That includes ids inside a request (a section, a project, a field), not only the path.
 - A task's project chips show only the homes the viewer can see.
+- **A dependency** ("A waits on B", `cairn.db.dependencies`) exists for a viewer exactly when
+  they can see both tasks and neither is in the trash: its lists, its counts, a task's history
+  and a refusal never name or count a task the viewer can't see, and naming one at either end
+  is a 404. The rule is in that module alone.
 
 ### 2. Editing and the activity log (`src/cairn/db/editing.py`, `src/cairn/db/activity.py`) — read before touching [human gate]
 
@@ -203,8 +213,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   project's list, a team's page, My Tasks) and every fragment that redraws a row read answers
   their handler settled before rendering, with `http.settle(…)` from `editing.can_edit_many`, in
   a number of statements that doesn't grow with rows: a page that draws more rows adds their ids
-  there, never a read in a template. The other templates ask the `can_edit(id, kind)` global as
-  they render.
+  there, never a read in a template. The same call settles each row's blocker counts
+  (`dependencies.blockers`, read by the row's blocked mark and its tick's question). The other
+  templates ask the `can_edit(id, kind)` and `blockers(id)` globals as they render.
 - **A person's own view of a project's list** (its sort and grouping, which sections and
   lanes they folded, and which tasks they opened to show their subtasks, kept in
   `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or
@@ -273,8 +284,20 @@ never remove the old entry. Skills and templates cite this list and never copy i
   failed run removes its partial file and keeps every good backup.
 - `cairn restore` checks a backup before using it and sets the current database (with its `-wal`
   and `-shm`) aside; it never overwrites one.
+- `cairn restore --bucket` first fetches what the disk lacks: the backup (to a `.partial`,
+  checked, renamed) and every file it names, each kept only under the hash its bytes have. Then
+  it restores exactly as from the disk.
 - A blob no attachment names is removed only after 30 days, so restoring a recent backup still finds
   its files. A backup run checks every blob its copy names.
+- With a bucket set (`src/cairn/bucket.py`), a good run's last step copies its own backup: every
+  file it names that the bucket lacks, then the backup (skipped if the bucket holds it), so a
+  backup in the bucket never names a missing file. Cairn never deletes or overwrites anything in
+  the bucket. A failed copy is logged and recorded with the run and leaves the backup good; the
+  next good run's copy supersedes it.
+- With a bucket set, runs on a host take turns, each whole (backup, retention, copy), under an
+  exclusive lock on `backups/.copy.lock`. That is what keeps a file two runs both lack from being
+  put twice, and a run from pruning another's backup before it is copied. With no bucket, no lock
+  is taken and no lock file is made.
 
 ### 6. Attachments (`src/cairn/files.py`, `src/cairn/web/routes/attachments.py`, `src/cairn/web/api/attachments.py`) — read before touching [human gate]
 
@@ -297,14 +320,19 @@ never remove the old entry. Skills and templates cite this list and never copy i
 
 - **Every URL loads by itself:** `page()` renders the whole shell on a direct load and only the
   block on an htmx request; a component is one partial returned alone with `fragment()`.
+- **A change to a task answers with the page,** drawn by the code that draws it on a load
+  (`routes/tasks.py` → `redraw`) and morphed in; no route chooses what to draw from where the
+  change came from, which page asked, who owns the task or "Show completed".
 - **Built for every width from the start** (B18): one set of templates; touch targets at least 44
   px, form inputs at 16 px or more, nothing reachable only by hover or a key, safe-area insets at
   every edge.
-- **The service worker precaches only `assets.SHELL`, by `assets.VERSION`,** and never a page, a
+- **The service worker precaches only `assets.shell(…)`, by `assets.VERSION`,** and never a page, a
   fragment or an API answer. `/a/` (attachments) is left to the network.
 - **The search palette reads the search only through `/palette`** (`routes/palette.py`), which
   calls the same `search_for` as `/api/v1/search` and the MCP tool and adds nothing of its own
   but the marks; `/api/v1` still refuses a session cookie.
+  The pane's "Blocked by" choices (`/t/<id>/blockers/choices`, `routes/tasks.py`) are the one
+  other page that reads it: the same `search_for`, less the task and what it already waits on.
 - Vendored scripts and fonts only; nothing is loaded from a CDN at runtime.
 - Known limitation, declined: no colours in browsers without `light-dark()` (releases from before
   early 2024). Cairn doesn't chase older browsers until someone using one reports it →
@@ -338,8 +366,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
   in `cairn.db.<aggregate>` with the connection first. Module docstrings say what the module is for
   and why; comments say why, not what.
 - Dependencies are pinned exactly in `pyproject.toml` and locked in `uv.lock`; a vendored
-  script's version is in its URL in `src/cairn/web/assets.py` (`HTMX`, `SORTABLE`) and moves with
-  the file.
+  script's version is in its URL in `src/cairn/web/assets.py` (`HTMX`, `SORTABLE`, `IDIOMORPH`)
+  and moves with the file.
 - Deleting files: the maintainer's shell blocks interactive `rm` (it suggests `del`). The one place
   this repo deletes with `rm` is a script removing its own `mktemp` directory (`bin/throwaway.sh`).
 - `.security/` (gitignored) holds unremediated weaknesses, never the public tree.

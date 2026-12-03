@@ -1,0 +1,14 @@
+{# One entry in a pane's "Blocked by" or "Blocking" (components/task_dependencies.html): `dep`
+   (id, title, completed_at), and `removable` when the viewer may take it off this task. #}
+<li class="subtask dep{% if dep.completed_at %} is-done{% endif %}">
+  <span class="tick tick--still{% if dep.completed_at %} is-checked{% endif %}" role="img" aria-label="{{ 'Completed' if dep.completed_at else 'Not completed' }}">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
+  </span>
+  <a class="subtask__title" href="/t/{{ dep.id }}" hx-get="/t/{{ dep.id }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/{{ dep.id }}">{{ dep.title }}</a>
+  {% if removable %}
+  <button class="dep__remove" type="button" aria-label="No longer waits on {{ dep.title }}" title="Remove"
+          hx-post="/t/{{ detail.id }}/blockers/{{ dep.id }}/remove" hx-target="#pane" hx-swap="innerHTML">
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+  </button>
+  {% endif %}
+</li>
