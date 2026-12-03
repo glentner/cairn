@@ -207,30 +207,31 @@ def test_a_refused_loop_is_a_short_toast(db, people, world, browser):
 
 
 def test_the_choices_are_tasks_it_could_wait_on(db, people, world, more, browser):
-    """Twelve "Plan" tasks Bo can see, three of which Draft already waits on; one in the trash
-    and one in the private project. Bo types "plan": eight choices, none of them Draft itself,
-    its blockers, the trashed one or the hidden one."""
+    """Nine "Plan" tasks Bo can see, then three that the task already waits on and the task
+    itself, made last so that a search ranks them first; one in the trash and one in the private
+    project. Bo types "plan": eight choices, none of them the task, its blockers, the trashed one
+    or the hidden one."""
     ada = people[0]
     w = world
-    with db.write() as conn:
-        tasks.update(conn, w.owned, {"title": "Plan the call"})
-    plans = [make_task(db, ada, w.conference, f"Plan step {n}") for n in range(12)]
-    for blocker in plans[:3]:
-        wait(db, w.owned, blocker)
+    others = [make_task(db, ada, w.conference, f"Plan step {n}") for n in range(9)]
     gone = make_task(db, ada, w.conference, "Plan the old banner")
     with db.write() as conn:
         tasks.trash(conn, gone)
     secret = make_task(db, ada, more.private, "Plan the hotel")
+    blockers = [make_task(db, ada, w.conference, f"Plan step {n}") for n in range(9, 12)]
+    draft = make_task(db, ada, w.conference, "Plan the call")
+    for blocker in blockers:
+        wait(db, draft, blocker)
     sign_in(browser, "bo")
 
-    answer = browser.get(f"/t/{w.owned}/blockers/choices?q=plan", headers=HTMX)
+    answer = browser.get(f"/t/{draft}/blockers/choices?q=plan", headers=HTMX)
     assert answer.status_code == 200, answer.text
     offered = [int(i) for i in re.findall(r'name="blocker" value="(\d+)"', answer.text)]
     assert len(offered) == 8, offered
-    assert set(offered) <= set(plans[3:]), offered
-    for left_out in (w.owned, gone, secret, *plans[:3]):
+    assert set(offered) <= set(others), offered
+    for left_out in (draft, gone, secret, *blockers):
         assert left_out not in offered
-    assert answer.text.count(f'hx-post="/t/{w.owned}/blockers"') == 8
+    assert answer.text.count(f'hx-post="/t/{draft}/blockers"') == 8
     assert "Conference" in answer.text  # each choice names a home, so equal titles differ
     assert "hotel" not in answer.text
     # Nothing typed, nothing offered.
