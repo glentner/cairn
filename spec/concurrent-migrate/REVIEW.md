@@ -46,3 +46,9 @@ Changes requested.
 - **Declined:** the `blocking-shared` survivor (equivalent), the second backup after a killed
   holder (unchanged behaviour), and routing the 2-minute race into the gate (the deterministic
   tests carry R5; CI's envelope is the maintainer's).
+
+**Amended (2026-12-03, before the build):** the builder showed that returning an open database
+moves the app's ownership of it (`create_app`, the `db` dependency, `app.state.db`) in a
+high-blast-radius file. F3 is narrowed: `open_and_migrate` keeps taking an unopened `Database`
+and raises at once, naming the rule, if it is already open; every caller's path is exercised by a
+test, so an open-first edit fails the suite. The `ast` import rule stands.
