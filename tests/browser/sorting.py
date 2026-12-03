@@ -254,11 +254,12 @@ _HEAD = """() => {
   // A project's list ends in an empty track that takes the slack once the task column has a
   // width (cairn.css): it holds no cell.
   if (!head.closest('.list--mine')) tracks.pop();
-  // A cell drawn as nothing (the chevrons' column, in a list with no subtasks) holds no track.
+  // A cell drawn as nothing (the chevrons' column, in a list with no subtasks) holds no track,
+  // and nor does the task column's resize handle, placed on its edge.
   // The task column's cells sit in its wrapper, a subgrid on the head's own tracks.
   const items = [...head.children]
     .flatMap((el) => (el.classList.contains('list__task') ? [...el.children] : [el]))
-    .filter((el) => getComputedStyle(el).display !== 'none');
+    .filter((el) => getComputedStyle(el).display !== 'none' && !el.matches('.list__handle'));
   if (items.length !== tracks.length) return {tracks: tracks.length, items: items.length};
   const stolen = [];
   for (const dy of [-16, -8, 0, 8, 16]) {
@@ -359,7 +360,7 @@ _NUMBERS = """() => {
   // As in the head probe: a cell drawn as nothing holds no track, the task column's cells count.
   return [...head.children]
     .flatMap((el) => (el.classList.contains('list__task') ? [...el.children] : [el]))
-    .filter((el) => getComputedStyle(el).display !== 'none')
+    .filter((el) => getComputedStyle(el).display !== 'none' && !el.matches('.list__handle'))
     .map((item, i) => [item, ends[i]])
     .filter(([item]) => item.classList.contains('list__col--number'))
     .map(([item, end]) => {

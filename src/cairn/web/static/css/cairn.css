@@ -651,15 +651,17 @@ input.code {
    end takes none; once it has one, the title is exact and that track takes the slack, so every
    line still fills the view. The variables the grid reads are on the list: the chevrons' rule
    sets the lead track and the task column's chrome (grip, lead, checkbox and their gaps), the
-   narrow view's rule Assignee and Due date. */
+   narrow view's rule Assignee and Due date. The task column is drawn no wider than its view
+   less 80 px (`--task-set`), so its handle stays on screen; its stored width doesn't change. */
 .list:not(.list--mine) {
   --task-chrome: calc(16px + 28px + 2 * var(--s2));
   --assignee-w: 156px; --due-w: 112px; --title-floor: 200px;
-  --task-w: var(--w-title, calc(var(--task-chrome) + var(--title-floor)));
+  --task-set: min(var(--w-title), 100cqi - 80px);
+  --task-w: var(--task-set, calc(var(--task-chrome) + var(--title-floor)));
 }
 @media (min-width: 720px) {
   .list:not(.list--mine) :is(.list__head, .task-row) {
-    --title: calc(var(--w-title) - var(--task-chrome) - var(--indent, 0px));
+    --title: calc(var(--task-set) - var(--task-chrome) - var(--indent, 0px));
     --cols: 16px var(--lead-track,) 28px var(--title, minmax(0, 1fr)) [task-end]
       var(--w-assignee, var(--assignee-w)) var(--w-due, var(--due-w)) var(--field-cols,) 28px auto;
   }
@@ -1374,6 +1376,29 @@ input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
 .list__col .list__sort + .list__col-btn { flex: none; margin: 0; padding: 2px 3px; }
 .list__col:hover .list__col-btn svg { opacity: 1; }
 .list__col--number .list__sort { max-width: 100%; margin-left: 0; justify-content: flex-end; }
+/* A column's handle (projects/list.html, cairn.js): on its head cell's right edge, centred in
+   the gap to the next column, from 720 px; a line shows on hover, while it drags and on focus.
+   The task column's sits in its pinned cell, which places it; the others' cells do. */
+.list__handle { display: none; }
+@media (min-width: 720px) {
+  .list__head > .list__col { position: relative; }
+  .list__handle {
+    display: block;
+    position: absolute; top: 0; bottom: 0; right: calc(-6px - var(--s2) / 2); z-index: 2;
+    width: 12px;
+    cursor: col-resize; touch-action: none;
+  }
+  .list__handle::after {
+    content: ""; position: absolute; top: 2px; bottom: 2px; left: 5px; width: 2px;
+    border-radius: 1px; background: var(--ink-3); opacity: 0;
+    transition: opacity var(--fast) var(--ease);
+  }
+  .list__handle:hover::after { opacity: 0.55; }
+  .is-sizing .list__handle:focus::after { opacity: 1; background: var(--accent); }
+  .is-sizing, .is-sizing * { cursor: col-resize !important; user-select: none; -webkit-user-select: none; }
+  .list__handle:focus-visible { outline: none; }
+  .list__handle:focus-visible::after { opacity: 1; background: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
+}
 /* A sorted list doesn't drag: its rows draw no grip; one that slipped through stays unseen,
    and keeps its slot, so the cells don't shift. */
 .list[data-sorted] .task-row__grip { visibility: hidden; }
@@ -2366,12 +2391,21 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 @media (pointer: coarse) {
   .att__btn { opacity: 0.7; }
   /* Where the list's head shows, its sort buttons and chevrons get a 44 px ring. A sort button
-     is at least that wide, and a chevron wide enough that its ring ends in the gap: no ring
-     reaches into the next column. */
+     is at least that wide, and a chevron wide enough that its ring ends in the gap.
+     A column name's cell is three zones: a handle's reach at each edge, and between them its
+     sort button. A handle's ring is centred in the gap, so it reaches 18 px into the cells on
+     both sides; the sort button starts past the left reach and ends before the right one, which
+     leaves at least 44 px at the 80 px minimum. A number's ends at its column's end, so there
+     its padding is the right reach. An editor's chevron is stacked over the handle, so it keeps
+     its own; the sort button gives way to it (25 px clear at 80 px). */
   .list__sort, .list__col-btn { position: relative; }
+  .list__col-btn { z-index: 3; }
   .list__sort { min-width: 44px; }
+  .list__head > .list__col > .list__sort { margin-left: 18px; max-width: calc(100% - 36px); }
+  .list__head > .list__col--number:not(:has(.list__col-btn)) > .list__sort { max-width: calc(100% - 18px); padding-right: 24px; }
+  .list__head > .list__col > .list__sort:has(+ .list__col-btn) { min-width: min(44px, 100% - 50px); }
   .list__col .list__sort + .list__col-btn { padding: 2px 10px; }
-  .list__sort::before, .list__col-btn::before {
+  .list__sort::before, .list__col-btn::before, .list__handle::before {
     content: ""; position: absolute; top: 50%; left: 50%;
     width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%);
   }

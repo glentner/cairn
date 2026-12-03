@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/list-column-widths
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -28,7 +28,7 @@ phases:
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_column_widths.py tests/test_editing.py tests/test_list_widths.py tests/test_list_sort.py tests/test_group_view.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P2
   name: A handle on each column name, held through a redraw
-  status: in_progress
+  status: done
   satisfies:
   - R1
   - R4
@@ -44,7 +44,7 @@ phases:
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_column_widths.py tests/test_row_html.py && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
 - id: P3
   name: Focus kept clear of the pinned task column
-  status: pending
+  status: in_progress
   satisfies:
   - R9
   depends_on:
@@ -220,28 +220,28 @@ survives a merge) · **Depends on:** P1
 **Goal:** every viewer drags, keys and double-clicks a handle on each named column at 720 px
 and up; the width is saved once and never snaps back under a redraw.
 
-- [ ] `list.html`: a `.list__handle` (PLAN § 2.4: `role="separator"`, `aria-orientation`,
+- [x] `list.html`: a `.list__handle` (PLAN § 2.4: `role="separator"`, `aria-orientation`,
       `tabindex="0"`, `aria-label="Resize the … column"`, `aria-valuemin`/`-max` from
       `width_bounds`, `data-col`, `data-var` from the P1 macro) at the end of the task column's
       head cell, Assignee's, Due date's and each field's; not the "+". Not a range input (PLAN
       § 2.4, F8).
-- [ ] `cairn.css`: the handle at the cell's right edge, centred in the gap, its hover and focus
+- [x] `cairn.css`: the handle at the cell's right edge, centred in the gap, its hover and focus
       line, `col-resize`, `touch-action: none`; the cells it sits in positioned. On
       `pointer: coarse` a 44 px ring reaching 18 px into each cell, stacked under a field's
       menu-chevron ring and over the sort ring (F5); amend the coarse block's comment, which
       says no ring reaches the next column. Nothing below 720 px.
-- [ ] `cairn.js`, beside the pane's handle: drag (key, variable, start width and bounds cached
+- [x] `cairn.js`, beside the pane's handle: drag (key, variable, start width and bounds cached
       at `pointerdown`, F8), keys (Left/Right ±16, Shift ±64; saved on `keyup`, and on `blur`
       while a width is held unsaved), double-click (`width=""`), save through `htmx.ajax` with
       the list as source; widths rounded to integers and clamped by the handle's own bounds;
       the description after settle, resize and move. A click without movement saves nothing;
       `pointercancel` restores and drops the entry.
-- [ ] `cairn.js` held widths, a sibling of the held-field rule (PLAN § 2.4): per list, the
+- [x] `cairn.js` held widths, a sibling of the held-field rule (PLAN § 2.4): per list, the
       widths the page set; `beforeNodeMorphed` writes them onto a drawn `.list` that disagrees
       and retires those it agrees with; a save's settlement retires its entry if it still holds
       that save's value. The morph's comment names the rule beside the held-field one. `put`'s
       Sortable hold is unchanged.
-- [ ] New `tests/browser/widths.py` on `tests/browser/columns.py`'s model (`seed`, a step
+- [x] New `tests/browser/widths.py` on `tests/browser/columns.py`'s model (`seed`, a step
       function, `main`, `--shots`, `--port`, default 8802): a project with a parent opened two
       levels deep (the chevrons' column, a depth-2 subtask), more field columns than a 1280 px
       view holds, two people (Ada an editor, Oz a viewer). Checks, each printing its
@@ -270,9 +270,28 @@ and up; the width is saved once and never snaps back under a redraw.
         after and after = the expected fallback, and one POST with `width=""`;
       - at 375 px no handle shows, and Ada (with widths) draws the same cell boxes as Oz;
       - the console is clean.
-- [ ] `README.md`: the lists' sentence names widths (dragged per person, a project default by
+- [x] `README.md`: the lists' sentence names widths (dragged per person, a project default by
       its editors). `docs/architecture.md`: the morph keeps widths the page set.
-- [ ] Goldens rewritten in their own commit (the head's handles).
+- [x] Goldens rewritten in their own commit (the head's handles).
+- **Amendments (build, foreman's rulings of 2026-12-03):**
+  - Touch zones, one layout rule (`cairn.css`, the coarse block's comment): on a coarse pointer
+    a column name's cell is three zones, a handle's reach (18 px) at each edge and the sort
+    button between them, inset 18 px from each edge (at least 44 px at the 80 px minimum). A
+    viewer's number keeps its button at the column's end, its padding taking the right reach;
+    an editor's chevron stays stacked over the handle (F5) and the sort button gives way to it
+    (25 px clear at 80 px: the chevron's 44 px ring leaves no more). Step 14's tap contract
+    is unchanged; the first smoke went red there before this rule (attempt recorded).
+  - The task column is drawn no wider than its view less 80 px (`--task-set`,
+    `min(var(--w-title), 100cqi - 80px)`), so its handle stays on screen; the stored width
+    doesn't change. The step's bounds check reads the drawn high against the view and the
+    saved one against the bound; a new check at 1024 px with a stored 1200 finds the task
+    handle inside the window (red without the cap).
+  - A save retires its held width on its own `htmx:afterRequest`, not on `htmx.ajax`'s
+    promise, which resolves at once when the turns queue takes the request (the step's held
+    checks caught it). Column drags mark `<html>` with `is-sizing`, not the pane's
+    `is-resizing`. The "rows still fill the view" check runs on a list without fields.
+  - The head probes in `tests/browser/sorting.py` skip the handles (no track of their own);
+    `widths.made_default` folds into `widths.current` without starting widths.
 - **Fail-once (code-build Step 4):** deleting the held-width write in `beforeNodeMorphed` turns
   the held-width checks red.
 - **Verify:** the frontmatter's `verify:` (step file alone, then the suite and the smoke).

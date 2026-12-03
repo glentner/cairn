@@ -13,9 +13,10 @@ server you control, with nothing sent anywhere else.
 It has projects (public or private), sections, tasks that live in more than one project, teams
 that own work together, custom fields of eight types, lists each person can sort their own way
 and split into lanes inside each section, by owning team, assignee or a single-select, person or
-team field, folding away any section or lane, and opening a task to show its subtasks beneath it
-as rows of their own, to any depth (all remembered for each person across devices, with a default
-view the project's editors set), tasks that wait on other tasks (what blocks a task and what it
+team field, folding away any section or lane, opening a task to show its subtasks beneath it
+as rows of their own, to any depth, and dragging any column to the width they want (all
+remembered for each person across devices, with a default view, widths included, the project's
+editors set), tasks that wait on other tasks (what blocks a task and what it
 blocks, in its pane), scoped editing with
 an activity log,
 attachments and links, a search palette (Cmd/Ctrl+K, or the Search control) that finds tasks,

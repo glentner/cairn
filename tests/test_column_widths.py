@@ -415,3 +415,25 @@ def test_a_list_reads_the_view_store_once(db, people, fair, browser, monkeypatch
     assert answer.status_code == 200, answer.text
     assert len(store_reads(seen)) == 1, store_reads(seen)
     assert drawn(answer.text)["title"] == "500"
+
+
+def test_every_named_column_has_a_handle_for_every_viewer(db, people, fair, browser):
+    """The task column, Assignee, Due date and each field, not the "+": a separator named by
+    its column, reachable by keyboard, with its bounds; for an editor and a viewer alike."""
+    for who in ("bo", "cy"):
+        sign_in(browser, who)
+        page = listing(browser, fair.project)
+        found = re.findall(
+            r'<span class="list__handle" role="separator" aria-orientation="vertical"'
+            r' tabindex="0" aria-label="Resize the ([^"]+) column"\s+aria-valuemin="(\d+)"'
+            r' aria-valuemax="(\d+)" data-col="([^"]+)" data-var="([^"]+)">',
+            page,
+        )
+        n, c = fair.notes, fair.cost
+        assert found == [
+            ("Task name", "288", "1200", "title", "--w-title"),
+            ("Assignee", "80", "480", "assignee", "--w-assignee"),
+            ("Due date", "80", "480", "due", "--w-due"),
+            ("Notes", "80", "480", f"field:{n}", f"--w-field-{n}"),
+            ("Cost", "80", "480", f"field:{c}", f"--w-field-{c}"),
+        ], (who, found)

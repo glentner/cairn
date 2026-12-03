@@ -115,12 +115,14 @@ shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's ta
 (`Cairn-Pane`), by their GET routes' own functions, in `layouts/redraw.html`, and names both
 back. idiomorph merges it into `<main>`, which keeps focus, scroll, the pane and whatever the
 person holds and hasn't sent (a changed field, a `<details>` opened or closed, an open menu or
-picker); a region that has moved on since the change was sent keeps what it shows. No route
-chooses what to draw from where the change came from, which page asked, who owns the task or
-"Show completed" (read from the list's URL alone), so what a person sees after a change is what
-a reload would show, every row. Beside a page with no list the pane comes back alone; with no
-pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits for them, and
-of two reads of `<main>`'s regions under way, the later wins (the earlier's answer is dropped).
+picker, and a column's width the page set: a variable on the list, held until a drawn list
+agrees or its save is answered); a region that has moved on since the change was sent keeps what
+it shows. No route chooses what to draw from where the change came from, which page asked, who
+owns the task or "Show completed" (read from the list's URL alone), so what a person sees after
+a change is what a reload would show, every row. Beside a page with no list the pane comes back
+alone; with no pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits
+for them, and of two reads of `<main>`'s regions under way, the later wins (the earlier's answer
+is dropped).
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their

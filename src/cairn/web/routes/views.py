@@ -115,7 +115,7 @@ def set_default_view(
         return _refuse(error)
     made = {"sort": (sort, ordering.MANUAL), "group": (group, grouping.NONE)}
     view = views.effective(db.read, project_id, request.user.id)
-    seen = widths.made_default(view, fields.columns(db.read, project_id))
+    seen, _ = widths.current(view, fields.columns(db.read, project_id))
     with db.write() as conn:
         for key, (value, unset) in made.items():
             if value is None:

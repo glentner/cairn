@@ -400,12 +400,13 @@ document.addEventListener("htmx:beforeOnLoad", (event) => {
 
 // A redraw is morphed into <main>, which keeps focus, caret, scroll, the pane and a drag. It
 // never undoes what the person holds and hasn't sent: a field, box or choice changed from what
-// was drawn (`held`, the page's value kept until one drawn agrees with it), a section opened or
-// closed (`<details>`), an open menu where it was placed, and an open picker (its choices load
-// again, as opening it does, so a multi select's stays open). A form the page now draws as
-// something else (the notes editor, read back as notes) stays while it holds something, and is
-// not drawn twice. A menu drawn with the page (the view's, a column's) closes on its choice, as
-// a single select's picker does, and is redrawn like the rest.
+// was drawn (`held`, the page's value kept until one drawn agrees with it), a column's width
+// the page set (`keepWidths`), a section opened or closed (`<details>`), an open menu where it
+// was placed, and an open picker (its choices load again, as opening it does, so a multi
+// select's stays open). A form the page now draws as something else (the notes editor, read
+// back as notes) stays while it holds something, and is not drawn twice. A menu drawn with the
+// page (the view's, a column's) closes on its choice, as a single select's picker does, and is
+// redrawn like the rest.
 const held = (node) => {
   if (!node?.matches?.("input, textarea, select")) return false;
   if (node.matches("select")) return [...node.options].some((o) => o.selected !== o.defaultSelected);
@@ -423,6 +424,7 @@ Idiomorph.defaults.callbacks.beforeNodeMorphed = (old, drawn) => {
     htmx.ajax("GET", old.getAttribute("hx-get"), { source: old, target: old, swap: "innerHTML" });
     return false;
   }
+  if (old.matches?.(".list:not(.list--mine)")) keepWidths(drawn);
   return !held(old) || agrees(old, drawn);
 };
 Idiomorph.defaults.callbacks.beforeNodeRemoved = (old) => !holds(old);
@@ -1014,6 +1016,131 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("htmx:afterSettle", describeHandle);
 window.addEventListener("resize", describeHandle);
+
+// A project list's column widths, from 720 px: each named column's head ends in a handle that
+// drags its column, takes the arrow keys (Shift: farther) and puts it back on a double-click.
+// The width is a variable on the list (`--w-<column>`, projects/list.html) the page sets as it
+// moves, saved to the person's own view once, when the drag or the key ends; the answer is the
+// page redrawn. Until a drawn list agrees, or the save is answered, the page holds what it set
+// through any redraw (`keepWidths`).
+const listWide = matchMedia("(min-width: 720px)");
+const heldWidths = new Map();  // project id → Map(variable → "<n>px")
+const projectOf = (list) => String(JSON.parse(list.getAttribute("hx-vals") || "{}").p);
+
+function hold(project, name, px) {
+  if (!heldWidths.has(project)) heldWidths.set(project, new Map());
+  if (px) heldWidths.get(project).set(name, px);
+  else heldWidths.get(project).delete(name);
+}
+
+function keepWidths(drawn) {
+  for (const [name, px] of heldWidths.get(projectOf(drawn)) ?? []) {
+    if (drawn.style.getPropertyValue(name) === px) hold(projectOf(drawn), name, null);
+    else drawn.style.setProperty(name, px);
+  }
+}
+
+// A column as its handle names it, and its width as drawn: its head cell's box, less the left
+// padding by which the task column's pinned cell reaches back over its line's own.
+function column(handle) {
+  const list = handle.closest(".list"), cell = handle.parentElement;
+  return {
+    list, project: projectOf(list), key: handle.dataset.col, name: handle.dataset.var,
+    min: Number(handle.getAttribute("aria-valuemin")), max: Number(handle.getAttribute("aria-valuemax")),
+    width: Math.round(cell.getBoundingClientRect().width - parseFloat(getComputedStyle(cell).paddingLeft)),
+  };
+}
+
+function setColumn(col, px) {
+  const width = Math.round(Math.min(col.max, Math.max(col.min, px)));
+  col.list.style.setProperty(col.name, `${width}px`);
+  hold(col.project, col.name, `${width}px`);
+  describeColumns();
+  return width;
+}
+
+const saveColumn = (col, width) => htmx.ajax("POST", `/p/${col.project}/view/width`, {
+  source: col.list, swap: "none", values: { column: col.key, width: String(width) },
+});
+
+// A save, once answered, retires its width if the list still holds the value it sent: drawn by
+// its redraw, or refused. Not `htmx.ajax`'s promise, which resolves at once for a change that
+// waits its turn.
+document.addEventListener("htmx:afterRequest", (event) => {
+  const config = event.detail.requestConfig;
+  const project = config?.path?.match(/^\/p\/(\d+)\/view\/width$/)?.[1];
+  if (!project) return;
+  const name = `--w-${String(config.formData.get("column")).replace(":", "-")}`;
+  if (heldWidths.get(project)?.get(name) === `${config.formData.get("width")}px`) hold(project, name, null);
+});
+
+function describeColumns() {
+  document.querySelectorAll("#view .list__handle").forEach((handle) => {
+    const { width } = column(handle);
+    handle.setAttribute("aria-valuenow", String(width));
+    handle.setAttribute("aria-valuetext", `${width} pixels wide`);
+  });
+}
+
+let sizing = null;
+document.addEventListener("pointerdown", (event) => {
+  const handle = event.target.closest?.(".list__handle");
+  if (!handle || event.button !== 0 || !listWide.matches) return;
+  event.preventDefault();
+  handle.setPointerCapture(event.pointerId);
+  handle.focus({ preventScroll: true });
+  const col = column(handle);
+  sizing = { col, before: col.list.style.getPropertyValue(col.name), x: event.clientX, now: col.width };
+  document.documentElement.classList.add("is-sizing");
+});
+
+document.addEventListener("pointermove", (event) => {
+  if (sizing) sizing.now = setColumn(sizing.col, sizing.col.width + event.clientX - sizing.x);
+});
+
+// A drop saves a width that moved; a cancel puts the one from before the drag back.
+function endSizing(event) {
+  if (!sizing) return;
+  const { col, before, now } = sizing;
+  sizing = null;
+  document.documentElement.classList.remove("is-sizing");
+  if (event.type === "pointerup") {
+    if (now !== col.width) saveColumn(col, now);
+    return;
+  }
+  hold(col.project, col.name, null);
+  col.list.style.setProperty(col.name, before);
+  describeColumns();
+}
+document.addEventListener("pointerup", endSizing);
+document.addEventListener("pointercancel", endSizing);
+
+let keyed = null;  // a width the arrow keys set and haven't saved: saved on the key's release
+document.addEventListener("keydown", (event) => {
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (!by || !event.target.matches?.(".list__handle") || !listWide.matches) return;
+  event.preventDefault();
+  const col = column(event.target);
+  keyed = { col, width: setColumn(col, col.width + by * (event.shiftKey ? 64 : 16)) };
+});
+function saveKeyed() {
+  if (keyed) saveColumn(keyed.col, keyed.width);
+  keyed = null;
+}
+document.addEventListener("keyup", saveKeyed);
+document.addEventListener("focusout", saveKeyed);
+
+document.addEventListener("dblclick", (event) => {
+  const handle = event.target.closest?.(".list__handle");
+  if (!handle || !listWide.matches) return;
+  const col = column(handle);
+  hold(col.project, col.name, null);
+  saveColumn(col, "");
+});
+
+htmx.onLoad(describeColumns);
+document.addEventListener("htmx:afterSettle", describeColumns);
+window.addEventListener("resize", describeColumns);
 
 // The service worker (B18): the static shell and the offline page. Where there is none
 // (an old browser, a private window that refuses it), Cairn works the same without.
