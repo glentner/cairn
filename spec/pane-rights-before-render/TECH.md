@@ -39,10 +39,10 @@ phases:
   attempts: 1
   verify: sh spec/pane-rights-before-render/verify/gate.sh p2
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 51bb9d0e70ffa92007607acf2918a510a424a7b4
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Settle the pane's editing rights before rendering
