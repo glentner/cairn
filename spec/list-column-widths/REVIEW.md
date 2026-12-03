@@ -82,3 +82,22 @@ Changes requested, small.
   column (tap the name for a small menu: sort, and an editor's field actions) instead of two
   side by side. That removes the trade-off rather than ruling it, but it changes how a tablet
   sorts, so it is his call, not this cycle's.
+
+## Cycle 3: foreman, at 09e6297 (2026-12-03)
+
+The fix merged `main` at bf6a7e8 (38652e7; import conflicts in `views.py` and `fields.py`, both
+imports kept), then changed one CSS rule and one comment (09e6297).
+
+- **N1:** the coarse-pointer block now says the rule once, in its comment and in two flex lines:
+  the name `flex: 1 1 44px`, the chevron `flex: 0 1000 44px; min-width: 24px`. The chevron
+  gives way first, then the name. Step 22 measures the split for an editor at 80 px (18 / 24),
+  at a number column's starting 92 px (30 / 24) and at 152 px (70 / 44), and taps the name at
+  80 px (it sorts). Cycle 2's two survivors and a chevron-first mutant each turn it red at 92 px.
+- **O-a:** the comment says what the catch does.
+- **Seed:** `issues/touch-head-one-target.md` and its ROADMAP entry, for the maintainer.
+- **Gate:** EXIT 0 in 598 s: the spec-id check, the port grep, ruff, step 22, pytest (1,132
+  passed, 1 skipped), and the smoke alone under the lock, 22 of 22.
+
+Production code under `src/`: +370 net against `main`, under the cap of about +430.
+
+**Verdict: approved.**
