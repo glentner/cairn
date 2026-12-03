@@ -736,6 +736,7 @@ ALLOWED = {
     ("POST", "/api/v1/auth/token"),
     ("POST", "/p/{project_id:int}/view"),
     ("POST", "/p/{project_id:int}/view/reset"),
+    ("POST", "/p/{project_id:int}/view/width"),  # your own view of a project: a column's width
     ("POST", "/p/{project_id:int}/view/fold"),  # your own view of a project: its folds
     # your own view of a project: the rows you opened
     ("POST", "/p/{project_id:int}/view/expanded/{task_id:int}"),

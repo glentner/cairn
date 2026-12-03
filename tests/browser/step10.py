@@ -236,10 +236,11 @@ def heard(text: str, page: Page | None) -> None:
 def expect_refusal(*codes: int, offline: bool = False) -> Iterator[None]:
     """Around an action refused on purpose: the errors it logs aren't failures. Each status
     names htmx's `Response Status Error Code <code>` and the browser's own line for it;
-    `offline`, a request the network never carried (htmx's `sendError`, `net::ERR_…`)."""
+    `offline`, a request the network never carried (htmx's `sendError` and the `afterRequest`
+    it logs beside it, `net::ERR_…`)."""
     named = [re.compile(rf"(Error Code|status of) {code}\b") for code in codes]
     if offline:
-        named.append(re.compile(r"sendError|net::ERR_"))
+        named.append(re.compile(r"sendError|^htmx:afterRequest\b|net::ERR_"))
     REFUSALS.extend(named)
     try:
         yield
