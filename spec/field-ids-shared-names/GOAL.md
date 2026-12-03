@@ -82,15 +82,15 @@ task write answers with, and the MCP's `get_task`, `list_tasks`, `my_tasks` and 
 - **R1** — WHEN more than one of the task's fields has the same name, every read SHALL key each
   of them as `Name #<id>` in both `fields` and `field_ids`, and SHALL NOT show the bare name.
   A field in a project the caller can't see SHALL change none of the keys that caller is shown.
-  (Q1) [NEEDS CLARIFICATION: Q1]
+  (Q1)
 - **R2** — Every read SHALL key a given field of a task by the same key for the same caller; a
   project's list still shows only that project's columns, each keyed as `get_task` keys it.
-  (Q2) [NEEDS CLARIFICATION: Q2]
+  (Q2)
 - **R3** — WHEN a client writes, on either surface, any key a read of that task showed it in
   `field_ids`, the write SHALL change exactly the field that key maps to, and no other. Every
   field a read shows SHALL appear in its `field_ids` once, with its value under the same key in
   `fields`. This holds for every field name, including names that are digits and names written
-  like another field's `Name #<id>`. (Q3) [NEEDS CLARIFICATION: Q3]
+  like another field's `Name #<id>`. (Q3)
 - **R4** — IF a write gives a bare name that more than one of the task's fields have, THEN it
   SHALL be refused and change nothing, as today, and each key the refusal names SHALL be the key
   `field_ids` shows for that field.
@@ -118,36 +118,28 @@ task write answers with, and the MCP's `get_task`, `list_tasks`, `my_tasks` and 
 
 ## Clarifications
 
-- **Q1 (open):** [NEEDS CLARIFICATION: How are fields that share a name keyed?]
-  - **(A) Recommended. All of them `Name #<id>`, none bare.** The seed's rule. Order-free: a
-    field's key doesn't change when another home or column is added before it. The write's
-    refusal of the bare name stays, and now matches what the read shows. Clients that read the
-    first field's bare key today get `Name #<id>` instead.
-  - **(B) Keep the first bare, and let the write take the bare name as that first field.** No
-    read change, but a key's meaning then depends on home and column order, and silently moves
-    when a home is added; the write guesses where today it refuses.
-  - **(C) Every field `Name #<id>`, shared or not.** One rule with no condition, but it breaks
-    every client of unique names, which is nearly all of them.
-- **Q2 (open):** [NEEDS CLARIFICATION: Does a project's list key its rows' fields as the task
-  does, or among the list's columns?]
-  - **(A) Recommended. As the task does.** A list row keys each column it shows by the key
-    `get_task` shows for it, so `"Note"` in Alpha's list becomes `"Note #<id>"` when the task also
-    sits in Beta with its own Note. One naming everywhere; the cost is that a list read must
-    know each row's other visible homes' field names (one query for the page).
-  - **(B) Among the list's columns, as today, documented as read-only keys.** No list change,
-    but two namings remain, a list key can be refused or write another field (the probe's Beta
-    rows), and the docs must tell clients to fetch `get_task` before writing.
-- **Q3 (open):** [NEEDS CLARIFICATION: Do names that are digits, or written like another
-  field's `Name #<id>`, come under R3?]
-  - **(A) Recommended. Yes, by the same rule.** A field whose bare name would reach another field
-    (digits that are another field's id, or a key another field is shown by) is keyed so that it
-    writes back to itself, and no field drops out of `field_ids`. These are names people can
-    type in the web, the wrong-field writes are silent, and the dropped field is invisible to a
-    client; the same one function that fixes Q1 fixes them. It retires the docs' "reach that one
-    by its id" exception. Ids keep naming their field first (R5).
-  - **(B) Only shared names.** Keep the documented digits exception, and file the lookalike
-    drop and wrong-field write as a seed. Leaves the read and write deciding apart for those
-    names, which is how this defect arose.
+- **Q1 (resolved 2026-12-03, foreman's ruling: A):** How are fields that share a name keyed? —
+  **A:** All of them `Name #<id>`, none bare (R1). Order-free: a field's key doesn't change when
+  another home or column is added before it. Clients that read the first field's bare key today
+  get `Name #<id>` instead; the docs say so in one sentence. Rejected: (B) keep the first bare
+  and let the write take it (order-dependent, guesses); (C) every field `Name #<id>` (breaks
+  every client of unique names).
+- **Q2 (resolved 2026-12-03, foreman's ruling: A):** Does a project's list key its rows' fields
+  as the task does? — **A:** Yes (R2). A list row keys each column it shows by the key `get_task`
+  shows for it. The list read learns each row's other visible homes' field names in one batched
+  query per page, never one per row; the build reports that cost. Rejected: (B) list-relative
+  keys documented as read-only.
+- **Q3 (resolved 2026-12-03, foreman's ruling: A):** Do names that are digits, or written like
+  another field's `Name #<id>`, come under R3? — **A:** Yes, by the same function. A field whose
+  bare name would reach another field is keyed so that it writes back to itself, and no field
+  drops out of `field_ids`. The docs' "reach that one by its id" exception goes. Rejected: (B)
+  shared names only, with a seed for the rest.
+- **Construction (foreman's ruling, 2026-12-03, binding):** One function builds a task's key map
+  (its visible fields → keys). Every read shows keys from it, and the write resolves a string key
+  by that same map, so a key a read shows can only ever write the field it was shown for. An
+  integer id stays a separate, explicit path. `Name #<id>` for a field whose name is unique keeps
+  writing (R5), resolved by the id plus a check that the name is that field's, never by guessing.
+  If the write needs more than that map plus the id path, the build stops and asks.
 
 ## Related materials
 
@@ -158,8 +150,9 @@ task write answers with, and the MCP's `get_task`, `list_tasks`, `my_tasks` and 
   `src/cairn/web/api/write.py` (`_field_for`, `_named`, `_key_of`, module docstring),
   `src/cairn/db/fields.py` (`of_task`, `columns`), `src/cairn/web/mcp.py` (`Option`, `Colour`,
   `create_field`, tool descriptions), `src/cairn/web/api/schemas.py` (`NewOption`, `TaskChanges`).
-- **Earlier contracts this one changes.** `spec/mcp-field-tools/GOAL.md`: its context line "a
-  second field with the same name is keyed `Name #<id>`" becomes R1 here; its R1 ("a name
+- **Earlier contracts this one changes.** `spec/mcp-field-tools/GOAL.md` stays as its record;
+  this GOAL **supersedes** its context line "a second field with the same name is keyed
+  `Name #<id>`" with R1 (every field of a shared name, the first included); its R1 ("a name
   exactly as the task's `field_ids` shows it") is what R3 makes true. `docs/api.md` → Writing and
   `docs/mcp.md` state the digits exception and that a project's list is not a source of write
   keys; R7 rewrites both, per Q2 and Q3. `tests/test_field_tools.py`'s
