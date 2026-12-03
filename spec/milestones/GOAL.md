@@ -137,6 +137,10 @@ milestone's pane, at desktop and phone widths, light and dark.
   gate, 2026-12-02; the same note goes to `task-dependencies`' plan). R3 narrows
   `task-dependencies` R5 for milestones only: their row carries the count, not the mark.
   `list-region-refresh` R1 holds by construction: a count is part of the row a load draws.
+- **Q3:** Neither `list-region-refresh` nor `task-dependencies` is on `main` when this cycle's
+  plan starts (Related materials says the plan stops). — **A:** the plan is written against their
+  signed-off PLAN and TECH; this cycle's build starts only once both are on `main`, and rebases
+  onto that `main` first. (resolved 2026-12-02, foreman's note at plan)
 
 ## Related materials
 
@@ -144,7 +148,7 @@ milestone's pane, at desktop and phone widths, light and dark.
 - Lands first: `list-region-refresh` (`spec/list-region-refresh/GOAL.md` on its branch), then
   `task-dependencies` (`spec/task-dependencies/GOAL.md` on its branch). R2–R4 and R7 build on its
   R1, R4, R5, R6 and R9. If either has not landed on `main` when this cycle's plan starts, the
-  plan stops and says so.
+  plan stops and says so (superseded by Q3: the build, not the plan, waits for both).
 - Next: `issues/graph-view.md`, which lays milestones out along time.
 - Design: `spec/spike-0.1.0/DESIGN.md` → Visibility (B8), Editing (B19), B18.
 - § Invariants 2, 3, 7, 8 and 9 in `AGENTS.md`. The change likely adds a migration and touches
