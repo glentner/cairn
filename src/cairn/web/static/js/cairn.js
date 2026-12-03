@@ -645,12 +645,15 @@ function dropped(event, url, values) {
 // A grouped list's rows drag only among lanes of one value: each lane's Sortable group is
 // named by its value (`data-lane`), and Sortable joins only lists of one name. A grouped
 // section with no tasks has no lanes, so its rows take any task's row; the list then redraws,
-// to put the row in its lane.
+// to put the row in its lane. A board's columns are one group, and take a card only where
+// they name a drop (`data-drop-path`).
 function taskGroup(rows) {
   if (rows.hasAttribute("data-lane-any")) {
     return { name: "tasks:any", put: (to, from) => String(from.options.group.name).startsWith("tasks:") };
   }
-  return rows.dataset.lane ? `tasks:${rows.dataset.lane}` : "tasks";
+  if (rows.dataset.lane) return `tasks:${rows.dataset.lane}`;
+  // A board's column with nowhere to post a drop (a value no task can be given now) takes none.
+  return rows.hasAttribute("data-drop-path") ? "tasks" : { name: "tasks", put: false };
 }
 
 const DRAG = {

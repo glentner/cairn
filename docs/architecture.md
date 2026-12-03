@@ -125,6 +125,11 @@ A drag in either is one Sortable setup in `cairn.js`: each list of tasks (the li
 board's columns) draws where a drop on it posts and what it sends (`data-drop-path`,
 `data-drop-values`), and whether it keeps an order of its own (`data-no-reorder`, a sorted
 board's column, whose drop names no neighbours and lands last); a refused drop goes back.
+Grouped, a board's columns are the grouping's values across every section: `list_context`
+splits the whole list once with `grouping.splitter(...)(rows, every=True)`, which adds each live
+option of a single select and "No value" though no task holds them (`board_lanes`). A drop
+there posts the column's value to the field's own route (`/t/<id>/fields/<field>`), as the
+pane's edit does; by assignee or owning team (`Group.action` is None) the board only shows.
 A change to a task answers with the page: `routes/tasks.py`'s `redraw` draws the list the page
 shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's task
 (`Cairn-Pane`), by their GET routes' own functions, in `layouts/redraw.html`, and names both

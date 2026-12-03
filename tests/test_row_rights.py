@@ -150,11 +150,13 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
     Tasks (Oz is on the Floor): its tasks at the top level, some assigned to Asa (so editable
     for her and view-only otherwise), a subtask, and a sub-subtask held only by the Floor.
     Oz's page: the same mix, every row assigned to Oz. Every row waits on another task
-    (`waits`). The board is the Volunteers' rows as Ted's board draws them.
+    (`waits`). The board is the Volunteers' rows as Ted's board by Stage draws them.
     """
     with db.write() as conn:
-        if page == "board":
-            views.set_own(conn, w.extra["rows"], w.people["ted"].id, "layout", "board")
+        if page == "board":  # by Stage, so a column per option, "No value" included
+            ted = w.people["ted"].id
+            views.set_own(conn, w.extra["rows"], ted, "layout", "board")
+            views.set_own(conn, w.extra["rows"], ted, "group", f"field:{w.fields['stage']}")
         for k in range(start, stop):
             if page in ("project", "board"):
                 section = (w.extra["a"], w.extra["b"], None, w.extra["a"])[k % 4]

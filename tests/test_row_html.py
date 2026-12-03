@@ -491,12 +491,14 @@ def opened_by(person: str, *names: str) -> Callable[[Any, SimpleNamespace], dict
 
 
 def laid_out(person: str, **view: Any) -> Callable[[Any, SimpleNamespace], dict[str, Any]]:
-    """A `prepare`: this person's own view of the Conference (its board, say), with the tasks
-    that have subtasks opened, which a board draws none of."""
+    """A `prepare`: this person's own view of the Conference (its board, say; a value may be a
+    function of the world), with the tasks that have subtasks opened, which a board draws none
+    of."""
 
     def prepare(db, w: SimpleNamespace) -> dict[str, Any]:
         with db.write() as conn:
             for key, value in view.items():
+                value = value(w) if callable(value) else value
                 set_own(conn, w.projects["conference"], w.people[person].id, key, value)
             opened = sorted(w.tasks[name] for name in OPENED)
             set_own(conn, w.projects["conference"], w.people[person].id, "expanded", opened)
@@ -647,6 +649,12 @@ CASES = (
     *(
         Case(f"project-board.{who}", htmx_get(conference), prepare=laid_out(who, layout="board"))
         for who in ("tom", "oz")
+    ),
+    # Tom's board by Stage: a column per option and "No value", the drops that set it.
+    Case(
+        "project-board-stage.tom",
+        htmx_get(conference),
+        prepare=laid_out("tom", layout="board", group=lambda w: f"field:{w.fields['stage']}"),
     ),
     Case(
         "complete-subtask-pane-open.tom",

@@ -10,9 +10,8 @@ the step takes that away), serves Cairn on 127.0.0.1 (port 8804 unless --port), 
 Chromium at 1440 by 960 and at 375 by 812 with touch. Each person signs in once (sign-in is
 rate limited); later pages reuse the session. Drags are real pointer drags on a grip.
 
-With --shots it photographs the sectioned board at both widths, light and dark
-(`board-sections-desk-light`, `board-sections-desk-dark`, `board-sections-phone-light`,
-`board-sections-phone-dark`), for the PR.
+With --shots it photographs the board by Stage and by section at both widths, light and dark
+(`board-stage-desk-light`, …, `board-sections-phone-dark`), for the PR.
 
 The pieces (`seed`, `board`) are importable, for the full smoke to run as its step 24.
 """
@@ -127,6 +126,33 @@ def show_as(page: Page, name: str, tap: bool = False) -> None:
     assert got.value.ok, got.value.status
     settle(page)
     expect(button).to_have_attribute("aria-pressed", "true")
+
+
+def columns_by(page: Page, name: str, tap: bool = False) -> None:
+    """Pick what the board's columns are by, in the view control's Columns block."""
+    opener = page.locator(".view__header .view-sort")
+    opener.tap() if tap else opener.click()
+    block = page.locator('.pop:popover-open [aria-label="Columns"]')
+    expect(block).to_have_count(1)
+    button = block.get_by_role("button", name=name, exact=True)
+    with page.expect_response(
+        lambda r: r.url.endswith("/view") and r.request.method == "POST"
+    ) as got:
+        button.tap() if tap else button.click()
+    assert got.value.ok, got.value.status
+    settle(page)
+
+
+def shoot(browser: Browser, base: str, state: dict, errors: list, fair: str, shots: Path, name):
+    """The board as the person's view draws it, at both widths, light and dark."""
+    for scheme in ("light", "dark"):
+        for width, make in (("desk", desk), ("phone", phone)):
+            shot = fresh(make, browser, base, state, errors, color_scheme=scheme)
+            shot.goto(fair)
+            settle(shot)
+            shot.wait_for_timeout(300)
+            shot.screenshot(path=str(shots / f"{name}-{width}-{scheme}.png"))
+            shot.context.close()
 
 
 def opened(page: Page, action) -> str:
@@ -400,6 +426,45 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     settle(ada)
     expect(ada.locator(".list")).to_have_count(1)
     ok("back-to-list", "the switch draws the list again, kept on reload")
+
+    show_as(ada, "Board")
+    columns_by(ada, "Stage")
+    drawn = columns(ada)
+    assert [c["name"] for c in drawn] == [*(n for n, _ in STAGES), "No value"], drawn
+    paid = f"#board-field-{world.stage}-{world.options['Paid']}"
+    assert columns(ada)[3]["cards"] == [], "Paid holds a card: nothing is tested"
+    sent: list[str] = []
+    ada.on(
+        "request",
+        lambda r: (
+            sent.append(r.url)
+            if r.method == "POST" and re.search(r"/t/\d+/fields/\d+$", r.url)
+            else None
+        ),
+    )
+    staged = FAIR[0][1]
+    with ada.expect_response(lambda r: re.search(r"/t/\d+/fields/\d+$", r.url)) as got:
+        drag(ada, card(ada, staged).locator(".task-card__grip"), into(ada, f"{paid}-cards"))
+    assert got.value.status == 200, got.value.status
+    settle(ada)
+    assert len(sent) == 1, sent
+    assert columns(ada)[3]["cards"] == [staged], columns(ada)
+    ada.reload()
+    settle(ada)
+    assert columns(ada)[3]["cards"] == [staged], "a reload put the card back"
+    opened(ada, lambda: card(ada, staged).locator(".task-card__marks").click())
+    expect(ada.locator("#pane")).to_contain_text("Paid")
+    ok("drag-to-value", "a card dragged into the empty Paid column posts its value once, kept")
+
+    if shots is not None:
+        ada.goto(fair)
+        shoot(browser, base, ada_state, errors, fair, shots, "board-stage")
+    columns_by(ada, "Assignee")
+    assert len(columns(ada)) == 4, columns(ada)  # Ada, Kofi, Mara, and no one
+    expect(ada.locator("#board .task-card__grip")).to_have_count(0)
+    expect(ada.locator("#board [data-drop-path]")).to_have_count(0)
+    columns_by(ada, "Sections")
+    ok("by-assignee", "by assignee the board only shows: no grip, no drop")
     ada.context.close()
 
     page = fresh(phone, browser, base, ada_state, errors)
@@ -430,16 +495,7 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     page.context.close()
 
     if shots is not None:
-        for scheme in ("light", "dark"):
-            for width, make in (("desk", desk), ("phone", phone)):
-                shot = fresh(make, browser, base, ada_state, errors, color_scheme=scheme)
-                shot.goto(fair)
-                settle(shot)
-                if shot.locator("#board").count() == 0:
-                    show_as(shot, "Board", tap=width == "phone")
-                shot.wait_for_timeout(300)
-                shot.screenshot(path=str(shots / f"board-sections-{width}-{scheme}.png"))
-                shot.context.close()
+        shoot(browser, base, ada_state, errors, fair, shots, "board-sections")
     assert not errors, errors
     if shots is not None:
         ok("shots", f"in {shots}")

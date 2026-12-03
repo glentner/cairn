@@ -3,10 +3,10 @@ slug: board-view
 title: A board view of a project, beside the list
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/board-view
 base: main
-current_phase: P3
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -44,7 +44,7 @@ phases:
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && ! grep -nF ''taskId}/move'' src/cairn/web/static/js/cairn.js && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_redraw.py tests/test_editing.py tests/test_row_html.py tests/test_group_view.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P3
   name: Columns by the view's grouping, and drops that set a value
-  status: pending
+  status: done
   satisfies:
   - R2
   - R5
@@ -279,15 +279,15 @@ drop into another column sets the value through the route the pane uses. This is
 if the build day runs out before it, it moves whole to `issues/board-value-columns.md` (see the
 last item) and P1–P2 ship.
 
-- [ ] `src/cairn/db/grouping.py`: `split(rows, *, every=False)`; `every=True` seeds every live
+- [x] `src/cairn/db/grouping.py`: `split(rows, *, every=False)`; `every=True` seeds every live
       single-select option and the "No value" lane from the options `_option` already read;
       `Group.action` (`"project"` for none, `"task"` for a field, `None` for assignee and owning
       team). The API's call is unchanged.
-- [ ] `list_context`: `board_lanes = split(flat_rows, every=True)` on a grouped board.
-- [ ] A board by assignee or owning team (Q-R8, ruled (C)): its columns and cards draw
+- [x] `list_context`: `board_lanes = split(flat_rows, every=True)` on a grouped board.
+- [x] A board by assignee or owning team (Q-R8, ruled (C)): its columns and cards draw
       read-only, with no grip and no `data-drop-path`; `project_page` settles nothing new. Do not
       touch `src/cairn/db/editing.py` (the seed `issues/board-assign-drag.md` holds that work).
-- [ ] `board.html`: value columns from `board_lanes` (headers `lane_value.html` with counts), each
+- [x] `board.html`: value columns from `board_lanes` (headers `lane_value.html` with counts), each
       `data-no-reorder`; on a field board `data-drop-path` (`/fields/{fid}`) and
       `data-drop-values` (`{"value": id}`; for "No value" `{"value": ""}`, the key present with
       an empty value, never an empty body); no `data-drop-path`, so no drop, on a column whose
@@ -296,10 +296,10 @@ last item) and P1–P2 ship.
       and none by assignee or owning team; the
       card leaves out the board's own field. Under manual the column draws the list's order and
       offers no within-column drag (Q5).
-- [ ] `cairn.js`: a board column takes a drop only if it draws `data-drop-path` (`group.put`);
+- [x] `cairn.js`: a board column takes a drop only if it draws `data-drop-path` (`group.put`);
       `tests/test_group_folds.py:369`'s count of `put:` is updated to the new count, and its lane
       assertion still holds.
-- [ ] Tests: `tests/test_board_view.py` (grouped column order with "No value" last; Q6's empty
+- [x] Tests: `tests/test_board_view.py` (grouped column order with "No value" last; Q6's empty
       live options and an archived option only while it holds a card; people and teams only when
       present; a drop per field kind (single-select, person field, team field, and "No value"
       for each, read back from the database) sets the value and writes the same activity row as
@@ -311,18 +311,31 @@ last item) and P1–P2 ship.
       `tests/test_group_view.py:651` parametrized by layout (board ≤ list for every grouping,
       assignee and owning team included); `PAGES["board"]` grouped by Stage;
       golden `project-board-stage.tom`.
-- [ ] Browser `board.py`: group by Stage, drag a card into an **empty** option's column (watching
+- [x] Browser `board.py`: group by Stage, drag a card into an **empty** option's column (watching
       for the `/t/\d+/fields/\d+` post, its 200, and one POST per drop), reload, the card is there
       and its pane shows the value; group by Assignee: no card shows a grip; shots
       `board-stage-{desk,phone}-{light,dark}.png`.
-- [ ] Deferral ledger: walk every phase body above for "deferred", "follow-up", "known
+- [x] Deferral ledger: walk every phase body above for "deferred", "follow-up", "known
       limitation" and "seed", and confirm each has an `issues/` file and a `ROADMAP.md` entry:
       at least `issues/board-add.md` and `issues/board-assign-drag.md`, both filed with their
       `ROADMAP.md` entries at the plan sign-off — the gate checks all four. If this phase is cut, write
       `issues/board-value-columns.md` from the ISSUE template (this phase's checklist as its
       draft criteria) and its `ROADMAP.md` entry instead, and mark P3 blocked for the foreman.
-- [ ] Human check: the Stage board's screenshots read at a glance (many options, an empty "Done"
+- [x] Human check: the Stage board's screenshots read at a glance (many options, an empty "Done"
       column, "No value").
+- **Amendments (build, 2026-12-03):**
+  - Column ids replace the key's colon: `board-field-<id>-<value id|none>`, `board-team-…`,
+    `board-assignee-…`, so a CSS selector needs no escape.
+  - `_option` hands its live options to `splitter` as an attribute of the function it
+    returns (`live`); `_placer` returns them beside the row's placer. FIELD_LANES's
+    contract is otherwise unchanged, and the API's call is the same.
+  - On a field board every column draws `data-sortable-tasks` once any card's grip is drawn
+    for the viewer (one `can_edit(card, "task")` read per card until one says yes, all
+    settled with the rows), so a non-editor's own card can be dropped in any value's column.
+  - The deferral ledger: `issues/board-add.md` and `issues/board-assign-drag.md` exist with
+    their `ROADMAP.md` entries; no phase above names other deferred work.
+  - Human check: the Stage shots (`board-stage-*`) go to the foreman; Done in the Spring Fair is
+    named Paid there, the empty option.
 - **Verify:** the phase's `verify:`.
 - **Touches:** `src/cairn/db/grouping.py`, `src/cairn/web/routes/projects.py`,
   `src/cairn/web/templates/projects/board.html`, `src/cairn/web/static/js/cairn.js`, tests,

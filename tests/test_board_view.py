@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from cairn.db import activity, sections, tasks, views
+from cairn.db import activity, fields, sections, tasks, views
 from tests.test_editing import db, edit_controls, main_part, people  # noqa: F401
 from tests.test_group_view import board  # noqa: F401
 from tests.test_projects import HTMX, make_project, make_task, on_list, sign_in
@@ -387,8 +387,8 @@ class Drop:
     task's own `/t/{id}`), what it sends, and whether a drop keeps where it was let go."""
 
     sortable: bool
-    path: str
-    values: dict[str, str]
+    path: str | None
+    values: dict[str, str] | None
     reorders: bool
 
 
@@ -402,8 +402,8 @@ def drops(page: str, kind: str = "board__cards") -> dict[str, Drop]:
         }
         out[named["id"]] = Drop(
             sortable="data-sortable-tasks" in named,
-            path=named["data-drop-path"],
-            values=json.loads(named["data-drop-values"]),
+            path=named.get("data-drop-path"),
+            values=json.loads(named.get("data-drop-values", "null")),
             reorders="data-no-reorder" not in named,
         )
     return out
@@ -518,6 +518,228 @@ def test_the_list_draws_the_same_drop_targets(db, people, board, browser):
     assert targets[f"rows-{b.where['Venue']}"].values["section"] == str(b.where["Venue"])
     page = pick(browser, b.project, sort="title:asc")
     assert not any(t.sortable for t in drops(page, "rows").values())
+
+
+# Columns by the view's grouping ------------------------------------------------------------
+
+
+def held_by(db, task: int, field_id: int, kind: str) -> int | None:
+    """The id of the value a task holds in a field (an option, a person, a team), or None."""
+    value = fields.value(db.read, task, field_id)
+    held = value and {"option": value.option, "person": value.person, "team": value.team}[kind]
+    return held["id"] if held else None
+
+
+def value_oracle(db, b, field_id: int, kind: str, sort: str = "manual") -> list[tuple]:
+    """A board by a field's columns and cards from the database alone: the cards in the list's
+    order (the sections' manual order, then one stable sort), by the value each holds; for a
+    single select every live option in its order and an archived one only while held, else
+    each value held, by name; "No value" last, always."""
+    flat = [card for _, cards in oracle(db, b.project) for card in cards]
+    if sort != "manual":  # one stable sort of the whole list, from the manual order
+        marks = ",".join("?" * len(flat))
+        found = db.read.execute(
+            f"SELECT id, title, due_date, due_time FROM task WHERE id IN ({marks})", flat
+        )
+        row = {r["id"]: r for r in found}
+        key, desc = sort_key(sort), sort.endswith(":desc")
+        valued = sorted((c for c in flat if key(row[c]) is not None), key=lambda c: key(row[c]))
+        flat = (valued[::-1] if desc else valued) + [c for c in flat if key(row[c]) is None]
+    held = {card: held_by(db, card, field_id, kind) for card in flat}
+    if kind == "option":
+        known = [
+            o["id"]
+            for o in fields.options(db.read, field_id, archived=True)
+            if not o["archived_at"] or o["id"] in held.values()
+        ]
+    else:
+        table, name = ("user", "display_name") if kind == "person" else ("team", "name")
+        named = {r["id"]: r[name] for r in db.read.execute(f"SELECT id, {name} FROM {table}")}
+        known = sorted({v for v in held.values() if v}, key=lambda v: (named[v].casefold(), v))
+    return [
+        (f"board-field-{field_id}-{value or 'none'}", [c for c in flat if held[c] == value])
+        for value in [*known, None]
+    ]
+
+
+@pytest.mark.parametrize("sort", ["manual", "title:asc"])
+def test_a_board_by_a_select_has_a_column_per_option(db, people, board, browser, sort):
+    """By Stage: Draft, Review, the archived Retired while a card holds it, the empty Done,
+    then "No value", each counted, each card in the list's order; the cards leave Stage out.
+    Retired goes once nothing holds it; Done stays, empty, and so does "No value". Venue is
+    moved above Program, so the order within a column is the sections' order, not their
+    ids'."""
+    b = board
+    with db.write() as conn:
+        conn.execute("UPDATE section SET position = -1 WHERE id = ?", (b.where["Venue"],))
+    sign_in(browser, "bo")
+    page = pick(browser, b.project, layout="board", group=f"field:{b.stage}", sort=sort)
+    o = b.options
+    want = value_oracle(db, b, b.stage, "option", sort)
+    assert [col for col, _ in want] == [
+        f"board-field-{b.stage}-{o[n]}" for n in ("Draft", "Review", "Retired", "Done")
+    ] + [f"board-field-{b.stage}-none"]
+    assert drawn(page) == want
+    cols = columns_of(page)
+    assert [c.name for c in cols] == ["Draft", "Review", "Retired", "Done", "No value"]
+    assert [c.count for c in cols] == [len(c.cards) for c in cols]
+    labels = set(re.findall(r'<span class="task-card__label">([^<]+)</span>', page))
+    assert "Stage" not in labels and "Lead" in labels
+    with db.write() as conn:
+        fields.set_value(conn, b.ids["Old idea"], fields.get(conn, b.stage), str(o["Draft"]))
+    page = page_of(browser, b.project)
+    assert [c.name for c in columns_of(page)] == ["Draft", "Review", "Done", "No value"]
+    assert drawn(page) == value_oracle(db, b, b.stage, "option", sort)
+    with db.write() as conn:
+        for title in ("Print the schedule", "Find chairs"):
+            fields.set_value(conn, b.ids[title], fields.get(conn, b.stage), str(o["Done"]))
+    cols = columns_of(page_of(browser, b.project))
+    assert [(c.name, c.count) for c in cols][-1] == ("No value", 0)
+
+
+@pytest.mark.parametrize("field, kind, held", [("lead", "person", 3), ("squad", "team", 2)])
+def test_a_board_by_a_person_or_team_field_shows_the_values_held(
+    db, people, board, browser, field, kind, held
+):
+    """By a person or a team field the columns are the values cards hold, by name, then
+    "No value": nobody and no team is a column for nothing; Eve, disabled, while she holds
+    one."""
+    b = board
+    field_id = getattr(b, field)
+    sign_in(browser, "bo")
+    page = pick(browser, b.project, layout="board", group=f"field:{field_id}")
+    assert drawn(page) == value_oracle(db, b, field_id, kind)
+    assert len(columns_of(page)) == held + 1
+
+
+DROPS = [
+    ("stage", "option", "Done"),
+    ("stage", "option", None),
+    ("lead", "person", "cy"),
+    ("lead", "person", None),
+    ("squad", "team", "Crew"),
+    ("squad", "team", None),
+]
+
+
+@pytest.mark.parametrize("field, kind, to", DROPS)
+def test_a_drop_into_a_column_sets_its_value_as_the_pane_does(
+    db, people, board, browser, field, kind, to
+):
+    """A card dropped into another value's column posts the column's value to the route the
+    pane's edit posts to: the task holds it, the activity row is the one the pane's edit
+    writes on a twin, and the card keeps its section and place."""
+    b = board
+    field_id = getattr(b, field)
+    value = {"option": b.options, "person": b.who, "team": b.squads}[kind].get(to) if to else None
+    card = b.ids["Book the keynote" if not to and field != "lead" else "Write the call"]
+    with db.write() as conn:
+        twin = tasks.create(conn, title="Twin", created_by=b.who["bo"], project_id=b.project)
+        start = fields.value(conn, card, field_id)
+        if start is not None:
+            fld = fields.get(conn, field_id)
+            fields.set_value(conn, twin, fld, str(held_by(db, card, field_id, kind)))
+    home = dict(tasks.home(db.read, card, b.project))
+    sign_in(browser, "bo")
+    page = pick(browser, b.project, layout="board", group=f"field:{field_id}")
+    target = f"board-field-{field_id}-{value or 'none'}-cards"
+    if kind != "option" and target not in drops(page):
+        target = None  # a value nobody holds has no column: the pane alone sets it
+    if target:
+        column = drops(page)[target]
+        assert column == Drop(True, f"/fields/{field_id}", {"value": str(value or "")}, False)
+        got = drop(browser, b.project, card, column, None, None)
+    else:
+        got = browser.post(
+            f"/t/{card}/fields/{field_id}",
+            {"value": str(value)},
+            htmx=True,
+            headers=on_list(f"/p/{b.project}"),
+        )
+    assert got.status_code == 200, got.text
+    assert held_by(db, card, field_id, kind) == value
+    assert dict(tasks.home(db.read, card, b.project)) == home
+    assert drawn(main_part(got.text)) == value_oracle(db, b, field_id, kind)
+    pane = browser.post(
+        f"/t/{twin}/fields/{field_id}",
+        {"value": str(value or "")},
+        htmx=True,
+        headers=on_list(f"/p/{b.project}"),
+    )
+    assert pane.status_code == 200, pane.text
+
+    def logged(task: int) -> list[tuple]:
+        return [
+            (r["field"], r["before"], r["after"])
+            for r in db.read.execute(
+                "SELECT * FROM activity WHERE target_kind = 'task' AND target_id = ?"
+                " AND field = ? ORDER BY id",
+                (task, f"field:{field_id}"),
+            )
+        ]
+
+    assert logged(card) == logged(twin) and len(logged(card)) == 1
+
+
+def test_who_drags_on_a_board_by_a_field(db, people, board, browser):
+    """By Stage, Bo (an editor) has a grip on every card; Cy, who holds only the call, on it
+    alone, and every column takes her drop but the archived Retired; Di has none and nothing
+    drags. A drop Di forces is refused, naming the rule, and changes nothing."""
+    b = board
+    on_board(db, browser, b.project, "bo")
+    page = pick(browser, b.project, group=f"field:{b.stage}")
+    cards = [card for _, cards in drawn(page) for card in cards]
+    assert page.count('class="grip task-card__grip"') == len(cards)
+    sign_in(browser, "cy")
+    page = pick(browser, b.project, layout="board", group=f"field:{b.stage}")
+    grips = re.findall(
+        r'id="task-(\d+)"[^>]*>\s*<div class="task-card__head">\s*<span class="grip', page
+    )
+    assert [int(g) for g in grips] == [b.ids["Write the call"]]
+    targets = drops(page)
+    retired = f"board-field-{b.stage}-{b.options['Retired']}-cards"
+    assert all(t.sortable for t in targets.values())
+    assert targets[retired].path is None
+    assert all(t.path == f"/fields/{b.stage}" for c, t in targets.items() if c != retired)
+    sign_in(browser, "di")
+    page = pick(browser, b.project, layout="board", group=f"field:{b.stage}")
+    assert "task-card__grip" not in page and "data-sortable" not in page
+    before = list(db.read.iterdump())
+    got = browser.post(
+        f"/t/{b.ids['Book the keynote']}/fields/{b.stage}",
+        {"value": str(b.options["Done"])},
+        htmx=True,
+        headers=on_list(f"/p/{b.project}"),
+    )
+    assert got.status_code == 403
+    assert got.text.startswith("Only the assignee, the owning team and the project's editors")
+    assert list(db.read.iterdump()) == before
+
+
+@pytest.mark.parametrize("by", ["assignee", "team"])
+def test_a_board_by_assignee_or_team_only_shows(db, people, board, browser, by):
+    """By assignee or owning team, even for an editor: the columns are the values held, then
+    "No value", and no card drags or drops."""
+    b = board
+    sign_in(browser, "bo")
+    page = pick(browser, b.project, layout="board", group=by)
+    cols = columns_of(page)
+    assert cols and cols[-1].name == "No value"
+    assert [c.id for c in cols][-1] == f"board-{by}-none"
+    assert "task-card__grip" not in page and "data-sortable" not in page
+    assert "data-drop-path" not in page
+    assert sum(c.count for c in cols) == len(oracle(db, b.project)[0][1]) + 6
+
+
+def test_a_grouping_the_board_cant_use_falls_back_to_sections(db, people, board, browser):
+    """A board by Stage, once Stage is no longer one of the project's columns, draws its
+    sections again, as the list stops grouping."""
+    b = board
+    sign_in(browser, "bo")
+    pick(browser, b.project, layout="board", group=f"field:{b.stage}")
+    with db.write() as conn:
+        fields.remove_column(conn, b.project, b.stage)
+    assert drawn(page_of(browser, b.project)) == oracle(db, b.project)
 
 
 # What it costs ------------------------------------------------------------------------------

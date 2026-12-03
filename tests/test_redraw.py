@@ -356,6 +356,16 @@ SETUPS = {
         pane="parent",
         view={"layout": "board", "sort": "title:asc"},
     ),
+    # By Stage: a column per option and "No value", a drop setting the value; then sorted.
+    "board-grouped": Setup(
+        conference, row="badges", pane="stray", view={"layout": "board", "group": "stage"}
+    ),
+    "board-grouped-sorted": Setup(
+        conference,
+        row="stray",
+        pane="parent",
+        view={"layout": "board", "group": "stage", "sort": "title:asc"},
+    ),
     "mine": Setup(lambda w: "/", row="child_b", pane="lonely"),
     "mine-completed": Setup(lambda w: "/?completed=1", row="child_b"),
     "team": Setup(lambda w: f"/teams/{w.teams['stewards']}", row="lonely", pane="stray"),
@@ -616,7 +626,8 @@ def add_tasks(walk: Walk, w: SimpleNamespace, pane: int | None) -> None:
         dropped_on(walk, "move where the list drags", moved, rows, rest[-1])
     view = Tree(page.load()[1]).root
     lists = [n for n in view.walk() if "data-sortable-tasks" in n.attrs]
-    there = next((n for n in lists[1:] if classed("board__cards")(n)), None)
+    there = next((n for n in lists[1:] if "data-drop-path" in n.attrs), None)
+    there = there if there is not None and classed("board__cards")(there) else None
     if there is not None and items(lists[0]):
         dropped_on(walk, "drop in another column", items(lists[0])[0], there, None)
 

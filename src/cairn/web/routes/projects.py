@@ -141,7 +141,8 @@ def list_context(
     The person's view is read once, for the sort, the grouping, the column widths, List or
     Board (`board`), the folds and the open rows (`cairn.db.widths`: each column's, the
     person's over the project's). The board draws these same rows as cards, and no subtask,
-    so it opens none.
+    so it opens none; grouped, its columns are the whole list split once, with every value a
+    task may be moved to (`board_lanes`, `every`), in place of each section's lanes.
     Subtasks under open rows come from one walk, whatever the depth; they are ordered in one
     call (in id order first) and grouped by parent, so each parent's keep the sort among
     themselves, and they never form or join a lane. `branches` is each top-level row's steps
@@ -192,6 +193,7 @@ def list_context(
         "branches": {row["id"]: branch_steps(row, kids, opened) for row in rows},
         "subtask_ids": [r["id"] for r in subs],
         "flat_rows": rows,
+        "board_lanes": splitter(rows, every=True) if board and splitter else None,
         "completed": completed,
         "is_empty": not rows and not parts,
         "board": board,
