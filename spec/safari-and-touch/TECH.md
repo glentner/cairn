@@ -3,7 +3,7 @@ slug: safari-and-touch
 title: Run the smoke in WebKit, and check touch and the iPhone install
 kind: test
 appetite: small
-status: in_progress
+status: blocked
 branch: test/safari-and-touch
 base: main
 current_phase: R1
@@ -40,7 +40,7 @@ phases:
   verify: sh spec/safari-and-touch/verify/gate.sh p2
 - id: R1
   name: 'Remediation: Linux WebKit''s own console line, and a smoke CI can run past a failure'
-  status: in_progress
+  status: blocked
   satisfies:
   - R1
   - R2
@@ -50,11 +50,12 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 4
   verify: sh spec/safari-and-touch/verify/gate.sh p2
 review:
   last_reviewed_commit: ''
   verdict: none
-  blocked_reason: ''
+  blocked_reason: 'Linux WebKit: a tap on the drawer''s scrim fires no click (no listener of its own); likely the same on iOS Safari, a product fault for the foreman'
   cycle: 0
 ---
 
@@ -170,18 +171,28 @@ logs `Viewport argument key "interactive-widget" not recognized and ignored.` as
 on every page, which the macOS build doesn't. The tag stays (Chromium and iOS use it; Safari
 ignores it), and steps 2–23 went unseen behind it.
 
-- [ ] `engine.DIFFER` names the platforms each difference holds on (`Differs.where`; every one
+- [x] `engine.DIFFER` names the platforms each difference holds on (`Differs.where`; every one
   when unset), and holds a console line an engine logs on its own whole (`Differs.logs`, with
   `why`); `engine.logged` lets exactly that text pass, on exactly those platforms; `unexpected`
   and `known` read the platform's list, so a Linux-only line that stops appearing fails the run,
   and a mark that doesn't hold on a platform is checked there as written.
-- [ ] `step10.heard` asks `engine.logged` first; no broader console allowance.
-- [ ] `smoke --keep-going` (CI's WebKit job passes it): a failure skips only the steps that build
+- [x] `step10.heard` asks `engine.logged` first; no broader console allowance.
+- [x] `smoke --keep-going` (CI's WebKit job passes it): a failure skips only the steps that build
   on it (`CHAIN`: 1–9, 11–13), so one run shows every failing step. The local default is unchanged.
 - [ ] Each further Linux-only difference CI shows, the same way: named in `DIFFER` with why; a
   product fault is reported, not declared. At most four CI rounds.
 - [ ] R8 on the green run: the WebKit job's time, the run's wall time, against 15 minutes; shard
   past 12.
+- [x] Each door waits for its autofocus before typing (round 1: Linux's WebKit focused the name
+  field late, and the second password went into it).
+- **Blocked after four CI rounds (2026-12-03):** step 10's drawer doesn't close when the scrim is
+  tapped in Linux's WebKit. A tap fires `click` only on an element with a click listener of its
+  own (round 4's probe: a div the document listens for gets no `mousedown` or `click`, with or
+  without `cursor: pointer`; one with its own listener gets both), and the scrim is closed through
+  the document's listener. iOS Safari has the same rule for an element with no listener of its
+  own, so this is likely a product fault on a real iPhone, not an engine gap: reported to the
+  foreman, not declared. `tests/browser/frames.py` and its CI step are the diagnosis, to remove
+  before landing.
 - **Verify:** `sh spec/safari-and-touch/verify/gate.sh p2`, then pull request #40's checks green.
 - **Touches:** `tests/browser/{engine,step10,smoke}.py`, `.github/workflows/ci.yml`.
 
