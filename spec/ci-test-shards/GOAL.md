@@ -101,8 +101,7 @@ N is the number of shards (Q2). "The collection" is the set of node ids `uv run 
 
 ## Clarifications
 
-- **Q1:** What weighs a file when the shards are balanced? `[NEEDS CLARIFICATION: the file
-  weight]`
+- **Q1:** What weighs a file when the shards are balanced?
   - **(a) A checked-in record of each file's measured seconds; a file the record doesn't name
     weighs the mean of those it does. Recommended.** Balances to within 0.1 s at N = 4 on
     today's suite (66.1 s heaviest against 66.0 s lightest). One small JSON file, rewritten by a
@@ -112,7 +111,7 @@ N is the number of shards (Q2). "The collection" is the set of node ids `uv run 
     at N = 4 the heaviest shard holds 91.0 s against 51.8 s for the lightest (38 % over the
     even 66 s), because the costly files are not the long ones.
   - (c) A hash of the file's path, modulo N. No record, no weighing, and no balance either.
-- **Q2:** How many shards? `[NEEDS CLARIFICATION: N]` The arithmetic, from the shaping
+- **Q2:** How many shards? The arithmetic, from the shaping
   measurement (local per-file seconds, split by Q1 (a)), the runner ratio at its worst observed
   2.4, and about 25 s per job outside the tests (set-up, `uv sync`, collection):
 
@@ -130,7 +129,7 @@ N is the number of shards (Q2). "The collection" is the set of node ids `uv run 
     views' tests still to come.
   - (c) N = 5. More room, and one more runner per run for every PR the foreman has open at
     once.
-- **Q3:** Where does the partition check run? `[NEEDS CLARIFICATION: the check's place]`
+- **Q3:** Where does the partition check run?
   - **(a) A step in the new lint job, `uv run python -m tests.shards`, and in the release
     recipe's gate beside `uv run pytest`, since that gate mirrors CI. Recommended.** It reads N
     from the workflow's matrix and collects N + 1 times (about 1.6 s each here); the lint job is
@@ -140,6 +139,24 @@ N is the number of shards (Q2). "The collection" is the set of node ids `uv run 
   - (c) A join job after the shards that compares the node ids each shard actually ran
     (uploaded as artifacts). It proves what ran rather than what was collected, at the cost of
     another job and the artifact plumbing.
+
+- **Rulings, 2026-12-03** (foreman, in the brief that opened the cycle, whose constraints stand
+  in for the rulings):
+  - **Q1 → (a).** "If balance needs durations, keep a checked-in durations file with a rule for
+    files missing from it." Balance needs them: by test count the heaviest of four shards is 38 %
+    over even. A file the record doesn't name goes to a shard by rule, never into a gap.
+    (resolved 2026-12-03)
+  - **Q2 → (a), N = 4.** The brief has N picked from measured per-file durations, each shard
+    comfortably under 5 minutes on today's suite with room to grow, the arithmetic shown: the
+    table above. (resolved 2026-12-03)
+  - **Q3 → (a).** The brief asks for "a check, run in CI too", that the shards' collected node
+    ids partition the full collection, and leaves its place to the plan; the lint job, with the
+    release gate mirroring it, is the shaper's recommendation taken under that. (resolved
+    2026-12-03)
+  - **Also from the brief:** lint (ruff check and format) is its own job; no new dependency;
+    `pytest-xdist` is ruled out (Non-goals); each shard keeps `timeout-minutes: 10`; the
+    `ci.yml` edit stays inside the `check` job, for PR #40; the expected wall time of the whole
+    run is reported against 15 minutes. (resolved 2026-12-03)
 
 ## Related materials
 
