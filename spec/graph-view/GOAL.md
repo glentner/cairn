@@ -87,8 +87,9 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
 - **R3** — The graph SHALL draw as nodes exactly the tasks Q10 settles, each once, in its lane at
   its due date or in the tray. A node SHALL show what Q5 settles, a milestone SHALL draw as Q3
   settles, and a completed task as Q9 settles. Each node SHALL have an accessible name that
-  gives its title, its due date or "no due date", and whether it is done. WHEN a person activates a node (a click,
-  or Enter on it), Cairn SHALL open its task in the pane, as activating a row's title does.
+  gives its title, its due date or "no due date", and whether it is done. WHEN a person
+  activates a node (a click, or Enter on it), Cairn SHALL open its task in the pane, as
+  activating a row's title does.
 - **R4** — Each dependency the viewer can see between two tasks drawn on the graph SHALL be one
   arrow, from the blocker to the task that waits on it, under `task-dependencies` R4 (both tasks
   visible to the viewer, neither in the trash). A dependency with one end not drawn SHALL have
