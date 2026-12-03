@@ -402,10 +402,13 @@ document.addEventListener("htmx:beforeOnLoad", (event) => {
 // never undoes what the person holds and hasn't sent: a field, box or choice changed from what
 // was drawn (`held`, the page's value kept until one drawn agrees with it), a column's width
 // the page set (`keepWidths`), a section opened or closed (`<details>`), an open menu where it
-// was placed, and an open picker (its choices load again, as opening it does, so a multi
-// select's stays open). A form the page now draws as something else (the notes editor, read
-// back as notes) stays while it holds something, and is not drawn twice. A menu drawn with the
-// page (the view's, a column's) closes on its choice, as a single select's picker does, and is
+// was placed, and what a control in use loads for itself (`inUse`: an open picker's choices, a
+// typed search's): that stays as shown, and once the change's answer is handled the control
+// asks again for what it holds then, as opening or typing does. So a multi select's picker
+// stays open, and a search whose pick has cleared it asks for nothing; the newest ask is the
+// one that shows. A form the page now draws as something else (the notes editor, read back as
+// notes) stays while it holds something, and is not drawn twice. A menu drawn with the page
+// (the view's, a column's) closes on its choice, as a single select's picker does, and is
 // redrawn like the rest.
 const held = (node) => {
   if (!node?.matches?.("input, textarea, select")) return false;
@@ -416,14 +419,18 @@ const held = (node) => {
 const holds = (node) => node?.matches?.("form") && [...node.elements].some(held);
 const agrees = (old, drawn) =>
   (["checkbox", "radio"].includes(old.type) ? old.checked === drawn.checked : old.value === drawn.value);
+const inUse = (node) => node.matches(":popover-open") || held(node);
+const loadsInto = (node) => {
+  const target = node.getAttribute("hx-target");
+  return target && target !== "this" ? document.querySelector(target) : node;
+};
+const askAgain = (node) => node.isConnected && htmx.ajax("GET", node.getAttribute("hx-get"), { source: node });
+let asking = new Map();  // while a redraw merges: what each control in use loads into → the control
 
 Idiomorph.defaults.callbacks.beforeAttributeUpdated = (name, node) =>
   !((name === "open" && node.matches("details")) || (name === "style" && node.matches(":popover-open")));
 Idiomorph.defaults.callbacks.beforeNodeMorphed = (old, drawn) => {
-  if (old.matches?.(".pop[hx-get]:popover-open")) {
-    htmx.ajax("GET", old.getAttribute("hx-get"), { source: old, target: old, swap: "innerHTML" });
-    return false;
-  }
+  if (asking.has(old)) return false;
   if (old.matches?.(".list:not(.list--mine)")) keepWidths(drawn);
   return !held(old) || agrees(old, drawn);
 };
@@ -465,8 +472,12 @@ function put(redraw, dropped = false) {
     return;
   }
   keep();
+  const using = [...document.getElementById(redraw.target).querySelectorAll("[hx-get]")].filter(inUse);
+  asking = new Map(using.map((node) => [loadsInto(node), node]));
   const how = { swapStyle: "morph:innerHTML", transition: false, settleDelay: htmx.config.defaultSettleDelay };
   htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body });
+  asking = new Map();
+  queueMicrotask(() => using.forEach(askAgain));  // after the answer's own handlers (a pick's clear)
 }
 
 const redrawn = (xhr) => xhr.status === 200 && xhr.getResponseHeader("Cairn-Pane") !== null;

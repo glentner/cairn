@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: fix/held-search-choices
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: A control in use keeps what it shows and asks again
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -82,20 +82,26 @@ code+state commit.
 again and never blank; a pick still clears both; an open picker keeps working, now by the same
 rule.
 
-- [ ] Apply `research/red-tests-p1.patch` (`tests/browser/redraw.py`: the Picnic seed with its
+- [x] Apply `research/red-tests-p1.patch` (`tests/browser/redraw.py`: the Picnic seed with its
       Gear multi select, `quiet`, `held_search` at both widths, `picker_kept` on the desk). Run
       step 19 on the base and show `desk-search` red for "the choices (… then []), blank for a
       moment, not asked for again" (the plan's run: `.local/held-search-choices/red-base.log`).
-- [ ] `cairn.js`, per PLAN § 2: `inUse`, `loadsInto`, `askAgain`, `asking`; `put` collects the
+- [x] `cairn.js`, per PLAN § 2: `inUse`, `loadsInto`, `askAgain`, `asking`; `put` collects the
       controls in use, merges, empties `asking`, and asks again in a microtask;
       `beforeNodeMorphed` returns `false` for a node in `asking`, and the
       `.pop[hx-get]:popover-open` clause is deleted. The comment above `held` says the rule in
       a sentence or two. `research/prototype.patch` is the plan's working copy of both.
-- [ ] `docs/architecture.md`: the merge paragraph names an open picker's or a typed search's
+- [x] `docs/architecture.md`: the merge paragraph names an open picker's or a typed search's
       choices, kept and asked for again once the answer is handled.
-- [ ] Mutants against step 19 alone (the plan's sweep, `.local/held-search-choices/mutants.log`,
+- [x] Mutants against step 19 alone (the plan's sweep, `.local/held-search-choices/mutants.log`,
       re-run on the built tree): `sync-ask`, `ask-only-in-use`, `no-skip`, `no-ask`,
       `picker-out`, `search-out` each red; record the red line of each.
+- **Build (2026-12-03):** red on the base as stated (`.local/held-search-choices/build/p1-red-on-base.log`);
+      the source is the plan's prototype, unchanged. Mutants on the built tree, all red
+      (`build/mutants-p1.out`): `sync-ask` and `ask-only-in-use` on the pick check (the old
+      choices under the cleared field), `no-skip` on "blank for a moment", `no-ask` on "not
+      asked for again", `picker-out` on "blank for a moment, its choices (3 then 0), the choice
+      taken", `search-out` on all three of the search's. Gate log: `build/p1-gate.log`.
 - **Verify:** the frontmatter `verify:` (ruff, step 19 on port 9082, the spec-id scan).
 - **Touches:** `src/cairn/web/static/js/cairn.js`, `docs/architecture.md`,
   `tests/browser/redraw.py`.
