@@ -3,7 +3,7 @@ slug: pane-rights-before-render
 title: Settle the pane's editing rights before rendering
 kind: refactor
 appetite: small
-status: in_review
+status: done
 branch: refactor/pane-rights-before-render
 base: main
 current_phase: done
