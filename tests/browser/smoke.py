@@ -7,6 +7,7 @@ by touch as step 23, in order, in a real headless browser: Chromium, or WebKit (
     uv run python -m tests.browser.smoke                  # PASS or FAIL per step
     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
     uv run python -m tests.browser.smoke --engine webkit  # in WebKit (or CAIRN_SMOKE_ENGINE=webkit)
+    uv run python -m tests.browser.smoke --keep-going     # a failure skips only what needs it
 
 It starts from nothing: a fresh data directory, `cairn init`, and the first admin through a
 door made by the real `cairn invite --admin`. From there everything a person does happens in
@@ -35,9 +36,12 @@ door's tries left, that removing someone from a team changed no task, a backup's
 `quick_check`, the blobs a backup names).
 
 Each step prints one PASS or FAIL line with its reason; the first failure skips the rest
-(they build on each other) and the exit status is non-zero. A step fails too on any console
-error or uncaught error in any of its pages, but the refusals it causes on purpose
-(`step10.watch`, `step10.expect_refusal`), and on a `#main` left without its `#view`.
+(they build on each other) and the exit status is non-zero. With `--keep-going`, as CI's WebKit
+job runs it, a failure skips only the steps that build on it (1 to 9 and 11 to 13 build on each
+other; 10 and 14 to 23 stand on their own data), so one run shows every step that fails. A
+step fails too on any console error or uncaught error in any of its pages, but the refusals it
+causes on purpose (`step10.watch`, `step10.expect_refusal`) and the lines an engine logs on its
+own (`engine.DIFFER`), and on a `#main` left without its `#view`.
 
 `tests/browser/engine.py` chooses the engine, for every step. The run's first line names it and
 its version; a check that only one engine can make says on its step's PASS line that the other
@@ -94,6 +98,8 @@ DEPENDENCIES_PORT = 8800
 MILESTONES_PORT = 8801
 WIDTHS_PORT = 8802
 TOUCH_PORT = 8803
+# The steps that build on each other's data, in order; the rest stand on their own.
+CHAIN = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13})
 DESK = {"width": 1440, "height": 960}
 
 ADMIN = {"email": "mara@example.org", "username": "mara", "name": "Mara Quill"}
@@ -1711,6 +1717,11 @@ def main() -> int:
         default=None,
         help="the browser engine (default: $CAIRN_SMOKE_ENGINE, else chromium)",
     )
+    parser.add_argument(
+        "--keep-going",
+        action="store_true",
+        help="after a failure, run every step that doesn't build on it",
+    )
     args = parser.parse_args()
     if args.engine:
         engine.use(args.engine)
@@ -1724,6 +1735,7 @@ def main() -> int:
         }
     )
     failed = False
+    broke: set[int] = set()  # the steps a failure leaves without what they build on
     with tempfile.TemporaryDirectory(prefix="cairn-smoke-") as scratch_dir:
         scratch = Path(scratch_dir)
         data = scratch / "data"
@@ -1771,7 +1783,7 @@ def main() -> int:
                 init_and_invite()
                 with step10.serve(data, MAIN):
                     for number, run in steps:
-                        if failed:
+                        if failed and not (args.keep_going and number not in broke):
                             print(f"SKIP {number:>2}  (an earlier step failed)")
                             continue
                         began = time.monotonic()
@@ -1782,6 +1794,8 @@ def main() -> int:
                                 raise StepFailed(f"the console logged {logged}")
                         except Exception as error:
                             failed = True
+                            if number in CHAIN:
+                                broke.update(CHAIN)
                             message = " ".join(str(error).split())[:400]
                             print(
                                 f"FAIL {number:>2}  {type(error).__name__}: {message}{where(error)}"

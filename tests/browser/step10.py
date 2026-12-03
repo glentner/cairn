@@ -232,7 +232,10 @@ def watch(browser: Browser) -> None:
 
 
 def heard(text: str, page: Page | None, source: str = "") -> None:
-    """A console error, matched against the refusals as `<text> @ <the URL it names>`."""
+    """A console error, matched against the refusals as `<text> @ <the URL it names>`, unless
+    the engine logs it on its own (`engine.logged`)."""
+    if engine.logged(text):
+        return
     said = f"{text} @ {source}" if source else text
     if not any(pattern.search(said) for pattern in REFUSALS):
         at = page.url if page else "?"

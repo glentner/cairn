@@ -3,10 +3,10 @@ slug: safari-and-touch
 title: Run the smoke in WebKit, and check touch and the iPhone install
 kind: test
 appetite: small
-status: in_review
+status: in_progress
 branch: test/safari-and-touch
 base: main
-current_phase: P2
+current_phase: R1
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -37,6 +37,19 @@ phases:
   parallel: false
   hammerable: false
   hill: downhill
+  verify: sh spec/safari-and-touch/verify/gate.sh p2
+- id: R1
+  name: 'Remediation: Linux WebKit''s own console line, and a smoke CI can run past a failure'
+  status: in_progress
+  satisfies:
+  - R1
+  - R2
+  - R8
+  depends_on:
+  - P2
+  parallel: false
+  hammerable: false
+  hill: uphill
   verify: sh spec/safari-and-touch/verify/gate.sh p2
 review:
   last_reviewed_commit: ''
@@ -148,6 +161,29 @@ name both engines.
   doc, the link, AGENTS.md; the smoke in both engines).
 - **Touches:** `.github/workflows/ci.yml`, `docs/iphone.md` (new), `docs/deploy.md`, `AGENTS.md`,
   `docs/architecture.md`.
+
+## Phase R1 — Remediation: Linux WebKit's own console line, and a smoke CI can run past a failure
+**Satisfies:** R1, R2, R8 · **Depends on:** P2
+
+Pull request #40's first run (2026-12-03) failed CI's WebKit job at step 1: Linux's WebKit (WPE)
+logs `Viewport argument key "interactive-widget" not recognized and ignored.` as a console error
+on every page, which the macOS build doesn't. The tag stays (Chromium and iOS use it; Safari
+ignores it), and steps 2–23 went unseen behind it.
+
+- [ ] `engine.DIFFER` names the platforms each difference holds on (`Differs.where`; every one
+  when unset), and holds a console line an engine logs on its own whole (`Differs.logs`, with
+  `why`); `engine.logged` lets exactly that text pass, on exactly those platforms; `unexpected`
+  and `known` read the platform's list, so a Linux-only line that stops appearing fails the run,
+  and a mark that doesn't hold on a platform is checked there as written.
+- [ ] `step10.heard` asks `engine.logged` first; no broader console allowance.
+- [ ] `smoke --keep-going` (CI's WebKit job passes it): a failure skips only the steps that build
+  on it (`CHAIN`: 1–9, 11–13), so one run shows every failing step. The local default is unchanged.
+- [ ] Each further Linux-only difference CI shows, the same way: named in `DIFFER` with why; a
+  product fault is reported, not declared. At most four CI rounds.
+- [ ] R8 on the green run: the WebKit job's time, the run's wall time, against 15 minutes; shard
+  past 12.
+- **Verify:** `sh spec/safari-and-touch/verify/gate.sh p2`, then pull request #40's checks green.
+- **Touches:** `tests/browser/{engine,step10,smoke}.py`, `.github/workflows/ci.yml`.
 
 ---
 
