@@ -472,10 +472,15 @@ def runs_down(graph: timeline.Graph):
                 yield px, min(py, qy), max(py, qy), arrow
 
 
+RULE_CLEAR = 6  # the contract: no run down within 6 px of a rule where it is drawn
+RULED_SEEDS = range(250)
+
+
 def test_no_run_down_comes_within_six_pixels_of_a_milestones_rule():
     """A milestone's rule is an occupied column: no wire runs down within six pixels of it
-    where it is drawn (it breaks at the rows of the tasks due its day, whose glyphs sit on it)."""
-    plans = [project(), dense(), bench(), *(random_plan(seed) for seed in SEEDS)]
+    where it is drawn (it breaks at the rows of the tasks due its day, and along the runs out
+    of their glyphs, which sit on it)."""
+    plans = [project(), dense(), bench(), *(random_plan(seed) for seed in RULED_SEEDS)]
     for lanes, items, edges in plans:
         graph = layout(lanes, items, edges, TODAY)
         assert graph.rules
@@ -484,9 +489,68 @@ def test_no_run_down_comes_within_six_pixels_of_a_milestones_rule():
             near = [
                 (rx, a, b)
                 for rx, a, b in drawn
-                if abs(x - rx) < timeline.RULE_CLEAR and top < b and a < bottom
+                if abs(x - rx) < RULE_CLEAR and top < b and a < bottom
             ]
             assert not near, (arrow.blocker, arrow.task, x, near)
+
+
+def test_a_rule_runs_down_every_lane():
+    """A milestone's rule runs from the axis down through every lane, broken only where the
+    arrows of the tasks due its day leave and enter: each lane shows some of it, unless a run
+    out of one of those glyphs takes its place there."""
+    plans = [project(), dense(), *(random_plan(seed) for seed in SEEDS)]
+    for lanes, items, edges in plans:
+        graph = layout(lanes, items, edges, TODAY)
+        box = {b.id: b for b in graph.boxes}
+        for rule in graph.rules:
+            leaving = [
+                (top, bottom)
+                for x, top, bottom, arrow in runs_down(graph)
+                if box[arrow.blocker].due is not None
+                and abs(box[arrow.blocker].cx - rule.x) < RULE_CLEAR
+                and abs(x - rule.x) < RULE_CLEAR
+            ]
+            for band in graph.bands:
+                lo, hi = band.y, band.y + band.h
+                shown = any(a < hi and lo < b for a, b in rule.spans)
+                taken = any(a <= lo and hi <= b for a, b in leaving)
+                assert shown or taken, (rule.label, band.name, rule.spans)
+
+
+def gated(far: int, before: int, title: str):
+    """A milestone due the day before a task that waits on a task in the lane above, and a task
+    before it in its row; `far` sets the scale (the further, the fewer pixels a day)."""
+    lanes = [Lane("s-1", "Top"), Lane("s-2", "Work")]
+    items = [
+        Item(1, "s-1", day(10), None, "Gate", milestone=True),
+        Item(2, "s-1", day(0), None, "Feeds"),
+        Item(3, "s-2", day(before), None, title),
+        Item(4, "s-2", day(11), None, "Waits"),
+        Item(5, "s-2", day(far), None, "Far"),
+    ]
+    graph = layout(lanes, items, [(2, 4)], TODAY)
+    task = next(b for b in graph.boxes if b.id == 4)
+    hook = list(runs_down(graph))[-1]
+    rule = graph.rules[0]
+    shown = any(a < task.y + timeline.ROW_H and task.y < b for a, b in rule.spans)
+    return hook[0] - rule.x, shown, task.x - hook[0]
+
+
+def test_a_hook_into_a_task_turns_six_pixels_off_a_rule_and_the_rule_stays_drawn():
+    """A run down into a task that would come near a milestone's rule turns left of the rule if
+    the row leaves room, else right of it if there's room to turn into the glyph; either way at
+    least six pixels off, the rule drawn on past the task's row."""
+    off, shown, _ = gated(65, 0, "xx")  # the row is clear left of the rule
+    assert off <= -RULE_CLEAR and shown, (off, shown)
+    off, shown, room = gated(55, 1, "x" * 18)  # a task in the way: right of the rule
+    assert off >= RULE_CLEAR and shown and room >= 4, (off, shown, room)
+
+
+def test_a_hook_with_no_room_either_side_of_a_rule_breaks_the_rule_there():
+    """Where no column between the task before and the glyph keeps six pixels off the rule, the
+    rule breaks across the task's row for the run, never drawn within six pixels of it."""
+    off, shown, _ = gated(65, 1, "x" * 14)
+    assert abs(off) < RULE_CLEAR and not shown, (off, shown)
 
 
 def stranger_runs(graph: timeline.Graph) -> tuple[int, int]:
@@ -516,34 +580,59 @@ def test_arrows_with_no_task_in_common_share_no_run(name):
     assert stranger_runs(layout(*PLANS[name](), TODAY)) == (0, 0)
 
 
-def hooks(graph: timeline.Graph) -> dict[tuple[int, bool], set[float]]:
-    """For each task and side (above or not), the heights of the runs across its arrows take
-    just before turning into its row, late loops left out."""
+def hooks(graph: timeline.Graph) -> dict[tuple[int, bool], set[tuple[float, float]]]:
+    """For each task and side (above or not), the height of the run across each of its arrows
+    takes just before turning into its row, and the column of its last run down: (y, x). Late
+    loops left out."""
     box = {b.id: b for b in graph.boxes}
-    out: dict[tuple[int, bool], set[float]] = {}
+    out: dict[tuple[int, bool], set[tuple[float, float]]] = {}
     for arrow in graph.arrows:
         cy = box[arrow.task].cy
+        points = polyline(arrow.d)
         flat = [
             p[1]
-            for p, q in itertools.pairwise(polyline(arrow.d))
+            for p, q in itertools.pairwise(points)
             if abs(p[1] - q[1]) < 0.01 and abs(p[0] - q[0]) > 1
+        ]
+        down = [
+            p[0]
+            for p, q in itertools.pairwise(points)
+            if abs(p[0] - q[0]) < 0.01 and abs(p[1] - q[1]) > 1
         ]
         if arrow.late or len(flat) < 2 or flat[-1] != cy or abs(flat[-2] - cy) > timeline.PITCH:
             continue
-        out.setdefault((arrow.task, flat[-2] < cy), set()).add(round(flat[-2], 1))
+        side = (arrow.task, flat[-2] < cy)
+        out.setdefault(side, set()).add((round(flat[-2], 1), round(down[-1], 1)))
     return out
 
 
 def test_arrows_into_one_task_meet_in_one_harness():
     """The arrows that hook into a task from one side run along one line in the channel beside
-    its row before they turn: one harness, not a run each."""
+    its row, and turn down (or up) into it along one column: one harness, not a comb."""
     plans = [project(), dense(), bench(), *(random_plan(seed) for seed in SEEDS)]
     shared = 0
     for lanes, items, edges in plans:
-        for side, ys in hooks(layout(lanes, items, edges, TODAY)).items():
-            assert len(ys) == 1, (side, ys)
+        for side, runs in hooks(layout(lanes, items, edges, TODAY)).items():
+            assert len(runs) == 1, (side, runs)
             shared += 1
     assert shared
+
+
+def test_arrows_out_of_one_task_down_one_column_leave_in_one_harness():
+    """Two arrows from one task that both run down the column past the node in their way, to
+    two tasks along one row, share that run: the blocker's harness, not a comb."""
+    lanes = [Lane("s-1", "Top"), Lane("s-2", "Mid"), Lane("s-3", "Bottom")]
+    items = [
+        Item(1, "s-1", day(0), None, "Leaves"),
+        Item(2, "s-2", day(0), None, "A long title in the way of the drop"),
+        Item(3, "s-3", day(1), None, "Long enough to sit before both"),
+        Item(4, "s-3", day(12), None, "One"),
+        Item(5, "s-3", day(16), None, "Two"),
+    ]
+    graph = layout(lanes, items, [(1, 4), (1, 5)], TODAY)
+    columns = [[x for x, *_ in runs_down(replace(graph, arrows=(a,)))] for a in graph.arrows]
+    assert all(len(c) == 3 for c in columns), columns  # out of the glyph, down, into the task
+    assert columns[0][1] == columns[1][1], columns
 
 
 def test_runs_down_keep_clear_of_the_lane_names():
@@ -563,7 +652,7 @@ def test_runs_down_keep_clear_of_the_lane_names():
     for lanes, items, edges in plans:
         graph = layout(lanes, items, edges, TODAY)
         for band in graph.bands:
-            clear = timeline.NAME_X + band.name_w + timeline.CLEAR
+            clear = 32 + band.name_w + 8  # the name starts by 32 px; its ground ends 8 past it
             for x, top, bottom, arrow in runs_down(graph):
                 if top < band.y + timeline.HEADER_H and band.y < bottom:
                     assert x >= clear, (band.name, arrow.blocker, arrow.task, x, clear)

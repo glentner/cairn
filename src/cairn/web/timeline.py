@@ -28,8 +28,9 @@ tray, along a channel to the gutter. Runs down go only where the rows they cross
 runs across only in the channels between rows, so no arrow crosses a node it doesn't join nor
 a date under a title. A milestone's rule is an occupied column: no run down comes within
 `RULE_CLEAR` of it where it is drawn, and it breaks at the rows of the tasks due its day,
-where their arrows leave and enter. Runs sharing a channel, and runs down sharing a column,
-are spread over tracks by what they share (one blocker, one waiting task) and kept apart
+where their arrows leave and enter, and along each run down out of their glyphs. Runs
+sharing a channel, and runs down sharing a column, are spread over tracks by what they share
+(one blocker, one waiting task: an arrow's last run down is always its task's) and kept apart
 otherwise. The tray is wide enough that every run down keeps right of the longest lane's name.
 An arrow is late when the blocker is open and due after the task.
 
@@ -467,13 +468,14 @@ class _Router:
     def __init__(self, row_y: list[float], row_boxes: list[list[tuple[float, float, int]]],
                  rules: list[tuple[float, float, float]], x0: float) -> None:  # fmt: skip
         self.row_y, self.row_boxes, self.rules = row_y, row_boxes, rules
+        self.yielded: list[tuple[float, float, float]] = []  # hooks a rule breaks for
         self.gutter = x0 - TRAY_PAD / 2  # between the tray and day 0
         self.wide = [self._merge([(a - CLEAR, b + CLEAR) for a, b, _ in r]) for r in row_boxes]
         self.wide_at = [[m[0] for m in r] for r in self.wide]
 
     def clear_through(self, ra: int, rb: int, x: float) -> bool:
         """Whether a run down at `x` between rows `ra` and `rb` (both left out) keeps clear of
-        every node and lane name there."""
+        every node and rule there."""
         lo, hi = sorted((ra, rb))
         for r in range(lo + 1, hi):
             k = bisect.bisect_right(self.wide_at[r], x) - 1
@@ -524,15 +526,24 @@ class _Router:
         return min(clear, key=lambda x: (abs(x - want), x)) if clear else None
 
     def hook(self, b: Box, rb: int) -> float:
-        """Where a run down turns into `b` from the left: `STUB` short of it, or further left
-        where a rule drawn there would be too near, if its row leaves room."""
+        """Where a run down turns into `b` from the left: `STUB` short of it. Where a rule drawn
+        there would be too near, left of the rule if its row leaves room, else right of it if
+        there is room to turn before the glyph, else where it was, the rule broken there
+        (`yielded`)."""
         top = self.row_y[rb] - ROW_GAP / 2
+        rules = self.ruled(top, top + PITCH)
         x = want = b.x - STUB
-        while near := [lo for lo, hi in self.ruled(top, top + PITCH) if lo < x < hi]:
+        while near := [lo for lo, hi in rules if lo < x < hi]:
             x = min(near)
-            if want - x > 3 * RULE_CLEAR or not self.row_clear(rb, x - CLEAR, b.x, {b.id}):
-                return want
-        return x
+        if x == want or self.row_clear(rb, x - CLEAR, b.x, {b.id}):
+            return x
+        x = want
+        while near := [hi for lo, hi in rules if lo < x < hi]:
+            x = max(near)
+        if x <= b.x - 4:
+            return x
+        self.yielded.append((want, top, top + PITCH))  # neither: the rule breaks for it
+        return want
 
     def stairs(self, ra: int, rb: int, x: float, xhi: float) -> list[tuple[float, float]] | None:
         """Down (or up) through the rows between, each crossed at the first clear x at or right
@@ -665,8 +676,9 @@ def _spread(
     gutter: float,
 ) -> None:
     """Spreads the runs down that share a column over tracks beside it, as `_bundle`
-    spreads the runs along a channel. An arrow's runs down out of its blocker (to the first
-    turn past its stub) are the blocker's harness, its last its task's, any between its own;
+    spreads the runs along a channel. An arrow's last run down, into its task, is the task's
+    harness; its runs out of its blocker (to the first turn past its stub) the blocker's; any
+    between its own;
     runs of one harness share a track. A harness meeting another's on its column moves to the
     first track beside it (`BESIDE`) that keeps `CLEAR - 3` from every node, `RULE_CLEAR` from every
     rule, right of the gutter, and its turns turning the same way; a run leaving a glyph stays
@@ -675,12 +687,11 @@ def _spread(
     for k, ((a, b), points) in enumerate(zip(links, lines, strict=True)):
         downs = _downs(points)
         for n in downs:
+            key: tuple = ("own", k)
             if n <= (1 if where[a].due is None else 2):  # out of the blocker, to its first turn
-                key: tuple = ("src", a)
-            elif n == downs[-1]:
+                key = ("src", a)
+            if n == downs[-1] and (len(downs) > 1 or key[0] == "own"):  # into the task, always
                 key = ("dst", b)
-            else:
-                key = ("own", k)
             harness[(round(points[n][0], 1), key)].append((points, n))
     columns: dict[float, list] = defaultdict(list)
     for (x, key), members in harness.items():
@@ -843,6 +854,34 @@ def _plan(lanes: Sequence[Lane], items: Sequence[Item], edges: Iterable[tuple[in
     return _Plan(lanes, items, order, item, links, blockers, sized, scale, axis_h, rules)
 
 
+def _rules(
+    plan: _Plan, boxes: list[Box], y: float, leaving: Iterable[tuple[float, float, float]] = ()
+) -> list[Rule]:
+    """Each rule, drawn down the canvas to `y` but past the rows of the nodes on its day and
+    the channels either side, where their arrows enter and leave, and past the whole of each
+    run down out of a glyph on its day (`leaving`: x, top, bottom)."""
+    leaving = list(leaving)
+    rules = []
+    for rule in plan.rules:
+        gaps = sorted(
+            [
+                (box.y - ROW_GAP, box.y + ROW_H + ROW_GAP)
+                for box in boxes
+                if box.due is not None and abs(box.cx - rule.x) < RULE_CLEAR
+            ]
+            + [(top, end) for x, top, end in leaving if abs(x - rule.x) < RULE_CLEAR]
+        )
+        spans, top = [], float(AXIS_H)
+        for a, b in gaps:
+            if a > top:
+                spans.append((top, a))
+            top = max(top, b)
+        if top < y:
+            spans.append((top, float(y)))
+        rules.append(replace(rule, spans=tuple(spans)))
+    return rules
+
+
 def _place(plan: _Plan, rows: str, today: date) -> tuple[Graph, list[list[list[float]]]]:
     """The graph with each lane's rows chosen by `rows` ("trackfall" or "first-fit"), its arrows
     not yet drawn, and each arrow's corners."""
@@ -920,23 +959,7 @@ def _place(plan: _Plan, rows: str, today: date) -> tuple[Graph, list[list[list[f
         spans.sort()
     width = scale.x0 + scale.days * scale.ppd
 
-    # Each rule, but past the rows of the nodes on its day and the channels either side, where
-    # their arrows leave and enter.
-    rules = []
-    for rule in plan.rules:
-        gaps = sorted(
-            (box.y - ROW_GAP, box.y + ROW_H + ROW_GAP)
-            for box in boxes
-            if box.due is not None and abs(box.cx - rule.x) < RULE_CLEAR
-        )
-        spans, top = [], float(AXIS_H)
-        for a, b in gaps:
-            if a > top:
-                spans.append((top, a))
-            top = max(top, b)
-        if top < y:
-            spans.append((top, float(y)))
-        rules.append(replace(rule, spans=tuple(spans)))
+    rules = _rules(plan, boxes, y)
     drawn = [(r.x, a, b) for r in rules for a, b in r.spans]
     router = _Router(row_y, row_boxes, drawn, scale.x0)
     where = {box.id: box for box in boxes}
@@ -948,6 +971,12 @@ def _place(plan: _Plan, rows: str, today: date) -> tuple[Graph, list[list[list[f
         runs += [(points, n, key) for n, key in along]
     _bundle(runs)
     _spread(lines, plan.links, where, drawn, router.gutter)
+    leaving = [  # each run down out of a glyph, which a rule on its day breaks for
+        (p[0][0], min(p[0][1], p[1][1]), max(p[0][1], p[1][1]))
+        for (a, _), p in zip(plan.links, lines, strict=True)
+        if where[a].due is not None and abs(p[0][0] - p[1][0]) < 0.05
+    ]
+    rules = _rules(plan, boxes, y, leaving + router.yielded)
     graph = Graph(
         width=width,
         height=y,

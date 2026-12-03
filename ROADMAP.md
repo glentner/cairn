@@ -463,6 +463,17 @@ and a far date can be noticed and fixed.
 
 **Seed:** [`issues/graph-far-dates.md`](issues/graph-far-dates.md)
 
+### Cross-lane links on the graph that run short and left to right
+
+*Waited on: the graph view (graph-view) · Appetite: big*
+
+The graph places each lane's rows from that lane's own links. A link between lanes then has to
+reach through whatever rows lie between, so some take long detours right of their task and back,
+and one realistic plan crosses more than plain first-fit rows. Cross-lane links get a say in
+where their ends sit, without one lane's change reshuffling another.
+
+**Seed:** [`issues/graph-cross-lane-routing.md`](issues/graph-cross-lane-routing.md)
+
 ### A spike: `cairn-tui`, Cairn in the terminal
 
 *Appetite: big*

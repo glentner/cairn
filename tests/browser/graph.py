@@ -80,6 +80,19 @@ LEFT_OF_PANE = """(b) => {
   const pane = document.getElementById('pane').getBoundingClientRect();
   return today.left >= frame.left && today.right <= Math.min(frame.right, pane.left);
 }"""
+# The width of the graph's box a reader sees, the pane closed: less its scrollbar and padding.
+SEEN = """(b) => {
+  const style = getComputedStyle(b);
+  return b.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+}"""
+# Opens the graph again as if today were at `x`, and answers where it scrolled.
+OPENED_AT = """(b, x) => {
+  b.scrollLeft = 0;
+  b.dataset.todayX = String(x);
+  delete b.shownToday;
+  graphs(b);
+  return b.scrollLeft;
+}"""
 # The canvas's first day, and the day at the left edge of its box (in days from the epoch),
 # which a redraw that moves the first day must keep.
 LEFT_DAY = """(b) => {
@@ -154,8 +167,15 @@ def seed(data: Path) -> SimpleNamespace:
             tasks.update(
                 conn, made[title], {"due_date": (today + timedelta(days=days)).isoformat()}
             )
+        # And one whose today, at 1440, is in view with the pane closed but under it open.
+        near = projects.create(conn, name="Near the Pane", owner_id=ada, visibility="public")
+        for title, days in (("Began a while ago", -24), ("Due shortly", 5)):
+            made[title] = tasks.create(conn, title=title, created_by=ada, project_id=near)
+            tasks.update(
+                conn, made[title], {"due_date": (today + timedelta(days=days)).isoformat()}
+            )
     world.data, world.concert, world.parts, world.made = data, concert, parts, made
-    world.long, world.edge = long, edge
+    world.long, world.edge, world.near = long, edge, near
     return world
 
 
@@ -325,12 +345,30 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     settle(ada)
     expect(ada.locator("#pane .detail")).to_be_visible()
     assert ada.locator("#graph").evaluate(LEFT_OF_PANE), "today opened under the pane"
+    ada.goto(f"/p/{world.near}")
+    settle(ada)
+    show_as(ada, "Graph")
+    ada.goto(f"/p/{world.near}")
+    settle(ada)
+    box = ada.locator("#graph")
+    today, seen = box.evaluate(f"(b) => [Number(b.dataset.todayX), ({SEEN})(b)]")
+    assert today > 800 and today + 8 <= seen, f"today at {today} of {seen}: the pane isn't tested"
+    assert box.evaluate("(b) => b.scrollLeft") == 0, f"today at {today} of {seen} opened scrolled"
+    assert box.evaluate(TODAY_SHOWN), "today in view opened out of view"
+    # Today counts as in view only with 8 px to spare.
+    assert box.evaluate(OPENED_AT, seen - 8) == 0, "8 px short scrolled"
+    assert box.evaluate(OPENED_AT, seen - 7) > 0, "7 px short didn't scroll"
+    ada.goto(f"/t/{world.made['Due shortly']}")
+    settle(ada)
+    expect(ada.locator("#pane .detail")).to_be_visible()
+    assert box.evaluate(LEFT_OF_PANE), "today in view with the pane closed opened under it"
     ada.goto(f"/p/{world.long}")
     settle(ada)
     ok(
         "opens-on-today",
         "a plan that starts long ago opens scrolled to today, its lane names in view as it"
-        " scrolls; today by the right edge opens in view, and left of the pane when it's open",
+        " scrolls; today by the right edge opens in view, and left of the pane when it's open,"
+        " even when in view with it closed; today counts as in view with 8 px to spare",
     )
 
     report = "Report back"
@@ -375,6 +413,7 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     ada.set_viewport_size({"width": 1024, "height": 960})
     ada.goto(url)
     settle(ada)
+    expect(ada.locator("#pane .detail")).to_have_count(0)  # below 1100 the pane is a sheet
     today, wide = box.evaluate("(b) => [Number(b.dataset.todayX), b.clientWidth]")
     assert wide / 3 < today < wide, f"today at {today} of {wide}: nothing is tested at 1024"
     assert box.evaluate("(b) => b.scrollLeft") == 0, "at 1024 the graph opened scrolled"
