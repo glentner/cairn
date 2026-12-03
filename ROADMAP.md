@@ -180,6 +180,15 @@ the step's own result. Kill it, log it, and report the step's own outcome.
 
 **Seed:** [`issues/smoke-serve-teardown.md`](issues/smoke-serve-teardown.md)
 
+### The palette's smoke step waits for focus to come back
+
+*Appetite: small*
+
+Step 17 reads focus once right after closing the palette, and CI has failed on it twice when the
+page put focus back a moment later. Wait for focus instead, wherever a browser step reads it.
+
+**Seed:** [`issues/palette-focus-race.md`](issues/palette-focus-race.md)
+
 ## Part II: next
 
 Features a team will want soon, most of them small.
