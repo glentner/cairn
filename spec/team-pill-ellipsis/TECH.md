@@ -86,9 +86,9 @@ nothing scrolls sideways, and a pill that fits doesn't move.
       `admin/team_card.html`'s pill, and on `components/team_field.html`'s select while it holds
       a team. `tests/test_team_field.py`'s `picker_items` reads a pill
       with attributes after its class (grep `tests/` first; nothing else matches the markup).
-- [x] Register step 23 in `tests/browser/smoke.py` (import, `PILLS_PORT = 8805`, the method, the
+- [x] Register step 23 in `tests/browser/smoke.py` (import, `PILLS_PORT = 8806`, the method, the
       list entry, the docstring's step and port lines), in `AGENTS.md` (the command line, the
-      smoke's port range 8791–8805) and in `README.md`'s smoke paragraph (amended in build: it
+      smoke's port range 8791–8806) and in `README.md`'s smoke paragraph (amended in build: it
       lists every step and the port range).
 - [x] Goldens: `tests/test_row_html.py` passes unchanged; if a golden moves, rewrite it with
       `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py` in a commit of its own.

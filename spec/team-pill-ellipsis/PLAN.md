@@ -71,8 +71,8 @@ ends in an ellipsis, and the handle (up to 48 characters, one word) wraps below 
 get a `title` with the name. Every other pill that can end in an ellipsis already has one (a value's, a lane head's, the
 row's owning team's, the editors list's).
 
-**The smoke step.** `tests/browser/pills.py`, step 23 on port 8805 (8803 and 8804 are claimed by
-the touch and board cycles in flight), seeds the long names and visits a project's list, My
+**The smoke step.** `tests/browser/pills.py`, step 23 on port 8806 (8803, 8804 and 8805 are
+claimed by the touch, board and graph cycles in flight), seeds the long names and visits a project's list, My
 Tasks, a grouped list, the pane as editor and as viewer, the picker, Admin → Teams and the
 project's settings, at 1440 px with a mouse and 375 px with touch (the picker opens as a sheet
 there). It reads every pill's drawn box and the place that holds it, and fails on a pill cut
@@ -182,7 +182,7 @@ Walked before and after the design: § 8 (the interface) and § 9 (tests), and �
 
 - **Merge with the board and touch cycles.** `cairn.css` (board adds its own section; this cycle
   edits other lines), and `tests/browser/smoke.py` (both siblings add steps; this one adds step 23
-  on port 8805). The smoke's step number and port reconcile at landing; the edit is small.
+  on port 8806). The smoke's step number and port reconcile at landing; the edit is small.
 - **A wrapped pill's shape.** A two- or three-line value pill in the pane keeps the pill radius,
   so it reads as a capsule; the text clears the curve by its padding. A human looks at the
   screenshots (§6).

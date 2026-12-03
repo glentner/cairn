@@ -26,7 +26,7 @@ task waits on, step 21 `tests/browser/milestones.py`, milestones, step 22
 seeded data. Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one,
 8793 for the phone, 8794 for sorting, 8795 for grouping, 8796 for subtasks, 8797 for the
 palette, 8798 for step 18, 8799 for step 19, 8800 for step 20, 8801 for step 21, 8802 for step
-22, 8805 for step 23.
+22, 8806 for step 23.
 Links are only ever read, never followed: nothing leaves 127.0.0.1.
 
 The database is only ever read here: for ids, and to confirm what the screens can't show (a
@@ -87,7 +87,7 @@ REDRAW_PORT = 8799
 DEPENDENCIES_PORT = 8800
 MILESTONES_PORT = 8801
 WIDTHS_PORT = 8802
-PILLS_PORT = 8805
+PILLS_PORT = 8806
 DESK = {"width": 1440, "height": 960}
 
 ADMIN = {"email": "mara@example.org", "username": "mara", "name": "Mara Quill"}

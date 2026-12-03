@@ -45,7 +45,7 @@ uv run bin/site-icons.py                                # redraw icons/<colour>/
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8805. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8806. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory

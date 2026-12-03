@@ -8,7 +8,7 @@ It seeds a fresh data directory like step 10 (`step10.seed`), adds a team whose 
 as a team's name can be, a short team, a select whose option is as long as a label can be and a
 multi-select with a long tag, a County Fair whose first task the long team owns and holds every
 long value, and a Harvest Fair like it grouped by owning team in Ada's view; the long team edits
-the County Fair. It serves Cairn on 127.0.0.1 (port 8805 unless --port) and drives Chromium at
+the County Fair. It serves Cairn on 127.0.0.1 (port 8806 unless --port) and drives Chromium at
 1440 by 900 with a mouse and at 375 by 812 with touch, through every place a long name is drawn:
 a project's list, My Tasks, a grouped list's lane heads, a value's picker, the
 pane as an editor and as someone who only views it, the project's settings, and Admin → Teams.
@@ -37,7 +37,7 @@ from tests.browser import step10
 from tests.browser.sorting import phone, settle
 from tests.browser.subtasks import shoot
 
-PORT = 8805
+PORT = 8806
 DESK = {"width": 1440, "height": 900}
 PHONE = {"width": 375, "height": 812}
 
