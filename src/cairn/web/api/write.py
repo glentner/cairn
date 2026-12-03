@@ -11,15 +11,16 @@ answered 404 for anything the caller can't see; the action asks B19's rule
 `403 {"error": …}` with the same sentence a page shows. An API key carries exactly its
 owner's rights. Every change records itself in `cairn.db.activity` with `via_api`.
 
-A task's custom-field values are keyed by a field's id or by its name as the task's
-`field_ids` shows it, a select's option by its id or its label, and a team by its id or its
-name, so a program or a model can use the names a person sees; ids mean exactly what they
-always have, so digits that are one of the task's fields' ids are that field first. Any other
-key `field_ids` shows reaches its field, but a bare name two of the task's fields share is
-refused, not guessed: `Name #<id>` or the id says which. A value of a shape its field's type
-doesn't take is refused too. `null` clears any value, and `""` a text, number, date,
-date-and-time or person value, as it always has; a blank select label names no option and is
-refused, and a team takes only `null` to clear.
+A task's custom-field values are keyed by a field's id or by its key as the task's
+`field_ids` shows it (`shape.field_keys`, which every read uses), a select's option by its id
+or its label, and a team by its id or its name, so a program or a model can use the names a
+person sees. Ids mean exactly what they always have: digits that are one of the task's fields'
+ids are that field. A key `field_ids` shows reaches the field it is shown for, and
+`Name #<id>` a field of that name and id; a bare name two of the task's fields share is
+refused, not guessed. A value of a shape its field's type doesn't take is refused too.
+`null` clears any value, and `""` a text, number, date, date-and-time or person value, as it
+always has; a blank select label names no option and is refused, and a team takes only `null`
+to clear.
 
 A change that can't be stored raises `tasks.Invalid`, which rolls the write back and answers
 400 with its message (`cairn.web.api`).
@@ -185,49 +186,29 @@ def _set_values(
 def _field_for(key: str, shown: list[Field]) -> Field:
     """The task's field a key names, or a refusal.
 
-    Digits that are one of its fields' ids name that field first, so every request that worked
-    with ids alone means what it did. A bare name more than one of its fields has is refused,
-    naming a key for each that reaches it. Otherwise a key exactly as `field_ids` shows it
-    reaches that field; then a name one field has; then `Name #<id>` for any of them.
+    Digits that are one of its fields' ids name that field, so every request that worked with
+    ids alone means what it did. Otherwise a key as `field_ids` shows it (`shape.field_keys`)
+    names the field it is shown for, and `Name #<id>` a field of that name and id. A bare name
+    more than one of its fields has is refused, naming the key `field_ids` shows for each.
     """
     by_id = {f.id: f for f in shown}
     if (ident := ids.read(key)) in by_id:
         return by_id[ident]
-    named = [f for f in shown if f.name == key]
-    if len(named) > 1:
-        keys = " or ".join(f'"{_key_of(f, shown)}"' for f in named)
-        raise Invalid(
-            f'fields: {key}: more than one of this task\'s fields is named "{key}"; give the'
-            f" one you mean as {keys}, or by its id."
-        )
-    found = _named(key, shown)
-    if found is None:
-        raise Invalid(f"fields: {key} isn't one of this task's fields.")
-    return found
-
-
-def _named(key: str, shown: list[Field]) -> Field | None:
-    """The field a key that isn't a bare shared name reaches: its `field_ids` key, a name one
-    field has, or `Name #<id>`."""
-    by_id = {f.id: f for f in shown}
-    listed = shape.field_map(shown, {})[1]
-    if key in listed:
-        return by_id[listed[key]]
-    named = [f for f in shown if f.name == key]
-    if len(named) == 1:
-        return named[0]
+    keys = shape.field_keys(shown)
+    by_key = {k: by_id[i] for i, k in keys.items()}
+    if key in by_key:
+        return by_key[key]
     name, mark, ident = key.rpartition(" #")
     found = by_id.get(ids.read(ident)) if mark else None
     if found is not None and found.name == name:
         return found
-    return None
-
-
-def _key_of(fld: Field, shown: list[Field]) -> str:
-    """A key that reaches this field: `Name #<id>`, unless another field takes that key (one
-    named exactly that), then its id."""
-    key = f"{fld.name} #{fld.id}"
-    return key if _named(key, shown) is fld else str(fld.id)
+    shared = [f'"{keys[f.id]}"' for f in shown if f.name == key]
+    if shared:
+        raise Invalid(
+            f'fields: {key}: more than one of this task\'s fields is named "{key}"; give the'
+            f" one you mean as {' or '.join(shared)}, or by its id."
+        )
+    raise Invalid(f"fields: {key} isn't one of this task's fields.")
 
 
 def _by_id(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:

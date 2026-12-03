@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: fix/field-ids-shared-names
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: One key map for every read and the write
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -23,6 +23,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 2
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_field_tools.py tests/test_api.py tests/test_mcp.py && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
 - id: P2
   name: The tool list offers null for an option's colour
@@ -82,19 +83,24 @@ code+state commit.
 **Goal:** every read of a task keys its fields by `shape.field_keys`, and the write resolves a
 key by the same map after the id path; docs say so.
 
-- [ ] Apply `research/red-tests.patch`; show it red on the base (the plan's run is
+- [x] Apply `research/red-tests.patch`; show it red on the base (the plan's run is
       `.local/field-ids-shared-names/plan/red-on-base.log`; re-run it before any source edit).
-- [ ] `cairn.db.fields.of_tasks` (one query over `json_each`, ordered by task); `of_task` uses it.
-- [ ] `cairn.web.api.shape.field_keys`; `field_map(shown, values, among)`; `task(…, among)`;
+- [x] `cairn.db.fields.of_tasks` (one query over `json_each`, ordered by task); `of_task` uses it.
+- [x] `cairn.web.api.shape.field_keys`; `field_map(shown, values, among)`; `task(…, among)`;
       `task_list` keys each row among `of_tasks`' visible fields, and My Tasks shows them.
-- [ ] `cairn.web.api.write._field_for`: id path, the map, name-checked `Name #<id>`, then the
+- [x] `cairn.web.api.write._field_for`: id path, the map, name-checked `Name #<id>`, then the
       refusal worded from the map; delete `_named` and `_key_of`; the module docstring.
-- [ ] Docs and descriptions (PLAN § 2 Docs): `docs/api.md` (task shape; Writing, with the one
+- [x] Docs and descriptions (PLAN § 2 Docs): `docs/api.md` (task shape; Writing, with the one
       sentence on the old bare key), `docs/mcp.md`, the MCP's instructions, `list_fields` and
       `update_task` descriptions.
-- [ ] Re-run `.local/field-ids-shared-names/probe.py`: 0 of its written-back keys fail.
-- [ ] Count SQL statements for a project's list and My Tasks of the same tasks, base against
+- [x] Re-run `.local/field-ids-shared-names/probe.py`: 0 of its written-back keys fail.
+- [x] Count SQL statements for a project's list and My Tasks of the same tasks, base against
       branch, and record them for the report.
+- **Amendment (build, 2026-12-03):** the patch's colour assertion in
+      `test_create_field_describes_itself` is held for P2, whose work it checks, so P1's gate
+      grades P1 alone. P1's phrases keep the earlier pins ("a field's id or its name",
+      "get_task's field_ids", "(`GET /tasks/{id}`") that `test_update_task_describes_fields`
+      reads; two gate runs went red on those pins before the prose kept them.
 - **Verify:** the frontmatter `verify:`.
 - **Touches:** `src/cairn/db/fields.py`, `src/cairn/web/api/shape.py`,
   `src/cairn/web/api/write.py`, `src/cairn/web/mcp.py` (text only), `docs/api.md`,
@@ -107,7 +113,8 @@ null takes the next colour; the full gate is green.
 
 - [ ] `cairn.web.mcp.Option.colour` / `Colour`: `str | None`, the enum with null, the
       description; `docs/mcp.md` where it describes an option's colour.
-- [ ] `test_create_field_describes_itself` (from the patch) green.
+- [ ] `test_create_field_describes_itself`: the patch's colour assertion (held from P1) applied
+      and green.
 - [ ] Deferral ledger: walk P1 and P2's bodies and commit messages for deferral phrases; each
       has an `issues/` seed and ROADMAP entry, or there are none.
 - **Verify:** the frontmatter `verify:` (the profile's full verify, the smoke under the shared

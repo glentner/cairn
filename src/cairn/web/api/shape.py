@@ -7,8 +7,10 @@ A task's homes and custom fields are only those of projects the caller can see
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from typing import Any
 
+from cairn import ids
 from cairn.db import comments, dependencies, fields, tasks, visibility
 from cairn.db.fields import Field, Value
 from cairn.db.users import User
@@ -37,17 +39,38 @@ def field_value(fld: Field, value: Value | None) -> Any:
     return value.text  # text, date ('YYYY-MM-DD'), datetime ('YYYY-MM-DDTHH:MM')
 
 
+def field_keys(shown: list[Field]) -> dict[int, str]:
+    """Each field's key in a task's `fields` and `field_ids`, by field id, from the task's
+    fields the caller can see: its name when that picks it out alone, else `Name #<id>`.
+
+    A name picks a field out alone when no other of the fields has it, it isn't digits that
+    are another's id, and it isn't another's `Name #<id>`. So no two fields share a key, a key
+    never reads as another field's id, and the write (`write._field_for`) resolves each key to
+    the field it was shown for. Only the set counts, never its order.
+    """
+    named = Counter(f.name for f in shown)
+    long = {f"{f.name} #{f.id}": f.id for f in shown}
+    owner = {f.id for f in shown}
+
+    def alone(f: Field) -> bool:
+        other_id = ids.read(f.name)
+        return (
+            named[f.name] == 1
+            and (other_id == f.id or other_id not in owner)
+            and long.get(f.name, f.id) == f.id
+        )
+
+    return {f.id: f.name if alone(f) else f"{f.name} #{f.id}" for f in shown}
+
+
 def field_map(
-    shown: list[Field], values: dict[int, Value]
+    shown: list[Field], values: dict[int, Value], among: list[Field] | None = None
 ) -> tuple[dict[str, Any], dict[str, int]]:
-    """{name: value} and {name: field id}; a second field with the same name gets ` #<id>`."""
-    named: dict[str, Any] = {}
-    ids: dict[str, int] = {}
-    for fld in shown:
-        name = fld.name if fld.name not in ids else f"{fld.name} #{fld.id}"
-        named[name] = field_value(fld, values.get(fld.id))
-        ids[name] = fld.id
-    return named, ids
+    """{key: value} and {key: field id} for the fields shown, keyed among `among` (the task's
+    fields the caller can see; by default those shown)."""
+    keys = field_keys(shown if among is None else among)
+    named = {keys[f.id]: field_value(f, values.get(f.id)) for f in shown}
+    return named, {keys[f.id]: f.id for f in shown}
 
 
 def task(
@@ -57,12 +80,14 @@ def task(
     values: dict[int, Value],
     *,
     in_project: int | None = None,
+    among: list[Field] | None = None,
     detail: type[schemas.Task] = schemas.Task,
     **extra: Any,
 ) -> schemas.Task:
-    """A task (a `tasks.get` row) with its visible homes and fields. `in_project` names the
-    list it is shown in, whose section the task carries."""
-    named, ids = field_map(shown, values)
+    """A task (a `tasks.get` row) with its visible homes and the fields `shown`, keyed among
+    `among` (all its fields the caller can see, when only some are shown). `in_project` names
+    the list it is shown in, whose section the task carries."""
+    named, keyed = field_map(shown, values, among)
     here = next((h for h in homes if h["id"] == in_project), None)
     return detail(
         id=row["id"],
@@ -89,7 +114,7 @@ def task(
             for h in homes
         ],
         fields=named,
-        field_ids=ids,
+        field_ids=keyed,
         section_id=here["section_id"] if here else None,
         section=here["section_name"] if here else None,
         **extra,
@@ -105,15 +130,17 @@ def task_list(
     groups: dict[int, schemas.Group | None] | None = None,
 ) -> list[schemas.Task]:
     """Many tasks, in the order given. In a project's list the fields are that project's
-    columns; elsewhere (My Tasks) each task's fields are those of its visible homes. `groups`,
+    columns; elsewhere (My Tasks) each task's fields are those of its visible homes. Either
+    way each is keyed among all of the task's visible fields, as the task itself is. `groups`,
     for a grouped list, is each task's lane, which it then carries."""
     rows = tasks.get_many(conn, task_ids)
     homes = visibility.visible_homes_of(conn, me.id, task_ids)
+    visible = fields.of_tasks(conn, me.id, task_ids)
     if in_project is not None:
         columns = fields.columns(conn, in_project)
         shown = dict.fromkeys(task_ids, columns)
     else:
-        shown = {t: fields.of_task(conn, me.id, t) for t in task_ids}
+        shown = visible
     field_ids = list({f.id for fs in shown.values() for f in fs})
     values = fields.values_of(conn, task_ids, field_ids)
     return [
@@ -123,6 +150,7 @@ def task_list(
             shown[t],
             values.get(t, {}),
             in_project=in_project,
+            among=visible[t],
             **({"group": groups[t]} if groups is not None else {}),
         )
         for t in task_ids
