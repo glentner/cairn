@@ -75,24 +75,6 @@ template.
 
 **Seed:** [`issues/pane-rights-before-render.md`](issues/pane-rights-before-render.md)
 
-### The token-limit guard sees state on slotted objects
-
-*Appetite: small*
-
-A count kept on a `slots=True` object of Cairn's own class has no `__dict__`, so the in-memory
-guard doesn't walk into it.
-
-**Seed:** [`issues/token-limit-walk-slots.md`](issues/token-limit-walk-slots.md)
-
-### Pin that the limiter counts each key's tries under one lock
-
-*Appetite: small*
-
-The suite passes with `allow()`'s lock replaced by one that excludes nothing, so losing it would
-go unnoticed; without it, a burst could get one try past a limit.
-
-**Seed:** [`issues/rate-limit-lock-unpinned.md`](issues/rate-limit-lock-unpinned.md)
-
 ### Key every same-named field the same way in `field_ids`
 
 *Appetite: small*
@@ -320,3 +302,10 @@ settles.
   early 2024 show an uncoloured page; current Chrome, Firefox and Safari are fine. Cairn doesn't
   chase older browsers; a report from someone using one reopens it. **Seed:**
   [`issues/light-dark-fallback.md`](issues/light-dark-fallback.md)
+- **The token-limit guard sees state on slotted objects**: *declined (2026-12-02)*. Test-only
+  hardening against a constructed fault: Cairn has no slotted class, and the code the guard
+  checks is correct. **Seed:**
+  [`issues/token-limit-walk-slots.md`](issues/token-limit-walk-slots.md)
+- **Pin that the limiter counts each key's tries under one lock**: *declined (2026-12-02)*.
+  Test-only hardening against a constructed fault: `allow()` holds its lock as it should.
+  **Seed:** [`issues/rate-limit-lock-unpinned.md`](issues/rate-limit-lock-unpinned.md)
