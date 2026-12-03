@@ -151,6 +151,12 @@ project's list with a marked row, at desktop and phone widths, light and dark.
 - **Q7:** The confirm's OK button is the existing soft confirm's red one. — **A:** kept as it is;
   "Complete anyway" overrides a warning, and one confirm style serves the app. No code.
   (resolved 2026-12-02, foreman's ruling at plan sign-off, as recommended)
+- **Q8:** Should the settled count carry done/total from the start, so `milestones` reads it
+  without renaming it? — **A:** yes. It ships as `dependencies.blockers(conn, me, ids) ->
+  dict[int, Blockers]`, where `Blockers` holds `done` and `total` and has an `.open` property,
+  with the template global `blockers(id)`. Read the PLAN's and TECH's `open_blockers(…)` as
+  `blockers(…).open`; no behaviour here changes. (resolved 2026-12-02, foreman's ruling at
+  milestones' plan sign-off)
 
 ## Related materials
 
