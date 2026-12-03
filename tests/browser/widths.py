@@ -1,6 +1,7 @@
 """Dragging a project list's columns to the widths you want, in a real headless browser.
 
     uv run python -m tests.browser.widths                 # the step; prints each check
+    uv run python -m tests.browser.widths --shots DIR     # and the PR's screenshots into DIR
 
 It seeds a fresh data directory like step 10 (`step10.seed`), adds Oz (who only sees) and a Long
 Table with ten text columns, more than a 1280 px view holds, a parent opened two levels deep in
@@ -10,6 +11,9 @@ owns it. It serves Cairn on 127.0.0.1 (port 8802 unless --port) and drives Chrom
 
 Every width is read from the boxes the browser drew (a head cell's, a row cell's), never from
 the list's `style`; each check prints its measurements.
+
+With --shots it photographs the Long Table with Ada's widths, a handle's line showing, light
+and dark at 1280 px.
 
 The pieces (`seed`, `widths`) are importable, for the full smoke to run as a step of its own.
 """
@@ -30,6 +34,7 @@ from cairn.db import Database, fields, projects, tasks, users, views
 from tests.browser import step10
 from tests.browser.redraw import Held
 from tests.browser.sorting import choose, phone, settle
+from tests.browser.subtasks import shoot
 
 PORT = 8802
 DESK = {"width": 1280, "height": 900}
@@ -161,6 +166,11 @@ def handle(page: Page, col: str):
     return page.locator(f'.list__head .list__handle[data-col="{col}"]')
 
 
+def point(locator) -> tuple[float, float]:
+    box = locator.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
 def press(page: Page, col: str, x: float = 0) -> tuple[float, float]:
     """Put the pointer down on a column's handle, scrolled just into the view at its right end
     if it is past it (never to the middle, under the pinned task column); where it is."""
@@ -169,8 +179,7 @@ def press(page: Page, col: str, x: float = 0) -> tuple[float, float]:
         " v.scrollLeft = Math.max(0, h.getBoundingClientRect().right"
         " - v.getBoundingClientRect().right + 24); }"
     )
-    box = handle(page, col).bounding_box()
-    at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    at = point(handle(page, col))
     page.mouse.move(*at)
     page.mouse.down()
     return at
@@ -365,6 +374,9 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     assert drawn(again) == mine, (drawn(again), mine)
     again.context.close()
     ok("kept", f"after a reload and in a second browser: {mine['title']} px task column")
+    if shots is not None:
+        ada.mouse.move(*point(handle(ada, first)))  # its line shows; nothing scrolls
+        shoot(ada, shots, "widths-desk-light")
 
     # The same at a set width: a row's first field cell, a depth-2 subtask's, the Assignee
     # handle and the first field's in the head; then a row's again with the pane open.
@@ -533,6 +545,14 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     assert small["ada"] and small["ada"] == small["oz"], small
     ok("phone", f"375 px: no handle; Ada's {len(small['ada'])} rows drawn as Oz's")
 
+    if shots is not None:
+        dark = open_as(
+            browser.new_context(base_url=base, viewport=DESK, color_scheme="dark"), "ada"
+        )
+        dark.mouse.move(*point(handle(dark, "title")))  # its line shows; nothing scrolls
+        shoot(dark, shots, "widths-desk-dark")
+        dark.context.close()
+        ok("shots", f"in {shots}")
     for page in (ada, oz):
         page.context.close()
     assert not errors, errors

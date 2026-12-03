@@ -3,10 +3,10 @@ slug: list-column-widths
 title: Drag a list column to the width you want, as a project default or for yourself
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/list-column-widths
 base: main
-current_phase: P4
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -55,7 +55,7 @@ phases:
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
 - id: P4
   name: Smoke step 22, the docs, and the ledger
-  status: in_progress
+  status: done
   satisfies:
   - R11
   depends_on:
@@ -339,18 +339,26 @@ subtask row, and in the head.
 **Goal:** step 22 runs the widths step inside the full smoke; the docs name it; every deferral
 is recorded.
 
-- [ ] `tests/browser/smoke.py`: `WIDTHS_PORT = 8802`; step 22 calls `widths.seed` and
+- [x] `tests/browser/smoke.py`: `WIDTHS_PORT = 8802`; step 22 calls `widths.seed` and
       `widths.widths` on their own data, as step 18 does; the module docstring lists step 22 and
       its port. `AGENTS.md` § Commands gains `uv run python -m tests.browser.widths`, and its
       port sentence names 8802. `README.md`'s smoke list names step 22.
-- [ ] With `--shots`, the step photographs a dragged list light and dark at 1280 px for the PR.
-- [ ] Deferral ledger: walk every earlier phase's body and the commit bodies since the plan's
+- [x] With `--shots`, the step photographs a dragged list light and dark at 1280 px for the PR.
+- [x] Deferral ledger: walk every earlier phase's body and the commit bodies since the plan's
       last commit for "do not fix here", "known limitation", "follow-up", "deferred"; each has an
       `issues/{slug}.md` (from the ISSUE template, `status: unshaped`, `lane: public`) and a
       `ROADMAP.md` entry. Headings and the factory's own amendment lines are not entries.
-- [ ] For a human (no gate sees it): the handle's look, hover line and cursor at desktop light
+- [x] For a human (no gate sees it): the handle's look, hover line and cursor at desktop light
       and dark; its hit area with a pointer and on a tablet's touch; the drag's feel on a
       300-row list; Safari's focus scroll and grid fallback.
+- **Amendments (build):**
+  - Merged with `main` after P2 (milestones: step 21 on 8801), so step 22 follows step 21 and
+    the smoke binds 8791–8802; the milestone goldens main added were regenerated after the
+    merge, in a commit of their own.
+  - Deferral ledger: nothing new. The one deferral, F6, was seeded with the plan
+    (`issues/project-default-width-clear.md` and its ROADMAP entry).
+  - For a human, besides the list above: on a tablet, an editor's field column at its 80 px
+    minimum leaves its sort button 25 px clear of the handles' rings (a viewer's keeps 44).
 - **Verify:** the frontmatter's `verify:` (step 22's port present, the step file, the suite, the
   whole smoke).
 - **Touches:** `tests/browser/smoke.py`, `tests/browser/widths.py`, `AGENTS.md`, `README.md`,
