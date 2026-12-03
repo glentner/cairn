@@ -83,14 +83,15 @@ capture handlers on the root logger aside.
   outside pytest, the root and `litestar` loggers' levels, handlers and formats SHALL match base's,
   and `cairn backup` and the other commands SHALL write the same log lines to stderr in the same
   format.
-- **R7** — The suite SHALL pass with `uv run pytest` [NEEDS CLARIFICATION: Q2, "in any order"].
-  Its time is governed by Q3 [NEEDS CLARIFICATION: Q3, timing].
+- **R7** — The suite SHALL pass with `uv run pytest`. (Q2: no "any order"; R4's ordered tests
+  carry it. Q3: no wall-time criterion.)
+- **R8** — `AGENTS.md`'s Commands block SHALL state the suite's time as it is now, about 3½
+  minutes locally, in place of "~30 s".
 
 ## Non-goals (no-gos)
 
 - Changing how Cairn logs in production: format, levels, destinations, Litestar's logging config,
-  uvicorn's. A production change is in scope only if Q1 rules for it, and then only to make the
-  set-up scoped, with R6 holding.
+  uvicorn's. Per Q1, no file under `src/` changes.
 - Structured logging, log files, or any new logging feature.
 - Other process-wide state tests may share (settings caches, rate limiters, the search index):
   each has its own fixture or none, and is out of scope unless the plan finds it in the same leak.
@@ -100,7 +101,7 @@ capture handlers on the root logger aside.
 
 ## Clarifications
 
-- **Q1:** Where does the fix live? [NEEDS CLARIFICATION: mechanism]
+- **Q1:** Where does the fix live?
   - **(a) One autouse fixture in `tests/conftest.py`, test-only. Recommended.** For each test it
     gives the app a Litestar logging config that leaves the root logger to pytest (Litestar's own
     default with `configure_root_logger=False`; the `litestar` logger is configured as today), and
@@ -121,14 +122,13 @@ capture handlers on the root logger aside.
     proving rather than holding by construction. Fixes the root cause rather than its symptom in
     tests.
 - **Q2:** The seed asks that "the suite pass in any order". pytest has no shuffle built in.
-  [NEEDS CLARIFICATION: "any order"]
   - **(a) Drop "any order" from R7; R4's ordered regression tests carry the guarantee. Recommended.**
     No new dependency, and the leak is closed by construction rather than sampled for.
   - (b) Add `pytest-randomly` as a dev dependency and require a pass under N fixed seeds in this
     cycle (not CI). Likely surfaces unrelated order bugs outside the appetite.
   - (c) As (a), plus one reversed-order run (`pytest-reverse` or a local hook) as a review check,
     not an R-ID.
-- **Q3:** How is suite time held? [NEEDS CLARIFICATION: timing] Measured at shaping, on the
+- **Q3:** How is suite time held? Measured at shaping, on the
   development machine with another cycle running (load ≈ 4): the full suite (1,102 tests) took
   224.5 s and 227.7 s on base and 229.1 s and 236.8 s with the option (a) prototype, a spread that
   is load noise; the prototype's own cost on 1,000 empty tests is about 0.04 s per 1,000 tests
@@ -139,6 +139,20 @@ capture handlers on the root logger aside.
     a 225 s suite sits inside the noise a concurrent cycle makes.
   - (b) The fixture SHALL add no more than 1 ms per test, measured on 1,000 empty tests.
   - (c) The suite's median of three full runs SHALL grow by no more than 2 % over base.
+
+- **Rulings, 2026-12-03** (foreman):
+  - **Q1 → (a).** One autouse fixture in `tests/conftest.py`, test-only; `src/` untouched.
+    Conditions: (1) the one Litestar-internal name it reaches is named in the fixture's docstring
+    with why, and a regression test (R4) fails loudly, not silently passes, if a Litestar upgrade
+    moves it; (2) the fixture is short and reads at a glance; (3) the `tests/test_bucket.py`
+    workarounds go, per R5. (resolved 2026-12-03)
+  - **Q2 → (a).** "Any order" is dropped; the ordered regression tests (R4) carry the guarantee. No
+    new dependency. (resolved 2026-12-03)
+  - **Q3 → (a).** No wall-time R-ID. The build's hand-back reports the fixture's per-test cost and
+    a median-of-three pre/post of the full suite; timing is the maintainer's call. (resolved
+    2026-12-03)
+  - **Also in scope:** correct `AGENTS.md`'s "~30 s" for the suite to about 3½ minutes locally,
+    one line (R8). (resolved 2026-12-03)
 
 ## Related materials
 
