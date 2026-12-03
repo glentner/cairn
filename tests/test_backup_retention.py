@@ -12,7 +12,12 @@ from cairn import backup
 from cairn.db import Database
 from cairn.db import migrate as migrations
 from tests.conftest import make_settings
-from tests.test_bucket import cairn, environment
+from tests.test_bucket import (
+    cairn,
+    environment,
+    fake,  # noqa: F401  (a fixture, used by name)
+    signed_in_admin,
+)
 
 
 def _older(path: Path) -> int:
@@ -97,3 +102,79 @@ def test_retention_counts_only_ordinary_backups(db: Database, settings):
 def test_a_name_says_whether_a_migration_took_it(name: str, version: int | None):
     assert backup.before(name) == version
     assert backup.BackupFile(Path(name), 0).before == version
+
+
+# Telling them apart -------------------------------------------------------------------------
+
+MARK = "kept: taken before migrating to v"
+
+
+def _rows(html: str) -> dict[str, str]:
+    """Admin → System's backup rows, by the file each names: the row's text, tags dropped."""
+    import re
+
+    table = html[html.index('id="backups"') :]
+    rows = {}
+    for row in re.findall(r"<tr>(.*?)</tr>", table, flags=re.S):
+        if name := re.search(r"<code>([^<]+\.db)</code>", row):
+            rows[name[1]] = " ".join(re.sub(r"<[^>]+>", " ", row).split())
+    return rows
+
+
+def test_cairn_backups_marks_the_kept_ones(db: Database, settings, monkeypatch, capsys):
+    from cairn.web.filters import filesize
+
+    ordinary = backup.run(db, settings.backups, keep=5)
+    taken = backup.run(db, settings.backups, reason="pre-v99", check_blobs=False)
+    environment(monkeypatch, settings.data)
+    capsys.readouterr()
+    assert cairn(monkeypatch, "backups") in (0, None)
+    lines = {line.split()[0]: line for line in capsys.readouterr().out.splitlines()}
+    size = filesize(ordinary.stat().st_size)
+    assert lines[ordinary.name] == f"{ordinary.name}  {size:>9}"
+    assert lines[taken.name].endswith(f"  {MARK}99")
+    assert lines[taken.name].startswith(f"{taken.name}  ")
+
+
+def test_cairn_backups_marks_the_kept_ones_beside_the_bucket(
+    db: Database,
+    settings,
+    fake,  # noqa: F811
+    monkeypatch,
+    capsys,
+):
+    ordinary = backup.run(db, settings.backups, files=settings.files, bucket=fake.bucket())
+    taken = backup.run(db, settings.backups, reason="pre-v99", check_blobs=False)
+    environment(monkeypatch, settings.data, fake.bucket())
+    capsys.readouterr()
+    assert cairn(monkeypatch, "backups") in (0, None)
+    lines = {line.split()[0]: line for line in capsys.readouterr().out.splitlines()}
+    assert [c.strip() for c in lines[taken.name].split("  ") if c.strip()][2:] == [
+        "disk",
+        f"{MARK}99",
+    ]
+    assert lines[ordinary.name].endswith("  disk + bucket")
+    assert MARK not in lines[ordinary.name]
+
+
+def test_admin_marks_the_kept_ones_and_says_they_are_kept_apart(tmp_path: Path):
+    site = make_settings(tmp_path / "data")
+    with signed_in_admin(site) as browser:
+        db = browser.client.app.state.db
+        ordinary = backup.run(db, site.backups, keep=5)
+        taken = backup.run(db, site.backups, reason="pre-v99", check_blobs=False)
+        page = browser.get("/admin/system").text
+        rows = _rows(page)
+        assert f"K{MARK[1:]}99" in rows[taken.name]
+        assert "before migrating" not in rows[ordinary.name]
+        said = " ".join(page.split())
+        keeping = (
+            f"keeping the newest {site.backup_keep}, and every backup taken before a migration"
+        )
+        assert f"{keeping} until someone deletes it." in said
+
+        fragment = browser.post("/admin/system/backup", htmx=True)
+        assert fragment.status_code == 200
+        rows = _rows(fragment.text)
+        assert f"K{MARK[1:]}99" in rows[taken.name]
+        assert sum("before migrating" in row for row in rows.values()) == 1

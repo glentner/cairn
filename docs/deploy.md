@@ -17,8 +17,8 @@ Sections 2, 4, 5 and 6 apply to both.
   database is open and migrated.
 - On start the app applies any new migrations; if the database already holds data it writes
   a backup first, `backups/<stamp>-pre-v<N>.db`. Retention never deletes it, so it is still there
-  when a migration turns out wrong days later; delete it from `backups/` by hand once you no
-  longer need it.
+  when a migration turns out wrong days later; `cairn backups` and **Admin → System** mark it
+  "kept". Delete it from `backups/` by hand once you no longer need it.
 
 ## 1. Make the app (in Coolify)
 

@@ -3,10 +3,10 @@ slug: migration-backup-kept
 title: Keep the backup taken before a migration
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/migration-backup-kept
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -24,7 +24,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_backup_retention.py tests/test_foundation.py tests/test_bucket.py tests/test_field_activity.py tests/test_team_field.py && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
 - id: P2
   name: cairn backups and Admin → System mark the kept backups
-  status: pending
+  status: done
   satisfies:
   - R4
   - R5
@@ -128,7 +128,7 @@ restores; `backup_keep` counts ordinary backups only; the docs and § Invariants
 **Goal:** an operator tells a kept pre-migration backup from an ordinary one at a glance in
 `cairn backups` and Admin → System, and Admin's retention line says those are kept apart.
 
-- [ ] Tests first, in `tests/test_backup_retention.py`, red on the P1 tree:
+- [x] Tests first, in `tests/test_backup_retention.py`, red on the P1 tree:
       - `cairn backups` with no bucket: an ordinary line is exactly `name  size` as before; a
         pre-migration line ends `  kept: taken before migrating to v{N}`.
       - `cairn backups` with the fake bucket: the pre-migration line's columns are its name, size,
@@ -138,14 +138,15 @@ restores; `backup_keep` counts ordinary backups only; the docs and § Invariants
         retention sentence names backups taken before a migration as kept apart from the newest
         N; Back up now's fragment shows the same mark.
       Keep the red run in `.local/migration-backup-kept/red-p2.log`.
-- [ ] `src/cairn/cli/data.py` `Backups.run`: the suffix from `backup.before(name)` on every line
+- [x] `src/cairn/cli/data.py` `Backups.run`: the suffix from `backup.before(name)` on every line
       it prints (disk-only, bucket, and bucket-down branches); help text says what the mark means.
-- [ ] `src/cairn/web/templates/admin/backups.html`: the mark under the file name;
+- [x] `src/cairn/web/templates/admin/backups.html`: the mark under the file name;
       `admin/system.html`: the retention sentence.
-- [ ] `docs/deploy.md`: one line that `cairn backups` and Admin → System mark these backups.
-- [ ] For a human: Admin → System at a phone width; the mark wraps under the name and the size
-      column stays readable (the smoke's `09-backup` screenshot is at desk width).
-- [ ] Deferral ledger: walk P1 and P2's bodies and commit bodies (after the plan commit) for
+- [x] `docs/deploy.md`: one line that `cairn backups` and Admin → System mark these backups.
+- [x] For a human: Admin → System at a phone width; the mark wraps under the name and the size
+      column stays readable (the smoke's `09-backup` screenshot is at desk width). Looked at
+      2026-12-03 at 393 px: the mark wraps on its own line under the name, the size row unmoved.
+- [x] Deferral ledger: walk P1 and P2's bodies and commit bodies (after the plan commit) for
       "defer", "later", "follow-up", "known limitation", "not fixed here"; each must name an
       `issues/` seed with a `ROADMAP.md` entry. None is expected.
 - **Verify:** the frontmatter `verify:` (the profile's full verify, the smoke under the shared
