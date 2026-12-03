@@ -3,7 +3,7 @@ slug: row-meta-order
 title: Put the due date first in a task's fields, so it sits in the same place on every row
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/row-meta-order
 base: main
 current_phase: done
