@@ -62,3 +62,21 @@ Required:
   an allowlist; the `AGENTS.md` line and the shared reader carry R7 forward.
 
 A cycle-2 check by the foreman, not a blind review: the change is words only.
+
+## Cycle 2: foreman, at def1518 (2026-12-03)
+
+The fix merged `main` at abea868 (13cafa6), then changed words only (def1518). Under `src/` the
+diff from the merge is the `too_large` docstring and the MCP wrapper's comment; no code line
+moved. The gate on the merged tree: both checks and the self-test ok, ruff clean, pytest 5,198
+by junitxml, 0 failed, 1 skipped (`systemd-analyze` absent here; CI runs it).
+
+- **Q3** is in GOAL's Clarifications as ruled.
+- **F4:** `docs/api.md` and `docs/mcp.md` now say what answers 404 / `not found` (a number too
+  large to store, before the field's own check), what keeps its own answer (ids read as text),
+  and that a decoder's or argument check's refusal may come first. The builder checked each
+  sentence against the running program.
+- **F3:** the handler's docstring says it answers 404 wherever the integer came from, and needn't
+  match a route's answer for a missing id; the MCP comment says the same.
+- **O2:** `AGENTS.md` § Conventions has the line.
+
+**Verdict: approved.**
