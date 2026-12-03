@@ -2230,9 +2230,11 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .sidebar__close { display: inline-grid; }
   .sidebar__brand { min-height: 44px; padding-bottom: var(--s1); }
   .nav-item { min-height: 44px; }
+  /* A button, so a tap clicks it in WebKit too; it keeps none of a button's own look. */
   .scrim {
     display: block;
     position: fixed; inset: 0; z-index: 45;
+    margin: 0; padding: 0; border: 0; appearance: none; -webkit-tap-highlight-color: transparent;
     background: rgba(0, 0, 0, 0.24);
     opacity: 0; pointer-events: none;
     transition: opacity var(--mid) var(--ease);
