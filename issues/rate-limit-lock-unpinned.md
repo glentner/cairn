@@ -44,6 +44,6 @@ The suite fails if `allow()`'s check and append stop being atomic per limiter.
 
 ## Notes
 
-- Related: `issues/mcp-limit-literal-coverage.md`; `spec/rate-limit-blocked-unused/REVIEW.md`
+- Related: `spec/mcp-limit-literal-coverage/`; `spec/rate-limit-blocked-unused/REVIEW.md`
   (cycle 1, observations).
 - Found by: `rate-limit-blocked-unused` review, cycle 1 (2026-12-01).

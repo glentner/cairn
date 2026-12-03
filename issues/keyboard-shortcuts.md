@@ -28,8 +28,8 @@ left:
   (subtask-rows) and folding a section or a group (section-groups) have no key from a selected
   row; they need a pointer, or Tab to their buttons.
 
-Cmd+K (Ctrl+K) belongs to the search palette (`issues/search-palette.md`), in flight; it is not
-part of this seed.
+Cmd+K (Ctrl+K) belongs to the search palette (`spec/search-palette/`, #18); it is not part of
+this seed.
 
 ## Why it was deferred
 

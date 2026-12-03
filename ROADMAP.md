@@ -21,45 +21,6 @@ In order, top first. The first eight are the maintainer's order of 2026-12-02, w
 fix found while building the sideways scroll placed after the column widths; after them come
 gaps in what Cairn already does.
 
-### Space the project dialog's labels
-
-*Appetite: small*
-
-In the new-project and settings dialog, "Who can see it" sits on its switch's background and
-"Colour" crowds the emoji box. Each label should sit above its control with the dialog's usual gap.
-
-**Seed:** [`issues/project-dialog-spacing.md`](issues/project-dialog-spacing.md)
-
-### Run Cairn without a container: an example systemd unit
-
-*Appetite: small*
-
-A site that runs Cairn on its own Linux host, behind its own reverse proxy, gets a commented
-example unit and a short section in `docs/deploy.md` saying what it assumes. The shared sections
-(settings, the first admin, backups) apply to both setups as written.
-
-**Seed:** [`issues/deploy-systemd.md`](issues/deploy-systemd.md)
-
-### Name and colour each site, so installed copies can be told apart
-
-*Appetite: small*
-
-Several Cairn sites installed as apps all look alike: the same icon, all named "Cairn". An
-operator sets a site's name and one of Cairn's twelve colours, and the app's name, the tab's
-title, the sidebar and the icon's capstone carry them. Unset, a site looks as today.
-
-**Seed:** [`issues/site-identity.md`](issues/site-identity.md) · *status: adopted:site-identity*
-
-### Let the list scroll sideways, with columns sized to their content
-
-*Appetite: small*
-
-When a project's columns need more room than the screen has, the list scrolls sideways with the
-task column pinned. Each column starts as wide as its longest label, up to a cap. Phones are
-unchanged.
-
-**Seed:** [`issues/list-wide-columns.md`](issues/list-wide-columns.md)
-
 ### Drag list columns to the width you want
 
 *Appetite: big*
@@ -78,17 +39,6 @@ the list's controls) scrolls off with it. The header should stay where it is.
 
 **Seed:** [`issues/list-header-scrolls-off.md`](issues/list-header-scrolls-off.md)
 
-### Redraw the list after an edit, instead of routing rows by hand
-
-*Appetite: medium*
-
-An edit's answer redraws the region the person is looking at, with the same code that draws the
-page, and morphs it in. What you see after an edit is what a reload would show. This retires
-hand-routed row updates and their console errors before dependencies and milestones put one
-task in several places.
-
-**Seed:** [`issues/list-region-refresh.md`](issues/list-region-refresh.md)
-
 ### Tasks that block other tasks
 
 *Appetite: big*
@@ -106,15 +56,6 @@ A plan's gates can only be written as ordinary tasks. A milestone is drawn as a 
 when the work that leads to it is done, and shows how much of that work is.
 
 **Seed:** [`issues/milestones.md`](issues/milestones.md)
-
-### Keep attachments and backup copies in object storage
-
-*Appetite: big*
-
-Optional S3-compatible storage. With a bucket, attachments live there and each good backup is also
-copied there, so rotated-out backups survive; without one, nothing changes.
-
-**Seed:** [`issues/object-storage.md`](issues/object-storage.md)
 
 ### Run the smoke in WebKit, and check touch and the iPhone install
 
@@ -142,15 +83,6 @@ A count kept on a `slots=True` object of Cairn's own class has no `__dict__`, so
 guard doesn't walk into it.
 
 **Seed:** [`issues/token-limit-walk-slots.md`](issues/token-limit-walk-slots.md)
-
-### Pin `/mcp`'s limit by its stated numbers
-
-*Appetite: small*
-
-`/mcp`'s limit tests read their numbers from the limiter itself and fake a second address, so a
-change to its twenty, its window or its key would pass the suite.
-
-**Seed:** [`issues/mcp-limit-literal-coverage.md`](issues/mcp-limit-literal-coverage.md)
 
 ### Pin that the limiter counts each key's tries under one lock
 
@@ -188,15 +120,6 @@ refuse it now; a number's places, a task's assignee and owning team, a few route
 ids still answer 500 where they should refuse it.
 
 **Seed:** [`issues/field-value-id-parse.md`](issues/field-value-id-parse.md)
-
-### Keep the list's URL when a row is edited in place
-
-*Appetite: small*
-
-Renaming or ticking a task in its row pushes the task's URL, so a reload opens its pane instead
-of the list.
-
-**Seed:** [`issues/row-controls-push-url.md`](issues/row-controls-push-url.md)
 
 ### A time budget for every search
 
@@ -237,15 +160,6 @@ column. A `scroll-padding-inline-start` fixes it once the task column has a widt
 the column-widths cycle takes it on as a must-fix.
 
 **Seed:** [`issues/list-wide-columns-focus-under-pin.md`](issues/list-wide-columns-focus-under-pin.md)
-
-### Fail the browser smoke on a logged console error
-
-*Appetite: small*
-
-The smoke's steps fail on an uncaught page error but not on a `console.error`, so a swap error the
-page survives passes unseen. Every step should fail on either. The list-redraw cycle may take it on.
-
-**Seed:** [`issues/smoke-console-error.md`](issues/smoke-console-error.md)
 
 ## Part II: next
 
@@ -303,15 +217,6 @@ project that isn't its first home reloads in that first project.
 
 ## Part III: later
 
-### A search palette, and a page for each person
-
-*Appetite: big*
-
-Cmd+K (Ctrl+K), and a control on the phone, open one box over the search; a person result opens
-a new page for that person.
-
-**Seed:** [`issues/search-palette.md`](issues/search-palette.md) · *status: adopted:search-palette*
-
 ### Search time that doesn't grow with hidden matches
 
 *Appetite: big*
@@ -347,6 +252,15 @@ A stale link loaded directly lands a signed-in person on a bare 403 or 404 page,
 control and no Cmd+K (Ctrl+K); decide whether that page offers the palette or stays bare.
 
 **Seed:** [`issues/palette-on-error-pages.md`](issues/palette-on-error-pages.md)
+
+### Recent items and quick actions in the empty palette
+
+*Appetite: small*
+
+The palette opens with a hint and nothing to pick. It could offer what a person opened recently,
+quick actions, or both; shaping chooses.
+
+**Seed:** [`issues/palette-recent-items.md`](issues/palette-recent-items.md)
 
 ### Keep attachments' bytes in the bucket, not on the disk
 
