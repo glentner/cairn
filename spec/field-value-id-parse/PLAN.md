@@ -25,6 +25,15 @@ names nothing. Two phases: the reader and its sites, then the framework ids.
   ASCII digits only, leading zeros allowed, length checked before `int()` (which raises past
   4300 digits), at most `ID_MAX`. No stripping: a site that strips today keeps stripping at its
   call. `None` reads as `None`, so `read(data.get("x"))` needs no guard.
+- *Amended 2026-12-03, in P1's build:* `read` has three answers, not two. What `str.isdigit`
+  refuses (blank, words, signs, spaces) is `None`, no id, as every site's own test had it; ASCII
+  digits in range are the id; digits `isdigit` takes that no row id can be (the three odd
+  kinds) are `ids.NOWHERE` (−1), an id no row has. The first red run showed why: in
+  `web/routes/tasks.py` `None` means "none given" (a task with no section, "Which task?"),
+  which is not the answer a missing id gets (404), so two answers would have broken R1 at nine
+  sites, or needed a case at each. With `NOWHERE` each site's missing-id branch answers by
+  construction. The two places that read a number they never look up refuse it themselves:
+  a number's places (`0 <= places <= 6`) and a fold's lane value (`>= 0`).
 - `cairn.db.fields.parse_id` and `ID_MAX` move here and are deleted from `fields`; its callers
   (`db/fields.py`, `web/api/write.py`, `web/routes/tasks.py`'s pane-URL read) call
   `ids.read`. `web/routes/tasks._int` and `web/routes/fields._int` are deleted; their callers

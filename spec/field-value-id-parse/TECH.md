@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: fix/field-value-id-parse
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: One reader for ids in request text
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -81,7 +81,7 @@ atomic code+state commit.
 **Goal:** every site in the GOAL's table reads its id (or the number's places) through
 `cairn.ids.read`, and answers odd text exactly as it answers a well-formed id that names nothing.
 
-- [ ] Red first: `tests/test_id_text.py`, parametrized over the three odd inputs (`"²"`, 5000
+- [x] Red first: `tests/test_id_text.py`, parametrized over the three odd inputs (`"²"`, 5000
       ASCII digits, `"9223372036854775808"`) and every site in the GOAL's table on the web
       (and `/api/v1` for `tasks.clean`). Each case records the answer to a well-formed missing
       id at that site, then requires the odd input to get the same status and body and to leave
@@ -89,16 +89,18 @@ atomic code+state commit.
       their sentences. R6 cases: a real id, and the same id with leading zeros, still work
       where they work today. Show it red on base for the reason PLAN gives (500 /
       `ValueError` / `OverflowError`), evidence under `.local/`.
-- [ ] `src/cairn/ids.py`: `ID_MAX`, `read(text: str | None) -> int | None` (PLAN § 2); module
+- [x] `src/cairn/ids.py`: `ID_MAX`, `read(text: str | None) -> int | None` (PLAN § 2); module
       docstring says what it is for and why. Delete `fields.parse_id` and `fields.ID_MAX` and
       point their callers at `ids.read`.
-- [ ] Convert each site per PLAN § 2's table: `db/fields.clean_settings`, `db/tasks.clean`,
+- [x] Convert each site per PLAN § 2's table: `db/fields.clean_settings`, `db/tasks.clean`,
       every `_int` call in `web/routes/tasks.py` (delete `_int`), `web/routes/fields.py`
       (delete `_int`, keep its `.strip()` at the call), `web/routes/teams.add_member`,
       `web/routes/projects._sibling` and `add_editor`, `web/routes/views.fold_view` (delete
       `_VALUE`), `db/grouping._read`, `db/views._section_of`, `web/mcp.path_id`'s text branch.
-- [ ] `docs/architecture.md`: the map gains `ids.py` (a module added, same commit).
-- [ ] No sentence changes; no spec ids in `src/` or `tests/`.
+- [x] `docs/architecture.md`: the map gains `ids.py` (a module added, same commit).
+- [x] No sentence changes; no spec ids in `src/` or `tests/`.
+- *Amended 2026-12-03:* the reader answers digits no row id can be with `ids.NOWHERE` (−1), not
+  `None`; PLAN § 2 says why. Places and lane values refuse it themselves.
 - **Verify:** the frontmatter's `verify:`. The gate `id_reader_gate.py` is red on any digit
   test or integer conversion under `src/` outside `src/cairn/ids.py` that isn't on its list;
   its `--self-test` must stay green. Nothing on its list may be edited in this phase.

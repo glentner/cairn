@@ -27,6 +27,7 @@ from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
+from cairn import ids
 from cairn.db import now, positions
 from cairn.db.visibility import TASK_VISIBLE
 
@@ -406,8 +407,7 @@ def clean(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, Any]:
             out["assignee_id"] = None
         else:
             row = conn.execute(
-                "SELECT id FROM user WHERE id = ? AND disabled = 0",
-                (int(value) if value.isdigit() else -1,),
+                "SELECT id FROM user WHERE id = ? AND disabled = 0", (ids.read(value),)
             ).fetchone()
             if row is None:
                 raise Invalid("That person isn't here.")
@@ -417,9 +417,7 @@ def clean(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, Any]:
         if not value:
             out["team_id"] = None
         else:
-            row = conn.execute(
-                "SELECT id FROM team WHERE id = ?", (int(value) if value.isdigit() else -1,)
-            ).fetchone()
+            row = conn.execute("SELECT id FROM team WHERE id = ?", (ids.read(value),)).fetchone()
             if row is None:
                 raise Invalid("That team isn't here.")
             out["team_id"] = row["id"]
