@@ -236,9 +236,9 @@ def project_page(
     rows = [*context["loose"], *(row for _, part, _ in context["sections"] for row in part)]
     settle(
         request,
-        tasks=[*(row["id"] for row in rows), *context["subtask_ids"]],
-        project=project["id"],
-        fields=[field.id for field in context["columns"]],
+        task=[*(row["id"] for row in rows), *context["subtask_ids"]],
+        project=[project["id"]],
+        field=[field.id for field in context["columns"]],
     )
     return page(request, "projects/list.html", **{**context, **extra})
 
@@ -282,6 +282,10 @@ def _go(url: str) -> Response:
 
 
 def _form(request: Request, **context: Any) -> Template:
+    """A project's settings, or a new project's: only its owner moves an existing one between
+    public and private."""
+    if context.get("project"):
+        settle(request, visibility=[context["project"]["id"]])
     return fragment("projects/form.html", me=request.user, colours=COLOURS, **context)
 
 

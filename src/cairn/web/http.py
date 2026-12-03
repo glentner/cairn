@@ -188,7 +188,7 @@ def can_edit(context: Any, target: int, action: str) -> bool:
     user = request.scope.get("user") if request is not None else None
     if user is None:
         return False
-    answers = request.scope.setdefault("cairn.can_edit", {})
+    answers = request.scope.setdefault(ANSWERS, {})
     key = (action, target)
     if key not in answers:
         answers[key] = editing.can_edit(request.app.state.db.read, user, target, action)
@@ -196,35 +196,27 @@ def can_edit(context: Any, target: int, action: str) -> bool:
 
 
 def settle(
-    request: Request,
-    *,
-    tasks: Iterable[int | None] = (),
-    project: int | None = None,
-    fields: Iterable[int | None] = (),
+    request: Request, *, task: Iterable[int | None] = (), **asked: Iterable[int | None]
 ) -> None:
-    """Answer, before rendering, what a page's rows will ask `can_edit`: `task` for each of
-    `tasks`, `project` for `project`, `field` for each of `fields` (None ids are skipped); and
-    what they will ask `blockers` for each of `tasks`.
+    """Answer, before rendering, everything the templates will ask `can_edit` and `blockers`.
 
-    A handler calls it once, after its write, with the ids of every row it is about to draw,
-    so the rule answers a list in a few statements however long it is, and the template reads
-    the answers. They are the rule's own (`cairn.db.editing.can_edit_many`), kept where the
-    global keeps its answers for the request; the counts are `cairn.db.dependencies`', one
-    statement for every row, kept where `blockers` keeps its own.
+    Each keyword is an action (`cairn.db.editing.Action`) and the ids its controls are drawn
+    for: `task=[…]` the tasks drawn, whose blockers are settled too, `project=[…]`,
+    `assign=[…]`, `comment_edit=[…]` and so on; None ids are skipped. A handler calls it after
+    its write, with every id it is about to draw, so the rule answers a list in a few
+    statements however long it is, and the templates read the answers. They are the rule's
+    own (`cairn.db.editing.can_edit_many`), kept for the request; the counts are
+    `cairn.db.dependencies`', one statement for every task.
     """
     user = request.scope.get("user")
     if user is None:
         return
-    tasks = [target for target in tasks if target is not None]
+    tasks = [target for target in task if target is not None]
     _settle_blockers(request, user.id, tasks)
-    answers = request.scope.setdefault("cairn.can_edit", {})
+    answers = request.scope.setdefault(ANSWERS, {})
     conn = request.app.state.db.read
-    asked = (
-        (editing.Action.TASK, tasks),
-        (editing.Action.PROJECT, [project]),
-        (editing.Action.FIELD, fields),
-    )
-    for action, targets in asked:
+    for name, targets in (("task", tasks), *asked.items()):
+        action = editing.Action(name)
         ids = [target for target in targets if target is not None]
         if not ids:
             continue
@@ -233,7 +225,8 @@ def settle(
             answers[(action.value, target)] = target in allowed
 
 
-# Where a request keeps its tasks' blockers, beside `can_edit`'s answers.
+# Where a request keeps its answers: `can_edit`'s, and its tasks' blockers.
+ANSWERS = "cairn.can_edit"
 BLOCKERS = "cairn.blockers"
 
 

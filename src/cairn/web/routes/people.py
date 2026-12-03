@@ -29,7 +29,7 @@ def person_page(
     me = request.user
     rows = tasks.for_assignee(conn, me.id, person_id)
     ids = [row["id"] for row in rows]
-    settle(request, tasks=ids)
+    settle(request, task=ids)
     context = {
         "person": person,
         "email": person.email if me.is_admin else None,

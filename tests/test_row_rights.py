@@ -1,7 +1,9 @@
-"""Editing rights settled before rendering: the list pages and the fragments that redraw a row.
+"""Editing rights settled before rendering, on every page and fragment.
 
-A page that draws task rows asks the editing rule once, in its handler, for every row it is
-about to draw, and its templates read those answers. These tests watch SQLite to show it:
+A handler asks the editing rule, before it renders, for every answer its templates will read:
+a page that draws task rows asks once for all of them, the pane for its task, its subtasks,
+homes and comments, and each smaller fragment for what it draws, and the templates read
+those answers. These tests watch SQLite to show it:
 a trace callback on every connection marks each statement as the rule's when a frame from
 `cairn/db/editing.py` is on the stack, and as the render's when a template's frame is.
 Handlers run on worker threads and templates render later on the event loop's thread, each
@@ -26,48 +28,34 @@ import pytest
 from jinja2 import pass_context
 
 import cairn.db
-from cairn.db import fields, projects, sections, tasks, teams
+from cairn.db import attachments, comments, fields, projects, sections, tasks, teams
+from cairn.db.activity import Actor
 from cairn.web import filters, http
 from cairn.web.routes import mine as mine_routes
-from tests.test_projects import HTMX, sign_in
+from tests.test_projects import HTMX, on_list, sign_in
 from tests.test_row_html import (
     CASES,
     FIELD_ACTIONS,
     PROJECT_ACTIONS,
     TASK_ACTIONS,
     TODAY,
+    Case,
+    answers_used,
+    assert_the_rules,
+    full_get,
+    htmx_get,
+    htmx_post,
+    in_list,
     matrix,
     pinned_rights,
     targets,
+    task_url,
 )
 
 SRC = Path(cairn.db.__file__).resolve().parents[1]  # src/cairn
 EDITING = str(SRC / "db" / "editing.py")
 DEPENDENCIES = str(SRC / "db" / "dependencies.py")
 TEMPLATES = SRC / "web" / "templates"
-
-# The task pane and what it alone draws: these still ask the rule while they render. A row
-# or a branch of rows (`components/task_branch.html`) is never the pane's, even inside the
-# pane's out-of-band copy.
-PANE = (
-    "components/task_detail.html",
-    "components/detail_title.html",
-    "components/done_button.html",
-    "components/notes.html",
-    "components/task_homes.html",
-    "components/task_people.html",
-    "components/team_field.html",
-    "components/assignee_note.html",
-    "components/task_fields.html",
-    "components/subtask.html",
-    "components/task_comments.html",
-    "components/comment.html",
-    "components/task_history.html",
-    "components/attachments.html",
-    "attachments/changed.html",
-    "fields/picker.html",
-)
-ROW = ("components/task_row.html", "components/task_branch.html")
 
 
 @pytest.fixture(autouse=True)
@@ -120,11 +108,6 @@ def frames() -> tuple[bool, bool, tuple[str, ...]]:
 def shown(templates: tuple[str, ...]) -> str:
     """The innermost template, by its name under `templates/`."""
     return templates[0].rsplit("/templates/", 1)[-1] if templates else "?"
-
-
-def is_the_panes(templates: tuple[str, ...]) -> bool:
-    on = lambda name: any(t.endswith(name) for t in templates)  # noqa: E731
-    return any(on(name) for name in PANE) and not any(on(name) for name in ROW)
 
 
 @contextmanager
@@ -290,7 +273,7 @@ def test_a_list_spends_the_same_statements_for_2_rows_and_40(
 
 @contextmanager
 def unsettled_asks(client) -> Iterator[list[tuple[str, Any, str]]]:
-    """Every answer a template asks for outside the pane that its handler didn't settle.
+    """Every answer a template asks for that its handler didn't settle.
 
     The keys the handler settled are read at the first ask of the request, before any ask
     made while rendering can add to them."""
@@ -306,7 +289,7 @@ def unsettled_asks(client) -> Iterator[list[tuple[str, Any, str]]]:
         if not settled:
             settled.append(frozenset(request.scope.get("cairn.can_edit", {})))
         _, templates = stack()
-        if not is_the_panes(templates) and (action, target) not in settled[0]:
+        if (action, target) not in settled[0]:
             missed.append((action, target, shown(templates)))
         return real(context, target, action)
 
@@ -316,7 +299,7 @@ def unsettled_asks(client) -> Iterator[list[tuple[str, Any, str]]]:
         if not counted:
             counted.append(frozenset(request.scope.get(http.BLOCKERS, {})))
         _, templates = stack()
-        if not is_the_panes(templates) and task_id not in counted[0]:
+        if task_id not in counted[0]:
             missed.append(("blockers", task_id, shown(templates)))
         return real_blockers(context, task_id)
 
@@ -335,17 +318,223 @@ def test_a_row_reads_answers_settled_before_rendering(
 ):
     """Each list page and each fragment that redraws a row: every answer a row or page asks
     for (its rights, its blockers) was settled by the handler, and neither the rule nor a count
-    of blockers runs a statement while they render. The pane may still ask while it renders."""
+    of blockers runs a statement while they render."""
     made = case.prepare(db, world) if case.prepare else {}
     sign_in(browser, case.viewer)
     with unsettled_asks(client) as missed, statements(db, monkeypatch) as seen:
         response = case.run(browser, world, made)
     assert response.status_code == 200, response.text
     assert not missed, missed
-    rendering = [
-        s for s in seen if (s.rights or s.counts) and s.templates and not is_the_panes(s.templates)
-    ]
+    rendering = [s for s in seen if (s.rights or s.counts) and s.templates]
     assert not rendering, [(shown(s.templates), s.sql[:60]) for s in rendering]
+
+
+# Every other page and fragment: the pane, and what it alone draws ------------------------------
+
+
+def talk(db, w: SimpleNamespace) -> dict[str, Any]:
+    """On the call (the Crew's): a comment by Tom and one by Oz, a link on the call and one on
+    the Conference."""
+    who = Actor(w.people["owen"].id)
+    with db.write() as conn:
+        mine = comments.add(conn, w.tasks["owned"], w.people["tom"].id, "Drafted")
+        theirs = comments.add(conn, w.tasks["owned"], w.people["oz"].id, "Looks good")
+        on_task = attachments.add_link(
+            conn, who, attachments.Target("task", w.tasks["owned"]), "https://example.org/a", "A"
+        )
+        on_project = attachments.add_link(
+            conn,
+            who,
+            attachments.Target("project", w.projects["conference"]),
+            "https://example.org/b",
+            "B",
+        )
+    return {"tom": mine, "oz": theirs, "task_link": on_task, "project_link": on_project}
+
+
+def call(suffix: str = "") -> Any:
+    return lambda w, *_: f"/t/{w.tasks['owned']}{suffix}"
+
+
+def made_url(fmt: str, key: str) -> Any:
+    return lambda w, made: fmt.format(made[key])
+
+
+def htmx_get_made(url: Any) -> Any:
+    return lambda browser, w, made: browser.get(url(w, made), headers=HTMX)
+
+
+def htmx_post_made(url: Any, data: dict[str, str], *, pane: str | None = None) -> Any:
+    def run(browser, w, made):
+        headers = on_list(f"/p/{w.projects['conference']}", pane and f"/t/{w.tasks[pane]}")
+        return browser.post(url(w, made), data, htmx=True, headers=headers)
+
+    return run
+
+
+PICK = "/t/{}/fields/{}/pick?where=pane"
+
+SURFACES = (
+    # The pane, as htmx asks for it and on a direct load, for people the rule answers apart: the
+    # owning team, an outsider, an admin, a listed editor; and a subtask's, whose homes are its
+    # parent's and offer nothing.
+    *(Case(f"pane.{who}", htmx_get(call()), prepare=talk) for who in ("tom", "oz", "ada", "uma")),
+    Case("pane-subtask.asa", htmx_get(task_url("child")), prepare=talk),
+    # A task in two projects, for editors of one of them: they may assign it, not delete it.
+    *(Case(f"pane-two-homes.{who}", htmx_get(task_url("shared"))) for who in ("ivy", "uma")),
+    Case("pane-full.tom", full_get(call()), prepare=talk),
+    # A change with the pane open: the list and the pane, redrawn.
+    Case(
+        "pane-redraw.tom",
+        htmx_post(call(), lambda w: in_list(w, title="Draft the call again"), pane_open="owned"),
+        prepare=talk,
+    ),
+    # The conversation, and one comment: shown, its editor, changed, deleted.
+    Case(
+        "comment-add.oz",
+        lambda browser, w, made: browser.post(call("/comments")(w), {"body": "Agreed"}, htmx=True),
+        prepare=talk,
+    ),
+    Case("comment-show.tom", htmx_get_made(made_url("/c/{}", "tom")), prepare=talk),
+    Case("comment-show.oz", htmx_get_made(made_url("/c/{}", "tom")), prepare=talk),
+    Case("comment-editor.tom", htmx_get_made(made_url("/c/{}/edit", "tom")), prepare=talk),
+    Case(
+        "comment-edit.tom", htmx_post_made(made_url("/c/{}", "tom"), {"body": "Done"}), prepare=talk
+    ),
+    Case("comment-delete.oz", htmx_post_made(made_url("/c/{}/delete", "oz"), {}), prepare=talk),
+    # Notes, read and edited; the people on a task.
+    Case("notes.oz", htmx_get(call("/notes"))),
+    Case("notes-editor.tom", htmx_get(call("/notes?edit=1"))),
+    Case("notes-save.tom", htmx_post_made(call("/notes"), {"notes": "Two pages"})),
+    Case(
+        "people-set.uma",
+        lambda browser, w, _: browser.post(
+            call("/people")(w), {"user": str(w.people["ivy"].id), "role": "involved"}, htmx=True
+        ),
+    ),
+    Case(
+        "people-remove.uma",
+        lambda browser, w, _: browser.post(
+            call(f"/people/{w.people['ivy'].id}/remove")(w), {}, htmx=True
+        ),
+    ),
+    # Attachments: a task's list, a project's sheet, the viewer on each, a change to each.
+    Case("attachments-task.oz", htmx_get(call("/attachments")), prepare=talk),
+    Case(
+        "attachments-project.oz",
+        htmx_get(lambda w: f"/p/{w.projects['conference']}/attachments"),
+        prepare=talk,
+    ),
+    Case("viewer-task.tom", htmx_get_made(made_url("/a/{}", "task_link")), prepare=talk),
+    Case("viewer-project.uma", htmx_get_made(made_url("/a/{}", "project_link")), prepare=talk),
+    Case(
+        "viewer-page.oz",
+        lambda browser, w, made: browser.get(f"/a/{made['task_link']}"),
+        prepare=talk,
+    ),
+    Case(
+        "link-task.tom",
+        htmx_post_made(call("/links"), {"url": "https://example.org/c"}, pane="owned"),
+        prepare=talk,
+    ),
+    Case(
+        "link-project.uma",
+        lambda browser, w, _: browser.post(
+            f"/p/{w.projects['conference']}/links", {"url": "https://example.org/d"}, htmx=True
+        ),
+        prepare=talk,
+    ),
+    Case(
+        "rename.tom",
+        htmx_post_made(made_url("/a/{}", "task_link"), {"name": "Draft"}),
+        prepare=talk,
+    ),
+    # A project's settings, for its owner and for an editor who may not change its visibility,
+    # and sent back with a mistake.
+    *(
+        Case(f"project-form.{who}", htmx_get(lambda w: f"/p/{w.projects['conference']}/edit"))
+        for who in ("owen", "uma")
+    ),
+    Case(
+        "project-form-error.owen",
+        lambda browser, w, _: browser.post(
+            f"/p/{w.projects['conference']}", {"name": "", "colour": "sky"}, htmx=True
+        ),
+    ),
+    # A select's picker in the pane, for the Crew and for an editor of the Conference.
+    *(
+        Case(
+            f"picker.{who}",
+            htmx_get(lambda w: PICK.format(w.tasks["owned"], w.fields["stage"])),
+        )
+        for who in ("tom", "uma")
+    ),
+)
+
+
+# A comment's editor is a box and its buttons: it draws no control the rule decides.
+ASKS_NOTHING = {"comment-editor.tom"}
+
+
+@pytest.mark.parametrize("case", SURFACES, ids=lambda case: case.name)
+def test_every_surface_reads_answers_settled_before_rendering(
+    client, browser, db, world, monkeypatch, case
+):
+    """The pane and every fragment of it, the attachments, the project form and the field
+    picker: every answer a template asks for was settled by its handler and is the rule's,
+    and neither the rule nor a count of blockers runs a statement while they render."""
+    made = case.prepare(db, world) if case.prepare else {}
+    sign_in(browser, case.viewer)
+    with (
+        unsettled_asks(client) as missed,
+        answers_used(client) as used,
+        statements(db, monkeypatch) as seen,
+    ):
+        response = case.run(browser, world, made)
+    assert response.status_code == 200, response.text
+    assert not missed, missed
+    rendering = [s for s in seen if (s.rights or s.counts) and s.templates]
+    assert not rendering, [(shown(s.templates), s.sql[:60]) for s in rendering]
+    assert used or case.name in ASKS_NOTHING, "no template asked the rule"
+    assert_the_rules(db, used, "")
+
+
+def test_a_pane_spends_the_same_statements_for_2_subtasks_and_20(
+    client, browser, db, world, monkeypatch
+):
+    """The pane settles its task and every subtask line at once: its rights, and the blockers
+    its ticks ask about, cost the same for 2 subtasks and for 20."""
+    w = world
+    sign_in(browser, "tom")  # the Crew's call: every line is a tick that asks its blockers
+
+    def add(start: int, stop: int) -> None:
+        with db.write() as conn:
+            for k in range(start, stop):
+                made = tasks.create(
+                    conn,
+                    title=f"Step {k}",
+                    created_by=w.people["owen"].id,
+                    parent_id=w.tasks["owned"],
+                )
+                conn.execute(
+                    "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+                    (made, w.tasks["stray"]),
+                )
+
+    def measure(lines: int) -> tuple[int, int]:
+        with statements(db, monkeypatch) as seen:
+            response = browser.get(f"/t/{w.tasks['owned']}", headers=HTMX)
+        assert response.status_code == 200
+        assert response.text.count('<li class="subtask') >= lines
+        return sum(s.rights for s in seen), sum(s.counts for s in seen)
+
+    add(0, 1)  # with Proofread the call, 2 lines
+    browser.get(f"/t/{w.tasks['owned']}", headers=HTMX)  # once unmeasured: every reader opened
+    two = measure(2)
+    add(1, 19)
+    twenty = measure(20)
+    assert two[0] >= 1, "the rule was never asked"
+    assert two == twenty
 
 
 # The rule's set form --------------------------------------------------------------------------

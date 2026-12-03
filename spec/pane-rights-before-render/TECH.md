@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: refactor/pane-rights-before-render
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Every handler settles what its templates draw
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -81,18 +81,26 @@ checklists below are the work. `code-build` executes the next actionable phase, 
 handler; no rights or blocker statement runs while a template renders. The globals keep their
 fallback until P2.
 
-- [ ] Tests first (red on the base, evidence under `.local/pane-rights-before-render/`):
+- [x] Tests first (red on the base, evidence under `.local/pane-rights-before-render/`):
   `tests/test_row_rights.py` loses `PANE`, `ROW` and `is_the_panes`; gains `SURFACES` with
   `test_every_surface_reads_answers_settled_before_rendering`, and
   `test_a_pane_spends_the_same_statements_for_2_subtasks_and_20` (PLAN § 2 → Tests).
-- [ ] `http.settle(request, *, task=(), **asked)`: one keyword per action, `task` settling
+- [x] `http.settle(request, *, task=(), **asked)`: one keyword per action, `task` settling
   blockers too; the loop and the `target in allowed` write unchanged. Rename the five callers'
   keywords (`task=`, `project=[…]`, `field=`).
-- [ ] Settle at each site of PLAN § 2's table: `pane_context` (now takes `request`), `_comments`,
+- [x] Settle at each site of PLAN § 2's table: `pane_context` (now takes `request`), `_comments`,
   `_comment`, `_notes`, `_people`, `attachments._section`, `attachments.view`, `fields.pick`,
   `projects._form`.
-- [ ] Mutants (see each fail, revert by copy): settle storing True for every answer; the
-  pane's settle dropped.
+- [x] Mutants (see each fail, revert by copy): the pane's settle dropped (killed by 11
+  tests and the probe gate's `no-rights-in-render`, `no-blockers-in-render`, `subtasks-flat`);
+  a wrong answer settled, `trash` answered by the `assign` rule (killed by
+  `pane-two-homes.ivy` and `.uma`, and by the probe gate's `html`), in place of PLAN's
+  settle-all-True, which `test_only_the_rule_decides_who_may_edit` rejects on its shape alone.
+- **Amendment (build, 2026-12-03):** the trash-as-assign mutant (settle answering `trash`
+  with the `assign` rule) survived the drafted tests, since every `SURFACES` task had one
+  home; the probe gate's `html` caught it (`pane.pat`). Two cases join `SURFACES`,
+  `pane-two-homes.{ivy,uma}` (a task in two projects, each viewer editing one), which kill it.
+  `SURFACES` is 33 requests, not PLAN's 31.
 - **Verify:** `sh spec/pane-rights-before-render/verify/gate.sh p1`: ruff, the full suite,
   then `verify/pane_gate.py`, whose `ok` labels are `base-source`, `head-source`,
   `base-asks`, `status`, `no-rights-in-render`, `no-blockers-in-render`, `rights-no-more`,
@@ -122,7 +130,8 @@ answers.
   with `verify/asks_plugin.py` on and its census checked empty (`ok census-empty`), the probe
   gate, then the browser smoke alone under the shared lock.
 - **Touches:** `src/cairn/web/http.py`, `src/cairn/db/editing.py` (docstring),
-  `AGENTS.md`, `tests/test_row_rights.py`, `tests/test_editing.py` (docstring).
+  `AGENTS.md`, `docs/architecture.md`, `tests/test_row_rights.py`, `tests/test_editing.py`
+  (docstring).
 
 ---
 
