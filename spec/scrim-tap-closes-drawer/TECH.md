@@ -3,7 +3,7 @@ slug: scrim-tap-closes-drawer
 title: Close the drawer on a tap on its scrim, in WebKit on touch too
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/scrim-tap-closes-drawer
 base: main
 current_phase: done
