@@ -1,13 +1,14 @@
-"""How a person sees a project's list: their own sort and grouping, the sections and lanes they
-folded and the tasks they opened to show their subtasks, kept on the server, and the
-project's default view, which its editors set.
+"""How a person sees a project's list: their own sort, grouping and column widths, the
+sections and lanes they folded and the tasks they opened to show their subtasks, kept on the
+server, and the project's default view, which its editors set.
 
-A person's own view is theirs alone (`cairn.db.views`): picking, changing or clearing a sort or
-a grouping, or going back to the project's view, needs only that they can see the project,
-changes no one else's list and writes no activity, because it changes nothing about the
-project. Making a sort (or the manual order) and a grouping the project's view is a change to
-the project: it asks `cairn.db.editing` first, is refused with a 403 naming the rule, and
-writes one activity row per setting that changed, in the same transaction. Every route asks
+A person's own view is theirs alone (`cairn.db.views`): picking, changing or clearing a sort, a
+grouping or a column's width, or going back to the project's view, needs only that they can
+see the project, changes no one else's list and writes no activity, because it changes nothing
+about the project. Making a sort (or the manual order), a grouping and the widths they see the
+project's view is a change to the project: it asks `cairn.db.editing` first, is refused with a
+403 naming the rule, and writes one activity row per setting that changed, in the same
+transaction. Every route asks
 `cairn.db.visibility` before anything else, so a project the person can't see answers 404
 like one that doesn't exist.
 
@@ -25,7 +26,7 @@ from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
 from cairn import ids
-from cairn.db import activity, editing, fields, grouping, ordering, tasks, views
+from cairn.db import activity, editing, fields, grouping, ordering, tasks, views, widths
 from cairn.db.editing import Action
 from cairn.db.grouping import Group
 from cairn.db.ordering import Sort
@@ -70,10 +71,29 @@ def set_view(
     return redraw(request, db.read)
 
 
+@post("/p/{project_id:int}/view/width")
+def set_width(
+    request: Request, db: DB, project_id: FromPath[int], data: Form
+) -> Template | Response:
+    """Set one column's width in your own view of a project (`column`, its identity, and
+    `width` in px), or put it back to the project's width or its starting one (an empty
+    `width`)."""
+    project_or_404(db.read, request.user, project_id)
+    try:
+        key, px = widths.parse(
+            data.get("column"), data.get("width"), fields.columns(db.read, project_id)
+        )
+    except tasks.Invalid as error:
+        return _refuse(error)
+    with db.write() as conn:
+        widths.set_own(conn, project_id, request.user.id, key, px)
+    return redraw(request, db.read)
+
+
 @post("/p/{project_id:int}/view/reset")
 def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template | Response:
-    """Back to the project's view: drop your own sort and grouping, so you follow it from now
-    on. Your folds are yours, not the view's, and stay."""
+    """Back to the project's view: drop your own sort, grouping and widths, so you follow it
+    from now on. Your folds are yours, not the view's, and stay."""
     project_or_404(db.read, request.user, project_id)
     with db.write() as conn:
         views.reset(conn, project_id, request.user.id)
@@ -84,9 +104,9 @@ def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template 
 def set_default_view(
     request: Request, db: DB, project_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """Make a sort (or the manual order) and a grouping (or none) the project's view: what
-    everyone without their own sees. The editor who makes it follows it too, so their own
-    sort and grouping go."""
+    """Make a sort (or the manual order), a grouping (or none) and the column widths the
+    editor sees the project's view: what everyone without their own sees. The editor who makes
+    it follows it too, so their own sort, grouping and widths go."""
     project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, DEFAULT_VIEW)
     try:
@@ -94,6 +114,8 @@ def set_default_view(
     except tasks.Invalid as error:
         return _refuse(error)
     made = {"sort": (sort, ordering.MANUAL), "group": (group, grouping.NONE)}
+    view = views.effective(db.read, project_id, request.user.id)
+    seen, _ = widths.current(view, fields.columns(db.read, project_id))
     with db.write() as conn:
         for key, (value, unset) in made.items():
             if value is None:
@@ -101,6 +123,9 @@ def set_default_view(
             before = views.set_default(conn, project_id, key, str(value), unset)
             activity.project(conn, actor(request), project_id, key, before, str(value))
             views.drop_own(conn, project_id, request.user.id, [key])
+        before = views.set_default(conn, project_id, widths.KEY, seen, {})
+        activity.project(conn, actor(request), project_id, widths.KEY, before, seen)
+        views.drop_own(conn, project_id, request.user.id, [widths.KEY])
     return redraw(request, db.read)
 
 
@@ -187,4 +212,4 @@ def expand_view(
     return fragment("components/task_branch.html", **context)
 
 
-ROUTES = [set_view, reset_view, set_default_view, fold_view, expand_view]
+ROUTES = [set_view, set_width, reset_view, set_default_view, fold_view, expand_view]

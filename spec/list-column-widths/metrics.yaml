@@ -1,0 +1,40 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: list-column-widths
+escaped_from: null
+planned: null
+landed:
+  date: '2026-12-03'
+  phases: 6
+  failed_verifies: 2
+  lines:
+    base: bf6a7e845073
+    production: [456, 86]
+    tests: [1450, 32]
+    spec_docs: [1697, 23]
+open: null
+runs:
+- {step: feature, start: '2026-12-03T00:44:17-05:00', stop: '2026-12-03T00:48:02-05:00', seconds: 225, end: gate, agent: null}
+- {step: plan, start: '2026-12-03T00:48:02-05:00', stop: '2026-12-03T01:24:31-05:00', seconds: 2189, end: gate, agent: null}
+- {step: 'build:P1', start: '2026-12-03T01:24:31-05:00', stop: '2026-12-03T03:02:26-05:00', seconds: 5875, end: gate, agent: null}
+- {step: review, start: '2026-12-03T03:02:26-05:00', stop: '2026-12-03T03:36:06-05:00', seconds: 2020, end: gate, agent: null}
+- {step: 'build:R1', start: '2026-12-03T03:36:06-05:00', stop: '2026-12-03T03:59:40-05:00', seconds: 1414, end: gate, agent: null}
+- {step: review, start: '2026-12-03T03:59:40-05:00', stop: '2026-12-03T04:29:51-05:00', seconds: 1811, end: gate, agent: null}
+- {step: 'build:R2', start: '2026-12-03T04:29:51-05:00', stop: '2026-12-03T04:50:23-05:00', seconds: 1232, end: gate, agent: null}
+- {step: review, start: '2026-12-03T04:50:23-05:00', stop: '2026-12-03T04:50:23-05:00', seconds: 0, end: done, agent: null}
+- {step: publish, start: '2026-12-03T04:50:24-05:00', stop: '2026-12-03T04:50:24-05:00', seconds: 0, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0
+- cycle: 3
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

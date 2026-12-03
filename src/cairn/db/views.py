@@ -6,10 +6,12 @@ on its own and a setting with no row of the person's follows the project's. Valu
 
 There are two kinds of key:
 
-- **View settings** (`VIEW_KEYS`: `sort`, `cairn.db.ordering`'s, and `group`,
-  `cairn.db.grouping`'s) have a project default. Editors set the default, with an activity row
-  named after the key; a person overrides it with a row of their own; "Reset to the project's
-  view" drops the person's rows for exactly these keys.
+- **View settings** (`VIEW_KEYS`: `sort`, `cairn.db.ordering`'s, `group`,
+  `cairn.db.grouping`'s, and `widths`, `cairn.db.widths`') have a project default. Editors set
+  the default, with an activity row named after the key; a person overrides it with a row of
+  their own; "Reset to the project's view" drops the person's rows for exactly these keys.
+  `widths` is overridden column by column, not as a whole, so a person's read carries the
+  project's defaults beside their own (`View.defaults`).
 - **List state** is personal only: it is never in `view_default`, has no default, and a reset
   leaves it alone. `section_folds` holds the ids of the sections a person folded, and
   `group_folds` the lanes, each `"<section id|none>/<grouping key>/<value id|none>"` (one
@@ -39,7 +41,7 @@ from typing import Any
 from cairn import ids
 from cairn.db import now, sections
 
-VIEW_KEYS = ("sort", "group")
+VIEW_KEYS = ("sort", "group", "widths")
 SECTION_FOLDS = "section_folds"
 GROUP_FOLDS = "group_folds"
 EXPANDED = "expanded"
@@ -50,21 +52,21 @@ Prune = Callable[[sqlite3.Connection, list[Any]], list[Any]]
 
 @dataclass(frozen=True)
 class View:
-    """What one person sees of one project: each setting's value, and which are their own."""
+    """What one person sees of one project: each setting's value (their own over the
+    project's), which are their own, and every default the project has, overridden or not."""
 
     values: dict[str, Any]
     own: frozenset[str]
+    defaults: dict[str, Any]
 
 
-# The person's own rows, then the defaults they haven't overridden: index searches only, on the
-# two primary keys.
+# Every default of the project, then the person's own rows, in one statement: index searches
+# only, on the two primary keys. Defaults come first, so a key both hold ends on the person's.
 _EFFECTIVE = """
-SELECT key, value, 1 AS own FROM view_personal WHERE project_id = :project AND user_id = :me
+SELECT key, value, 0 AS own FROM view_default WHERE project_id = :project
 UNION ALL
-SELECT d.key, d.value, 0 FROM view_default d
- WHERE d.project_id = :project
-   AND NOT EXISTS (SELECT 1 FROM view_personal p
-                    WHERE p.project_id = d.project_id AND p.user_id = :me AND p.key = d.key)
+SELECT key, value, 1 FROM view_personal WHERE project_id = :project AND user_id = :me
+ORDER BY own
 """
 
 
@@ -73,6 +75,7 @@ def effective(conn: sqlite3.Connection, project_id: int, user_id: int) -> View:
     return View(
         values={r["key"]: json.loads(r["value"]) for r in rows},
         own=frozenset(r["key"] for r in rows if r["own"]),
+        defaults={r["key"]: json.loads(r["value"]) for r in rows if not r["own"]},
     )
 
 
