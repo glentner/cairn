@@ -103,7 +103,7 @@
 </button>
 <button class="btn btn--small btn--quiet" type="button" aria-pressed="false" hx-get="/p/9?completed=1" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/9?completed=1"> Show completed </button>
 </header>
-<div class="list" hx-vals='{"p": "9"}' style="--field-cols: 152px 104px; --fields-w: 272px">
+<div class="list" hx-vals='{"p": "9"}' style="--w-field-1: 152px; --w-field-2: 104px; --field-cols: var(--w-field-1) var(--w-field-2); --fields-w: calc(var(--w-field-1) + var(--w-field-2) + 16px)">
 <div class="list__head">
 <span class="list__task">
 <span>

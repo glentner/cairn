@@ -87,7 +87,7 @@
 </button>
 </div>
 <div class="picker__foot picker">
-<button class="picker__item picker__item--quiet" type="button" hx-post="/p/9/view/default" hx-vals='{"sort": "manual", "group": "none"}' hx-target="#view" hx-swap="innerHTML" title="What everyone without a sort of their own sees">Make this the project's view</button>
+<button class="picker__item picker__item--quiet" type="button" hx-post="/p/9/view/default" hx-vals='{"sort": "manual", "group": "none"}' hx-target="#view" hx-swap="innerHTML" title="What everyone without a view of their own sees">Make this the project's view</button>
 </div>
 </div>
 </div>
@@ -108,7 +108,7 @@
 </svg>
 </button>
 </header>
-<div class="list" hx-vals='{"p": "9"}' style="--field-cols: 152px 104px; --fields-w: 272px">
+<div class="list" hx-vals='{"p": "9"}' style="--w-field-1: 152px; --w-field-2: 104px; --field-cols: var(--w-field-1) var(--w-field-2); --fields-w: calc(var(--w-field-1) + var(--w-field-2) + 16px)">
 <div class="list__head">
 <span class="list__task">
 <span>
