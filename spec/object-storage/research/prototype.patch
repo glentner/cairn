@@ -1,0 +1,990 @@
+diff --git a/src/cairn/backup.py b/src/cairn/backup.py
+index c0599ec..5327bc7 100644
+--- a/src/cairn/backup.py
++++ b/src/cairn/backup.py
+@@ -13,10 +13,17 @@ corrupted one fails the run (the copy itself is kept, since the database in it i
+ retention prunes as usual). The
+ scheduler's upkeep removes blobs no attachment names only after 30 days
+ (`cairn.db.attachments.sweep`), so a restore of a recent backup still finds its files.
++
++With a bucket set (`cairn.bucket`), a good run's last step copies it off the server: first every
++file the backup names that the bucket lacks, then the backup, so a backup in the bucket never
++names a missing file. A failed copy leaves the backup good; the next good run copies whatever the
++bucket still lacks. Restoring from the bucket fetches what the disk lacks, then restores as from
++a local backup.
+ """
+ 
+ from __future__ import annotations
+ 
++import fcntl
+ import logging
+ import shutil
+ import sqlite3
+@@ -26,8 +33,9 @@ from datetime import UTC, datetime
+ from pathlib import Path
+ 
+ from cairn import db as sql
++from cairn.bucket import Bucket, BucketError, file_sha256
+ from cairn.db import Database, attachments, doors
+-from cairn.files import Store
++from cairn.files import Store, TooLarge
+ 
+ log = logging.getLogger(__name__)
+ 
+@@ -54,6 +62,7 @@ def run(
+     reason: str = "",
+     files: Path | None = None,
+     check_blobs: bool = True,
++    bucket: Bucket | None = None,
+ ) -> Path:
+     """Take one backup now; prune to the newest `keep` if given. Returns the new file.
+ 
+@@ -100,9 +109,108 @@ def run(
+         prune(directory, keep)
+     if error:
+         raise BackupError(error)
++    if bucket is not None:
++        _copy_and_record(db, run_id, bucket, dest, store)
+     return dest
+ 
+ 
++def copy(bucket: Bucket, backup: Path, store: Store) -> None:
++    """Copy a good backup to the bucket: every file it names that the bucket lacks, then the
++    backup. Blobs are named by their hashes and backups by when they were taken, so what is
++    there already is never written again."""
++    held = bucket.keys("files/")
++    for sha256, _ in named(backup):
++        key = f"files/{sha256[:2]}/{sha256}"
++        if key not in held:
++            bucket.put(key, store.path(sha256), sha256)
++    key = f"backups/{backup.name}"
++    if bucket.keys(key):  # taken before, on another disk: never written over
++        raise BackupError(f"{key} is already in bucket {bucket.name}")
++    bucket.put(key, backup, file_sha256(backup))
++
++
++def _copy_and_record(db: Database, run_id: int, bucket: Bucket, dest: Path, store: Store) -> None:
++    error = ""
++    try:
++        # One copy at a time on this host (the scheduler, Back up now, `cairn backup`), so a
++        # blob two runs both found missing is put once: the second lists after the first.
++        with (dest.parent / ".copy.lock").open("a") as lock:
++            fcntl.flock(lock, fcntl.LOCK_EX)
++            copy(bucket, dest, store)
++        log.info("backup %s copied to bucket %s", dest.name, bucket.name)
++    except Exception as failure:  # whatever it is, the local backup stays good
++        error = str(failure) or type(failure).__name__
++        log.error("backup %s: copy to bucket %s failed: %s", dest.name, bucket.name, error)
++    with db.write() as conn:
++        conn.execute(
++            "UPDATE backup_run SET copy_finished_at = ?, copy_ok = ?, copy_error = ? WHERE id = ?",
++            (sql.now(), int(not error), error, run_id),
++        )
++
++
++def fetch(bucket: Bucket, name: str, directory: Path, store: Store) -> tuple[Path, list[str]]:
++    """Fetch from the bucket what the disk lacks of backup `name`: the backup into
++    `directory`, checked, then every file it names into `store`, each checked against its
++    hash. Returns the local backup, to restore as any other, and one line per file the bucket
++    couldn't give."""
++    if Path(name).name != name or not name.endswith(".db"):
++        raise BucketError(f"not a backup's name: {name!r}")
++    dest = directory / name
++    if not dest.exists():
++        directory.mkdir(parents=True, exist_ok=True)
++        partial = dest.with_name(name + ".partial")
++        try:
++            with partial.open("wb") as file:
++                if not bucket.get(f"backups/{name}", file.write):
++                    raise BucketError(f"{name} is not in bucket {bucket.name}")
++            check(partial)
++        except BaseException:
++            partial.unlink(missing_ok=True)
++            raise
++        partial.rename(dest)
++    problems = []
++    for sha256, size in named(dest):
++        if not store.has(sha256) and (problem := _fetch_file(bucket, sha256, size, store)):
++            problems.append(f"{problem} {sha256[:12]}")
++    return dest, problems
++
++
++def _fetch_file(bucket: Bucket, sha256: str, size: int, store: Store) -> str:
++    """One file into `store` through a partial upload, kept only if its bytes hash to its
++    name: "" once it is there, else "missing" or "corrupted"."""
++    incoming = store.incoming(size)
++    try:
++        found = bucket.get(f"files/{sha256[:2]}/{sha256}", incoming.write)
++    except TooLarge:  # longer than the backup says: the partial is already gone
++        return "corrupted"
++    except BaseException:
++        incoming.abort()
++        raise
++    if not found:
++        incoming.abort()
++        return "missing"
++    received = incoming.finish()
++    if received.sha256 != sha256:
++        store.drop(received)
++        return "corrupted"
++    store.keep(received)
++    return ""
++
++
++def named(copy: Path) -> list[tuple[str, int]]:
++    """Every blob the database at `copy` names: its hash and size."""
++    conn = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
++    try:
++        has_blobs = conn.execute(
++            "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'blob'"
++        ).fetchone()
++        if not has_blobs:
++            return []
++        return conn.execute("SELECT sha256, bytes FROM blob ORDER BY id").fetchall()
++    finally:
++        conn.close()
++
++
+ def _new_name(directory: Path, reason: str) -> Path:
+     """`20261130T170000Z.db`; a second backup in the same second gets `-2`, and so on."""
+     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+@@ -222,8 +330,10 @@ class Scheduler:
+         interval: int,
+         keep: int,
+         files: Path | None = None,
++        bucket: Bucket | None = None,
+     ) -> None:
+         self.db = db
++        self.bucket = bucket
+         self.directory = directory
+         self.files = files if files is not None else db.path.parent / "files"
+         self.interval = interval
+@@ -264,7 +374,7 @@ class Scheduler:
+     def tick(self) -> None:
+         """One round of upkeep; failures are logged and recorded, never raised."""
+         try:
+-            run(self.db, self.directory, keep=self.keep, files=self.files)
++            run(self.db, self.directory, keep=self.keep, files=self.files, bucket=self.bucket)
+         except BackupError:
+             pass  # recorded in backup_run and logged by run()
+         except Exception:
+diff --git a/src/cairn/bucket.py b/src/cairn/bucket.py
+new file mode 100644
+index 0000000..c9cd382
+--- /dev/null
++++ b/src/cairn/bucket.py
+@@ -0,0 +1,150 @@
++"""The one place Cairn talks to object storage: a bucket that speaks the S3 API.
++
++A good backup is copied here and `cairn restore --bucket` fetches from here (`cairn.backup`
++does both); nothing else in Cairn knows a bucket exists. Cairn needs three calls (put a file,
++get one, list keys), signed with AWS Signature Version 4 over the standard library's HTTP client,
++so the copy adds no dependency. Keys are addressed path-style, `<endpoint>/<bucket>/<key>`, which
++S3-compatible services accept without a case per provider. There is no delete: callers list first
++and put only what is missing, so nothing in the bucket is ever removed or overwritten.
++
++Every body is signed with its SHA-256, so the bucket itself refuses an upload cut short or
++changed on the way. The secret key signs requests and is never sent, logged or shown.
++"""
++
++from __future__ import annotations
++
++import hashlib
++import hmac
++from collections.abc import Callable
++from dataclasses import dataclass, field
++from datetime import UTC, datetime
++from http.client import HTTPConnection, HTTPException, HTTPSConnection
++from pathlib import Path
++from urllib.parse import quote, urlsplit
++from xml.etree import ElementTree
++
++EMPTY = hashlib.sha256(b"").hexdigest()  # the payload hash of a request without a body
++CHUNK = 1 << 20
++
++
++class BucketError(Exception):
++    """A call the bucket refused or never answered. The message never holds the secret."""
++
++
++@dataclass(frozen=True)
++class Bucket:
++    endpoint: str  # https://bucket.example.org
++    name: str
++    region: str
++    key_id: str
++    secret: str = field(repr=False)
++    timeout: float = 60.0  # seconds without progress before a call gives up
++
++    def put(self, key: str, path: Path, sha256: str) -> None:
++        """Upload the file at `path` as `key`, streamed from disk; `sha256` is its hash."""
++        with path.open("rb") as body:
++            self._call("PUT", key, body=body, size=path.stat().st_size, sha256=sha256)
++
++    def get(self, key: str, write: Callable[[bytes], object]) -> bool:
++        """Stream the object at `key` into `write`, a chunk at a time; False when it isn't there."""
++        return self._call("GET", key, write=write) is not None
++
++    def keys(self, prefix: str) -> dict[str, int]:
++        """Every key under `prefix`, with its size in bytes."""
++        found: dict[str, int] = {}
++        token = ""
++        while True:
++            query = {"list-type": "2", "prefix": prefix}
++            if token:
++                query["continuation-token"] = token
++            try:
++                page = ElementTree.fromstring(self._call("GET", query=query) or b"")
++            except ElementTree.ParseError as error:
++                raise BucketError(f"GET {self.name}: not an S3 listing ({error})") from error
++            for item in page.iterfind("{*}Contents"):
++                found[item.findtext("{*}Key", "")] = int(item.findtext("{*}Size", "0"))
++            token = page.findtext("{*}NextContinuationToken", "")
++            if page.findtext("{*}IsTruncated") != "true" or not token:
++                return found
++
++    def _call(self, method, key="", *, query=None, body=None, size=0, sha256=EMPTY, write=None):
++        """One signed request. Returns the body (or, with `write`, streams it there and returns
++        b""); None for a 404 on GET; raises `BucketError` for anything else that isn't 2xx."""
++        url = urlsplit(self.endpoint)
++        path = quote(f"{url.path.rstrip('/')}/{self.name}" + (f"/{key}" if key else ""))
++        query_string = "&".join(
++            f"{quote(k, safe='')}={quote(v, safe='')}" for k, v in sorted((query or {}).items())
++        )
++        headers = {
++            "host": url.netloc,
++            "x-amz-content-sha256": sha256,
++            "x-amz-date": datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"),
++        }
++        headers["authorization"] = sign(
++            method, path, query_string, headers, self.region, self.key_id, self.secret
++        )
++        if body is not None:
++            headers["content-length"] = str(size)
++        connection = (HTTPSConnection if url.scheme == "https" else HTTPConnection)(
++            url.netloc, timeout=self.timeout, blocksize=CHUNK
++        )
++        target = path + (f"?{query_string}" if query_string else "")
++        try:
++            connection.request(method, target, body=body, headers=headers)
++            response = connection.getresponse()
++            if response.status == 404 and method == "GET" and key:
++                return None
++            if response.status >= 300:
++                raise BucketError(f"{method} {key or self.name}: {_refusal(response)}")
++            if write is None:
++                return response.read()
++            while chunk := response.read(CHUNK):
++                write(chunk)
++            return b""
++        except (OSError, HTTPException) as error:
++            raise BucketError(f"{method} {key or self.name}: {error!r}") from error
++        finally:
++            connection.close()
++
++
++def sign(method, path, query, headers, region, key_id, secret, service="s3") -> str:
++    """The `Authorization` header for a request (AWS Signature Version 4). `path` and `query`
++    come URI-encoded; every header in `headers` is signed, and `x-amz-date` and
++    `x-amz-content-sha256` must be among them."""
++    stamp = headers["x-amz-date"]
++    names = sorted(name.lower() for name in headers)
++    values = {name.lower(): " ".join(str(value).split()) for name, value in headers.items()}
++    lines = [f"{n}:{values[n]}" for n in names]
++    signed = ";".join(names)
++    canonical = "\n".join([method, path, query, *lines, "", signed, values["x-amz-content-sha256"]])
++    scope = f"{stamp[:8]}/{region}/{service}/aws4_request"
++    text = "\n".join(
++        ["AWS4-HMAC-SHA256", stamp, scope, hashlib.sha256(canonical.encode()).hexdigest()]
++    )
++    key = f"AWS4{secret}".encode()
++    for part in (stamp[:8], region, service, "aws4_request"):
++        key = hmac.new(key, part.encode(), hashlib.sha256).digest()
++    signature = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
++    return (
++        f"AWS4-HMAC-SHA256 Credential={key_id}/{scope}, "
++        f"SignedHeaders={signed}, Signature={signature}"
++    )
++
++
++def _refusal(response) -> str:
++    """`403 AccessDenied: Access Denied`: the status and the error's own code and message.
++    The rest of an S3 error body (the string to sign, the request's id) is left out."""
++    try:
++        error = ElementTree.fromstring(response.read(64 * 1024))
++        detail = f" {error.findtext('Code', '')}: {error.findtext('Message', '')}"
++    except ElementTree.ParseError:
++        detail = ""
++    return f"{response.status} {response.reason}{detail}".rstrip(": ")
++
++
++def file_sha256(path: Path) -> str:
++    digest = hashlib.sha256()
++    with path.open("rb") as file:
++        while chunk := file.read(CHUNK):
++            digest.update(chunk)
++    return digest.hexdigest()
+diff --git a/src/cairn/cli/__init__.py b/src/cairn/cli/__init__.py
+index 0bc6227..0e0eb4a 100644
+--- a/src/cairn/cli/__init__.py
++++ b/src/cairn/cli/__init__.py
+@@ -10,6 +10,7 @@ from cmdkit.cli import Interface
+ 
+ from cairn import __version__
+ from cairn.auth.doors import DoorError
++from cairn.bucket import BucketError
+ from cairn.cli import data, doors, fixtures, serve
+ from cairn.config import ConfigError
+ 
+@@ -77,5 +78,6 @@ def main() -> int:
+         ConfigError: report_config_error,
+         DoorError: _door_error,
+         fixtures.FixtureError: _door_error,
++        BucketError: _door_error,
+     }
+     return Cairn.main(sys.argv[1:])
+diff --git a/src/cairn/cli/data.py b/src/cairn/cli/data.py
+index 937b376..5e72913 100644
+--- a/src/cairn/cli/data.py
++++ b/src/cairn/cli/data.py
+@@ -8,6 +8,7 @@ from cmdkit.app import Application
+ from cmdkit.cli import Interface
+ 
+ from cairn import backup
++from cairn.bucket import BucketError
+ from cairn.config import settings
+ from cairn.db import Database, attachments
+ from cairn.db.migrate import migrate
+@@ -48,7 +49,13 @@ class Backup(Application):
+     def run(self) -> None:
+         config = settings()
+         with Database(config.database) as db:
+-            dest = backup.run(db, config.backups, keep=config.backup_keep, files=config.files)
++            dest = backup.run(
++                db,
++                config.backups,
++                keep=config.backup_keep,
++                files=config.files,
++                bucket=config.bucket,
++            )
+         print(dest)
+ 
+ 
+@@ -58,13 +65,25 @@ class Backups(Application):
+     interface = Interface(
+         "cairn backups",
+         "usage: cairn backups [-h]",
+-        "usage: cairn backups [-h]\n\nList backups in CAIRN_DATA/backups, newest first.",
++        "usage: cairn backups [-h]\n\nList backups in CAIRN_DATA/backups, newest first; with a\n"
++        "bucket set, its backups too, and where each one is (disk, bucket or both).",
+     )
+     ALLOW_NOARGS = True
+ 
+     def run(self) -> None:
+-        for item in backup.listing(settings().backups):
+-            print(f"{item.name}  {filesize(item.bytes):>9}")
++        config = settings()
++        here = {item.name: item.bytes for item in backup.listing(config.backups)}
++        if config.bucket is None:
++            for name, size in here.items():
++                print(f"{name}  {filesize(size):>9}")
++            return
++        there = {
++            key.removeprefix("backups/"): size
++            for key, size in config.bucket.keys("backups/").items()
++        }
++        for name in sorted(here.keys() | there.keys(), key=lambda n: (n[:16], n), reverse=True):
++            where = " + ".join(w for w, held in (("disk", here), ("bucket", there)) if name in held)
++            print(f"{name}  {filesize(here.get(name, there.get(name, 0))):>9}  {where}")
+ 
+ 
+ class Restore(Application):
+@@ -72,20 +91,36 @@ class Restore(Application):
+ 
+     interface = Interface(
+         "cairn restore",
+-        "usage: cairn restore [-h] <file>",
+-        "usage: cairn restore [-h] <file>\n\n"
++        "usage: cairn restore [-h] [--bucket] <file>",
++        "usage: cairn restore [-h] [--bucket] <file>\n\n"
+         "Check <file> and copy it to CAIRN_DATA/cairn.db, setting any existing\n"
+         "database aside. Run it with the app stopped. Attachments' files are not in\n"
+         "the backup: they live in CAIRN_DATA/files and move with the data directory;\n"
+-        "the restore says whether every file the backup names is there.",
++        "the restore says whether every file the backup names is there.\n\n"
++        "options:\n"
++        "  --bucket    Fetch backup <file> from the bucket first, with every file it\n"
++        "              names that CAIRN_DATA/files lacks.",
+     )
+     file: str
+     interface.add_argument("file")
++    from_bucket: bool = False
++    interface.add_argument("--bucket", action="store_true", dest="from_bucket")
+ 
+     def run(self) -> None:
+         config = settings()
+         source = Path(self.file)
+-        if not source.is_absolute() and not source.exists():
++        if self.from_bucket:
++            if config.bucket is None:
++                raise BucketError("--bucket: no bucket is set (CAIRN_BUCKET_NAME)")
++            source, problems = backup.fetch(
++                config.bucket, self.file, config.backups, Store(config.files)
++            )
++            if problems:
++                print(
++                    f"warning: {len(problems)} file(s) not as the backup names them in the"
++                    f" bucket: {', '.join(problems[:3])}"
++                )
++        elif not source.is_absolute() and not source.exists():
+             source = config.backups / source
+         set_aside = backup.restore(source, config.database)
+         if set_aside:
+diff --git a/src/cairn/config.py b/src/cairn/config.py
+index 63305d3..fb4d8cb 100644
+--- a/src/cairn/config.py
++++ b/src/cairn/config.py
+@@ -8,12 +8,15 @@ from __future__ import annotations
+ 
+ import os
+ import re
++from collections.abc import Mapping
+ from dataclasses import dataclass
+ from functools import cache
+ from pathlib import Path
+ 
+ from cmdkit.config import Configuration
+ 
++from cairn.bucket import Bucket
++
+ DEFAULTS = {
+     "mode": "production",  # or "development"
+     "data": "/var/lib/cairn",
+@@ -26,6 +29,8 @@ DEFAULTS = {
+     "door": {"days": 7, "tries": 5},
+     "max": {"upload": "25MB"},  # CAIRN_MAX_UPLOAD: the largest attachment Cairn stores
+     "site": {"name": "", "colour": ""},  # CAIRN_SITE_NAME, CAIRN_SITE_COLOUR: telling sites apart
++    # Where backups are copied off the server; off while no name is set (cairn.bucket).
++    "bucket": {"name": "", "endpoint": "", "region": "us-east-1", "key": {"id": "", "secret": ""}},
+ }
+ 
+ DEV_SECRET = "development-only-secret-do-not-deploy"
+@@ -52,6 +57,7 @@ class Settings:
+     max_upload: int = 25 * 2**20  # bytes
+     site_name: str = "Cairn"  # what the installed app, page titles and the sidebar call it
+     site_colour: str = ""  # one of the twelve colours, for the icons' capstone; "" is today's
++    bucket: Bucket | None = None  # where good backups are copied; None: no bucket set
+ 
+     @property
+     def development(self) -> bool:
+@@ -84,10 +90,12 @@ class Settings:
+             system="/etc/cairn.toml",
+             local=os.getenv("CAIRN_CONFIG", "cairn.toml"),
+         )
+-        return cls.build(config)
++        return cls.build(config, os.environ)
+ 
+     @classmethod
+-    def build(cls, config) -> Settings:
++    def build(cls, config, environ: Mapping[str, str] | None = None) -> Settings:
++        """`environ` gives the bucket's settings as typed (see `bucket`); only `load` passes it,
++        so settings built in tests never see the caller's environment."""
+         mode = str(config.mode)
+         if mode not in ("production", "development"):
+             raise ConfigError(f"CAIRN_MODE must be production or development, not {mode!r}")
+@@ -112,6 +120,7 @@ class Settings:
+             max_upload=parse_size(str(config.max.upload)),
+             site_name=str(config.site.name or "").strip() or "Cairn",
+             site_colour=site_colour(str(config.site.colour or "").strip()),
++            bucket=bucket(config.bucket, environ or {}),
+         )
+ 
+ 
+@@ -150,6 +159,35 @@ def site_colour(name: str) -> str:
+     return name
+ 
+ 
++def bucket(group, environ: Mapping[str, str]) -> Bucket | None:
++    """The bucket from its settings, or None when none of them is set. Any one set needs the
++    rest (the region has a default), so a half-made bucket stops the app like a missing secret."""
++    given = {
++        "CAIRN_BUCKET_NAME": group.name,
++        "CAIRN_BUCKET_ENDPOINT": group.endpoint,
++        "CAIRN_BUCKET_KEY_ID": group.key.id,
++        "CAIRN_BUCKET_KEY_SECRET": group.key.secret,
++    }
++    # The environment's own text first: cmdkit turns digits into numbers ("0012345" -> 12345).
++    given = {name: environ.get(name, str(value or "")).strip() for name, value in given.items()}
++    missing = [name for name, value in given.items() if not value]
++    if len(missing) == len(given):
++        return None
++    if missing:
++        raise ConfigError(f"the bucket is only partly set: {', '.join(missing)} missing")
++    endpoint = given["CAIRN_BUCKET_ENDPOINT"].rstrip("/")
++    if not endpoint.startswith(("https://", "http://")):
++        raise ConfigError(f"CAIRN_BUCKET_ENDPOINT must be an http(s) URL, not {endpoint!r}")
++    return Bucket(
++        endpoint=endpoint,
++        name=given["CAIRN_BUCKET_NAME"],
++        region=os.environ.get("CAIRN_BUCKET_REGION", str(group.region or "")).strip()
++        or "us-east-1",
++        key_id=given["CAIRN_BUCKET_KEY_ID"],
++        secret=given["CAIRN_BUCKET_KEY_SECRET"],
++    )
++
++
+ @cache
+ def settings() -> Settings:
+     """The process's settings, loaded once."""
+diff --git a/src/cairn/db/migrations/010_backup_copy.sql b/src/cairn/db/migrations/010_backup_copy.sql
+new file mode 100644
+index 0000000..0294c85
+--- /dev/null
++++ b/src/cairn/db/migrations/010_backup_copy.sql
+@@ -0,0 +1,8 @@
++-- Cairn's schema, version 10: each backup run's copy to the bucket, when one is set.
++--
++-- Additive only: three columns on `backup_run`, shaped like its own `finished_at`, `ok` and
++-- `error`. `copy_ok` is NULL for a run that copied nothing (no bucket, or not a good backup).
++
++ALTER TABLE backup_run ADD COLUMN copy_finished_at TEXT;
++ALTER TABLE backup_run ADD COLUMN copy_ok INTEGER CHECK (copy_ok IN (0, 1));
++ALTER TABLE backup_run ADD COLUMN copy_error TEXT NOT NULL DEFAULT '';
+diff --git a/src/cairn/web/__init__.py b/src/cairn/web/__init__.py
+index ecb8cc4..96f14ac 100644
+--- a/src/cairn/web/__init__.py
++++ b/src/cairn/web/__init__.py
+@@ -61,6 +61,7 @@ def create_app(config: Settings | None = None) -> Litestar:
+             interval=config.backup_interval,
+             keep=config.backup_keep,
+             files=config.files,
++            bucket=config.bucket,
+         )
+         scheduler.start()
+         log.info("cairn %s serving %s", __version__, config.database)
+diff --git a/src/cairn/web/routes/admin.py b/src/cairn/web/routes/admin.py
+index 4b1471c..504db78 100644
+--- a/src/cairn/web/routes/admin.py
++++ b/src/cairn/web/routes/admin.py
+@@ -97,7 +97,9 @@ def back_up_now(db: DB, config: Config) -> Template:
+     """The same function the scheduler runs."""
+     error = None
+     try:
+-        backup.run(db, config.backups, keep=config.backup_keep, files=config.files)
++        backup.run(
++            db, config.backups, keep=config.backup_keep, files=config.files, bucket=config.bucket
++        )
+     except backup.BackupError as failure:
+         error = str(failure)
+     # `made`: the answer's notice drops a small cairn in (B17's motion for Back up now).
+@@ -126,6 +128,12 @@ def _system_context(db: DB, config: Config) -> dict[str, Any]:
+         "runs": backup.last_runs(conn, limit=8),
+         "interval": config.backup_interval,
+         "keep": config.backup_keep,
++        "bucket": config.bucket,
++        # The newest good backup's copy: NULL until it is in the bucket (or if the copy stopped).
++        "last_copy": conn.execute(
++            "SELECT file, copy_finished_at, copy_ok, copy_error FROM backup_run"
++            " WHERE ok = 1 ORDER BY id DESC LIMIT 1"
++        ).fetchone(),
+     }
+ 
+ 
+diff --git a/src/cairn/web/templates/admin/backups.html b/src/cairn/web/templates/admin/backups.html
+index a2edf41..a26c3cf 100644
+--- a/src/cairn/web/templates/admin/backups.html
++++ b/src/cairn/web/templates/admin/backups.html
+@@ -12,6 +12,11 @@
+   {% else %}
+     {{ empty("No backups yet", "Back up now makes the first one.", compact=True) }}
+   {% endif %}
++  {% if bucket %}
++  <p class="small muted" id="bucket">Copied to bucket <code>{{ bucket.name }}</code> at <code>{{ bucket.endpoint }}</code>{% if not last_copy or last_copy.copy_ok is none %}; the newest backup isn't in it yet{% elif last_copy.copy_ok %}; the last copy went through {{ last_copy.copy_finished_at | relative_time }}{% else %}; the last copy failed {{ last_copy.copy_finished_at | relative_time }}: {{ last_copy.copy_error }}{% endif %}.</p>
++  {% else %}
++  <p class="small muted" id="bucket">No bucket: backups stay on this disk.</p>
++  {% endif %}
+   {% if backups %}
+   <table class="soft-table">
+     <thead><tr><th>File</th><th>Size</th></tr></thead>
+diff --git a/tests/s3fake.py b/tests/s3fake.py
+new file mode 100644
+index 0000000..57d64ab
+--- /dev/null
++++ b/tests/s3fake.py
+@@ -0,0 +1,161 @@
++"""A bucket for tests: a small S3 stand-in on 127.0.0.1, in a thread of the test process.
++
++It answers the three calls Cairn makes (PUT, GET and ListObjectsV2) the way S3 does, and
++checks each request as S3 would: the signature, recomputed with the key's secret from the
++request it received, canonicalized here rather than trusted as sent (decoded, re-encoded, sorted),
++and the body against its signed SHA-256. Every request is kept in `requests`, and a PUT over a
++key already held is kept in `overwrites`. Faults are attributes: `refuse` answers every request
++403, `cut_after` closes the connection after that many bytes of a body, and `fail` answers 500
++to a PUT whose key starts with any of its prefixes.
++"""
++
++from __future__ import annotations
++
++import hashlib
++import threading
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++from urllib.parse import quote, unquote, urlsplit
++from xml.sax.saxutils import escape
++
++from cairn.bucket import Bucket, sign
++
++NAME, KEY_ID, SECRET, REGION = "site-backups", "0012345", "secret-for-tests-only", "auto"
++PAGE = 3  # keys per list page, so paging is exercised with a handful of objects
++
++
++class FakeS3:
++    def __init__(self) -> None:
++        self.objects: dict[str, bytes] = {}
++        self.requests: list[tuple[str, str]] = []  # (method, key or "?list")
++        self.overwrites: list[str] = []
++        self.refuse = False
++        self.cut_after: int | None = None
++        self.fail: tuple[str, ...] = ()
++        self.server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
++        self.endpoint = f"http://127.0.0.1:{self.server.server_port}"
++        self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)
++
++    def bucket(self, **changes) -> Bucket:
++        return Bucket(**{
++            "endpoint": self.endpoint, "name": NAME, "region": REGION,
++            "key_id": KEY_ID, "secret": SECRET, "timeout": 5.0, **changes,
++        })  # fmt: skip
++
++    def puts(self) -> list[str]:
++        return [key for method, key in self.requests if method == "PUT"]
++
++    def __enter__(self) -> FakeS3:
++        self._thread.start()
++        return self
++
++    def __exit__(self, *_) -> None:
++        self.server.shutdown()
++        self.server.server_close()
++
++
++def _handler(fake: FakeS3) -> type[BaseHTTPRequestHandler]:
++    class Handler(BaseHTTPRequestHandler):
++        def log_message(self, *_) -> None:
++            pass
++
++        def do_PUT(self) -> None:
++            key = self._key()
++            fake.requests.append(("PUT", key))
++            size = int(self.headers["content-length"])
++            if fake.cut_after is not None:
++                self.rfile.read(min(size, fake.cut_after))
++                self.connection.close()
++                self.close_connection = True
++                return
++            body = self.rfile.read(size)
++            if not self._signed():
++                return
++            if key.startswith(fake.fail or ("\0",)):
++                return self._error(500, "InternalError")
++            if hashlib.sha256(body).hexdigest() != self.headers["x-amz-content-sha256"]:
++                return self._error(400, "XAmzContentSHA256Mismatch")
++            if key in fake.objects:
++                fake.overwrites.append(key)
++            fake.objects[key] = body
++            self._answer(200, b"")
++
++        def do_DELETE(self) -> None:
++            fake.requests.append(("DELETE", self._key()))
++            self._error(405, "MethodNotAllowed")
++
++        def do_GET(self) -> None:
++            key = self._key()
++            fake.requests.append(("GET", key or "?list"))
++            if not self._signed():
++                return
++            if key:
++                if key not in fake.objects:
++                    return self._error(404, "NoSuchKey")
++                return self._answer(200, fake.objects[key])
++            query = dict(_pairs(urlsplit(self.path).query))
++            if query.get("list-type") != "2":
++                return self._error(400, "InvalidArgument")
++            keys = sorted(k for k in fake.objects if k.startswith(query.get("prefix", "")))
++            token = query.get("continuation-token", _token(0))
++            start = int(token.removeprefix("t").partition("+")[0])
++            page, more = keys[start : start + PAGE], start + PAGE < len(keys)
++            items = "".join(
++                f"<Contents><Key>{escape(k)}</Key><Size>{len(fake.objects[k])}</Size></Contents>"
++                for k in page
++            )
++            follow = escape(_token(start + PAGE))
++            token = f"<NextContinuationToken>{follow}</NextContinuationToken>" if more else ""
++            body = (
++                '<?xml version="1.0" encoding="UTF-8"?>'
++                '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
++                f"<IsTruncated>{'true' if more else 'false'}</IsTruncated>{items}{token}"
++                "</ListBucketResult>"
++            )
++            self._answer(200, body.encode())
++
++        def _key(self) -> str:
++            path = urlsplit(self.path).path
++            assert path == f"/{NAME}" or path.startswith(f"/{NAME}/"), path
++            return unquote(path.removeprefix(f"/{NAME}").removeprefix("/"))
++
++        def _signed(self) -> bool:
++            if fake.refuse:
++                self._error(403, "AccessDenied")
++                return False
++            headers = {n: self.headers[n] for n in ("host", "x-amz-content-sha256", "x-amz-date")}
++            target = urlsplit(self.path)
++            path = quote(unquote(target.path))
++            query = "&".join(
++                f"{quote(k, safe='')}={quote(v, safe='')}" for k, v in sorted(_pairs(target.query))
++            )
++            expected = sign(self.command, path, query, headers, REGION, KEY_ID, SECRET)
++            if self.headers["authorization"] != expected:
++                self._error(403, "SignatureDoesNotMatch")
++                return False
++            return True
++
++        def _error(self, status: int, code: str) -> None:
++            body = f"<Error><Code>{code}</Code><Message>{code} (fake)</Message></Error>"
++            self._answer(status, body.encode())
++
++        def _answer(self, status: int, body: bytes) -> None:
++            self.send_response(status)
++            self.send_header("content-length", str(len(body)))
++            self.end_headers()
++            self.wfile.write(body)
++
++    return Handler
++
++
++def _token(offset: int) -> str:
++    """A continuation token shaped like S3's: opaque, with characters a query must encode."""
++    return f"t{offset}+a/b="
++
++
++def _pairs(query: str) -> list[tuple[str, str]]:
++    """A query's names and values, decoded (no `+` as space, as S3 reads them)."""
++    pairs = []
++    for part in filter(None, query.split("&")):
++        name, _, value = part.partition("=")
++        pairs.append((unquote(name), unquote(value)))
++    return pairs
+diff --git a/tests/test_bucket.py b/tests/test_bucket.py
+new file mode 100644
+index 0000000..6ae8f61
+--- /dev/null
++++ b/tests/test_bucket.py
+@@ -0,0 +1,168 @@
++"""Prototype tests for the bucket: the client against the fake, the copy, and restore."""
++
++from __future__ import annotations
++
++import hashlib
++import logging
++import socket
++
++import pytest
++
++from cairn import backup
++from cairn.bucket import BucketError
++from cairn.db import Database
++from cairn.db.migrate import migrate
++from cairn.files import Store
++from tests.s3fake import SECRET, FakeS3
++
++
++@pytest.fixture
++def fake():
++    with FakeS3() as server:
++        yield server
++    assert server.overwrites == []
++    assert "DELETE" not in {method for method, _ in server.requests}
++
++
++def add_blob(db: Database, store: Store, content: bytes) -> str:
++    sha = hashlib.sha256(content).hexdigest()
++    incoming = store.incoming(len(content) + 1)
++    incoming.write(content)
++    store.keep(incoming.finish())
++    with db.write() as conn:
++        conn.execute(
++            "INSERT INTO blob (sha256, bytes, mime) VALUES (?, ?, 'text/plain')",
++            (sha, len(content)),
++        )
++    return sha
++
++
++def test_put_get_and_list_pages(fake, tmp_path):
++    bucket = fake.bucket()
++    for n in range(7):
++        source = tmp_path / f"f{n}"
++        source.write_bytes(b"x" * n)
++        bucket.put(f"files/aa/{n}", source, hashlib.sha256(b"x" * n).hexdigest())
++    assert bucket.keys("files/") == {f"files/aa/{n}": n for n in range(7)}
++    got = bytearray()
++    assert bucket.get("files/aa/3", got.extend) and bytes(got) == b"xxx"
++    assert bucket.get("files/aa/nope", got.extend) is False
++
++
++def test_refusals_are_errors_without_the_secret(fake, tmp_path):
++    fake.refuse = True
++    with pytest.raises(BucketError) as refused:
++        fake.bucket().keys("backups/")
++    assert "403" in str(refused.value) and SECRET not in str(refused.value)
++    assert SECRET not in repr(fake.bucket())
++    fake.refuse = False
++    with pytest.raises(BucketError, match="SignatureDoesNotMatch"):
++        fake.bucket(secret="wrong").keys("backups/")
++
++
++def test_a_cut_short_upload_fails(fake, tmp_path):
++    fake.cut_after = 10
++    source = tmp_path / "big"
++    source.write_bytes(b"y" * 100_000)
++    with pytest.raises(BucketError):
++        fake.bucket().put("files/bb/big", source, hashlib.sha256(source.read_bytes()).hexdigest())
++    assert "files/bb/big" not in fake.objects
++
++
++def test_a_good_run_copies_files_then_backup_and_never_rewrites(db, settings, fake):
++    store = Store(settings.files)
++    shas = [add_blob(db, store, f"file {n}".encode()) for n in range(4)]
++    first = backup.run(db, settings.backups, keep=5, files=settings.files, bucket=fake.bucket())
++    puts = fake.puts()
++    assert puts[-1] == f"backups/{first.name}"
++    assert set(puts[:-1]) == {f"files/{s[:2]}/{s}" for s in shas}
++    shas.append(add_blob(db, store, b"one more"))
++    second = backup.run(db, settings.backups, keep=5, files=settings.files, bucket=fake.bucket())
++    assert fake.puts()[len(puts) :] == [
++        f"files/{shas[-1][:2]}/{shas[-1]}",
++        f"backups/{second.name}",
++    ]
++    assert len(fake.puts()) == len(set(fake.puts()))
++    run = backup.last_runs(db.read, 1)[0]
++    assert (run["ok"], run["copy_ok"], run["copy_error"]) == (1, 1, "")
++
++
++def test_a_failed_copy_keeps_the_backup_good(db, settings, fake, caplog):
++    fake.refuse = True
++    with caplog.at_level(logging.INFO):
++        dest = backup.run(db, settings.backups, keep=5, files=settings.files, bucket=fake.bucket())
++    run = backup.last_runs(db.read, 1)[0]
++    assert dest.exists() and run["ok"] == 1 and run["copy_ok"] == 0 and "403" in run["copy_error"]
++    assert SECRET not in caplog.text and SECRET not in run["copy_error"]
++    fake.refuse = False
++    later = backup.run(db, settings.backups, keep=5, files=settings.files, bucket=fake.bucket())
++    assert f"backups/{later.name}" in fake.objects
++
++
++def test_no_bucket_no_connection(db, settings, monkeypatch):
++    def refuse(*_a, **_k):
++        raise AssertionError("a connection with no bucket set")
++
++    monkeypatch.setattr(socket.socket, "connect", refuse)
++    backup.run(db, settings.backups, keep=5, files=settings.files, bucket=settings.bucket)
++    assert settings.bucket is None
++
++
++def test_restore_from_the_bucket_onto_an_empty_disk(db, settings, fake, tmp_path):
++    store = Store(settings.files)
++    good = add_blob(db, store, b"kept")
++    lost = add_blob(db, store, b"lost in the bucket")
++    bad = add_blob(db, store, b"corrupted in the bucket")
++    dest = backup.run(db, settings.backups, keep=5, files=settings.files, bucket=fake.bucket())
++    del fake.objects[f"files/{lost[:2]}/{lost}"]
++    fake.objects[f"files/{bad[:2]}/{bad}"] = b"something else"
++    new = Store(tmp_path / "new" / "files")
++    source, problems = backup.fetch(fake.bucket(), dest.name, tmp_path / "new" / "backups", new)
++    assert sorted(problems) == sorted([f"missing {lost[:12]}", f"corrupted {bad[:12]}"])
++    assert new.has(good) and not new.has(lost) and not new.has(bad)
++    target = tmp_path / "new" / "cairn.db"
++    backup.restore(source, target)
++    with Database(target) as restored:
++        migrate(restored, tmp_path / "new" / "backups")
++        assert restored.read.execute("SELECT count(*) FROM blob").fetchone()[0] == 3
++
++
++def test_fetch_refuses_a_name_that_is_a_path(fake, tmp_path):
++    with pytest.raises(BucketError):
++        backup.fetch(fake.bucket(), "../cairn.db", tmp_path, Store(tmp_path / "files"))
++
++
++def test_copy_never_sends_a_backup_naming_a_missing_file(db, settings, fake):
++    store = Store(settings.files)
++    sha = add_blob(db, store, b"refused by the bucket")
++    fake.fail = (f"files/{sha[:2]}/",)
++    dest = backup.run(db, settings.backups, keep=5, files=settings.files, bucket=fake.bucket())
++    run = backup.last_runs(db.read, 1)[0]
++    assert f"backups/{dest.name}" not in fake.objects
++    assert run["ok"] == 1 and run["copy_ok"] == 0 and "500" in run["copy_error"]
++
++
++def test_settings_keep_a_digits_only_key_id(tmp_path, monkeypatch):
++    from cmdkit.config import Configuration, Namespace
++
++    from cairn.config import DEFAULTS, Settings
++
++    env = {
++        "CAIRN_BUCKET_NAME": "site-backups",
++        "CAIRN_BUCKET_ENDPOINT": "https://bucket.example.org",
++        "CAIRN_BUCKET_KEY_ID": "0012345",
++        "CAIRN_BUCKET_KEY_SECRET": "12e4",
++        "CAIRN_BUCKET_REGION": "auto",
++    }
++    for name, value in env.items():
++        monkeypatch.setenv(name, value)
++    layer = {"mode": "development", "data": str(tmp_path)}
++    config = Configuration(
++        default=Namespace(DEFAULTS),
++        test=Namespace(layer),
++        env=Configuration.from_env(prefix="CAIRN").namespaces["env"]
++        if hasattr(Configuration, "from_env")
++        else Namespace(),
++    )
++    bucket = Settings.build(config, env).bucket
++    assert (bucket.key_id, bucket.secret, bucket.region) == ("0012345", "12e4", "auto")
+diff --git a/tests/test_bucket_vectors.py b/tests/test_bucket_vectors.py
+new file mode 100644
+index 0000000..93ca3d1
+--- /dev/null
++++ b/tests/test_bucket_vectors.py
+@@ -0,0 +1,35 @@
++"""The signer against AWS's published S3 examples (Signature Version 4, a payload in one chunk):
++https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sig-v4-header-based-auth.html"""
++
++from __future__ import annotations
++
++from urllib.parse import quote
++
++import pytest
++
++from cairn.bucket import EMPTY, sign
++
++KEY_ID, SECRET = "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
++BASE = {"host": "examplebucket.s3.amazonaws.com", "x-amz-date": "20130524T000000Z"}
++WELCOME = "44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072"
++
++
++@pytest.mark.parametrize(
++    ("method", "path", "query", "extra", "payload", "signature"),
++    [
++        ("GET", "/test.txt", "", {"range": "bytes=0-9"}, EMPTY,
++         "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"),
++        ("PUT", "/test$file.text", "",
++         {"date": "Fri, 24 May 2013 00:00:00 GMT", "x-amz-storage-class": "REDUCED_REDUNDANCY"},
++         WELCOME, "98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd"),
++        ("GET", "/", "lifecycle=", {}, EMPTY,
++         "fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543"),
++        ("GET", "/", "max-keys=2&prefix=J", {}, EMPTY,
++         "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"),
++    ],
++)  # fmt: skip
++def test_aws_examples(method, path, query, extra, payload, signature):
++    headers = {**BASE, **extra, "x-amz-content-sha256": payload}
++    header = sign(method, quote(path), query, headers, "us-east-1", KEY_ID, SECRET)
++    assert header.endswith(f"Signature={signature}")
++    assert header.startswith(f"AWS4-HMAC-SHA256 Credential={KEY_ID}/20130524/us-east-1/s3/")

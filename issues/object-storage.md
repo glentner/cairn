@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:object-storage
 kind: feature
 appetite: big
 lane: public

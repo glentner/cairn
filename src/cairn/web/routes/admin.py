@@ -97,7 +97,9 @@ def back_up_now(db: DB, config: Config) -> Template:
     """The same function the scheduler runs."""
     error = None
     try:
-        backup.run(db, config.backups, keep=config.backup_keep, files=config.files)
+        backup.run(
+            db, config.backups, keep=config.backup_keep, files=config.files, bucket=config.bucket
+        )
     except backup.BackupError as failure:
         error = str(failure)
     # `made`: the answer's notice drops a small cairn in (B17's motion for Back up now).
@@ -126,6 +128,13 @@ def _system_context(db: DB, config: Config) -> dict[str, Any]:
         "runs": backup.last_runs(conn, limit=8),
         "interval": config.backup_interval,
         "keep": config.backup_keep,
+        "bucket": config.bucket,
+        # The newest copy that finished; runs that copy nothing (the backup a migration takes, a
+        # run that failed) don't hide it.
+        "last_copy": conn.execute(
+            "SELECT copy_finished_at, copy_ok, copy_error FROM backup_run"
+            " WHERE copy_finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone(),
     }
 
 

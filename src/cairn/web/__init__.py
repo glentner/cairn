@@ -63,6 +63,7 @@ def create_app(config: Settings | None = None) -> Litestar:
             interval=config.backup_interval,
             keep=config.backup_keep,
             files=config.files,
+            bucket=config.bucket,
         )
         scheduler.start()
         log.info("cairn %s serving %s", __version__, config.database)
