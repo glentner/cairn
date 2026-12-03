@@ -248,8 +248,8 @@ application key restricted to one bucket):
 }
 ```
 
-Leave the provider's encryption at rest on (it is on by default on the ones above). Cairn
-doesn't encrypt the copies itself.
+Check that your provider encrypts the bucket at rest, and turn it on where it isn't the
+default. Cairn doesn't encrypt the copies itself.
 
 **Limit it with a lifecycle rule.** Cairn keeps every copy. To keep, say, 90 days of backups,
 give the bucket a rule that expires objects under `backups/` only. Never expire `files/`: a

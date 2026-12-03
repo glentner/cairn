@@ -73,6 +73,25 @@ def run(
     logged and recorded with the run, and the backup stays good.
     """
     directory.mkdir(parents=True, exist_ok=True)
+    if bucket is None:
+        return _run(db, directory, keep, reason, files, check_blobs, None)
+    # With a bucket, runs on this host (the scheduler, Back up now, `cairn backup`) take turns,
+    # each whole: none prunes another's backup before it is copied, and a file two runs both
+    # find missing is put once, since the second lists after the first has finished.
+    with (directory / ".copy.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _run(db, directory, keep, reason, files, check_blobs, bucket)
+
+
+def _run(
+    db: Database,
+    directory: Path,
+    keep: int | None,
+    reason: str,
+    files: Path | None,
+    check_blobs: bool,
+    bucket: Bucket | None,
+) -> Path:
     dest = _new_name(directory, reason)
     partial = dest.with_name(dest.name + ".partial")
     run_id = _record_start(db, dest)
@@ -130,14 +149,10 @@ def copy(bucket: Bucket, backup: Path, store: Store) -> None:
 
 
 def _copy_and_record(db: Database, run_id: int, bucket: Bucket, dest: Path, store: Store) -> None:
-    """`copy`, one at a time on this host, and its outcome on the run; it never raises."""
+    """`copy`, and its outcome on the run; it never raises."""
     error = ""
     try:
-        # The scheduler, Back up now and `cairn backup` copy one at a time, so a file two runs
-        # both found missing is put once: the second lists after the first has finished.
-        with (dest.parent / ".copy.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            copy(bucket, dest, store)
+        copy(bucket, dest, store)
         log.info("backup %s copied to bucket %s", dest.name, bucket.name)
     except Exception as failure:  # whatever it is, the local backup stays good
         error = str(failure) or type(failure).__name__

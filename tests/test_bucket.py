@@ -188,6 +188,17 @@ def test_settings_environment_values_reach_the_bucket_as_written(tmp_path: Path,
     assert (bucket.name, bucket.endpoint) == ("site-backups", ENDPOINT)
 
 
+def test_settings_an_empty_region_is_the_default(tmp_path: Path, monkeypatch):
+    for name in [n for n in os.environ if n.startswith("CAIRN_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("CAIRN_MODE", "development")
+    monkeypatch.setenv("CAIRN_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("CAIRN_CONFIG", str(tmp_path / "cairn.toml"))
+    for name, value in {**EVERY, "CAIRN_BUCKET_REGION": ""}.items():
+        monkeypatch.setenv(name, value)
+    assert Settings.load().bucket.region == DEFAULTS["bucket"]["region"]
+
+
 @pytest.mark.parametrize("command", [["serve", "--port", "8991"], ["backups"]])
 def test_settings_a_partial_bucket_stops_every_command(tmp_path: Path, command):
     env = {name: value for name, value in os.environ.items() if not name.startswith("CAIRN_")}
@@ -331,14 +342,16 @@ def test_copy_a_failed_runs_backup_never_blocks_later_copies(db, settings, fake)
     assert f"backups/{bad.name}" not in fake.objects
 
 
-def test_copy_two_runs_at_once_both_copy_and_share_a_file_once(db, settings, fake, monkeypatch):
-    store = Store(settings.files)
-    digest = add_blob(db, store, b"wanted by both")
+def at_once(db, settings, bucket, monkeypatch, keep: int | None = None) -> list[Path]:
+    """Two runs started together on threads. Each waits for the other before it copies, up to
+    two seconds: runs that take turns get no further than one waiting, but runs that overlap
+    both have their backups made (and pruned) before either copies."""
     real = backup._copy_and_record
-    both_good = threading.Barrier(2)
+    both_made = threading.Barrier(2)
 
     def aligned(*args):
-        both_good.wait(timeout=30)  # timing only: both runs are recorded good, then they copy
+        with contextlib.suppress(threading.BrokenBarrierError):
+            both_made.wait(timeout=2)
         return real(*args)
 
     monkeypatch.setattr(backup, "_copy_and_record", aligned)
@@ -347,10 +360,9 @@ def test_copy_two_runs_at_once_both_copy_and_share_a_file_once(db, settings, fak
     def one(reason: str) -> None:
         # Told apart by reason: two runs in one second would otherwise share a name.
         made.append(
-            backup.run(
-                db, settings.backups, reason=reason, files=settings.files, bucket=fake.bucket()
-            )
-        )
+            backup.run(db, settings.backups, keep=keep, reason=reason, files=settings.files,
+                       bucket=bucket)
+        )  # fmt: skip
 
     runs = [threading.Thread(target=one, args=(reason,)) for reason in ("one", "two")]
     for thread in runs:
@@ -358,10 +370,89 @@ def test_copy_two_runs_at_once_both_copy_and_share_a_file_once(db, settings, fak
     for thread in runs:
         thread.join()
     assert len(made) == 2
+    return made
+
+
+def test_copy_two_runs_at_once_both_copy_and_share_a_file_once(db, settings, fake, monkeypatch):
+    digest = add_blob(db, Store(settings.files), b"wanted by both")
+    made = at_once(db, settings, fake.bucket(), monkeypatch)
     assert fake.puts().count(blob_key(digest)) == 1
     assert {f"backups/{path.name}" for path in made} <= set(fake.objects)
-    copied = [row[0] for row in db.read.execute("SELECT copy_ok FROM backup_run")]
-    assert copied == [1, 1]
+    assert [row[0] for row in db.read.execute("SELECT copy_ok FROM backup_run")] == [1, 1]
+
+
+def test_copy_two_runs_at_once_keeping_one_both_copy(db, settings, fake, monkeypatch):
+    add_blob(db, Store(settings.files), b"named by both")
+    at_once(db, settings, fake.bucket(), monkeypatch, keep=1)
+    rows = db.read.execute(
+        "SELECT file, copy_ok, copy_error FROM backup_run ORDER BY id"
+    ).fetchall()
+    assert [(row["copy_ok"], row["copy_error"]) for row in rows] == [(1, ""), (1, "")]
+    (newest,) = backup.listing(settings.backups)
+    assert newest.name == rows[-1]["file"] and f"backups/{newest.name}" in fake.objects
+
+
+def test_copy_back_up_now_waits_for_the_scheduler(tmp_path: Path, fake, monkeypatch):
+    site = make_settings(tmp_path / "data", bucket=fake.bucket())
+    real = backup.copy
+    copying, release = threading.Event(), threading.Event()
+
+    def slow(bucket, dest, store):
+        if not copying.is_set():  # the scheduler's run: hold its turn until released
+            copying.set()
+            release.wait(timeout=30)
+        return real(bucket, dest, store)
+
+    monkeypatch.setattr(backup, "copy", slow)
+    with signed_in_admin(site) as browser:
+        db = browser.client.app.state.db
+        scheduler = backup.Scheduler(
+            db, site.backups, interval=3600, keep=5, files=site.files, bucket=site.bucket
+        )
+        ticking = threading.Thread(target=scheduler.tick)
+        ticking.start()
+        assert copying.wait(timeout=30)
+        runs_while_held: list[int] = []
+
+        def let_go() -> None:
+            runs_while_held.append(db.read.execute("SELECT count(*) FROM backup_run").fetchone()[0])
+            release.set()
+
+        threading.Timer(0.5, let_go).start()
+        assert browser.post("/admin/system/backup", htmx=True).status_code == 200
+        ticking.join(timeout=30)
+        rows = db.read.execute("SELECT file, copy_ok FROM backup_run ORDER BY id").fetchall()
+    assert runs_while_held == [1]  # Back up now waited its turn, before it began
+    assert [row["copy_ok"] for row in rows] == [1, 1]
+    assert {f"backups/{row['file']}" for row in rows} <= set(fake.objects)
+
+
+def test_copy_a_file_gone_from_the_disk_mid_run_is_a_failed_copy(db, settings, fake, monkeypatch):
+    store = Store(settings.files)
+    digest = add_blob(db, store, b"swept between the check and the copy")
+    real = backup.prune
+
+    def prune_and_sweep(directory, keep):
+        store.path(digest).unlink()  # after the blob check, before the copy
+        return real(directory, keep)
+
+    monkeypatch.setattr(backup, "prune", prune_and_sweep)
+    dest = take(db, settings, fake.bucket())
+    run = last_run(db)
+    assert dest.exists() and run["ok"] == 1 and run["copy_ok"] == 0
+    assert "No such file" in run["copy_error"]
+    assert f"backups/{dest.name}" not in fake.objects
+
+
+def test_copy_sends_only_the_files_its_backup_names(db, settings, fake):
+    store = Store(settings.files)
+    named = add_blob(db, store, b"named by the backup")
+    stray = sha(b"on the disk, named by nothing")
+    incoming = store.incoming(64)
+    incoming.write(b"on the disk, named by nothing")
+    store.keep(incoming.finish())
+    take(db, settings, fake.bucket())
+    assert blob_key(named) in fake.objects and blob_key(stray) not in fake.objects
 
 
 def test_copy_a_backup_already_in_the_bucket_is_skipped_not_resent(db, settings, fake):
@@ -502,6 +593,7 @@ def test_no_bucket_no_connection(tmp_path: Path, monkeypatch):
     finally:
         cached.cache_clear()
     assert len(backup.listing(site.backups)) == 3
+    assert not (site.backups / ".copy.lock").exists()  # no bucket, no lock
 
 
 # Listing and restore -----------------------------------------------------------------------
@@ -648,6 +740,22 @@ def test_restore_names_missing_and_corrupted_files(db, settings, fake, tmp_path:
     assert new.has(good) and not new.has(lost) and not new.has(bad) and not new.has(long)
     assert list(new.partials.iterdir()) == []  # nothing kept under another hash, or half
     assert sorted(p.name for p in new.root.glob("*/*")) == [good]
+
+
+def test_restore_fetches_only_the_files_the_disk_lacks(db, settings, fake, tmp_path: Path):
+    store = Store(settings.files)
+    held = add_blob(db, store, b"already on the new disk")
+    lacking = add_blob(db, store, b"only in the bucket")
+    dest = take(db, settings, fake.bucket())
+    new = Store(tmp_path / "new" / "files")
+    incoming = new.incoming(64)
+    incoming.write(b"already on the new disk")
+    new.keep(incoming.finish())
+    before = len(fake.requests)
+    _, problems = backup.fetch(fake.bucket(), dest.name, tmp_path / "new" / "backups", new)
+    assert problems == [] and new.has(lacking)
+    fetched = [key for method, key in fake.requests[before:] if method == "GET"]
+    assert blob_key(lacking) in fetched and blob_key(held) not in fetched
 
 
 @pytest.mark.parametrize("name", ["../cairn.db", "sub/20261130T170000Z.db", "..", "cairn"])

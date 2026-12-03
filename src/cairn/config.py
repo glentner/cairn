@@ -185,7 +185,7 @@ def bucket(group, environ: Mapping[str, str]) -> Bucket | None:
     return Bucket(
         endpoint=endpoint,
         name=given["CAIRN_BUCKET_NAME"],
-        region=value("CAIRN_BUCKET_REGION", group.region) or "us-east-1",
+        region=value("CAIRN_BUCKET_REGION", group.region) or DEFAULTS["bucket"]["region"],
         key_id=given["CAIRN_BUCKET_KEY_ID"],
         secret=given["CAIRN_BUCKET_KEY_SECRET"],
     )

@@ -281,6 +281,28 @@ The gate for the combined tree is the profile's whole `verify` plus `gate.sh hyg
 `gate.sh docs`, run once; it stands in for P2's, P3's and P4's `verify:`, whose `-k` selections
 the whole suite includes.
 
+## Amendment: review cycle 2 remediation (R2, 2026-12-02)
+
+Review cycle 2 asked for changes (`REVIEW.md`, cycle 2); the foreman ruled them. P1 to P4 were
+reopened and built together in one commit, since every finding's test lands in
+`tests/test_bucket.py`:
+
+- P2 (F8, F6): with a bucket set, a whole run (backup, retention, copy) holds the exclusive lock
+  on `backups/.copy.lock`, so runs on a host take turns; the copy itself takes no lock of its
+  own. With no bucket, no lock is taken and no file is made. § Invariants 5 says so. New tests:
+  two runs at once keeping one both record `copy_ok = 1`; Back up now waits for the scheduler's
+  run; the two-runs tests share an `at_once` helper whose wait is bounded, so runs that take
+  turns pass and runs that overlap are caught.
+- P2 (F9): a file gone from the disk mid-run is a failed copy, not a raise (M19); a copy sends
+  only the files its own backup names (M27).
+- P3 (F9): restore fetches only the files `files/` lacks (M23).
+- P1 (F9): an empty `CAIRN_BUCKET_REGION` is the default (M21), which now lives only in
+  `DEFAULTS`.
+- P4 (F7): `docs/deploy.md` no longer names providers' encryption defaults.
+
+The gate for the combined tree is the profile's whole `verify` plus `gate.sh hygiene` and
+`gate.sh docs`, run once; it stands in for each phase's `verify:`.
+
 ## How `code-build` drives this
 
 1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
