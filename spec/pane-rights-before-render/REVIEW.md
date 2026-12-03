@@ -41,3 +41,32 @@ templates will read. Fix both by construction:
   equal base's, written as the contract (no more than base) and checked against base's numbers
   in the build evidence. Each survivor is killed.
 - R3's gate check gains the F1 world.
+
+## Cycle 2: foreman, at c02fbd3 (2026-12-03)
+
+The fix merged `main` at 1ebb682 (486c03d), then built R1 (c02fbd3; +23 net under `src/`).
+
+- **One settle per request:** `settle` asks no key the request already has, counts no task's
+  blockers twice, and takes the pane's asks as a mapping of its own keywords, so a list page
+  that draws the pane settles both in one statement per question. `pane_context` returns its
+  asks; the pane drawn alone settles them itself.
+- **`blockers=[…]`** is its own keyword; `task=` no longer implies it.
+- **R3 pinned:** `tests/test_rights_spent.py` holds 8 surfaces to base's numbers (measured by
+  the same module on 1ebb682), and `tests/test_row_rights.py` pins asking once and no blocker
+  count where none is drawn. The reviewer's three survivors and four new mutants (a re-ask, a
+  recount, the pre-fix shape, `task=` implying blockers) are killed.
+- **Measured** on the reviewer's probe: every one of the 50 surfaces at or below base's rights
+  statements, the F1 surfaces back to base (some below), notes, attachments and the viewer back to
+  0 blocker counts; HTML identical; nothing asked while rendering. The spec gate gains the F1
+  world and was red on it before the fix.
+- **Gate p2:** ruff; the full suite with the census (5,299 results, no failures); census empty;
+  the probe gate, 9 checks ok; the smoke alone under the lock, 22 of 22.
+
+**Accepted residual:** the pane drawn alone, for a viewer who can't complete its task, spends 2
+blocker-count statements where base spent 1 (base counted lazily, only for those who could).
+R3 counts rights statements; counting conditionally on the task's answers would bring back
+render-order coupling for one statement.
+
+Production code under `src/`: +82 net against `main`.
+
+**Verdict: approved.**
