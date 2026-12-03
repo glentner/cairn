@@ -13,7 +13,7 @@
           role="menuitemcheckbox" aria-checked="{{ 'true' if on else 'false' }}"
           hx-post="{{ url }}/toggle" hx-target="closest .pop" hx-swap="innerHTML">
     <span class="picker__box" aria-hidden="true"></span>
-    <span class="pill {{ option.colour | colour }}">{{ option.label }}</span>
+    <span class="pill {{ option.colour | colour }}" title="{{ option.label }}">{{ option.label }}</span>
   </button>
   {% else %}
   <p class="picker__none">No options yet.</p>
@@ -24,7 +24,7 @@
   <button class="picker__item{% if option.id == current %} is-on{% endif %}" type="button" name="value" value="{{ option.id }}"
           role="menuitemradio" aria-checked="{{ 'true' if option.id == current else 'false' }}"
           hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">
-    <span class="pill {{ option.colour | colour }}">{{ option.label }}</span>
+    <span class="pill {{ option.colour | colour }}" title="{{ option.label }}">{{ option.label }}</span>
     <svg class="picker__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
   </button>
   {% else %}
@@ -39,7 +39,7 @@
   <button class="picker__item{% if team.id == current %} is-on{% endif %}" type="button" name="value" value="{{ team.id }}"
           role="menuitemradio" aria-checked="{{ 'true' if team.id == current else 'false' }}"
           hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">
-    <span class="pill {{ team.colour | colour }}">{{ team.name }}</span>
+    <span class="pill {{ team.colour | colour }}" title="{{ team.name }}">{{ team.name }}</span>
     <svg class="picker__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
   </button>
   {% endfor %}

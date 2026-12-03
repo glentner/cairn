@@ -138,6 +138,15 @@ A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are
 - 2026-12-02: a field value's pills, in a list cell and in the pane, now end in an ellipsis; the
   row's owning-team pill in a wide view still clips.
 
+### End a long team name on a person's page in an ellipsis
+
+*Appetite: small*
+
+A person's page lists their teams as coloured chips, flex boxes that cut a long team name off
+mid-letter, with no title: the same defect the team pills had, in a chip.
+
+**Seed:** [`issues/person-team-chip-ellipsis.md`](issues/person-team-chip-ellipsis.md)
+
 ### Leave out a row's team pill under its team's own heading
 
 *Appetite: small*
