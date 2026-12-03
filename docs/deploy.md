@@ -11,7 +11,8 @@ Sections 2, 4, 5 and 6 apply to both.
 - `python:3.14-slim`, dependencies from `uv.lock`, running as the non-root user `cairn`
   (uid 10001).
 - `cairn serve`: one uvicorn worker on `0.0.0.0:8000`.
-- `VOLUME /var/lib/cairn`: the database (`cairn.db`, with its `-wal` and `-shm` files),
+- `VOLUME /var/lib/cairn`: the database (`cairn.db`, with its `-wal` and `-shm` files, and
+  `cairn.db.lock`, an empty file the processes that open it take turns on),
   `backups/`, and `files/` (attachments). **This must be a persistent volume on local disk**, never a network filesystem.
 - `HEALTHCHECK` on `GET /healthz`, which answers `{"status": "ok", "schema": N}` once the
   database is open and migrated.
@@ -20,6 +21,9 @@ Sections 2, 4, 5 and 6 apply to both.
   when a migration turns out wrong days later; `cairn backups` and **Admin → System** mark it
   "kept". Its name is what marks it, so don't rename it. Delete it from `backups/` by hand once
   you no longer need it.
+- A command run beside the app (`cairn init`, `invite`, `reset`) takes turns with it: whichever
+  starts first migrates, and the other logs that it is waiting for another process to finish
+  migrating, then goes on with nothing left to do.
 
 ## 1. Make the app (in Coolify)
 

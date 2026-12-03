@@ -3,15 +3,15 @@ slug: concurrent-migrate
 title: Apply each migration once when two processes start together
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/concurrent-migrate
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Every process opens and migrates the database in its own turn
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -70,30 +70,35 @@ code+state commit.
 before the database is opened until its last migration commits; every entry point starts through
 it; deterministic tests pin the behaviour and the construction.
 
-- [ ] Tests first (`tests/test_migrate_together.py`, PLAN § 6 items 1–4). Import nothing new at
+- [x] Tests first (`tests/test_migrate_together.py`, PLAN § 6 items 1–4). Import nothing new at
   module level, so on base each test fails for its own reason. Show them red on base: the waves
   with no waiting line, the construction test with no `open_and_migrate`, the source rule with
   the five callers on `migrate`. Evidence goes in `.local/concurrent-migrate/`.
-- [ ] Behaviour red on base: rerun `.local/concurrent-migrate/repro.py` on base and record the
+- [x] Behaviour red on base: rerun `.local/concurrent-migrate/repro.py` on base and record the
   failure counts. After the fix, rerun it the same way and record zero failures.
-- [ ] `src/cairn/db/migrate.py`: `open_and_migrate` and `_turn` (PLAN § 2). The module docstring
+- [x] `src/cairn/db/migrate.py`: `open_and_migrate` and `_turn` (PLAN § 2). The module docstring
   and `migrate()`'s docstring say who calls what.
-- [ ] Callers: `src/cairn/web/__init__.py` (lifespan), `src/cairn/cli/data.py` (`Init`,
+- [x] Callers: `src/cairn/web/__init__.py` (lifespan), `src/cairn/cli/data.py` (`Init`,
   `Restore`), `src/cairn/cli/doors.py` (`make_door`), `src/cairn/cli/fixtures.py`. Use
   `contextlib.closing` where a `with Database(…)` opened early.
-- [ ] `AGENTS.md` § 3: one bullet naming `open_and_migrate`, `cairn.db.lock`, the wait and its
+- [x] `AGENTS.md` § 3: one bullet naming `open_and_migrate`, `cairn.db.lock`, the wait and its
   log line, "nothing else in `src/` calls `migrate()`" and the test that holds it, POSIX only.
   § 5's lock bullet: the migration's turn is taken first, `.copy.lock` inside it. The gate greps
   `cairn.db.lock` and `open_and_migrate` in `AGENTS.md`.
-- [ ] `docs/deploy.md`: the volume's contents name `cairn.db.lock`; the start-up note says a
+- [x] `docs/deploy.md`: the volume's contents name `cairn.db.lock`; the start-up note says a
   command run beside the app takes turns with it. `docs/architecture.md`: the schema-changes
   paragraph says the same in one sentence. The gate greps `cairn.db.lock` in `docs/deploy.md`.
-- [ ] Mutants (PLAN § 4, adversarial pass items 1–5 and 7): plant each, confirm it landed,
+- [x] Mutants (PLAN § 4, adversarial pass items 1–5 and 7): plant each, confirm it landed,
   confirm red, restore with `cp` and `cmp`. Record them in `.local/concurrent-migrate/mutants.log`.
-- [ ] Suite time against base (`--junitxml`), reported.
-- [ ] Deferral ledger: walk this file and PLAN for "defer", "later", "follow-up", "not fixed
+- [x] Suite time against base (`--junitxml`), reported.
+- [x] Deferral ledger: walk this file and PLAN for "defer", "later", "follow-up", "not fixed
   here", "known limitation", and confirm each has an `issues/` + `ROADMAP.md` pair (expected:
   none; PLAN § 5's `cairn backup` note is accepted, not deferred).
+- **Amendment (build, 2026-12-03):** the construction probe asks for `LOCK_SH|LOCK_NB`, not
+  `LOCK_EX`: the first mutant sweep showed a shared-lock mutant surviving (PLAN § 4 item 2,
+  amended). The base's behaviour red is the shaping repro's logs (`src/` was unchanged from
+  `abea868` when the tests went red); rerun after the fix the same way. Deferral ledger: no
+  deferrals (PLAN § 5's `cairn backup` note is accepted, not deferred).
 - **Verify:** the frontmatter `verify:`: the profile's verify (the smoke run alone under the
   foreman's `smokelock.py`, per the build brief), then greps for the documented lock name and
   for spec ids in added `src`/`tests` lines. Stage new files by path before running it

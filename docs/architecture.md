@@ -54,7 +54,9 @@ slow (password hashing, rendering) runs inside a write. Instants are UTC text
 (`'YYYY-MM-DDTHH:MM:SSZ'`, `cairn.db.now()`), dates `'YYYY-MM-DD'`.
 
 **Schema changes** are a new `NNN_name.sql` in `db/migrations/`. Migrating a database that
-already has data writes a backup first, automatically.
+already has data writes a backup first, automatically. The app and every command that migrates
+open the database through `cairn.db.migrate.open_and_migrate`, one at a time under a lock on
+`cairn.db.lock`, so two starting together apply each migration once.
 
 **Visibility** is one rule in one place (`cairn.db.visibility`): a user sees every public
 project and the private projects they own; a task is visible when one of its homes is.

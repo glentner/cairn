@@ -4,13 +4,21 @@
 Before migrating a database that already holds data, Cairn writes a backup next to the
 scheduled ones, so no migration ever runs without a way back. Retention keeps it
 (`cairn.backup.prune`) until an operator removes it.
+
+Every process starts on the database through `open_and_migrate`: the app, and each command
+that migrates. They take turns under an exclusive lock on `cairn.db.lock` beside the database,
+held from before the file is opened until the last migration commits. So whoever starts first
+migrates, and any other waits, then finds nothing pending and takes no backup.
 """
 
 from __future__ import annotations
 
+import fcntl
 import logging
 import re
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -48,8 +56,37 @@ def pending(db: Database) -> list[Migration]:
     return [m for m in available() if m.version > current]
 
 
+def open_and_migrate(db: Database, backups: Path) -> list[Migration]:
+    """Open `db` and bring it to the newest schema, in this process's turn; returns what ran."""
+    with _turn(db.path):
+        db.open()
+        return migrate(db, backups)
+
+
+@contextmanager
+def _turn(database: Path) -> Iterator[None]:
+    """Hold the database's lock, waiting for another process's turn if one has it.
+
+    The kernel drops a `flock` with its holder, so a process that dies never leaves the lock
+    held; the file itself stays, empty. Inside a turn the backup before migrating takes
+    `backups/.copy.lock` as every backup does, so this lock is always the first of the two.
+    """
+    database.parent.mkdir(parents=True, exist_ok=True)
+    with database.with_name(database.name + ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log.info("waiting for another process to finish migrating %s", database)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def migrate(db: Database, backups: Path) -> list[Migration]:
-    """Apply every pending migration; returns what ran."""
+    """Apply every pending migration to an open `db`; returns what ran.
+
+    A process calls `open_and_migrate`, which holds its turn around this; calling it alone is
+    for tests that build a database one step at a time.
+    """
     todo = pending(db)
     if not todo:
         return []

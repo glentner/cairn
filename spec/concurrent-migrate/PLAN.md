@@ -143,6 +143,10 @@ Walked before design and against it. Touched: § 3, § 4 (by path only), § 5, �
   2. `LOCK_SH`: both children share it and none waits. The in-process probe's `LOCK_EX|LOCK_NB`
      fails too, which is what the probe expects, but the subprocess waves fail on the missing
      waiting line. **Killed.**
+     *Amended in build, 2026-12-03:* wrong. The test holds the lock exclusively, so shared
+     children do wait and log it; on release they share it and may still pass. The mutant
+     survived the first sweep. The probe now asks for `LOCK_SH|LOCK_NB`, which only an
+     exclusive holder refuses, and kills it deterministically.
   3. `db.open()` moved before `_turn`: the fresh wave sees `cairn.db` created while the lock is
      held, and the in-process probe sees `open` outside the lock. **Killed.**
   4. `_turn` around `db.open()` only, `migrate()` after it: the subprocess waves **survive**.
@@ -194,7 +198,8 @@ Walked before design and against it. Touched: § 3, § 4 (by path only), § 5, �
    file stays beside the database and outside `backups/`, and retention (`prune`) leaves the
    backup.
 3. **Construction, in-process.** `open_and_migrate` with `Database.open` and `migrate` wrapped:
-   while each runs, a second descriptor's `LOCK_EX|LOCK_NB` on the lock file fails. After it
+   while each runs, a second descriptor's `LOCK_SH|LOCK_NB` on the lock file fails (amended
+   from `LOCK_EX` in build, § 4 item 2). After it
    returns, the lock is free.
 4. **Source rule.** No module under `src/cairn` except `cairn/db/migrate.py` calls `migrate`
    (an AST walk), and the five callers call `open_and_migrate`.
