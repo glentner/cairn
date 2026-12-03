@@ -3,7 +3,7 @@ slug: field-value-id-parse
 title: Refuse, don't fail on, ids that only look like digits
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/field-value-id-parse
 base: main
 current_phase: done

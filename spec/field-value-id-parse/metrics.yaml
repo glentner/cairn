@@ -1,0 +1,32 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: field-value-id-parse
+escaped_from: pre-factory
+planned: null
+landed:
+  date: '2026-12-03'
+  phases: 3
+  failed_verifies: 0
+  lines:
+    base: abea86897e0a
+    production: [100, 74]
+    tests: [343, 0]
+    spec_docs: [964, 4]
+open: null
+runs:
+- {step: feature, start: '2026-12-03T03:12:21-05:00', stop: '2026-12-03T03:17:24-05:00', seconds: 303, end: gate, agent: null}
+- {step: plan, start: '2026-12-03T03:17:24-05:00', stop: '2026-12-03T03:51:09-05:00', seconds: 2025, end: done, agent: null}
+- {step: review, start: '2026-12-03T03:51:09-05:00', stop: '2026-12-03T04:06:01-05:00', seconds: 892, end: gate, agent: null}
+- {step: 'build:R1', start: '2026-12-03T04:06:01-05:00', stop: '2026-12-03T04:11:17-05:00', seconds: 316, end: gate, agent: null}
+- {step: review, start: '2026-12-03T04:11:17-05:00', stop: '2026-12-03T04:11:17-05:00', seconds: 0, end: done, agent: null}
+- {step: publish, start: '2026-12-03T04:11:21-05:00', stop: '2026-12-03T04:11:22-05:00', seconds: 1, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0
