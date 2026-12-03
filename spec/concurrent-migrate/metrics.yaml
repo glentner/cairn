@@ -1,0 +1,31 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: concurrent-migrate
+escaped_from: pre-factory
+planned: null
+landed:
+  date: '2026-12-03'
+  phases: 2
+  failed_verifies: 0
+  lines:
+    base: 53e62903ab4e
+    production: [73, 15]
+    tests: [328, 0]
+    spec_docs: [668, 4]
+open: null
+runs:
+- {step: plan, start: '2026-12-03T04:02:19-05:00', stop: '2026-12-03T04:33:34-05:00', seconds: 1875, end: done, agent: null}
+- {step: review, start: '2026-12-03T04:33:34-05:00', stop: '2026-12-03T05:15:44-05:00', seconds: 2530, end: gate, agent: null}
+- {step: 'build:R1', start: '2026-12-03T05:15:44-05:00', stop: '2026-12-03T05:43:21-05:00', seconds: 1657, end: gate, agent: null}
+- {step: review, start: '2026-12-03T05:43:21-05:00', stop: '2026-12-03T05:43:21-05:00', seconds: 0, end: done, agent: null}
+- {step: publish, start: '2026-12-03T05:43:22-05:00', stop: '2026-12-03T05:43:22-05:00', seconds: 0, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 1
+- cycle: 2
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

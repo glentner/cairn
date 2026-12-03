@@ -3,7 +3,7 @@ slug: concurrent-migrate
 title: Apply each migration once when two processes start together
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/concurrent-migrate
 base: main
 current_phase: done
