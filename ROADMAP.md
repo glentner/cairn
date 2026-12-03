@@ -195,6 +195,16 @@ into a closed stream, and drops `caplog`'s handler. One shared fixture should pu
 
 **Seed:** [`issues/test-app-logging-capsys.md`](issues/test-app-logging-capsys.md)
 
+### Split CI's tests into parallel shards
+
+*Appetite: small*
+
+CI runs lint and the whole suite in one job, which has grown into its 10-minute timeout. Lint gets
+a job of its own and the suite runs as parallel shards, with a check that every test runs in
+exactly one of them.
+
+**Seed:** [`issues/ci-test-shards.md`](issues/ci-test-shards.md)
+
 ## Part II: next
 
 Features a team will want soon, most of them small.
