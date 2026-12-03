@@ -511,7 +511,8 @@ def test_an_editor_adds_a_task_in_each_lane(db, people, board, browser):
                 assert (form["group"], form["value"]) == (key, value)
             title = f"New {n} for {key}"
             data = {k: v for k, v in form.items() if not k.startswith("hx-")}
-            got = browser.post(form["hx-post"], {**data, "title": title}, htmx=True)
+            sent = {**data, "title": title}
+            got = browser.post(form["hx-post"], sent, htmx=True, headers=on_list(f"/p/{b.project}"))
             assert got.status_code == 200, got.text
             made = db.read.execute("SELECT id FROM task WHERE title = ?", (title,)).fetchone()[0]
             home = tasks.home(db.read, made, b.project)

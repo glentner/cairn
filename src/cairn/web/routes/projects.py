@@ -223,25 +223,6 @@ def branch_context(
     }
 
 
-def columns_context(
-    conn: sqlite3.Connection, project_id: int, task_ids: list[int], me: User
-) -> dict[str, Any]:
-    """What a row of a project's list needs besides the task, when it is drawn alone: the
-    project's field columns and these tasks' values in them (B11), whether the viewer's list
-    is sorted, which takes the grip away (nothing drags a sorted list), and which tasks the
-    viewer has open (`expanded`), so a redrawn row's chevron stays as it was. The person's
-    view is read once."""
-    columns = fields.columns(conn, project_id)
-    view = views.effective(conn, project_id, me.id)
-    sort, _ = ordering.current(conn, project_id, me.id, columns, view=view)
-    return {
-        "columns": columns,
-        "values": fields.values_of(conn, task_ids, [f.id for f in columns]),
-        "list_sorted": not sort.manual,
-        "expanded": views.expanded(view),
-    }
-
-
 def project_page(
     request: Request, conn: sqlite3.Connection, project: sqlite3.Row, **extra: Any
 ) -> Template:

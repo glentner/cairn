@@ -1,8 +1,8 @@
 {# A task's history (B19), newest first: who changed what, when, and whether through the API.
    Lines come from cairn.web.history (rows about projects the viewer can't see are left out).
    A project editor or admin (`may_restore`) can put back the value from before a change;
-   the answer is the pane, redrawn (routes/tasks.py → restore_value). #}
-<details class="history" id="history-{{ detail.id }}" open{% if oob_history %} hx-swap-oob="true"{% endif %}>
+   the answer is the page, redrawn (routes/tasks.py → restore_value). #}
+<details class="history" id="history-{{ detail.id }}" open>
   <summary class="detail__label history__head">History <span class="section__count">{{ history | length }}</span></summary>
   {% if history %}
   <ol class="history__list">

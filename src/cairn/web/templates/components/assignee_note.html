@@ -1,3 +1,3 @@
 {# B8's gentle note: the assignee, or someone on the task's team, can't see this task, because
    it lives only in private projects. Never an error; see routes/tasks.py → sight_note. #}
-<div class="field-note" id="assignee-note-{{ detail.id }}" role="status"{% if oob %} hx-swap-oob="true"{% endif %}>{% if note %}{{ note }}{% endif %}</div>
+<div class="field-note" id="assignee-note-{{ detail.id }}" role="status">{% if note %}{{ note }}{% endif %}</div>

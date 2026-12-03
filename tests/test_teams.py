@@ -117,15 +117,14 @@ def test_spike_steps_2_3_5_and_6(client, settings, browser: Browser):
     assert teams.member_ids(db.read, team["id"]) == [bo.id]
 
     # 3. A task homed in both, owned by the team, one person involved and one interested.
-    added = browser.post(
-        f"/p/{public}/tasks", {"title": "Draft the call", "section": str(program["id"])}, htmx=True
-    )
+    data = {"title": "Draft the call", "section": str(program["id"])}
+    added = browser.post(f"/p/{public}/tasks", data, htmx=True, headers=on_list(f"/p/{public}"))
     task = int(re.search(r'id="task-(\d+)"', added.text)[1])
-    pane = browser.post(
-        f"/t/{task}/homes", {"place": f"{private}:{budget['id']}", "p": str(public)}, htmx=True
-    )
+    beside = on_list(f"/p/{public}", f"/t/{task}")
+    place = {"place": f"{private}:{budget['id']}"}
+    pane = browser.post(f"/t/{task}/homes", place, htmx=True, headers=beside)
     assert pane.status_code == 200 and "Chairs only" in pane.text and "Budget" in pane.text
-    browser.post(f"/t/{task}", {"from": "pane", "team_id": str(team["id"])}, htmx=True)
+    browser.post(f"/t/{task}", {"team_id": str(team["id"])}, htmx=True)
     browser.post(f"/t/{task}/people", {"user": str(ada.id), "role": "involved"}, htmx=True)
     browser.post(f"/t/{task}/people", {"user": str(bo.id), "role": "interested"}, htmx=True)
     assert home_ids(db, task) == {public, private}
@@ -176,8 +175,9 @@ def test_add_and_remove_homes_from_the_pane(db, people, browser):
     task = make_task(db, ada, club, "Borrow tables")
     sign_in(browser, "ada")
 
+    beside = on_list(f"/p/{club}", f"/t/{task}")
     pane = browser.post(
-        f"/t/{task}/homes", {"place": f"{fair}:{stalls}", "p": str(club)}, htmx=True
+        f"/t/{task}/homes", {"place": f"{fair}:{stalls}"}, htmx=True, headers=beside
     )
     assert pane.status_code == 200
     assert "Spring fair" in pane.text and "Stalls" in pane.text
@@ -185,14 +185,14 @@ def test_add_and_remove_homes_from_the_pane(db, people, browser):
     assert "Borrow tables" in [r["title"] for r in tasks.for_project(db.read, fair)]
 
     # Adding it where it already is changes nothing; "<project>:" means no section.
-    browser.post(f"/t/{task}/homes", {"place": f"{fair}:", "p": str(club)}, htmx=True)
+    browser.post(f"/t/{task}/homes", {"place": f"{fair}:"}, htmx=True, headers=beside)
     assert tasks.home(db.read, task, fair)["section_id"] == stalls
     assert home_ids(db, task) == {club, fair}
 
-    # Removing the home the list shows takes the row off the list, out of band.
-    removed = browser.post(f"/t/{task}/homes/{club}/remove", {"p": str(club)}, htmx=True)
+    # Removing the home the list shows takes the row off the list.
+    removed = browser.post(f"/t/{task}/homes/{club}/remove", htmx=True, headers=beside)
     assert removed.status_code == 200
-    assert f'hx-swap-oob="delete:#branch-{task},#task-{task}"' in removed.text  # its branch goes
+    assert f'id="task-{task}"' not in removed.text and "Borrow tables" in removed.text
     assert home_ids(db, task) == {fair}
     assert f'hx-push-url="/p/{fair}"' in removed.text  # the pane now returns to the fair
 
@@ -207,7 +207,8 @@ def test_the_last_home_you_can_see_stays(db, people, browser):
         tasks.add_home(conn, shared, plans)
     sign_in(browser, "ada")
 
-    refused = browser.post(f"/t/{lonely}/homes/{club}/remove", {"p": str(club)}, htmx=True)
+    beside = on_list(f"/p/{club}", f"/t/{lonely}")
+    refused = browser.post(f"/t/{lonely}/homes/{club}/remove", htmx=True, headers=beside)
     assert refused.status_code == 200 and "needs at least one project" in refused.text
     assert home_ids(db, lonely) == {club}
     with db.write() as conn:
@@ -218,7 +219,8 @@ def test_the_last_home_you_can_see_stays(db, people, browser):
     # out of his sight.
     make_editor(db, club, people[1])
     sign_in(browser, "bo")
-    refused = browser.post(f"/t/{shared}/homes/{club}/remove", {"p": str(club)}, htmx=True)
+    beside = on_list(f"/p/{club}", f"/t/{shared}")
+    refused = browser.post(f"/t/{shared}/homes/{club}/remove", htmx=True, headers=beside)
     assert refused.status_code == 200 and "needs at least one project" in refused.text
     assert "Secret plans" not in refused.text
     assert home_ids(db, shared) == {club, plans}
@@ -558,17 +560,12 @@ def test_the_team_shows_as_a_pill_in_the_row_and_pane(db, people, browser):
     task = make_task(db, ada, club, "Turn the compost")
     sign_in(browser, "ada")
 
-    beside = {"from": "pane", "p": str(club)}  # the list beside the pane, as the pane sends it
-    edited = browser.post(
-        f"/t/{task}",
-        {**beside, "team_id": str(crew)},
-        htmx=True,
-        headers=on_list(f"/p/{club}", f"/t/{task}"),
-    )
+    beside = on_list(f"/p/{club}", f"/t/{task}")  # the list beside the pane
+    edited = browser.post(f"/t/{task}", {"team_id": str(crew)}, htmx=True, headers=beside)
     assert "task-row__team c-butter" in edited.text
     pane = browser.get(f"/t/{task}", headers=HTMX).text
     assert re.search(r'class="pill-select has-value c-butter"', pane)
     assert browser.post(f"/t/{task}", {"team_id": "9999"}, htmx=True).status_code == 400
-    browser.post(f"/t/{task}", {"from": "pane", "team_id": ""}, htmx=True)
+    browser.post(f"/t/{task}", {"team_id": ""}, htmx=True)
     assert tasks.get(db.read, task)["team_id"] is None
     assert projects.get(db.read, club) is not None

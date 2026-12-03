@@ -101,18 +101,15 @@ and, under a task the person opened, its subtasks as rows of their own, at any d
 tasks a person opened is `expanded` in their view of the project (`cairn.db.views`); the rows
 under them come from one walk (`tasks.beneath`), and `routes/projects.py`'s `branch_steps`
 flattens each branch into open and close steps that the partial draws in one loop, so no depth
-recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back. A tick, an edit,
-and a change to the view or the columns answer with the page: `routes/tasks.py`'s `redraw`
-draws the list the page names (`Cairn-List`) and the pane its URL shows by their GET routes'
-own functions, in `layouts/redraw.html`, and idiomorph merges it into `<main>`, which keeps
-focus, typing, scroll and the pane. The other changes answer with the piece that asked and send
-what changed around the task out of band:
-`routes/tasks.py`'s `_around` decides the pieces (the task's row, its parent's row, or its
-parent's branch when the live count crosses 0 and 1, a new subtask's branch, the parent pane's
-line, a trashed branch's removal), sending each only where the list beside the answer draws
-it (in My Tasks, a parent's row, or the row of a subtask ticked from its parent's pane, only
-when that task is one of the viewer's there, `tasks.is_mine`), and `tasks/oob.html` draws
-them, for `tasks/changed.html` and the pane's foot alike.
+recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back.
+A change to a task answers with the page: `routes/tasks.py`'s `redraw` draws the list the page
+names (`Cairn-List`, the list's own URL) and the pane its URL shows (`HX-Current-URL`), by
+their GET routes' own functions, in `layouts/redraw.html`, and idiomorph merges it into
+`<main>`, which keeps focus, typing, scroll, an open picker and the pane. No route chooses what
+to draw from where the change came from, which page asked, who owns the task or "Show
+completed" (read from the list's URL alone), so what a person sees after a change is what a
+reload would show, every row. Beside a page with no list the pane comes back alone; with no
+pane either, nothing (204).
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their

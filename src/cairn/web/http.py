@@ -179,9 +179,9 @@ def can_edit(context: Any, target: int, action: str) -> bool:
     connection and the user come from the request): `{% if can_edit(task.id, "task") %}`.
 
     The interface offers an edit only when the route behind it will take it, so a field the
-    viewer can't change renders as plain text. Answers are kept for the request, since a row
-    can be drawn twice (the list and an out-of-band copy); a handler that draws rows settles
-    theirs before rendering (`settle`), and anything else is asked here, as it renders.
+    viewer can't change renders as plain text. Answers are kept for the request; a handler
+    that draws rows settles theirs before rendering (`settle`), and anything else is asked
+    here, as it renders.
     """
     request = context.get("request")
     user = request.scope.get("user") if request is not None else None

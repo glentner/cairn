@@ -363,13 +363,10 @@ def test_a_drop_between_lane_neighbours_keeps_the_lanes_order(db, people, board,
 
 
 def test_the_script_restricts_drops_to_a_lanes_value(client):
-    """The page's script makes a lane's Sortable group from its `data-lane`, gives a `put`
-    function only to an empty grouped section's rows, and counts a lane's rows with one named
-    selector, so a top-level row is counted once whatever wraps it."""
+    """The page's script makes a lane's Sortable group from its `data-lane` and gives a `put`
+    function only to an empty grouped section's rows."""
     script = client.get("/static/js/cairn.js").text
     assert "`tasks:${rows.dataset.lane}`" in script
     assert script.count("put:") == 1 and "data-lane-any" in script
-    assert 'const ROW_ITEMS = ":scope > .task-row, :scope > .task-branch";' in script
-    assert script.count(".task-row, :scope > .task-branch") == 1
     assert "cairn:folded" in script and "localStorage.removeItem" in script
     assert ".add-task:not([data-add-subtask])" in script

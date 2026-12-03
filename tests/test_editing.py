@@ -645,7 +645,7 @@ def test_restore_a_previous_value(client, db, people, world, browser):
     sign_in(browser, "ada")
     pane = browser.get(f"/t/{w.owned}", headers=HTMX).text
     assert f'hx-post="{url}"' in pane
-    answer = browser.post(url, {"p": str(w.conference)}, htmx=True)
+    answer = browser.post(url, htmx=True, headers=on_list(f"/p/{w.conference}", f"/t/{w.owned}"))
     assert answer.status_code == 200 and "restored the due date" in answer.text
     assert tasks.get(db.read, w.owned)["due_date"] == "2026-12-10"
     browser.post(f"/t/{w.owned}/history/{stage['id']}/restore", htmx=True)

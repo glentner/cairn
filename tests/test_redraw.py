@@ -1,6 +1,8 @@
 """A change to a task answers with the page, drawn as a load draws it.
 
-Every change a list page or its pane offers answers with the page's list and its open pane,
+Every change a list page or its pane offers (rename, a value typed or toggled, complete and
+reopen, a task or subtask added, a drag, a home added and removed, a file attached, a value
+put back from the history, trash and restore) answers with the page's list and its open pane,
 redrawn by the code that draws them on a load (`routes/tasks.py` → `redraw`), so what a person
 sees after it is what a reload would show, every row. These tests walk the changes on eight
 pages (a project's list plain, with "Show completed" and open subtask rows, sorted, grouped;
@@ -36,7 +38,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from cairn.db import tasks, views
+from cairn.db import fields, tasks, views
 from cairn.web import filters
 from cairn.web.routes import mine as mine_routes
 from tests.test_projects import HTMX, ORIGIN, sign_in
@@ -69,10 +71,15 @@ def world(db):
 def teds(db, tree):
     """The tree, with Ted's tasks: the hall and the sign are the Stewards', the keynote (a
     subtask of Asa's program) and the invites (completed) are his, and the sign gets a live
-    subtask."""
+    subtask. The Conference shows a multi select, Tags, beside Venue and Stage."""
     w = tree
     t, ted = w.tasks, w.people["ted"].id
     with db.write() as conn:
+        owen = w.people["owen"].id
+        w.fields["tags"] = fields.create(conn, name="Tags", type="multi_select", created_by=owen)
+        for label, colour in (("Loud", "rose"), ("Quiet", "sky")):
+            fields.add_option(conn, w.fields["tags"], label, colour)
+        fields.add_column(conn, w.projects["conference"], w.fields["tags"])
         for name in ("stray", "lonely"):
             tasks.update(conn, t[name], {"team_id": w.teams["stewards"]})
         for name in ("child_b", "done_top"):
@@ -114,6 +121,16 @@ class Node:
         if "name" in self.attrs:
             sent[self.attrs["name"]] = self.attrs.get("value", "")
         return sent
+
+    def form(self, **typed: str) -> dict[str, str]:
+        """What htmx sends from a form: its fields as drawn, what was typed, then the `hx-vals`
+        of the form and its ancestors."""
+        fields = {
+            n.attrs["name"]: n.attrs.get("value", "")
+            for n in self.walk()
+            if n.tag in ("input", "select") and "name" in n.attrs and n.attrs.get("type") != "file"
+        }
+        return {**fields, **typed, **self.vals()}
 
 
 VOID = {"area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"}
@@ -189,12 +206,12 @@ class Page:
             pane = opened.text
         return found[1], found[2], pane
 
-    def send(self, url: str, body: dict[str, str]):
+    def send(self, url: str, body: dict[str, str], files: dict | None = None):
         headers = {"hx-current-url": ORIGIN + self.location}
         listed = re.search(r'data-list-url="([^"]*)"', self.load()[1])
         if listed:
             headers["cairn-list"] = listed[1]
-        return self.browser.post(url, body, htmx=True, headers=headers)
+        return self.browser.post(url, body, htmx=True, headers=headers, files=files)
 
 
 def split_answer(html: str) -> tuple[str, str, str] | None:
@@ -249,11 +266,13 @@ class Walk:
     failures: list[str] = field(default_factory=list)
     last: dict[str, str] = field(default_factory=dict)
 
-    def change(self, label: str, url: str, body: dict[str, str], acted: int) -> str:
+    def change(
+        self, label: str, url: str, body: dict[str, str], acted: int, files: dict | None = None
+    ) -> str:
         """Send one change and hold its answer to fresh loads; returns the answer as compared."""
         before = self.page.load()
         with answers_used(self.client) as seen:
-            answer = self.page.send(url, body)
+            answer = self.page.send(url, body, files)
         if answer.status_code != 200:
             self.failures.append(f"{label}: {answer.status_code} {answer.text[:200]}")
             return ""
@@ -452,7 +471,164 @@ def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name)
         if line is not None:
             find = lambda: pane_control(page, f"subtask-{line}").find(is_tick)  # noqa: E731
             tick_and_untick(walk, "a subtask's line", find, line)
+
+    set_values(walk, w, row, pane)
+    add_tasks(walk, w, pane)
+    if pane is not None:
+        change_the_pane(walk, w, pane)
     assert not walk.failures, "\n\n".join(walk.failures)
+    assert wanted(db, w, setup) <= set(walk.last), wanted(db, w, setup) - set(walk.last)
+
+
+def wanted(db, w: SimpleNamespace, setup: Setup) -> set[str]:
+    """The changes a setup's page offers, each of which the walk must have made."""
+    want = {"rename from a row", "complete from a row"}
+    if "/p/" in setup.url(w):
+        want |= {"set a value in a row", "toggle a multi select in a row", "add a task"}
+        want |= {"add a subtask in the list"} if "expanded" in setup.view else set()
+        want |= {"move where the list drags"} if "sort" not in setup.view else set()
+    if setup.pane:
+        want |= {f"{what} in the pane" for what in ("set a value", "toggle a multi select")}
+        want |= {"rename from the pane", "complete from the pane", "add a subtask in the pane"}
+        want |= {"attach a file", "restore a value from history", "trash", "restore"}
+        if not tasks.get(db.read, w.tasks[setup.pane])["parent_id"]:  # a subtask's are its parent's
+            want |= {"add a home", "remove a home"}
+    return want
+
+
+def is_input(node: Node) -> bool:
+    return node.tag == "input" and "hx-post" in node.attrs
+
+
+def picked(page: Page, pop: Node, option: int) -> tuple[str, dict[str, str]]:
+    """An option's toggle in a multi select's picker, as the popover loads it into the page."""
+    drawn = page.browser.get(pop.attrs["hx-get"], headers=HTMX)
+    assert drawn.status_code == 200, drawn.text
+    item = Tree(drawn.text).root.find(lambda n: n.attrs.get("value") == str(option))
+    return item.attrs["hx-post"], {**pop.vals(), **item.vals()}
+
+
+def set_values(walk: Walk, w: SimpleNamespace, row: int, pane: int | None) -> None:
+    """A Venue typed and a Tags option toggled, in the row's cells where the list has columns
+    and in the pane; then the pane's task from its row, the same value: the same answer."""
+    page, venue, tags = walk.page, w.fields["venue"], w.fields["tags"]
+    loud = fields.options(walk.db.read, tags)[0]["id"]
+    cell = row_control(page, row, lambda n: n.attrs.get("id") == f"fv-row-{row}-{venue}")
+    if cell is not None:
+        node = inside(cell, is_input, "venue input")
+        walk.change(
+            "set a value in a row", node.attrs["hx-post"], {**node.vals(), "value": "Hall Z"}, row
+        )
+        pop = row_control(page, row, lambda n: n.attrs.get("id") == f"pop-row-{row}-{tags}")
+        url, body = picked(page, pop, loud)
+        walk.change("toggle a multi select in a row", url, body, row)
+    if pane is None:
+        return
+    cell = pane_control(page, f"fv-pane-{pane}-{venue}")
+    assert cell is not None, "the pane shows no Venue"
+    node = inside(cell, is_input, "venue input")
+    walk.change(
+        "set a value in the pane", node.attrs["hx-post"], {**node.vals(), "value": "Hall Y"}, pane
+    )
+    own = row_control(page, pane, lambda n: n.attrs.get("id") == f"fv-row-{pane}-{venue}")
+    if own is not None:
+        node = inside(own, is_input, "venue input")
+        walk.change(
+            "set it again in its row",
+            node.attrs["hx-post"],
+            {**node.vals(), "value": "Hall Y"},
+            pane,
+        )
+        walk.same("set a value", "set a value in the pane", "set it again in its row")
+    url, body = picked(page, pane_control(page, f"pop-pane-{pane}-{tags}"), loud)
+    walk.change("toggle a multi select in the pane", url, body, pane)
+
+
+def next_id(db) -> int:
+    return db.read.execute("SELECT max(id) + 1 FROM task").fetchone()[0]
+
+
+def add_tasks(walk: Walk, w: SimpleNamespace, pane: int | None) -> None:
+    """A task from the list's add row (a project's section or lane, My Tasks' quick-add), a
+    subtask from an open row's add row, one from the pane's, and a drag where the list drags."""
+    page, db = walk.page, walk.db
+    view = Tree(page.load()[1]).root
+    form = view.find(
+        lambda n: n.tag == "form" and classed("add-task")(n) and "data-add-subtask" not in n.attrs
+    )
+    if form is not None:
+        walk.change(
+            "add a task", form.attrs["hx-post"], form.form(title="Zz new task"), next_id(db)
+        )
+    form = view.find(lambda n: n.tag == "form" and "data-add-subtask" in n.attrs)
+    if form is not None:
+        walk.change(
+            "add a subtask in the list",
+            form.attrs["hx-post"],
+            form.form(title="Zz new sub"),
+            next_id(db),
+        )
+    if pane is not None:
+        form = Tree(page.load()[2]).root.find(
+            lambda n: n.tag == "form" and classed("add-task--sub")(n)
+        )
+        walk.change(
+            "add a subtask in the pane",
+            form.attrs["hx-post"],
+            form.form(title="Zz pane sub"),
+            next_id(db),
+        )
+    view = Tree(page.load()[1]).root
+    rows = view.find(lambda n: "data-sortable-tasks" in n.attrs and len(items(n)) > 1)
+    if rows is not None:
+        moved, *rest = items(rows)
+        project = rows
+        while "data-project-id" not in project.attrs:
+            project = project.parent
+        body = {
+            **rows.vals(),
+            "project": project.attrs["data-project-id"],
+            "section": rows.attrs.get("data-section", ""),
+            "above": rest[-1].attrs["data-task-id"],
+            "below": "",
+        }
+        task = int(moved.attrs["data-task-id"])
+        walk.change("move where the list drags", f"/t/{task}/move", body, task)
+
+
+def items(rows: Node) -> list[Node]:
+    """A sortable list's items: its rows and branches, as Sortable sees them."""
+    return [n for n in rows.children if "data-task-id" in n.attrs]
+
+
+def change_the_pane(walk: Walk, w: SimpleNamespace, pane: int) -> None:
+    """From the pane: a home added and removed, a file attached, a value put back from the
+    history, the task trashed and restored."""
+    page = walk.page
+    drawn = Tree(page.load()[2]).root
+    place = drawn.find(lambda n: n.tag == "select" and n.attrs.get("name") == "place")
+    if place is not None:
+        offered = place.find(lambda n: n.tag == "option" and n.attrs["value"].endswith(":"))
+        assert offered is not None, "the homes picker offers no project"
+        there = offered.attrs["value"].rstrip(":")
+        body = {**place.vals(), "place": offered.attrs["value"]}
+        walk.change("add a home", place.attrs["hx-post"], body, pane)
+        drawn = Tree(page.load()[2]).root
+        x = drawn.find(lambda n: n.attrs.get("hx-post") == f"/t/{pane}/homes/{there}/remove")
+        assert x is not None, "no way to remove the home just added"
+        press(walk, "remove a home", x, pane)
+    else:
+        assert tasks.get(walk.db.read, pane)["parent_id"], "a top-level pane with no homes picker"
+    upload = inside(drawn, lambda n: n.tag == "form" and classed("att-upload")(n), "upload form")
+    files = {"file": ("plan.txt", b"the plan", "text/plain")}
+    walk.change("attach a file", upload.attrs["hx-post"], upload.form(), pane, files)
+    restore = Tree(page.load()[2]).root.find(lambda n: "/history/" in n.attrs.get("hx-post", ""))
+    assert restore is not None, "no history line to restore"
+    press(walk, "restore a value from history", restore, pane)
+    trash = Tree(page.load()[2]).root.find(lambda n: n.attrs.get("hx-post") == f"/t/{pane}/trash")
+    press(walk, "trash", trash, pane)
+    back = Tree(page.load()[2]).root.find(lambda n: n.attrs.get("hx-post") == f"/t/{pane}/restore")
+    press(walk, "restore", back, pane)
 
 
 def open_from(page: Page, link: Node) -> None:
@@ -466,7 +642,10 @@ def open_from(page: Page, link: Node) -> None:
 def test_the_rows_the_routing_sent_to_nowhere_are_drawn_as_a_load_draws(client, browser, db, teds):
     """The changes whose answers carried a row the page doesn't draw: ticking your subtask of
     your own hidden, completed task in My Tasks; unticking a hidden completed subtask's line
-    in its parent's pane; renaming, from My Tasks, the pane of a task that isn't yours."""
+    in its parent's pane; renaming, from My Tasks, the pane of a task that isn't yours;
+    setting a column's value in a subtask's pane while its parent's row is closed; restoring
+    a subtask under its trashed parent, then renaming it, in a project's list and in My
+    Tasks (its pane opened from its URL)."""
     w = teds
     t = w.tasks
     with db.write() as conn:
@@ -490,7 +669,32 @@ def test_the_rows_the_routing_sent_to_nowhere_are_drawn_as_a_load_draws(client, 
     rename(
         walk, "rename a pane in My Tasks", by_id(page.load()[2], f"detail-title-{own}"), own, "X"
     )
-    assert len(walk.last) == 3 and not walk.failures, "\n\n".join(walk.failures)
+
+    page = arrive(db, browser, w, Setup(conference, row="stray", pane="parent"))
+    walk.page = page
+    open_from(page, pane_control(page, f"subtask-{t['child']}").find(classed("subtask__title")))
+    cell = pane_control(page, f"fv-pane-{t['child']}-{w.fields['venue']}")
+    node = inside(cell, is_input, "venue input")
+    body = {**node.vals(), "value": "Hall Q"}
+    walk.change("set a value in a closed parent's subtask", node.attrs["hx-post"], body, t["child"])
+
+    sub = t["child_b"]
+    for url, opened in ((conference(w), f"/t/{sub}"), ("/", f"/t/{sub}?mine=1")):
+        with db.write() as conn:
+            tasks.trash(conn, sub)
+            tasks.trash(conn, t["parent"])
+        page = arrive(db, browser, w, Setup(lambda w, url=url: url, row="stray"))
+        page.location, page.pane_url = f"/t/{sub}", opened
+        walk.page = page
+        back = Tree(page.load()[2]).root.find(
+            lambda n: n.attrs.get("hx-post") == f"/t/{sub}/restore"
+        )
+        press(walk, f"restore under the trash on {url}", back, sub)
+        title = by_id(page.load()[2], f"detail-title-{sub}")
+        rename(walk, f"rename under the trash on {url}", title, sub, f"Zz keynote {url}")
+        with db.write() as conn:
+            tasks.restore(conn, t["parent"])
+    assert len(walk.last) == 8 and not walk.failures, "\n\n".join(walk.failures)
 
 
 def test_a_change_beside_no_list_answers_the_pane_alone(client, browser, db, teds):

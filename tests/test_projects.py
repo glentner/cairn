@@ -246,9 +246,8 @@ def test_add_edit_and_complete_through_the_routes(db, people, browser):
     club = make_project(db, ada, "Garden club")
     sign_in(browser, "ada")
 
-    added = browser.post(
-        f"/p/{club}/tasks", {"title": "  Rake   leaves ", "section": ""}, htmx=True
-    )
+    data = {"title": "  Rake   leaves ", "section": ""}
+    added = browser.post(f"/p/{club}/tasks", data, htmx=True, headers=on_list(f"/p/{club}"))
     assert added.status_code == 200
     task = int(re.search(r'id="task-(\d+)"', added.text)[1])
     assert tasks.get(db.read, task)["title"] == "Rake leaves"
@@ -257,8 +256,6 @@ def test_add_edit_and_complete_through_the_routes(db, people, browser):
     edited = browser.post(
         f"/t/{task}",
         {
-            "from": "pane",
-            "p": str(club),  # the list beside the pane, as the pane sends it
             "assignee_id": str(bo.id),
             "due_date": "2030-05-01",
             "due_time": "09:30",
@@ -274,7 +271,7 @@ def test_add_edit_and_complete_through_the_routes(db, people, browser):
         "2030-05-01",
         "09:30",
     )
-    browser.post(f"/t/{task}", {"from": "pane", "due_date": ""}, htmx=True)
+    browser.post(f"/t/{task}", {"due_date": ""}, htmx=True)
     assert tasks.get(db.read, task)["due_time"] is None  # no time without a date
     assert browser.post(f"/t/{task}", {"due_date": "someday"}, htmx=True).status_code == 400
 
@@ -287,7 +284,7 @@ def test_add_edit_and_complete_through_the_routes(db, people, browser):
     assert titles(db, club, completed=True) == ["Rake leaves"]
     assert "Rake leaves" in browser.get(f"/p/{club}?completed=1").text
 
-    browser.post(f"/t/{task}/complete", {"done": "0", "from": "pane"}, htmx=True)
+    browser.post(f"/t/{task}/complete", {"done": "0"}, htmx=True)
     assert titles(db, club) == ["Rake leaves"]
 
 
@@ -348,9 +345,10 @@ def test_trash_and_restore(db, people, browser):
     task = make_task(db, ada, club, "Old idea")
     sign_in(browser, "ada")
 
-    trashed = browser.post(f"/t/{task}/trash", {"p": str(club)}, htmx=True)
-    assert "in the trash" in trashed.text
-    assert f'hx-swap-oob="delete:#branch-{task},#task-{task}"' in trashed.text  # its branch goes
+    headers = on_list(f"/p/{club}", f"/t/{task}")
+    trashed = browser.post(f"/t/{task}/trash", htmx=True, headers=headers)
+    assert "in the trash" in trashed.text  # its pane
+    assert f'id="task-{task}"' not in trashed.text  # its row goes
     assert titles(db, club) == []
     assert browser.get(f"/t/{task}").status_code == 200  # still openable, to restore it
 
@@ -364,10 +362,11 @@ def test_subtasks_live_in_the_pane(db, people, browser):
     parent = make_task(db, ada, club, "Spring fair")
     sign_in(browser, "ada")
 
-    beside = {"p": str(club)}  # the list beside the pane, as the pane sends it
-    added = browser.post(f"/t/{parent}/subtasks", {**beside, "title": "Bake scones"}, htmx=True)
+    beside = on_list(f"/p/{club}", f"/t/{parent}")  # the list beside the pane
+    data = {"title": "Bake scones"}
+    added = browser.post(f"/t/{parent}/subtasks", data, htmx=True, headers=beside)
     sub = int(re.search(r'id="subtask-(\d+)"', added.text)[1])
-    assert oob(added.text, f"branch-{parent}")  # its first: the parent's branch, with a chevron
+    assert f'id="chev-{parent}"' in added.text  # its first: the parent's row gets a chevron
     assert titles(db, club) == ["Spring fair"]  # subtasks stay out of the list's top level
     assert visibility.can_see_task(db.read, bo.id, sub)  # they share the parent's homes
 

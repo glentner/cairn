@@ -19,9 +19,10 @@ records itself in `cairn.db.activity` in the same transaction. A library change'
 (`activity.field`) belong to the field, not to the project whose list opened the dialog.
 
 Values. A value belongs to the task, so one edit shows wherever the task's row or pane does:
-the answer carries the row cell's and the pane's copies out of band, whichever asked. Pickers
-(selects and person) load their choices when they open. Every value route first checks that
-the viewer can see the task, and that the field is one of its visible homes' columns.
+it answers with the page redrawn, as every change to a task does. Pickers (selects, people and
+teams) load their choices when they open, and again under a redraw while open. Every value
+route first checks that the viewer can see the task, and that the field is one of its visible
+homes' columns.
 """
 
 from __future__ import annotations
@@ -39,9 +40,9 @@ from cairn.db.editing import Action
 from cairn.db.fields import Field
 from cairn.db.users import User
 from cairn.web.filters import COLOURS
-from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post, settle
+from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post
 from cairn.web.routes.projects import project_or_404
-from cairn.web.routes.tasks import VALUES, _pane_shows, _refuse, redraw, task_or_404
+from cairn.web.routes.tasks import VALUES, _refuse, redraw, task_or_404
 
 
 def _int(value: str | None) -> int | None:
@@ -441,8 +442,8 @@ def _picker(
 def set_value(
     request: Request, db: DB, task_id: FromPath[int], field_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """Set or clear one value (`value`; blank clears); answered with its copies out of band."""
-    task, fld = _task_field(db.read, request.user, task_id, field_id)
+    """Set or clear one value (`value`; blank clears)."""
+    _, fld = _task_field(db.read, request.user, task_id, field_id)
     editing.require(db.read, request.user, task_id, Action.TASK, VALUES)
     who = actor(request)
     try:
@@ -452,15 +453,15 @@ def set_value(
             _logged(conn, who, task_id, fld, before)
     except tasks.Invalid as error:
         return _refuse(error)
-    return _value_changed(request, db.read, task, fld, data)
+    return redraw(request, db.read)
 
 
 @post("/t/{task_id:int}/fields/{field_id:int}/toggle")
 def toggle_option(
     request: Request, db: DB, task_id: FromPath[int], field_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """A multi select's option on or off; answered with the picker, which stays open."""
-    task, fld = _task_field(db.read, request.user, task_id, field_id)
+    """A multi select's option on or off; its picker stays open (cairn.js reloads it)."""
+    _, fld = _task_field(db.read, request.user, task_id, field_id)
     editing.require(db.read, request.user, task_id, Action.TASK, VALUES)
     who = actor(request)
     try:
@@ -470,45 +471,13 @@ def toggle_option(
             _logged(conn, who, task_id, fld, before)
     except tasks.Invalid as error:
         return _refuse(error)
-    where = "pane" if data.get("from") == "pane" else "row"
-    picker = _picker(db.read, task, fld, where, _int(data.get("p")))
-    return _value_changed(request, db.read, task, fld, data, picker=picker)
+    return redraw(request, db.read)
 
 
 def _logged(conn: sqlite3.Connection, who: Actor, task_id: int, fld: Field, before) -> None:
     """Log a value's change, against what it was (`activity.raw` before the edit)."""
     after = activity.raw(fld, fields.value(conn, task_id, fld.id))
     activity.task(conn, who, task_id, f"field:{fld.id}", before, after)
-
-
-def _value_changed(
-    request: Request,
-    conn: sqlite3.Connection,
-    task: sqlite3.Row,
-    fld: Field,
-    data: dict[str, str],
-    picker: dict[str, Any] | None = None,
-) -> Template:
-    """The value's copies on the page, out of band: the row's cell when the list shows this
-    field (the one that asked, or the list beside the pane), and the pane's when it shows
-    this task."""
-    came_from = data.get("from", "row")
-    project_id = _int(data.get("p"))
-    in_list = came_from == "row" or (
-        data.get("mine") != "1"
-        and project_id is not None
-        and any(c.id == fld.id for c in fields.columns(conn, project_id))
-    )
-    in_pane = came_from == "pane" or _pane_shows(request, task["id"])
-    context = {"task_id": task["id"], "field": fld, "value": fields.value(conn, task["id"], fld.id)}
-    settle(request, tasks=[task["id"]])
-    return fragment(
-        "fields/changed.html",
-        **{**context, **(picker or {})},
-        picker=picker is not None,
-        in_list=in_list,
-        in_pane=in_pane,
-    )
 
 
 ROUTES = [

@@ -487,25 +487,6 @@ function unfoldAround(element) {
   }
 }
 
-// A lane's count follows its rows after a swap or a drop, and a lane with none goes. A row is
-// one of a lane's direct children, a task's row or the wrapper that holds it and its subtasks,
-// so a subtask is never counted and an open task counts once.
-const ROW_ITEMS = ":scope > .task-row, :scope > .task-branch";
-
-function recount() {
-  document.querySelectorAll("#view .lane").forEach((lane) => {
-    const rows = lane.querySelector(".rows");
-    const count = rows ? rows.querySelectorAll(ROW_ITEMS).length : 0;
-    const shown = lane.querySelector(".lane__count");
-    if (shown) shown.textContent = String(count);
-    lane.hidden = count === 0;
-  });
-}
-
-document.addEventListener("htmx:afterSwap", (event) => {
-  if (event.detail.target?.closest?.("#view")) recount();
-});
-
 // Drag to reorder: rows within and between sections, and sections themselves. ------------
 // A drop posts the item's new neighbours; the server puts it at their midpoint.
 
@@ -520,7 +501,8 @@ function neighbours(item, key) {
 
 function dropped(event, url, values) {
   if (event.from === event.to && event.oldIndex === event.newIndex) return null;
-  // The list is the source: the request carries its p= and its CSRF header, and pushes no URL.
+  // The list is the source: the request carries its CSRF header and pushes no URL; the answer
+  // is the page, redrawn with the row where it landed (in its lane, when grouped).
   return htmx.ajax("POST", url, { source: event.to, swap: "none", values });
 }
 
@@ -569,10 +551,6 @@ function sortables(root) {
           section: event.to.dataset.section,
           ...neighbours(event.item, "taskId"),
         });
-        recount();
-        if (sent && event.to.hasAttribute("data-lane-any")) {
-          sent.then(() => htmx.ajax("GET", project.dataset.listUrl, { target: "#view", swap: "innerHTML" }));
-        }
         dropHeld(sent);
       },
     });

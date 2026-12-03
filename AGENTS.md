@@ -299,6 +299,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
 
 - **Every URL loads by itself:** `page()` renders the whole shell on a direct load and only the
   block on an htmx request; a component is one partial returned alone with `fragment()`.
+- **A change to a task answers with the page,** drawn by the code that draws it on a load
+  (`routes/tasks.py` → `redraw`) and morphed in; no route chooses what to draw from where the
+  change came from, which page asked, who owns the task or "Show completed".
 - **Built for every width from the start** (B18): one set of templates; touch targets at least 44
   px, form inputs at 16 px or more, nothing reachable only by hover or a key, safe-area insets at
   every edge.

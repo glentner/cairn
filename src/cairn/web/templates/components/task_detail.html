@@ -1,7 +1,7 @@
 {# The detail pane: one task. Fields save as they change; notes have their own editor.
    `back` is the project the list shows: its colour tints the pane and closing returns there,
-   or to My Tasks when the pane was opened from it (`mine`). Every request from inside carries
-   from=pane, p=<back> and mine, so answers know where they land.
+   or to My Tasks when the pane was opened from it (`mine`). A pane opened from inside this one
+   (a subtask's) carries p=<back> and mine, so it keeps the same list (routes/tasks.py → task_view).
    B19: each part is a control only for someone who may change it (`can_edit`): the content
    (title, done, dates, fields, notes, subtasks) for the assignee, the owning team and the
    project editors; the assignments (assignee, team, people, projects) for project editors.
@@ -17,7 +17,7 @@
 {% set may_trash = can_edit(detail.id, "trash") %}
 {% set may_restore = can_edit(detail.id, "restore") %}
 <div class="detail {{ back.colour | colour }}" data-task-id="{{ detail.id }}"
-     hx-vals='{"from": "pane", "p": "{{ back.id }}"{% if mine %}, "mine": "1"{% endif %}}'>
+     hx-vals='{"p": "{{ back.id }}"{% if mine %}, "mine": "1"{% endif %}}'>
   {% set close_to = "/" if mine else "/p/%d" % back.id %}
   <div class="detail__bar">
     <button class="detail__back" type="button" data-close-pane
@@ -136,4 +136,3 @@
 
   <p class="detail__meta faint small">Created by {{ detail.creator_name }} · {{ detail.created_at | relative_time }}</p>
 </div>
-{% include "tasks/oob.html" %}

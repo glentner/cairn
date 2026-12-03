@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cairn.db import activity, fields, projects, sections, tasks, views
+from cairn.db import fields, sections, tasks, views
 from tests.test_editing import api_for, db, people  # noqa: F401
 from tests.test_projects import HTMX, make_editor, make_project, make_task, on_list, sign_in
 
@@ -218,80 +218,7 @@ def test_a_sorted_list_draws_no_task_grip_and_keeps_the_dragged_order(db, people
     assert homes(db) == stored
 
 
-def _activity_to_restore(db, shop, people) -> dict[str, str]:
-    """A title change on the call, logged, so the history can restore it."""
-    ada = people[0]
-    call = shop.ids["Write the call"]
-    with db.write() as conn:
-        tasks.update(conn, call, {"title": "Write the long call"})
-        logged = activity.task(
-            conn, activity.Actor(ada.id), call, "title", "Write the call", "Write the long call"
-        )
-    return {"url": f"/t/{call}/history/{logged}/restore"}
-
-
-# Every route that draws a project's row on its own, as an editor sends it from the list (`p`).
-REDRAWS = {
-    "add task": lambda s, made: (
-        f"/p/{s.workshop}/tasks",
-        {"title": "Hire a van", "section": str(s.venue)},
-    ),
-    "add a subtask": lambda s, made: (
-        f"/t/{s.ids['Write the call']}/subtasks",
-        {"title": "Find reviewers"},
-    ),
-    "restore from the history": lambda s, made: (made["url"], {}),
-    "attach a link from the pane": lambda s, made: (
-        f"/t/{s.ids['Write the call']}/links",
-        {"url": "https://example.org/call", "name": "The call", "from": "pane"},
-    ),
-}
-
-
-@pytest.mark.parametrize("sorted_", [True, False], ids=["sorted", "manual"])
-@pytest.mark.parametrize("route", REDRAWS)
-def test_a_row_redrawn_alone_has_no_grip_while_sorted(db, people, shop, browser, route, sorted_):
-    """Each route that draws a project row on its own draws it without a grip while the
-    editor's list is sorted, and with one under the manual order, so the pair shows the row
-    really was drawn for an editor of this list."""
-    made = _activity_to_restore(db, shop, people) if route == "restore from the history" else {}
-    sign_in(browser, "bo")
-    if sorted_:
-        choose(browser, shop.workshop, "due:desc")
-    url, data = REDRAWS[route](shop, made)
-    answer = browser.post(url, {"p": str(shop.workshop), **data}, htmx=True)
-    assert answer.status_code == 200, answer.text
-    assert re.search(r'class="task-row[^"]*"\s+id="task-\d+"', answer.text), "no row drawn"
-    assert grips(answer.text) == (0 if sorted_ else 1)
-
-
-@pytest.mark.parametrize(
-    "route",
-    ["add a home", "remove a home", "a field value"],
-)
-def test_routes_that_redraw_no_project_row_draw_none(db, people, shop, browser, route):
-    """The other edits from a project's list redraw no row of it (a cell, the pane, a My Tasks
-    row), so no grip can come back with them under a sort either. (A pin of those answers'
-    shape; on the base it fails only for want of the route that sorts.)"""
-    _, bo, _, _ = people
-    sign_in(browser, "bo")
-    choose(browser, shop.workshop, "due:asc")
-    call = shop.ids["Write the call"]
-    inbox = projects.inbox_of(db.read, bo.id)
-    if route == "remove a home":
-        with db.write() as conn:
-            tasks.add_home(conn, call, inbox, None)
-    url, data = {
-        "add a home": (f"/t/{call}/homes", {"place": f"{inbox}:"}),
-        "remove a home": (f"/t/{call}/homes/{inbox}/remove", {}),
-        "a field value": (f"/t/{call}/fields/{shop.room}", {"value": "Hall B", "from": "row"}),
-    }[route]
-    answer = browser.post(url, {"p": str(shop.workshop), **data}, htmx=True)
-    assert answer.status_code in (200, 204), answer.text
-    assert 'class="task-row' not in answer.text and grips(answer.text) == 0
-
-
-def test_a_stale_sort_redraws_a_row_with_its_grip(db, people, shop, browser):
+def test_a_stale_sort_redraws_the_list_with_its_grips(db, people, shop, browser):
     """A stored sort on a column the project no longer shows is no sort: the list and its
     redraw after a tick agree, and both have grips."""
     _, bo, _, _ = people

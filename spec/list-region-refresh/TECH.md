@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: refactor/list-region-refresh
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -25,7 +25,7 @@ phases:
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_redraw.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P2
   name: Every task change answers the page; the routing goes
-  status: pending
+  status: done
   satisfies:
   - R1
   - R3
@@ -199,14 +199,14 @@ share the same function.
 **Goal:** every change in R1's list answers `redraw`, and everything that guessed what the page
 draws is deleted; the codebase is smaller than at the base.
 
-- [ ] Return `redraw(…)` from `add_task` (`added=` the new id; `task_row.html` marks
+- [x] Return `redraw(…)` from `add_task` (`added=` the new id; `task_row.html` marks
       `is-fresh` when `added == task.id`, My Tasks' `fresh` with-clause goes), `add_subtask`,
       `trash_task`, `restore_task`, `move_task`, `add_home`, `remove_home` (its last-home refusal
       keeps its pane answer), `restore_value`, `fields.set_value`, `fields.toggle_option`, the
       task side of `routes/attachments.py` (§ Invariants 6: its answer only), and
       `mine.add_to_inbox` (its form resets after the request like the section add rows; its
       hidden `completed` and `focus_quick_add` go).
-- [ ] Delete per PLAN § 2 → Deleted: `_around`, `is_drawn`, `_pane_after`, `row_context`,
+- [x] Delete per PLAN § 2 → Deleted: `_around`, `is_drawn`, `_pane_after`, `row_context`,
       `settle_rows`, `_pane_shows`, `COUNTED`, `CROSSING`, `CHANGED`; `db/tasks.py`'s `IS_MINE`,
       `ancestors`, `is_mine`; `fields._value_changed`; `projects.columns_context`;
       `tasks/changed.html`, `tasks/oob.html`, `fields/changed.html`, the task lines of
@@ -214,16 +214,39 @@ draws is deleted; the codebase is smaller than at the base.
       assignee note), `branch_oob`, `sub_oob`, `value_oob`, `oob_history`; request values no
       handler reads any more (`git grep` each of `"from"`, `"p"`, `"mine"` reads before removing
       its `hx-vals`); `cairn.js`' `recount` and its callers, and the lane-any refetch after a drop.
-- [ ] Docs in the same commit: `routes/tasks.py`, `routes/views.py`, `routes/fields.py`
+- [x] Docs in the same commit: `routes/tasks.py`, `routes/views.py`, `routes/fields.py`
       docstrings; `docs/architecture.md`'s `_around` paragraph rewritten to the rule;
       AGENTS.md § Invariants 8 gains: *a change to a task answers with the page, drawn by the
       code that draws it on a load (`routes/tasks.py` → `redraw`) and morphed in; no route
       chooses what to draw from where the change came from, which page asked, who owns the task
       or "Show completed"*.
-- [ ] `tests/test_redraw.py`'s walk covers every change in R1's list (PLAN § 6), on all eight
+- [x] `tests/test_redraw.py`'s walk covers every change in R1's list (PLAN § 6), on all eight
       setups. The out-of-band tests in `test_subtask_rows.py` and the oob assertions elsewhere go
       (R1's walk replaces them); goldens rewritten in their own commit, the answer goldens cut to
       a few if they only repeat the walk.
+- **Amended in build (2026-12-02):**
+  - `mine.add_to_inbox` moved into `routes/tasks.py`: answering `redraw` from `routes/mine.py`
+    would import `routes/tasks.py`, which imports `mine_page` from it.
+  - `remove_home`'s last-home refusal answers with the page redrawn, its note in the pane's
+    homes (`homes_note`), not with the pane alone: one answer shape.
+  - Only `from` leaves the `hx-vals`. The list's `p` and the pane's `p` and `mine` stay:
+    `task_view`'s GET reads them, so a pane opened from inside the list or the pane keeps the
+    list it returns to (R1's walk, "rename a pane in My Tasks"). No change route reads them.
+  - The link form, like the quick-add and the add rows, resets after a successful request: its
+    answer is the page, so nothing else clears what was typed.
+  - `redraw` reads the ids in `Cairn-List` and the page's URL with `fields.parse_id`: digits
+    no id can be ("²", 5000 digits, 2^63) name no list and answer as a list the viewer can't
+    see (the pane alone), where `\d` and `int()` raised (`test_team_field`'s hint case).
+  - The answer goldens are cut from 26 to 7 (a task added, a tick beside the pane, a tick in My
+    Tasks, a home removed with the pane open, the chevron's branch, a subtask added under an
+    open row, a subtask ticked with its parent's pane open); the walk holds every other answer
+    to a fresh load. `remove-home-mine.ivy` now opens the pane and checks it is view-only: My
+    Tasks never drew that row.
+  - The walk's world (`teds`) shows a multi select, Tags, on the Conference, so the toggle is
+    walked from a row and from the pane; the home it adds is the first the pane's picker
+    offers. `wanted()` lists the changes each setup's page offers, and the walk fails on one it
+    didn't make. Problem cases 4 and 5 join the routing-sent-to-nowhere test; that test and the
+    walk are red on P1's tree for every change P2 moved (`.local/` evidence, not committed).
 - **Verify:** the frontmatter's `verify:`. `verify/gone.sh` greps the index for the routing's
   names (`_around`, `is_drawn`, `branch_oob`, `in_list`, `tasks/oob.html`, `oob_row`,
   `oob_parent…`, `oob_kid…`, `oob_sub…`, `oob_remove`) and for `oob` in `task_row.html`,
@@ -240,7 +263,7 @@ draws is deleted; the codebase is smaller than at the base.
 **Goal:** every step of the smoke fails on an htmx swap or target error; a new step walks the
 GOAL's five Problem cases and R2's preserved state at desktop and phone width.
 
-- [ ] One watcher in the shared harness (`tests/browser/step10.py`), written once:
+- [x] One watcher in the shared harness (`tests/browser/step10.py`), written once:
       `watch(browser)` wraps `browser.new_context` so every context (the second people's too)
       records every `console` message of type `error` and every uncaught error, except those a
       step names around the action that causes them on purpose (`expect_refusal(…)`:
@@ -250,7 +273,7 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
       palette, columns, redraw) calls it too. After each step, `#main > #view` must exist on the
       step's pages. Run the smoke once with only the watcher first: an old step that already
       logs one is fixed or named in this phase, never allowed silently.
-- [ ] `tests/browser/redraw.py`, step 19, `REDRAW_PORT = 8799` in `smoke.py`, its docstring line:
+- [x] `tests/browser/redraw.py`, step 19, `REDRAW_PORT = 8799` in `smoke.py`, its docstring line:
       seed on `step10.seed`; after each action compare the page's rows (ids, order, `is-done`,
       counts, chevrons) with a reload of `data-list-url` in a second page; walk the five Problem
       cases through the UI; at 1440 and 375 px: hold a tick's answer (`page.route`), type in
@@ -269,7 +292,7 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
       at the step's largest list. Prove first that a held route can be released later from sync
       Playwright; each R2 check prints its precondition (the field focused, `scrollTop > 0`,
       `Sortable.dragged` set) before its verdict.
-- [ ] Human checklist (no gate sees it): at desktop and phone width in a real browser, tick,
+- [x] Human checklist (no gate sees it): at desktop and phone width in a real browser, tick,
       rename, add, trash and restore from rows and the pane; the open row doesn't flicker, the
       tick blooms, a new row flashes, a multi select's picker stays open; a 300-row list ticks
       without a visible stall; once in Safari.
@@ -283,30 +306,30 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
 **Goal:** the app gzips its answers (GOAL Q5); R7's size and server time stated for base and
 head, raw and compressed; the cycle's deferrals recorded.
 
-- [ ] `src/cairn/web/__init__.py` (high-blast-radius; this change alone signed off by the
+- [x] `src/cairn/web/__init__.py` (high-blast-radius; this change alone signed off by the
       maintainer, GOAL Q5): `compression_config=CompressionConfig(backend="gzip",
       gzip_compress_level=6, exclude=[r"^/a/\d+/file$", r"^/api/v1/attachments/\d+/file$",
       "^/mcp"])` on `Litestar(…)`, and the module docstring says so. Nothing else in the file
       changes. `docs/deploy.md` says the app compresses its pages itself (behind a proxy that
       compresses too, nothing changes). Research: `research/05-compression.md`.
-- [ ] `tests/test_compression.py` (~30 lines): an htmx GET of a project's list with
+- [x] `tests/test_compression.py` (~30 lines): an htmx GET of a project's list with
       `Accept-Encoding: gzip` answers `Content-Encoding: gzip` and `Vary: Accept-Encoding`, and
       its decoded body equals the answer without `Accept-Encoding`; `GET /a/<id>/file` of an
       uploaded attachment and a keyed request to `/mcp` carry no `Content-Encoding`.
 
-- [ ] `tests/bench/redraw.py` (on `tests/bench/search.py`'s model): a project of 300 rows in 3
+- [x] `tests/bench/redraw.py` (on `tests/bench/search.py`'s model): a project of 300 rows in 3
       sections, two field columns, 2 parents' subtask rows open, a pane open; tick one task from
       its row, alternating done and undone; print p50, p95 and bytes of the answer with and
       without `Accept-Encoding: gzip` (on the head the server compresses; on the base, the bench
       gzips the raw body at level 6 for comparison), and the list and pane loads beside it. It sends both the base's form values and the head's
       `Cairn-List`, so one file runs on either tree.
-- [ ] Run it on the head and on the base (a `git worktree` of `$(git merge-base HEAD
+- [x] Run it on the head and on the base (a `git worktree` of `$(git merge-base HEAD
       origin/main)` under `$TMPDIR`, `PYTHONPATH` at it), and write both tables (raw and
       compressed size per tick at 300 rows, server time with and without compression), the host
       class, and step 19's merge time to `spec/list-region-refresh/MEASURED.md` for the PR to
       quote. It
       is an artifact R7 is graded on, so the orchestrator grades it, not the blind reviewer.
-- [ ] Deferral ledger: walk every earlier phase's body and commit bodies since the plan's last
+- [x] Deferral ledger: walk every earlier phase's body and commit bodies since the plan's last
       commit for "do not fix here", "known limitation", "follow-up", "deferred"; each has an
       `issues/{slug}.md` (from the ISSUE template, `status: unshaped`, `lane: public`) and a
       `ROADMAP.md` entry. Headings and the factory's own amendment lines are not entries.
