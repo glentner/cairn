@@ -21,6 +21,8 @@
 <script>try{var w=parseInt(localStorage.getItem("cairn:pane-w"),10);if(w>0)document.documentElement.style.setProperty("--pane-w",w+"px")}catch(e){}</script>
 <script src="/static/js/htmx.min.js?v=" defer>
 </script>
+<script src="/static/js/idiomorph-ext.min.js?v=" defer>
+</script>
 <script src="/static/js/Sortable.min.js?v=" defer>
 </script>
 <script src="/static/js/cairn.js?v=" defer>
@@ -28,7 +30,7 @@
 <script src="/static/js/palette.js?v=" defer>
 </script>
 </head>
-<body hx-headers='{"x-csrftoken": "CSRF"}'>
+<body hx-ext="morph" hx-headers='{"x-csrftoken": "CSRF"}'>
 <div class="app">
 <header class="topbar">
 <button class="topbar__menu" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" data-open-drawer>
@@ -131,7 +133,7 @@
 </nav>
 <div class="scrim" data-close-drawer aria-hidden="true">
 </div>
-<main class="main" id="main">
+<main class="main" id="main" hx-sync="#main:queue all">
 <section class="view" id="view">
 <div class="team-page" data-nav-here="/teams/1" data-list-url="/teams/1">
 <header class="view__header">

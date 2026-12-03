@@ -1,4 +1,46 @@
-<div class="task-row" id="task-1" data-task-id="1" hx-swap-oob="true" hx-get="/t/1?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
+<title>My Tasks · Cairn</title>
+<section class="view" id="view">
+<div class="mine" data-nav-here="/" data-list-url="/">
+<header class="view__header">
+<div class="view__title">
+<span class="project__icon">✅</span>
+<h1>My Tasks</h1>
+</div>
+<div class="grow">
+</div>
+<button class="btn btn--small btn--quiet" type="button" aria-pressed="false" hx-get="/?completed=1" hx-target="#view" hx-swap="innerHTML" hx-push-url="/?completed=1"> Show completed </button>
+</header>
+<p class="mine__lede muted">Assigned to you, or to a team you're on.</p>
+<form class="add-task add-task--inbox" hx-post="/inbox/tasks" hx-target="#view" hx-swap="innerHTML">
+<input type="hidden" name="completed" value="">
+<span class="add-task__plus" aria-hidden="true">+</span>
+<input name="title" placeholder="Add a task to your Inbox…" aria-label="New task in your Inbox" autocomplete="off" enterkeyhint="done" required>
+</form>
+<div class="list list--mine">
+<div class="list__head" aria-hidden="true">
+<span>
+</span>
+<span>
+</span>
+<span>Task name</span>
+<span>Assignee</span>
+<span>Due date</span>
+<span>
+</span>
+</div>
+<section class="section mine__group mine__group--overdue" id="mine-overdue" data-section-id="mine-overdue">
+<header class="section__head">
+<button class="section__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-mine-overdue" aria-label="Collapse Overdue">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<h2 class="section__title">Overdue</h2>
+<span class="section__count">1</span>
+</header>
+<div class="section__body" id="body-mine-overdue">
+<div class="rows">
+<div class="task-row" id="task-1" data-task-id="1" hx-get="/t/1?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
 <span class="list__task">
 <span>
 </span>
@@ -34,6 +76,104 @@
 </svg>
 </a>
 </div>
-<div class="field-note" id="assignee-note-1" role="status" hx-swap-oob="true">
 </div>
-<span id="team-1" class="pill c-lilac" hx-swap-oob="true">Crew</span>
+</div>
+</section>
+<section class="section mine__group mine__group--undated" id="mine-undated" data-section-id="mine-undated">
+<header class="section__head">
+<button class="section__toggle" type="button" data-collapse aria-expanded="true" aria-controls="body-mine-undated" aria-label="Collapse No date">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<h2 class="section__title">No date</h2>
+<span class="section__count">2</span>
+</header>
+<div class="section__body" id="body-mine-undated">
+<div class="rows">
+<div class="task-row" id="task-9" data-task-id="9" hx-get="/t/9?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
+<span class="list__task">
+<span>
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/9/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Run the desk" aria-label="Task title" autocomplete="off" hx-post="/t/9" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+<span class="task-row__chips">
+<a class="chip chip--sm c-sky" href="/p/9" hx-get="/p/9" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/9" title="Conference · Later">
+<span class="dot">
+</span>
+<span>Conference</span>
+</a>
+</span>
+</span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
+</span>
+<span class="task-row__due">
+</span>
+</span>
+<a class="task-row__open" href="/t/9?mine=1" hx-get="/t/9?mine=1" aria-label="Open Run the desk" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+<div class="task-row" id="task-12" data-task-id="12" hx-get="/t/12?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/12?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
+<span class="list__task">
+<span>
+</span>
+<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/12/complete" hx-vals='{"done": "1"}' hx-target="closest .task-row" hx-swap="outerHTML">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</button>
+<span class="task-row__name">
+<input class="task-row__title" name="title" value="Proofread the call" aria-label="Task title" autocomplete="off" hx-post="/t/12" hx-trigger="change" hx-swap="none" data-enter-blurs>
+<span class="task-row__parent" title="A subtask of Draft the call for talks">in Draft the call for talks</span>
+<span class="task-row__chips">
+<a class="chip chip--sm c-sky" href="/p/9" hx-get="/p/9" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/9" title="Conference · Program">
+<span class="dot">
+</span>
+<span>Conference</span>
+</a>
+</span>
+</span>
+</span>
+<span class="task-row__meta">
+<span class="task-row__assignee">
+<span class="pill task-row__team c-lilac" title="Team: Crew">Crew</span>
+</span>
+<span class="task-row__due">
+</span>
+</span>
+<a class="task-row__open" href="/t/12?mine=1" hx-get="/t/12?mine=1" aria-label="Open Proofread the call" title="Details">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M4.5 2.5L8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</a>
+</div>
+</div>
+</div>
+</section>
+</div>
+<button class="fab" type="button" data-quick-add aria-label="Add a task to your Inbox" title="Add a task">
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+</svg>
+</button>
+</div>
+</section>
+<div class="pane-handle" role="separator" aria-orientation="vertical" aria-controls="pane" aria-label="Resize the task pane" title="Drag to resize · double-click to reset" tabindex="0" aria-valuemin="360" aria-valuemax="1200" aria-valuenow="480">
+</div>
+<aside class="pane" id="pane" aria-label="Task detail">
+</aside>
