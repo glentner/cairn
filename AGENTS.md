@@ -252,10 +252,13 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **One process migrates at a time.** The app and every command that migrates (`init`,
   `invite`, `reset`, `restore`, `fixtures`) open the database through
   `cairn.db.migrate.open_and_migrate`, which holds an exclusive `flock` on `cairn.db.lock`
-  beside the database from before it opens the file until its last migration commits. Whoever
-  starts first migrates, taking the backup before migrating; any other logs that it is waiting,
-  waits as long as that turn takes, then finds nothing pending. Nothing else in `src/` calls
-  `migrate()` (`tests/test_migrate_together.py`). POSIX only, like the backups' lock.
+  beside the database from before it opens the file until its last migration commits; it
+  refuses a database already open, since the open is part of the turn. Whoever starts first
+  migrates, taking the backup before migrating; any other logs once that it is waiting, waits as
+  long as that turn takes, then finds nothing pending. The lock file is opened read-only, so one
+  another user left behind still works. Nothing else in `src/` imports `migrate`, the function
+  or its module, under any name (`tests/test_migrate_together.py`). POSIX only, like the
+  backups' lock.
 - **The search index is kept by triggers** (`009_search.sql`), in the write's own transaction,
   never from Python. Nothing may write the indexed tables around them: never `INSERT OR REPLACE`
   (or `REPLACE`) into `task`, `project`, `user`, `team` or `comment` (`recursive_triggers` is off,

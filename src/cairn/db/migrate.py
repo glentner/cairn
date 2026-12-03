@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import fcntl
 import logging
+import os
 import re
 import sqlite3
 from collections.abc import Iterator
@@ -57,7 +58,15 @@ def pending(db: Database) -> list[Migration]:
 
 
 def open_and_migrate(db: Database, backups: Path) -> list[Migration]:
-    """Open `db` and bring it to the newest schema, in this process's turn; returns what ran."""
+    """Open `db` and bring it to the newest schema, in this process's turn; returns what ran.
+
+    `db` must not be open yet: opening it is part of the turn (the switch to WAL on a new file
+    can't wait for another process), so a caller that opened it first is refused at once.
+    """
+    if db.is_open:
+        raise RuntimeError(
+            "open_and_migrate opens the database itself, inside its turn: pass it unopened"
+        )
     with _turn(db.path):
         db.open()
         return migrate(db, backups)
@@ -68,17 +77,22 @@ def _turn(database: Path) -> Iterator[None]:
     """Hold the database's lock, waiting for another process's turn if one has it.
 
     The kernel drops a `flock` with its holder, so a process that dies never leaves the lock
-    held; the file itself stays, empty. Inside a turn the backup before migrating takes
-    `backups/.copy.lock` as every backup does, so this lock is always the first of the two.
+    held; the file itself stays, empty. A `flock` needs only to read the file, so it is opened
+    read-only: one left behind by another user (`sudo cairn invite`) still works. Inside a turn
+    the backup before migrating takes `backups/.copy.lock` as every backup does, so this lock is
+    always the first of the two.
     """
     database.parent.mkdir(parents=True, exist_ok=True)
-    with database.with_name(database.name + ".lock").open("a") as lock:
+    lock = os.open(database.with_name(database.name + ".lock"), os.O_RDONLY | os.O_CREAT, 0o644)
+    try:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             log.info("waiting for another process to finish migrating %s", database)
             fcntl.flock(lock, fcntl.LOCK_EX)
         yield
+    finally:
+        os.close(lock)
 
 
 def migrate(db: Database, backups: Path) -> list[Migration]:

@@ -23,7 +23,8 @@ Sections 2, 4, 5 and 6 apply to both.
   you no longer need it.
 - A command run beside the app (`cairn init`, `invite`, `reset`) takes turns with it: whichever
   starts first migrates, and the other logs that it is waiting for another process to finish
-  migrating, then goes on with nothing left to do.
+  migrating, then goes on with nothing left to do. A service stopped while it waits its turn
+  stops once that turn ends.
 
 ## 1. Make the app (in Coolify)
 

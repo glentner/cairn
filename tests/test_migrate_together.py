@@ -13,6 +13,7 @@ import ast
 import contextlib
 import fcntl
 import json
+import logging
 import os
 import re
 import signal
@@ -24,6 +25,8 @@ import time
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
+
+import pytest
 
 import cairn
 from cairn import backup
@@ -38,22 +41,32 @@ APPLIED = re.compile(r"applied migration (\d{3}_[a-z0-9_]+\.sql)")
 
 
 @contextlib.contextmanager
+def lock_file(database: Path) -> Iterator[int]:
+    """The database's lock file, open read-only (a `flock` needs no more)."""
+    database.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(database.with_name("cairn.db.lock"), os.O_RDONLY | os.O_CREAT, 0o644)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@contextlib.contextmanager
 def held(database: Path) -> Iterator[None]:
     """This process holds the lock every Cairn process takes before opening `database`."""
-    database.parent.mkdir(parents=True, exist_ok=True)
-    with database.with_name("cairn.db.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with lock_file(database) as fd:
+        fcntl.flock(fd, fcntl.LOCK_EX)
         yield
 
 
 def busy(database: Path) -> bool:
     """Whether someone holds `database`'s lock exclusively (another open file here counts)."""
-    with database.with_name("cairn.db.lock").open("a") as probe:
+    with lock_file(database) as fd:
         try:
-            fcntl.flock(probe, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             return True
-        fcntl.flock(probe, fcntl.LOCK_UN)
+        fcntl.flock(fd, fcntl.LOCK_UN)
         return False
 
 
@@ -164,6 +177,7 @@ def test_on_a_fresh_directory_each_migration_is_applied_once(tmp_path: Path):
             raise
     health = [one.finish() for one in started]
     assert {"status": "ok", "schema": len(shipped)} in health
+    assert [one.output.count(WAITING) for one in started] == [1, 1, 1]  # once each
     applied = sorted(name for one in started for name in APPLIED.findall(one.output))
     assert applied == shipped  # each one once, between them
     assert version(site.database) == len(shipped)
@@ -203,6 +217,7 @@ def test_on_an_older_schema_the_ones_that_waited_find_nothing_to_do(tmp_path: Pa
             raise
     health = [one.finish() for one in started]
     assert {"status": "ok", "schema": newest} in health
+    assert [one.output.count(WAITING) for one in started] == [1, 1, 1, 1]  # once each
     for one in started:
         assert APPLIED.findall(one.output) == [], one.name
     init = next(one for one in started if one.name == "init")
@@ -222,8 +237,9 @@ def test_on_an_older_schema_the_ones_that_waited_find_nothing_to_do(tmp_path: Pa
     assert lock.exists() and [b.path for b in backup.listing(site.backups)] == [kept[0].path]
 
 
-def test_the_lock_is_held_from_the_open_to_the_last_migration(tmp_path: Path, monkeypatch):
+def test_the_lock_is_held_from_the_open_to_the_last_migration(tmp_path: Path, monkeypatch, caplog):
     site = make_settings(tmp_path / "data")
+    caplog.set_level(logging.INFO, logger="cairn.db.migrate")
     seen = []
     real_open, real_migrate = Database.open, migrations.migrate
 
@@ -241,22 +257,70 @@ def test_the_lock_is_held_from_the_open_to_the_last_migration(tmp_path: Path, mo
         applied = migrations.open_and_migrate(db, site.backups)
     assert seen == [("open", True), ("migrate", True)]
     assert applied and not busy(site.database)
+    assert "applied migration" in caplog.text  # the log is captured,
+    assert WAITING not in caplog.text  # and a process that found the lock free didn't wait
+
+
+def test_a_database_already_open_is_refused(tmp_path: Path):
+    """Opening first would put the open outside the turn, so it fails at once, every time."""
+    site = make_settings(tmp_path / "data")
+    with Database(site.database) as db:
+        with pytest.raises(RuntimeError, match="open_and_migrate opens the database itself"):
+            migrations.open_and_migrate(db, site.backups)
+        assert db.version == 0  # and nothing was migrated
+
+
+def test_a_lock_file_nobody_can_write_still_works(tmp_path: Path):
+    """As if a command run as another user had left it: a `flock` needs only to read it."""
+    site = make_settings(tmp_path / "data")
+    with lock_file(site.database):
+        pass
+    lock = site.database.with_name("cairn.db.lock")
+    lock.chmod(0o444)
+    with held(site.database):
+        (init,) = start(site.data, ["init"])
+        try:
+            all_waiting([init])
+            assert not site.database.exists()  # it still waits its turn
+        except BaseException:
+            init.stop()
+            raise
+    init.finish()
+    assert "migration(s) applied" in init.output and init.output.count(WAITING) == 1
+    assert version(site.database) == len(migrations.available())
 
 
 def test_every_process_migrates_through_the_lock():
-    """In `src/`, only `open_and_migrate` calls `migrate`; the app and the commands that open
-    the database call `open_and_migrate`."""
+    """Outside `db/migrate.py`, nothing in `src/` imports `migrate`, the function or its module,
+    under any name: the only way in is `from cairn.db.migrate import open_and_migrate` (or the
+    module's other names). The app and the commands that migrate call `open_and_migrate`."""
     root = Path(cairn.__file__).parent
-    calls: dict[str, set[str]] = {"migrate": set(), "open_and_migrate": set()}
+    imports, calls = [], set()
     for path in root.rglob("*.py"):
+        where = path.relative_to(root).as_posix()
+        package = "cairn." + ".".join(path.relative_to(root).parent.parts)
         for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.Call):
+            if isinstance(node, ast.Import):
+                imports += [(where, a.name) for a in node.names if a.name == "cairn.db.migrate"]
+            elif isinstance(node, ast.ImportFrom):
+                module = node.module or ""
+                if node.level:  # relative: resolve against this file's package
+                    base = package.rstrip(".").split(".")
+                    base = base[: len(base) - node.level + 1]
+                    module = ".".join([*base, module] if module else base)
+                for alias in node.names:
+                    if (module, alias.name) in (
+                        ("cairn.db.migrate", "migrate"),
+                        ("cairn.db", "migrate"),
+                    ):
+                        imports.append((where, f"{module}.{alias.name}"))
+            elif isinstance(node, ast.Call):
                 func = node.func
                 name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
-                if name in calls:
-                    calls[name].add(path.relative_to(root).as_posix())
-    assert calls["migrate"] == {"db/migrate.py"}
-    assert calls["open_and_migrate"] == {
+                if name == "open_and_migrate":
+                    calls.add(where)
+    assert [i for i in imports if i[0] != "db/migrate.py"] == []
+    assert calls == {
         "web/__init__.py",
         "cli/data.py",
         "cli/doors.py",
