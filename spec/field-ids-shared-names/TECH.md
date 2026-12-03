@@ -37,6 +37,18 @@ phases:
   hammerable: false
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
+- id: R1
+  name: 'Review 1: a literal name beats a parsed #<id>'
+  status: done
+  satisfies:
+  - R4
+  - R5
+  depends_on:
+  - P2
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
 review:
   last_reviewed_commit: de74cf13d3c1320edb5d59aef262408ffe7e0c0f
   verdict: changes-requested
@@ -123,6 +135,35 @@ null takes the next colour; the full gate is green.
 - **Verify:** the frontmatter `verify:` (the profile's full verify, the smoke under the shared
   lock), with the spec-id scan.
 - **Touches:** `src/cairn/web/mcp.py`, `docs/mcp.md`, `tests/test_field_tools.py`.
+
+## Phase R1 — Review 1: a literal name beats a parsed #<id>
+**Satisfies:** R4, R5 · **Depends on:** P2
+**Goal:** review cycle 1's F1 and F2 (`REVIEW.md`), fixed by the foreman's ruling of 2026-12-03:
+one precedence rule, a literal name always beats a parsed `#<id>` suffix, in the write and in
+`docs/api.md`; keys long only against what a read shows.
+
+- [x] Merge `origin/main` (53e6290) first, signed.
+- [x] Regression tests, red on de74cf1's source on both surfaces
+      (`.local/field-ids-shared-names/build/r1-red-on-de74cf1.log`): a shared name that reads
+      as another field's `Name #<id>` is refused (F1); a name like a unique field's
+      `Name #<id>` keeps its name and writes its field (F2); a key read before the task gains a
+      home writes the same field after (F2, visibility). Pins, green on both: a field named with
+      its own id keeps its name (M3); an archived field is in no read (M8); names like shown
+      keys are keyed in turn (the fixed point).
+- [x] `shape.field_keys`: long when shared, digits naming another visible field's id, or equal
+      to a long key the map shows; a least fixed point in a four-line loop.
+- [x] `write._field_for`: integer id, a shown key, a literal name (shared: refused naming
+      keys), and only then a name-checked `Name #<id>`; the module docstring.
+- [x] `docs/api.md`: the key rule and the write's order, with the precedence rule once.
+- [x] Mutants (`.local/field-ids-shared-names/build/mutants-r1.log`): 11 killed, 1
+      equivalent (a lone literal name at step 3 is always reached earlier, by the id path or
+      the map).
+- [x] The reviewer's sweep (92 tests) green, and `compare.py` re-run: every changed write is a
+      key R1 makes a shared name's `Name #<id>` (`build/r1-compare-classified.txt`).
+- **Verify:** the frontmatter `verify:` (the profile's full verify, the smoke alone under the
+  shared lock), with the spec-id scan.
+- **Touches:** `src/cairn/web/api/shape.py`, `src/cairn/web/api/write.py`, `docs/api.md`,
+  `tests/test_field_tools.py`.
 
 ---
 

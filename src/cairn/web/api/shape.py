@@ -41,26 +41,23 @@ def field_value(fld: Field, value: Value | None) -> Any:
 
 def field_keys(shown: list[Field]) -> dict[int, str]:
     """Each field's key in a task's `fields` and `field_ids`, by field id, from the task's
-    fields the caller can see: its name when that picks it out alone, else `Name #<id>`.
+    fields the caller can see: its name, or `Name #<id>` when the name doesn't pick it out.
 
-    A name picks a field out alone when no other of the fields has it, it isn't digits that
-    are another's id, and it isn't another's `Name #<id>`. So no two fields share a key, a key
-    never reads as another field's id, and the write (`write._field_for`) resolves each key to
-    the field it was shown for. Only the set counts, never its order.
+    A name doesn't pick its field out when another of the fields has it, when it is digits that
+    are another's id, or when it is a `Name #<id>` key this map shows for another field (which
+    can make that field's key long too, so it runs until nothing changes). Only the set counts,
+    never its order; no two fields share a key, and the write (`write._field_for`) takes each
+    back to the field it was shown for.
     """
     named = Counter(f.name for f in shown)
-    long = {f"{f.name} #{f.id}": f.id for f in shown}
     owner = {f.id for f in shown}
-
-    def alone(f: Field) -> bool:
-        other_id = ids.read(f.name)
-        return (
-            named[f.name] == 1
-            and (other_id == f.id or other_id not in owner)
-            and long.get(f.name, f.id) == f.id
-        )
-
-    return {f.id: f.name if alone(f) else f"{f.name} #{f.id}" for f in shown}
+    long = {f.id for f in shown if named[f.name] > 1 or ids.read(f.name) in owner - {f.id}}
+    while True:
+        taken = {f"{f.name} #{f.id}" for f in shown if f.id in long}
+        more = {f.id for f in shown if f.name in taken} - long
+        if not more:
+            return {f.id: f"{f.name} #{f.id}" if f.id in long else f.name for f in shown}
+        long |= more
 
 
 def field_map(

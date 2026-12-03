@@ -15,9 +15,10 @@ A task's custom-field values are keyed by a field's id or by its key as the task
 `field_ids` shows it (`shape.field_keys`, which every read uses), a select's option by its id
 or its label, and a team by its id or its name, so a program or a model can use the names a
 person sees. Ids mean exactly what they always have: digits that are one of the task's fields'
-ids are that field. A key `field_ids` shows reaches the field it is shown for, and
-`Name #<id>` a field of that name and id; a bare name two of the task's fields share is
-refused, not guessed. A value of a shape its field's type doesn't take is refused too.
+ids are that field. A key `field_ids` shows reaches the field it is shown for; then a
+field's own name, where a bare name two of the task's fields share is refused, not guessed;
+and only then `Name #<id>`, a field of that name and id. A literal name always beats a parsed
+`#<id>` (`_field_for`). A value of a shape its field's type doesn't take is refused too.
 `null` clears any value, and `""` a text, number, date, date-and-time or person value, as it
 always has; a blank select label names no option and is refused, and a team takes only `null`
 to clear.
@@ -186,10 +187,12 @@ def _set_values(
 def _field_for(key: str, shown: list[Field]) -> Field:
     """The task's field a key names, or a refusal.
 
-    Digits that are one of its fields' ids name that field, so every request that worked with
-    ids alone means what it did. Otherwise a key as `field_ids` shows it (`shape.field_keys`)
-    names the field it is shown for, and `Name #<id>` a field of that name and id. A bare name
-    more than one of its fields has is refused, naming the key `field_ids` shows for each.
+    In this order, and no other: digits that are one of its fields' ids name that field, so
+    every request that worked with ids alone means what it did; a key exactly as `field_ids`
+    shows it (`shape.field_keys`) names the field it is shown for; a field's own name names it,
+    and a name more than one field has is refused, naming the key `field_ids` shows for each;
+    only text no field has as its name is read as `Name #<id>`, a field of that name and id.
+    A literal name always beats a parsed `#<id>`.
     """
     by_id = {f.id: f for f in shown}
     if (ident := ids.read(key)) in by_id:
@@ -198,16 +201,19 @@ def _field_for(key: str, shown: list[Field]) -> Field:
     by_key = {k: by_id[i] for i, k in keys.items()}
     if key in by_key:
         return by_key[key]
+    named = [f for f in shown if f.name == key]
+    if len(named) > 1:
+        listed = " or ".join(f'"{keys[f.id]}"' for f in named)
+        raise Invalid(
+            f'fields: {key}: more than one of this task\'s fields is named "{key}"; give the'
+            f" one you mean as {listed}, or by its id."
+        )
+    if named:
+        return named[0]
     name, mark, ident = key.rpartition(" #")
     found = by_id.get(ids.read(ident)) if mark else None
     if found is not None and found.name == name:
         return found
-    shared = [f'"{keys[f.id]}"' for f in shown if f.name == key]
-    if shared:
-        raise Invalid(
-            f'fields: {key}: more than one of this task\'s fields is named "{key}"; give the'
-            f" one you mean as {' or '.join(shared)}, or by its id."
-        )
     raise Invalid(f"fields: {key} isn't one of this task's fields.")
 
 

@@ -568,6 +568,150 @@ def test_a_field_you_cant_see_changes_no_key(db, people, fields_world, surface):
     ]
 
 
+def test_a_shared_name_that_reads_as_a_name_hash_id_is_refused(db, people, fields_world, surface):
+    """Conference shows Venue and two text fields both named "Venue #<Venue's id>". Each of the
+    two reads as `Venue #<Venue's id> #<id>`, and Venue keeps its name. The bare "Venue #<id>"
+    is a name two fields have, so it is refused, naming their keys; it never writes Venue."""
+    ada_user, *_ = people
+    w = fields_world
+    alias = f"Venue #{w.venue}"
+    with db.write() as conn:
+        one = fields.create(conn, name=alias, type="text", created_by=ada_user.id)
+        two = fields.create(conn, name=alias, type="text", created_by=ada_user.id)
+        for fld in (one, two):
+            fields.add_column(conn, w.conference, fld)
+    ada = surface("ada")
+    shown = ada.get_task(w.owned).data["field_ids"]
+    assert shown["Venue"] == w.venue
+    assert shown[f"{alias} #{one}"] == one and shown[f"{alias} #{two}"] == two
+    assert alias not in shown
+    before, logged = unchanged(db), activity_count(db)
+
+    refused = ada.update_task(w.owned, fields={alias: "Which?"})
+    assert not refused.ok
+    assert refused.error == (
+        f'fields: {alias}: more than one of this task\'s fields is named "{alias}"; give the one'
+        f' you mean as "{alias} #{one}" or "{alias} #{two}", or by its id.'
+    )
+    assert unchanged(db) == before
+    assert activity_count(db) == logged
+
+
+def test_names_like_shown_keys_are_keyed_in_turn(db, people, fields_world, surface):
+    """Two Notes are each `Note #<id>`; a field named like the first's key is then keyed long
+    too, and so is one named like that field's key. Each field is shown once and written back
+    by its key."""
+    ada_user, *_ = people
+    w = fields_world
+    with db.write() as conn:
+        first = fields.create(conn, name="Note", type="text", created_by=ada_user.id)
+        second = fields.create(conn, name="Note", type="text", created_by=ada_user.id)
+        like = fields.create(conn, name=f"Note #{first}", type="text", created_by=ada_user.id)
+        again = fields.create(
+            conn, name=f"Note #{first} #{like}", type="text", created_by=ada_user.id
+        )
+        for fld in (first, second, like, again):
+            fields.add_column(conn, w.conference, fld)
+    ada = surface("ada")
+    shown = ada.get_task(w.owned).data["field_ids"]
+    expected = {
+        f"Note #{first}": first,
+        f"Note #{second}": second,
+        f"Note #{first} #{like}": like,
+        f"Note #{first} #{like} #{again}": again,
+    }
+    assert {k: i for k, i in shown.items() if k.startswith("Note")} == expected
+    for key, field_id in expected.items():
+        written = ada.update_task(w.owned, fields={key: f"By {key}"})
+        assert written.ok, (key, written.error)
+        assert field_rows(db, w.owned)[-1] == (f"field:{field_id}", True, f"By {key}")
+
+
+def test_a_name_like_another_fields_name_hash_id_keeps_its_name(db, people, fields_world, surface):
+    """Conference shows Note and a text field named exactly "Note #<Note's id>", each the only
+    field of its name. Both keep their names, and "Note #<Note's id>" writes the field named
+    that: a field's own name wins over reading the text as `Name #<id>`."""
+    ada_user, *_ = people
+    w = fields_world
+    with db.write() as conn:
+        note = fields.create(conn, name="Note", type="text", created_by=ada_user.id)
+        alike = fields.create(conn, name=f"Note #{note}", type="text", created_by=ada_user.id)
+        fields.add_column(conn, w.conference, note)
+        fields.add_column(conn, w.conference, alike)
+    ada = surface("ada")
+    shown = ada.get_task(w.owned).data["field_ids"]
+    assert shown == {**shown, "Note": note, f"Note #{note}": alike}
+
+    for key, field_id in (("Note", note), (f"Note #{note}", alike)):
+        written = ada.update_task(w.owned, fields={key: f"By {key}"})
+        assert written.ok, (key, written.error)
+        assert field_rows(db, w.owned)[-1] == (f"field:{field_id}", True, f"By {key}")
+
+
+def test_a_key_read_before_a_new_home_writes_the_same_field_after(
+    db, people, fields_world, surface
+):
+    """Bo reads Conference's text field named "Note #<Note's id>" by that name while Note
+    itself is only in Ada's private Sketches. The task then gains a public home whose list shows
+    Note. The key Bo read still writes the field he read it for, never Note."""
+    ada_user, *_ = people
+    w = fields_world
+    beta = make_project(db, ada_user, "Beta")
+    with db.write() as conn:
+        note = fields.create(conn, name="Note", type="text", created_by=ada_user.id)
+        alike = fields.create(conn, name=f"Note #{note}", type="text", created_by=ada_user.id)
+        fields.add_column(conn, w.sketches, note)
+        fields.add_column(conn, beta, note)
+        fields.add_column(conn, w.conference, alike)
+        tasks.add_home(conn, w.owned, w.sketches)
+    bo = surface("bo")
+    key = f"Note #{note}"
+    assert bo.get_task(w.owned).data["field_ids"][key] == alike
+
+    with db.write() as conn:
+        tasks.add_home(conn, w.owned, beta)
+    written = bo.update_task(w.owned, fields={key: "Read before, written after"})
+    assert written.ok, written.error
+    assert field_rows(db, w.owned) == [(f"field:{alike}", True, "Read before, written after")]
+    assert written.data["field_ids"] == {**written.data["field_ids"], key: alike, "Note": note}
+
+
+def test_a_field_named_with_its_own_id_keeps_its_name(db, people, fields_world, surface):
+    """A field whose name is its own id is keyed by that name, which, as its id, writes it."""
+    ada_user, *_ = people
+    w = fields_world
+    with db.write() as conn:
+        own = fields.create(conn, name="placeholder", type="text", created_by=ada_user.id)
+        fields.update(conn, own, name=str(own), settings={})
+        fields.add_column(conn, w.conference, own)
+    ada = surface("ada")
+    assert ada.get_task(w.owned).data["field_ids"][str(own)] == own
+    written = ada.update_task(w.owned, fields={str(own): "Its own"})
+    assert written.ok, written.error
+    assert field_rows(db, w.owned) == [(f"field:{own}", True, "Its own")]
+
+
+def test_an_archived_field_is_in_no_read(db, people, fields_world, surface):
+    """An archived field Conference still lists as a column is in no read of the task, and
+    doesn't share its name with the live Venue: Venue keeps its bare key everywhere."""
+    ada_user, *_ = people
+    w = fields_world
+    with db.write() as conn:
+        gone = fields.create(conn, name="Venue", type="text", created_by=ada_user.id)
+        fields.add_column(conn, w.conference, gone)
+        conn.execute("UPDATE field SET archived_at = '2026-01-01T00:00:00Z' WHERE id = ?", (gone,))
+        tasks.update(conn, w.owned, {"assignee_id": ada_user.id})
+    ada = surface("ada")
+    reads = [
+        ada.get_task(w.owned).data,
+        next(t for t in ada.list_tasks(w.conference).data if t["id"] == w.owned),
+        next(t for t in ada.my_tasks().data if t["id"] == w.owned),
+    ]
+    for read in reads:
+        assert read["field_ids"]["Venue"] == w.venue
+        assert gone not in read["field_ids"].values()
+
+
 def test_a_hash_key_names_its_own_field_only(db, fields_world, surface):
     """`Name #<id>` reaches a field only when the name is that field's: "Venue #<Stage's id>"
     names none of the task's fields, and nothing changes."""

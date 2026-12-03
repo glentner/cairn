@@ -118,11 +118,11 @@ select), a person's or a team's `{id, name}`, a date `YYYY-MM-DD`; unset is null
 team field's value is a team by reference, not the task's owning `team`, so a renamed team reads
 with its new name.
 
-A field's key is its name, unless that doesn't pick it out alone among the task's fields you
-can see: another of them has the same name, or the name is another one's id or its
-`Name #<id>`. Then the key is `Name #<id>`, for every field of that name. A field has the same
-key on every read of the task (the task, any home's list, My Tasks), and a write takes it back
-as it reads. Earlier versions keyed the first of two fields that share a name by the bare name;
+A field's key is its name, unless that doesn't pick it out among the task's fields you can
+see: another of them has the same name, the name is digits that are another one's id, or the
+name is the `Name #<id>` key shown for another one. Then the key is `Name #<id>`, for every
+field of that name. A field has the same key on every read of the task (the task, any home's
+list, My Tasks), and a write takes it back as it reads. Earlier versions keyed the first of two fields that share a name by the bare name;
 none is now.
 
 `GET /tasks/{id}` (and every write that answers with a task in full) also carries
@@ -318,9 +318,11 @@ curl -s -X PATCH https://cairn.example.org/api/v1/tasks/41 \
 optional, plus `completed` and `fields`; a key left out is left alone and `null` clears it,
 except `completed` and `milestone`, which are `true` or `false` and refuse `null`. `fields` sets custom-field values, each keyed by a
 field's id or its name exactly as a read of the task shows it in `field_ids` (`GET /tasks/{id}`,
-a project's list, My Tasks, or this PATCH's answer; keys are above): digits that are one of the task's fields' ids name that field, a key names the field it
-is shown for, and `Name #<id>` names a field of that name and id. A bare name two of the
-task's fields share is a 400 naming the key of each. A field in a project you can't see is none
+a project's list, My Tasks, or this PATCH's answer; keys are above). A key is read in this
+order: digits that are one of the task's fields' ids name that field; a key `field_ids` shows
+names the field it is shown for; a field's own name names it, and a bare name two of the task's
+fields share is a 400 naming the key of each; only text that is no field's name is read as
+`Name #<id>`, a field of that name and id. **A literal name always beats a parsed `#<id>`.** A field in a project you can't see is none
 of the task's fields, by name or by id. Values
 are typed as a task reads them: text, a number, `YYYY-MM-DD`, a person's id (or the `{id, name}`
 object a task reads back), an option's id or its label (case and extra spaces aside; or the
