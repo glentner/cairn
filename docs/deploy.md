@@ -16,7 +16,10 @@ Sections 2, 4, 5 and 6 apply to both.
 - `HEALTHCHECK` on `GET /healthz`, which answers `{"status": "ok", "schema": N}` once the
   database is open and migrated.
 - On start the app applies any new migrations; if the database already holds data it writes
-  a backup first.
+  a backup first, `backups/<stamp>-pre-v<N>.db`. Retention never deletes it, so it is still there
+  when a migration turns out wrong days later; `cairn backups` and **Admin → System** mark it
+  "kept". Its name is what marks it, so don't rename it. Delete it from `backups/` by hand once
+  you no longer need it.
 
 ## 1. Make the app (in Coolify)
 
@@ -83,7 +86,7 @@ cairn`.
 | `CAIRN_TRUSTED_PROXIES` | `*`, or the proxy's Docker network CIDR | The peers whose forwarded headers Cairn believes: addresses or CIDRs, comma-separated, or `*` for any. From anyone else, the peer's own address is the client's. See **The client's address**, below. |
 | `CAIRN_CLIENT_IP_HEADER` | `CF-Connecting-IP` | The header holding the visitor's real address behind Cloudflare, used for rate limits; believed only from a trusted proxy. |
 | `CAIRN_BACKUP_INTERVAL` | `6h` (default) | How often the scheduler backs up (`30m`, `6h`, `1d`; `0` turns it off). |
-| `CAIRN_BACKUP_KEEP` | `30` (default) | How many backups to keep; older ones are deleted after each good backup. |
+| `CAIRN_BACKUP_KEEP` | `30` (default) | How many backups to keep; older ones are deleted after each good backup. The backup taken before a migration doesn't count and is never deleted by Cairn. |
 | `CAIRN_MAX_UPLOAD` | `25MB` (default) | The largest attachment Cairn stores; bigger uploads are refused while they stream in. |
 | `CAIRN_SITE_NAME` | `Cairn` (default), or a short name such as `Lab` | This site's name, shown as given: the installed app's name (Dock, Cmd-Tab, a phone's home screen), the end of every page title, and the sidebar's header. Set it when people use more than one Cairn, so their copies can be told apart. |
 | `CAIRN_SITE_COLOUR` | unset (default: Cairn's own red-orange capstone), or one of `sky`, `lilac`, `rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand`, `slate` | The colour of the capstone in this site's app icons: the favicon, the touch icon and the installed app's icons. Give each of your sites a different one. Any other value stops the server at start, with a message listing these. An app already installed keeps the icon it was added with; add it again to see a new colour. |

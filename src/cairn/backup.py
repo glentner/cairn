@@ -19,12 +19,17 @@ first every file the backup names that the bucket lacks, then the backup. So a b
 bucket never names a missing file, and nothing there is written twice. A failed copy leaves the
 backup good; the next good run's copy supersedes it, sending every file the newer backup needs.
 Restoring from the bucket fetches what the disk lacks (`fetch`), then restores as from the disk.
+
+Retention keeps the newest `keep` of the ordinary backups (the scheduler's, Back up now's and
+`cairn backup`'s). The one `cairn.db.migrate` takes before migrating, named
+`<stamp>-pre-v<N>.db`, is never counted or deleted: it leaves only by hand.
 """
 
 from __future__ import annotations
 
 import fcntl
 import logging
+import re
 import shutil
 import sqlite3
 import threading
@@ -39,6 +44,9 @@ from cairn.files import Store, TooLarge
 
 log = logging.getLogger(__name__)
 
+# What `_new_name` writes for `reason="pre-v<N>"`, with or without its same-second `-<n>`.
+_BEFORE = re.compile(r"^\d{8}T\d{6}Z-pre-v(\d+)(?:-\d+)?\.db$")
+
 
 class BackupError(Exception):
     """A backup or restore that didn't produce a good copy."""
@@ -52,6 +60,17 @@ class BackupFile:
     @property
     def name(self) -> str:
         return self.path.name
+
+    @property
+    def before(self) -> int | None:
+        return before(self.name)
+
+
+def before(name: str) -> int | None:
+    """The schema version a backup taken before a migration was taken before (the version
+    migrated to), read from its name; None for any other backup."""
+    match = _BEFORE.match(name)
+    return int(match[1]) if match else None
 
 
 def run(
@@ -274,8 +293,10 @@ def listing(directory: Path) -> list[BackupFile]:
 
 
 def prune(directory: Path, keep: int) -> list[Path]:
-    """Delete all but the newest `keep` backups; returns what went."""
-    doomed = [f.path for f in listing(directory)[keep:]]
+    """Delete all but the newest `keep` ordinary backups; returns what went."""
+    # A backup taken before a migration is the way back from one noticed late, so it is neither
+    # counted nor deleted here; an operator removes it by hand.
+    doomed = [f.path for f in listing(directory) if f.before is None][keep:]
     for path in doomed:
         path.unlink(missing_ok=True)
         log.info("backup pruned: %s", path.name)

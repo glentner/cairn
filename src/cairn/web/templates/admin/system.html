@@ -23,7 +23,8 @@
       <h2>Backups</h2>
       <p class="small muted" style="margin: 0">
         {% if interval %}Every {{ (interval / 3600) | round(1) | replace(".0", "") }} h{% else %}Scheduled backups are off{% endif %},
-        keeping the newest {{ keep }}. Each is checked with <code>quick_check</code>.
+        keeping the newest {{ keep }}, and every backup taken before a migration until someone
+        deletes it. Each is checked with <code>quick_check</code>.
       </p>
     </div>
     <div class="row">

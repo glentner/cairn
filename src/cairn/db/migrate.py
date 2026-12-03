@@ -2,7 +2,8 @@
 `PRAGMA user_version`, each in one transaction.
 
 Before migrating a database that already holds data, Cairn writes a backup next to the
-scheduled ones, so no migration ever runs without a way back.
+scheduled ones, so no migration ever runs without a way back. Retention keeps it
+(`cairn.backup.prune`) until an operator removes it.
 """
 
 from __future__ import annotations

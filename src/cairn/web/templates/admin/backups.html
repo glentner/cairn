@@ -22,7 +22,7 @@
     <thead><tr><th>File</th><th>Size</th></tr></thead>
     <tbody>
     {% for item in backups %}
-      <tr><td class="soft-table__lead soft-table__wrap"><code>{{ item.name }}</code></td><td class="muted" data-label="Size">{{ item.bytes | filesize }}</td></tr>
+      <tr><td class="soft-table__lead soft-table__wrap"><code>{{ item.name }}</code>{% if item.before is not none %}<br><span class="small muted">Kept: taken before migrating to v{{ item.before }}</span>{% endif %}</td><td class="muted" data-label="Size">{{ item.bytes | filesize }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
