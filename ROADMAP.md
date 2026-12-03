@@ -68,6 +68,16 @@ Only Chromium has run the smoke; touch reorder and the home-screen install have 
 
 **Seed:** [`issues/safari-and-touch.md`](issues/safari-and-touch.md)
 
+### In Safari, keep a list's sideways scroll while a row is dragged
+
+*Appetite: small*
+
+In WebKit, dragging a row by its grip on a list scrolled sideways scrolls the list back to the
+left: SortableJS's own autoscroll, which Safari's path runs. Turning it off would also lose the
+up-and-down scroll a long list needs while dragging, so the fix is a choice.
+
+**Seed:** [`issues/safari-drag-scrolls-back.md`](issues/safari-drag-scrolls-back.md)
+
 ### Settle the pane's editing rights before rendering
 
 *Appetite: small*

@@ -100,8 +100,8 @@ run through in five minutes after a release or a change to the phone layout.
 an iPhone user agent (`step10.PHONE`, `step10.phone`).
 
 - **R1** — WHEN the smoke runs (`python -m tests.browser.smoke`), it SHALL run in Chromium or in
-  WebKit as asked on its command line, defaulting to Chromium, and SHALL print which engine and
-  its version.
+  WebKit as asked on its command line or in its environment, defaulting to Chromium, and SHALL
+  print which engine and its version. Every step SHALL take the engine from that one place.
 - **R2** — WHEN the smoke runs on `main`, in either engine, every step SHALL pass, but for the one
   WebKit check Q3 rules on. No check Chromium makes today SHALL be dropped or weakened to get
   there; a check moved to one engine is R3's.
@@ -123,7 +123,10 @@ an iPhone user agent (`step10.PHONE`, `step10.phone`).
   covers).
 - **R8** — WHEN CI runs on a pull request or on `main`, it SHALL run the smoke in WebKit, in the
   shape Q1 rules on, and a WebKit failure SHALL fail the run. WHILE it does, every CI run SHALL
-  finish in under 15 minutes of wall time, measured on this cycle's own pull request.
+  finish in under 15 minutes of wall time, measured on this cycle's own pull request; a WebKit
+  smoke job over 12 minutes there is sharded in this cycle (Q1).
+- **R9** — IF the service worker never takes control in step 10 (in either engine), THEN the step
+  SHALL fail within a bounded wait, naming the worker, and SHALL NOT hang the smoke.
 
 ## Non-goals (no-gos)
 
@@ -140,7 +143,7 @@ an iPhone user agent (`step10.PHONE`, `step10.phone`).
 
 ## Clarifications
 
-- **Q1** — [NEEDS CLARIFICATION: How does the WebKit smoke fit CI's 15-minute envelope?]
+- **Q1** — How does the WebKit smoke fit CI's 15-minute envelope?
   - **A.** A second smoke job beside Chromium's (an engine matrix on the `smoke` job), the whole
     smoke, on every pull request and push to `main`. Jobs run side by side, so the wall stays the
     slowest job's (about 9 min today); it costs about 8 runner-minutes a run.
@@ -151,7 +154,12 @@ an iPhone user agent (`step10.PHONE`, `step10.phone`).
     B and C let a WebKit break land on `main` unseen. If this PR's own CI run measures the WebKit
     job over 12 min, the plan shards it (chain steps 1–13 in one job, the stand-alone steps
     14–22 in another) rather than dropping to B.
-- **Q2** — [NEEDS CLARIFICATION: Which touches stand for a finger in R4?]
+  - **Ruling (2026-12-03, the foreman): A.** A second smoke job beside Chromium's, the whole
+    smoke, on every pull request and push to `main`. Measure the WebKit job on the pull request's
+    own CI; if it takes more than 12 minutes, shard it (steps 1–13, 14–22) in this cycle rather
+    than drop to B. The engine is chosen in one place (an option or environment variable the
+    smoke reads), not by forks in each step.
+- **Q2** — Which touches stand for a finger in R4?
   - **A.** Both: Chromium with trusted CDP touches (the engine itself decides scroll against
     drag, as `widths.py` already does for column handles), and WebKit with touch-type pointer
     events made in the page (SortableJS's iPhone path, in Safari's engine; the events are
@@ -161,9 +169,11 @@ an iPhone user agent (`step10.PHONE`, `step10.phone`).
   - **Recommended: A.** Each covers what the other can't: CDP is a real gesture, WebKit is the
     real engine. R5 (the swipe) needs trusted touches, so it runs in Chromium only, and the
     smoke says so (R3).
-- **Q3** — [NEEDS CLARIFICATION: Step 18 fails in WebKit for Cairn's own reason (a drag by the
+  - **Ruling (2026-12-03, the foreman): A.** Both; the smoke says which engine runs the swipe
+    check, and why.
+- **Q3** — Step 18 fails in WebKit for Cairn's own reason (a drag by the
   pinned grip, while scrolled sideways, scrolls the list back). R2 asks every step to pass, and
-  this cycle changes no product code. What does WebKit's run do with that check?]
+  this cycle changes no product code. What does WebKit's run do with that check?
   - **A.** The smoke names it a known WebKit failure, tied to its seed: in WebKit it runs, and
     prints `known: <seed>` when it fails as expected, and fails the step if it starts to pass,
     so the seed's fix must remove the mark.
@@ -171,8 +181,14 @@ an iPhone user agent (`step10.PHONE`, `step10.phone`).
   - **C.** This cycle waits for the seed's fix before it lands.
   - **Recommended: A.** CI goes green without hiding the defect, and the mark can't outlive the
     fix. C holds this cycle behind a `cairn.js` change while another cycle is in that file.
-- **Q4** — [NEEDS CLARIFICATION: Where does the manual iPhone check live, and what does it
-  cover?]
+  - **Ruling (2026-12-03, the foreman): A.** A known-WebKit-failure mark tied to the seed, which
+    fails the step if the check starts passing. The seed is filed in this cycle:
+    `issues/safari-drag-scrolls-back.md` (kind fix, appetite small, lane public) and its
+    `ROADMAP.md` entry in Part I. It notes that `scroll: false` would also drop the vertical
+    autoscroll a long list needs when a row is dragged near an edge, so the fix is a decision,
+    not that one line.
+- **Q4** — Where does the manual iPhone check live, and what does it
+  cover?
   - **A.** A new `docs/iphone.md`, linked from `docs/deploy.md`'s site-name row, covering: add to
     the home screen (the icon, the site's name under it); open it (no Safari chrome, the status
     bar and safe areas clear of the notch and the home indicator, every view has its way back);
@@ -182,6 +198,13 @@ an iPhone user agent (`step10.PHONE`, `step10.phone`).
   - **B.** The same, as a section of `docs/deploy.md`.
   - **Recommended: A.** It is run by whoever holds the phone, not by the operator deploying,
     and it has a release-time use of its own.
+  - **Ruling (2026-12-03, the foreman): A.** `docs/iphone.md`, linked from `docs/deploy.md`;
+    generic, with no real people or hosts.
+- **Also in scope** (2026-12-03, the foreman): a missing service worker fails step 10 within a
+  bounded wait, never hangs it (R9). The test-assumption fixes (step 10's refusal wording, step
+  16's focus, steps 17, 19 and 22's routes under a worker and Chromium-only APIs) go in the
+  tests, each engine-aware in the narrowest way; no Chromium check is weakened to make WebKit
+  pass (R2).
 
 ## Related materials
 
@@ -195,6 +218,6 @@ an iPhone user agent (`step10.PHONE`, `step10.phone`).
   desktop site) takes its mouse and touch path and its own autoscroll.
 - Playwright: `page.route` and service workers (block workers where a step routes requests);
   `Mouse.wheel` unsupported in mobile WebKit; `new_cdp_session` Chromium only.
-- Seed draft for the foreman (step 18, not filed here): *In Safari, dragging a row while the
-  list is scrolled sideways scrolls it back.* Pre-existing since `list-wide-columns` (#22), whose
-  smoke check (`drag-scrolled`) runs only in Chromium.
+- Seed, filed in this cycle (Q3): [`issues/safari-drag-scrolls-back.md`](../../issues/safari-drag-scrolls-back.md),
+  *In Safari, dragging a row while the list is scrolled sideways scrolls it back.* Pre-existing
+  since `list-wide-columns` (#22), whose smoke check (`drag-scrolled`) runs only in Chromium.
