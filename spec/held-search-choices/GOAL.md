@@ -27,7 +27,7 @@ The same probe looked at every control on the page that shows choices for what i
 | Search palette | `#palette`, a dialog outside `<main>` | text and results kept: a redraw never reaches it |
 | Field pickers: single and multi select, person and team values | popovers in a cell or the pane | kept: an open picker's choices load again (the held rule's picker clause) |
 | Assignee, people "+ Add", team, task homes, admin editors and members | native `<select>`s | kept: the choices come with the page, and a changed `<select>` is held |
-| Add-field dialog | `#dialog` | not a search; the dialog closes on any redraw, by a separate rule (see the shaping report) |
+| Add-field dialog | `#dialog` | not a search, but the dialog closes on any redraw, what was typed in it lost (Q3) |
 
 So the blocker search is the only control today that loses something, and it is the only one
 whose choices are filled by its own request into a region the page draws empty. The held rule
@@ -63,11 +63,13 @@ reader takes in at a glance.
   picker, the native selects) SHALL keep it after this change.
 - **R5** — The browser smoke SHALL check R1 to R3 at desktop width and at 375 px, waiting on
   states (a response, the page settled), never on fixed sleeps (Q2).
+- **R6** — WHEN a redraw lands while the app's dialog is open (adding a field), and the change it
+  answers was sent from outside the dialog, the dialog SHALL stay open with what was typed in
+  it. A change sent from inside the dialog (the field added) SHALL still close it, as today. The
+  browser smoke SHALL check both at desktop width (Q3).
 
 ## Non-goals (no-gos)
 
-- The add-field dialog closing on a redraw it doesn't answer: a separate rule (`land()` closes
-  `#dialog` on every redraw), reported as a candidate seed, not changed here.
 - Keeping which choice the keyboard had highlighted: the blocker search has no keyboard
   highlight today.
 - Any change to what the blocker search finds, its debounce, or its markup beyond what the rule
@@ -76,23 +78,25 @@ reader takes in at a glance.
 
 ## Clarifications
 
-- **Q1** — [NEEDS CLARIFICATION: after the redraw, are the choices those shown before it, or
-  those the text finds now?]
-  - (a) **Recommended.** Asked again for the held text, as an open picker's are; the choices on
-    show stay until the new ones land, so the list never blinks empty. A redraw can change what
-    the text finds (a task just trashed or renamed), and a picker
-    already behaves this way, so the two read as one rule.
-  - (b) Asked again, and the list may show empty for the moment the request takes.
-  - (c) Kept exactly as they were, with no request; may offer a task the redraw has just made
-    stale.
-- **Q2** — [NEEDS CLARIFICATION: where does R5's browser check live, given `tests/browser/` is
-  being changed by the Safari smoke cycle?]
-  - (a) **Recommended.** In `tests/browser/redraw.py` (smoke step 19), beside its other "what a
-    person is in the middle of" checks, which already run at both widths and need no new seed
-    (every editable pane draws the search); the build merges after the Safari cycle lands, or
-    rebases onto it.
-  - (b) In `tests/browser/dependencies.py`, the control's own step.
-  - (c) A new step file, to stay clear of both.
+- **Q1** — After the redraw, are the choices those shown before it, or those the text finds
+  now? — **A:** (a), asked again. A held search field asks again for its text by the same
+  mechanism the open picker already uses (one rule for both, not a second one beside it), and
+  the choices on show stay until the new ones land. R2 stands: a pick clears the field and its
+  choices, and the ask must not bring choices back under an empty field; that holds by
+  construction (the ask is for what the field holds when it is sent), not by timing. (resolved
+  2026-12-03, foreman's ruling.) *Not chosen:* (b) asked again, the list blank meanwhile; (c)
+  kept as they were, with no request.
+- **Q2** — Where does R5's browser check live? — **A:** (a), `tests/browser/redraw.py` (smoke
+  step 19); merge the Safari smoke cycle first if it lands first. (resolved 2026-12-03,
+  foreman's ruling.)
+- **Q3** — The add-field dialog closes on any redraw that lands while it is open (`land()` in
+  `cairn.js` closes `#dialog` unconditionally, though its comment says "an open dialog whose
+  change this answers"); found by this cycle's survey, probe case 5. In scope? — **A:** yes, as
+  R6, provided the fix is the narrow condition its comment already states (close only the
+  dialog whose change this answers), a few lines, with a step-19 check; otherwise filed as a
+  seed. It is the second "a redraw loses what a person is in the middle of" finding in this
+  area. (resolved 2026-12-03, foreman's ruling.) The plan confirmed the narrow condition fits:
+  see PLAN.
 
 ## Related materials
 
