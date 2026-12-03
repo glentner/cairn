@@ -23,10 +23,10 @@ phases:
   hill: downhill
   verify: sh spec/scrim-tap-closes-drawer/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_click_targets.py tests/test_row_html.py && uv run python -I spec/scrim-tap-closes-drawer/verify/goldens_scrim.py && uv run python -I spec/scrim-tap-closes-drawer/verify/scrim.py --port 9253 && uv run python -m tests.browser.step10 --port 9254 && uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: ''
+  last_reviewed_commit: bf77629
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Close the drawer on a tap on its scrim, in WebKit on touch too
