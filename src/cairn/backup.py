@@ -18,6 +18,7 @@ With a bucket set (`cairn.bucket`), a good run's last step copies off the server
 lacks: every good backup on the disk it doesn't hold, oldest first, each after every file it
 names. So a backup in the bucket never names a missing file, and nothing there is written twice.
 A failed copy leaves the backup good; the next good run copies whatever the bucket still lacks.
+Restoring from the bucket fetches what the disk lacks (`fetch`), then restores as from the disk.
 """
 
 from __future__ import annotations
@@ -32,9 +33,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from cairn import db as sql
-from cairn.bucket import Bucket, file_sha256
+from cairn.bucket import Bucket, BucketError, file_sha256
 from cairn.db import Database, attachments, doors
-from cairn.files import Store
+from cairn.files import Store, TooLarge
 
 log = logging.getLogger(__name__)
 
@@ -125,7 +126,7 @@ def copy(bucket: Bucket, backup: Path, store: Store, good: list[Path]) -> None:
     for path in good:
         if f"backups/{path.name}" in sent:
             continue
-        for sha256 in named(path):
+        for sha256, _ in named(path):
             key = f"files/{sha256[:2]}/{sha256}"
             if key not in held:
                 bucket.put(key, store.path(sha256), sha256)
@@ -155,14 +156,63 @@ def _copy_and_record(db: Database, run_id: int, bucket: Bucket, dest: Path, stor
         )
 
 
-def named(copy: Path) -> list[str]:
-    """The hash of every blob the database at `copy` names."""
+def fetch(bucket: Bucket, name: str, directory: Path, store: Store) -> tuple[Path, list[str]]:
+    """Fetch from the bucket what the disk lacks of backup `name`: the backup into `directory`,
+    checked, then every file it names into `store`, each kept only under the hash it has.
+    Returns the local backup, to restore as any other, and one line per file the bucket
+    couldn't give (`missing <sha12>`, `corrupted <sha12>`)."""
+    if Path(name).name != name or not name.endswith(".db"):
+        raise BucketError(f"not a backup's name: {name!r}")
+    dest = directory / name
+    if not dest.exists():
+        directory.mkdir(parents=True, exist_ok=True)
+        partial = dest.with_name(name + ".partial")
+        try:
+            with partial.open("wb") as file:
+                if not bucket.get(f"backups/{name}", file.write):
+                    raise BucketError(f"{name} is not in bucket {bucket.name}")
+            check(partial)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
+        partial.rename(dest)
+    problems = []
+    for sha256, size in named(dest):
+        if not store.has(sha256) and (problem := _fetch_file(bucket, sha256, size, store)):
+            problems.append(f"{problem} {sha256[:12]}")
+    return dest, problems
+
+
+def _fetch_file(bucket: Bucket, sha256: str, size: int, store: Store) -> str:
+    """One file into `store` through a partial, kept only if its bytes hash to its name:
+    "" once it is there, else "missing" or "corrupted"."""
+    incoming = store.incoming(size)
+    try:
+        found = bucket.get(f"files/{sha256[:2]}/{sha256}", incoming.write)
+    except TooLarge:  # longer than the backup says; the partial is already gone
+        return "corrupted"
+    except BaseException:
+        incoming.abort()
+        raise
+    if not found:
+        incoming.abort()
+        return "missing"
+    received = incoming.finish()
+    if received.sha256 != sha256:
+        store.drop(received)
+        return "corrupted"
+    store.keep(received)
+    return ""
+
+
+def named(copy: Path) -> list[tuple[str, int]]:
+    """Every blob the database at `copy` names: its hash and size."""
     conn = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
     try:
         has_blobs = conn.execute(
             "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'blob'"
         ).fetchone()
-        return [row[0] for row in conn.execute("SELECT sha256 FROM blob")] if has_blobs else []
+        return conn.execute("SELECT sha256, bytes FROM blob").fetchall() if has_blobs else []
     finally:
         conn.close()
 

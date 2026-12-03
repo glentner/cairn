@@ -4,7 +4,9 @@ since Cairn never does either."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import logging
 import os
 import subprocess
@@ -14,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from cmdkit.app import Application
 from cmdkit.config import Configuration, Namespace
 from litestar.testing import TestClient
 
@@ -26,6 +29,7 @@ from cairn.db.migrate import migrate
 from cairn.files import Store
 from tests.conftest import Browser, join, make_settings
 from tests.s3fake import SECRET, FakeS3
+from tests.test_editing import people, world  # noqa: F401  (fixtures, used by name)
 
 ENDPOINT = "https://bucket.example.org"
 EVERY = {
@@ -362,7 +366,7 @@ def test_copy_a_refused_file_keeps_the_backup_out_of_the_bucket(db, settings, fa
 
 
 def test_copy_the_scheduler_cairn_backup_and_back_up_now_each_copy(
-    tmp_path: Path, fake, monkeypatch, capsys
+    tmp_path: Path, fake, monkeypatch
 ):
     from cairn.cli.data import Backup
     from cairn.config import settings as cached
@@ -392,8 +396,7 @@ def test_copy_the_scheduler_cairn_backup_and_back_up_now_each_copy(
         Backup.main([])
     finally:
         cached.cache_clear()
-    made = Path(capsys.readouterr().out.strip())
-    assert f"backups/{made.name}" in fake.objects
+    assert {f"backups/{f.name}" for f in backup.listing(site.backups)} <= set(fake.objects)
     with TestClient(app=create_app(site), base_url="http://127.0.0.1:8000") as client:
         browser = Browser(client)
         db = client.app.state.db
@@ -423,7 +426,7 @@ def test_copy_the_backup_before_a_migration_copies_nothing(tmp_path: Path, fake)
 # No bucket ---------------------------------------------------------------------------------
 
 
-def test_no_bucket_no_connection(tmp_path: Path, monkeypatch, capsys):
+def test_no_bucket_no_connection(tmp_path: Path, monkeypatch):
     import socket
 
     from cairn.cli.data import Backup
@@ -457,3 +460,160 @@ def test_no_bucket_no_connection(tmp_path: Path, monkeypatch, capsys):
     finally:
         cached.cache_clear()
     assert len(backup.listing(site.backups)) == 3
+
+
+# Listing and restore -----------------------------------------------------------------------
+
+
+def cairn(monkeypatch, *args: str) -> int:
+    """`cairn <args>` in this process, as the installed command runs it."""
+    from cairn import cli
+    from cairn.config import settings as cached
+
+    monkeypatch.setattr(sys, "argv", ["cairn", *args])
+    # Its root handler would outlive the test, writing to a stream pytest has closed; and the
+    # errors it maps to one line stay mapped only for this test.
+    monkeypatch.setattr(logging, "basicConfig", lambda **_: None)
+    monkeypatch.setattr(Application, "exceptions", dict(Application.exceptions))
+    cached.cache_clear()
+    try:
+        return cli.main()
+    finally:
+        cached.cache_clear()
+
+
+def environment(monkeypatch, data: Path, bucket=None) -> None:
+    """The settings a site runs with: its data directory and, if given, the bucket."""
+    for name in [n for n in os.environ if n.startswith("CAIRN_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("CAIRN_MODE", "development")
+    monkeypatch.setenv("CAIRN_DATA", str(data))
+    monkeypatch.setenv("CAIRN_CONFIG", str(data.parent / "cairn.toml"))
+    if bucket is not None:
+        for name, value in {
+            "CAIRN_BUCKET_NAME": bucket.name,
+            "CAIRN_BUCKET_ENDPOINT": bucket.endpoint,
+            "CAIRN_BUCKET_REGION": bucket.region,
+            "CAIRN_BUCKET_KEY_ID": bucket.key_id,
+            "CAIRN_BUCKET_KEY_SECRET": bucket.secret,
+        }.items():
+            monkeypatch.setenv(name, value)
+
+
+def test_listing_without_a_bucket_is_as_before(db, settings, monkeypatch, capsys):
+    from cairn.web.filters import filesize
+
+    made = [take(db, settings, None) for _ in range(2)]
+    environment(monkeypatch, settings.data)
+    assert cairn(monkeypatch, "backups") in (0, None)
+    expected = "".join(
+        f"{item.name}  {filesize(item.bytes):>9}\n" for item in backup.listing(settings.backups)
+    )
+    assert capsys.readouterr().out == expected
+    assert {path.name for path in made} == {item.name for item in backup.listing(settings.backups)}
+
+
+def test_listing_says_where_each_backup_is(db, settings, fake, monkeypatch, capsys):
+    def one(reason: str, bucket) -> Path:
+        return backup.run(db, settings.backups, reason=reason, files=settings.files, bucket=bucket)
+
+    both = one("a", fake.bucket())
+    gone = one("b", fake.bucket())
+    gone.unlink()  # pruned from the disk; its copy remains
+    here = one("c", None)
+    fake.objects["backups/20990101T000000Z.db"] = b"from the future"  # bucket only, newest
+    environment(monkeypatch, settings.data, fake.bucket())
+    assert cairn(monkeypatch, "backups") in (0, None)
+    lines = capsys.readouterr().out.splitlines()
+    assert [(line.split()[0], line.split("  ")[-1].strip()) for line in lines] == [
+        ("20990101T000000Z.db", "bucket"),
+        (here.name, "disk"),
+        (gone.name, "bucket"),
+        (both.name, "disk + bucket"),
+    ]
+
+
+def test_restore_the_drill_brings_a_site_back_whole(
+    client,
+    people,  # noqa: F811
+    world,  # noqa: F811
+    browser,
+    fake,
+    tmp_path: Path,
+    monkeypatch,
+):
+    # No capsys here: the app sets up logging on the streams it finds, and capsys's close with
+    # the test, which would leave later tests logging into a closed stream.
+    from cairn.web import create_app
+    from tests import samples
+    from tests.test_attachments import upload
+    from tests.test_projects import sign_in
+
+    sign_in(browser, "ada")
+    contents = [samples.pdf(), samples.CSV]
+    for n, content in enumerate(contents):
+        made = upload(browser, f"/t/{world.owned}/attachments", f"f{n}.bin", content, "text/plain")
+        assert made.status_code == 200, made.text
+    db, config = client.app.state.db, client.app.state.config
+    ids = [row[0] for row in db.read.execute("SELECT id FROM attachment ORDER BY id")]
+    assert len(ids) == len(contents)
+    dest = take(db, config, fake.bucket())
+    assert last_run(db)["copy_ok"] == 1
+
+    fresh = tmp_path / "fresh"  # a new machine: an empty data directory, the same settings
+    environment(monkeypatch, fresh, fake.bucket())
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        assert cairn(monkeypatch, "restore", "--bucket", dest.name) in (0, None)
+    said = out.getvalue()
+    assert f"restored {dest.name}" in said and f"all {len(contents)} attachment file(s)" in said
+    with TestClient(
+        app=create_app(make_settings(fresh)), base_url="http://127.0.0.1:8000"
+    ) as again:
+        browser = Browser(again)
+        sign_in(browser, "ada")
+        for attachment, content in zip(ids, contents, strict=True):
+            got = browser.get(f"/a/{attachment}/file")
+            assert got.status_code == 200 and got.content == content
+
+
+def test_restore_names_missing_and_corrupted_files(db, settings, fake, tmp_path: Path):
+    store = Store(settings.files)
+    good = add_blob(db, store, b"kept")
+    lost = add_blob(db, store, b"lost from the bucket")
+    bad = add_blob(db, store, b"changed in the bucket")
+    long = add_blob(db, store, b"longer in the bucket")
+    dest = take(db, settings, fake.bucket())
+    fake.objects.pop(blob_key(lost))
+    fake.objects[blob_key(bad)] = b"Changed in the bucket"  # same length, other bytes
+    fake.objects[blob_key(long)] = b"longer in the bucket, by far"
+    new = Store(tmp_path / "new" / "files")
+    source, problems = backup.fetch(fake.bucket(), dest.name, tmp_path / "new" / "backups", new)
+    assert source == tmp_path / "new" / "backups" / dest.name and source.exists()
+    assert sorted(problems) == sorted(
+        [f"missing {lost[:12]}", f"corrupted {bad[:12]}", f"corrupted {long[:12]}"]
+    )
+    assert new.has(good) and not new.has(lost) and not new.has(bad) and not new.has(long)
+    assert list(new.partials.iterdir()) == []  # nothing kept under another hash, or half
+    assert sorted(p.name for p in new.root.glob("*/*")) == [good]
+
+
+@pytest.mark.parametrize("name", ["../cairn.db", "sub/20261130T170000Z.db", "..", "cairn"])
+def test_restore_refuses_a_name_that_is_not_a_backups(fake, tmp_path: Path, name):
+    with pytest.raises(BucketError, match="not a backup's name"):
+        backup.fetch(fake.bucket(), name, tmp_path / "backups", Store(tmp_path / "files"))
+    assert fake.requests == [] and not (tmp_path / "backups").exists()
+
+
+def test_restore_from_the_bucket_says_when_there_is_none(tmp_path: Path, monkeypatch, capsys):
+    environment(monkeypatch, tmp_path / "data")
+    assert cairn(monkeypatch, "restore", "--bucket", "20261130T170000Z.db") == 1
+    assert "no bucket is set" in capsys.readouterr().err
+    assert not (tmp_path / "data" / "cairn.db").exists()
+
+
+def test_restore_a_name_not_in_the_bucket_says_so(fake, tmp_path: Path, monkeypatch, capsys):
+    environment(monkeypatch, tmp_path / "data", fake.bucket())
+    assert cairn(monkeypatch, "restore", "--bucket", "20261130T170000Z.db") == 1
+    assert "20261130T170000Z.db is not in bucket site-backups" in capsys.readouterr().err
+    assert not (tmp_path / "data" / "cairn.db").exists()
+    assert list((tmp_path / "data" / "backups").iterdir()) == []  # no partial left behind

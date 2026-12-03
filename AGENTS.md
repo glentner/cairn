@@ -275,6 +275,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   failed run removes its partial file and keeps every good backup.
 - `cairn restore` checks a backup before using it and sets the current database (with its `-wal`
   and `-shm`) aside; it never overwrites one.
+- `cairn restore --bucket` first fetches what the disk lacks: the backup (to a `.partial`,
+  checked, renamed) and every file it names, each kept only under the hash its bytes have. Then
+  it restores exactly as from the disk.
 - A blob no attachment names is removed only after 30 days, so restoring a recent backup still finds
   its files. A backup run checks every blob its copy names.
 - With a bucket set (`src/cairn/bucket.py`), a good run's last step copies what the bucket lacks:

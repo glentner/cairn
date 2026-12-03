@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/object-storage
 base: main
-current_phase: P3
+current_phase: P4
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -36,7 +36,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_bucket.py -k "test_copy_ or test_no_bucket_" && uv run pytest -q && sh spec/object-storage/verify/gate.sh hygiene
 - id: P3
   name: List the bucket's backups and restore from the bucket
-  status: pending
+  status: done
   satisfies:
   - R7
   - R8
@@ -44,7 +44,8 @@ phases:
   - P2
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
+  attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_bucket.py -k "test_listing_ or test_restore_" && uv run pytest -q && sh spec/object-storage/verify/gate.sh hygiene
 - id: P4
   name: Admin → System's bucket line, the docs, and the container's CA check
@@ -192,16 +193,16 @@ bucket; a failed copy is logged and recorded and changes nothing local; no bucke
 **Goal:** `cairn backups` says where each backup is; `cairn restore --bucket <name>` brings a
 site back whole onto an empty data directory.
 
-- [ ] `src/cairn/backup.py`: `fetch(bucket, name, directory, store) -> (path, problems)` and
+- [x] `src/cairn/backup.py`: `fetch(bucket, name, directory, store) -> (path, problems)` and
       `_fetch_file` (PLAN § 2 "Restore"): a plain `.db` name only (else `BucketError`); the backup via
       `<name>.partial` + `check` + rename, only if absent; each missing blob through
       `store.incoming(cap=<row's bytes>)`, kept only when its hash is its name.
-- [ ] `src/cairn/cli/data.py`: `cairn restore [--bucket] <file>` (help text says what it
+- [x] `src/cairn/cli/data.py`: `cairn restore [--bucket] <file>` (help text says what it
       fetches); `cairn backups` merged listing with `disk` / `bucket` / `disk + bucket`, sorted
       by stamp then name, and today's exact lines with no bucket.
-- [ ] Same commit: § Invariants 5 says restore can fetch from the bucket first, then restores as
+- [x] Same commit: § Invariants 5 says restore can fetch from the bucket first, then restores as
       from the disk.
-- [ ] `tests/test_bucket.py`: `test_listing_*` (no bucket: output identical to before; with one:
+- [x] `tests/test_bucket.py`: `test_listing_*` (no bucket: output identical to before; with one:
       a disk-only, a bucket-only and a both backup, newest first); `test_restore_*` — the drill:
       a site with attachments copies, then a fresh empty data directory with the same settings
       runs `cairn restore --bucket <name>`, and `create_app` on it serves every attachment's

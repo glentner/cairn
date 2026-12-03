@@ -8,6 +8,7 @@ from cmdkit.app import Application
 from cmdkit.cli import Interface
 
 from cairn import backup
+from cairn.bucket import BucketError
 from cairn.config import settings
 from cairn.db import Database, attachments
 from cairn.db.migrate import migrate
@@ -64,13 +65,27 @@ class Backups(Application):
     interface = Interface(
         "cairn backups",
         "usage: cairn backups [-h]",
-        "usage: cairn backups [-h]\n\nList backups in CAIRN_DATA/backups, newest first.",
+        "usage: cairn backups [-h]\n\nList backups in CAIRN_DATA/backups, newest first; with a\n"
+        "bucket set, its backups too, and where each one is (disk, bucket or both).",
     )
     ALLOW_NOARGS = True
 
     def run(self) -> None:
-        for item in backup.listing(settings().backups):
-            print(f"{item.name}  {filesize(item.bytes):>9}")
+        config = settings()
+        here = {item.name: item.bytes for item in backup.listing(config.backups)}
+        if config.bucket is None:
+            for name, size in here.items():
+                print(f"{name}  {filesize(size):>9}")
+            return
+        there = {
+            key.removeprefix("backups/"): size
+            for key, size in config.bucket.keys("backups/").items()
+        }
+        # Newest first: by the UTC stamp each name starts with, then by what follows it.
+        names = sorted(here.keys() | there.keys(), key=lambda n: n.removesuffix(".db"))
+        for name in reversed(names):
+            where = " + ".join(w for w, held in (("disk", here), ("bucket", there)) if name in held)
+            print(f"{name}  {filesize(here.get(name, there.get(name, 0))):>9}  {where}")
 
 
 class Restore(Application):
@@ -78,20 +93,37 @@ class Restore(Application):
 
     interface = Interface(
         "cairn restore",
-        "usage: cairn restore [-h] <file>",
-        "usage: cairn restore [-h] <file>\n\n"
+        "usage: cairn restore [-h] [--bucket] <file>",
+        "usage: cairn restore [-h] [--bucket] <file>\n\n"
         "Check <file> and copy it to CAIRN_DATA/cairn.db, setting any existing\n"
         "database aside. Run it with the app stopped. Attachments' files are not in\n"
         "the backup: they live in CAIRN_DATA/files and move with the data directory;\n"
-        "the restore says whether every file the backup names is there.",
+        "the restore says whether every file the backup names is there.\n\n"
+        "options:\n"
+        "  --bucket    Fetch backup <file> (a name, as `cairn backups` lists it) from\n"
+        "              the bucket first, with every file it names that CAIRN_DATA/files\n"
+        "              lacks; then restore it as above.",
     )
     file: str
     interface.add_argument("file")
+    from_bucket: bool = False
+    interface.add_argument("--bucket", action="store_true", dest="from_bucket")
 
     def run(self) -> None:
         config = settings()
         source = Path(self.file)
-        if not source.is_absolute() and not source.exists():
+        if self.from_bucket:
+            if config.bucket is None:
+                raise BucketError("--bucket: no bucket is set (CAIRN_BUCKET_NAME)")
+            source, problems = backup.fetch(
+                config.bucket, self.file, config.backups, Store(config.files)
+            )
+            if problems:
+                print(
+                    f"warning: {len(problems)} file(s) not in the bucket as the backup names"
+                    f" them: {', '.join(problems[:3])}"
+                )
+        elif not source.is_absolute() and not source.exists():
             source = config.backups / source
         set_aside = backup.restore(source, config.database)
         if set_aside:
