@@ -38,10 +38,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: de74cf13d3c1320edb5d59aef262408ffe7e0c0f
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Every key a task's fields are read by writes back to that field
