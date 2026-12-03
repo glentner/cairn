@@ -53,10 +53,10 @@ phases:
   attempts: 4
   verify: sh spec/safari-and-touch/verify/gate.sh p2
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 2848c8f
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Run the smoke in WebKit, and check touch and the iPhone install
