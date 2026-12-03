@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:graph-view
 kind: feature
 appetite: big
 lane: public

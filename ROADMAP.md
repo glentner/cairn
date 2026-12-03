@@ -338,6 +338,24 @@ time; drawing an arrow adds a dependency, and dragging a node moves its due date
 
 **Seed:** [`issues/graph-view.md`](issues/graph-view.md)
 
+### Draw a link on the graph to add a dependency
+
+*Waited on: the graph view (graph-view) · Appetite: small*
+
+The graph draws dependencies but adds none, so each is still added in a task's pane. Drawing a
+line from one node to another adds it, under the pane's rights and its refusal of a loop.
+
+**Seed:** [`issues/graph-link-draw.md`](issues/graph-link-draw.md)
+
+### Select several nodes on the graph and move them together
+
+*Waited on: the graph view (graph-view) · Appetite: big*
+
+When a stretch of work slips, each task's date is dragged in turn. Selecting several nodes and
+dragging them moves each by the same number of days, keeping their spacing.
+
+**Seed:** [`issues/graph-multi-select.md`](issues/graph-multi-select.md)
+
 ### A spike: `cairn-tui`, Cairn in the terminal
 
 *Appetite: big*
