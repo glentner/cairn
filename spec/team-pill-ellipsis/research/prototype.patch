@@ -1,0 +1,558 @@
+diff --git a/src/cairn/web/static/css/cairn.css b/src/cairn/web/static/css/cairn.css
+index 04a5bc4..f80697e 100644
+--- a/src/cairn/web/static/css/cairn.css
++++ b/src/cairn/web/static/css/cairn.css
+@@ -335,8 +335,11 @@ input.code {
+ 
+ /* Pills, chips, avatars ----------------------------------------------------------------- */
+ 
++/* A pill is a block, so a label longer than its room ends in an ellipsis (`text-overflow` passes
++   a flex box by). A block that clips sits on its bottom edge; `top` keeps it level with the text
++   beside it, where a flex box sat. */
+ .pill {
+-  display: inline-flex; align-items: center; gap: var(--s1);
++  display: inline-block; vertical-align: top;
+   max-width: 100%;
+   padding: 2px var(--s2);
+   border-radius: var(--r-pill);
+@@ -631,7 +634,7 @@ input.code {
+ .project__header h1 { overflow-wrap: anywhere; }
+ .project__icon { font-size: 24px; line-height: 1; }
+ .project__dot { width: 14px; height: 14px; }
+-.pill .lock { width: 11px; height: 11px; color: currentColor; }
++.pill .lock { width: 11px; height: 11px; margin-right: var(--s1); vertical-align: -1px; color: currentColor; }
+ .project__archived { margin-bottom: var(--s4); }
+ 
+ /* The list: sticky column names, sections, rows. No grid lines, only hairlines. ---------- */
+@@ -776,11 +779,7 @@ input.code {
+ .list:has(.section__grip) .lane__toggle { padding-left: calc(var(--lane-inset) + 10px + var(--s1)); }
+ .lane.is-folded .lane__chev { transform: rotate(-90deg); }
+ .lane__value { display: flex; min-width: 0; overflow: hidden; }
+-.lane__value .pill {
+-  display: inline-block; max-width: 100%;
+-  font-size: 13px; padding: 2px 10px;
+-  overflow: hidden; text-overflow: ellipsis;
+-}
++.lane__value .pill { font-size: 13px; padding: 2px 10px; }
+ .pill--none { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-2); }
+ .lane__count { flex: none; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+ .lane.is-folded .lane__body { display: none; }
+@@ -1049,6 +1048,9 @@ textarea.detail__title:focus { background: var(--surface-2); }
+ }
+ .fields dt, .fields dt label { margin: 0; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+ .fields dd { margin: 0; min-width: 0; }
++/* The pane shows a value whole: a pill too long for one line wraps inside its colour (a value
++   picker's choices, opened from the pane, still end in an ellipsis). */
++.fields .pill:not(.picker .pill) { white-space: normal; overflow-wrap: anywhere; }
+ .fields dt.fields__top { align-self: start; padding-top: 7px; }
+ .fields select, .fields input { padding: 6px var(--s2); background: transparent; border-color: transparent; }
+ .fields select:hover, .fields input:hover { background: var(--hover); }
+@@ -1099,7 +1101,7 @@ select.chip-add {
+ select.chip-add:hover { background: var(--hover); color: var(--ink); }
+ 
+ /* The team field: a select dressed as the team's pill. */
+-.fields select.pill-select { width: auto; max-width: 100%; border-radius: var(--r-pill); padding: 4px var(--s3); }
++.fields select.pill-select { width: auto; max-width: 100%; border-radius: var(--r-pill); padding: 4px var(--s3); text-overflow: ellipsis; }
+ .fields select.pill-select.has-value { background: var(--tint); color: var(--tint-ink); font-weight: 560; }
+ .fields select.pill-select.has-value:hover { filter: brightness(0.97); }
+ 
+@@ -1141,9 +1143,11 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
+ .team-form fieldset { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
+ .team-form__row { display: flex; gap: var(--s3); flex-wrap: wrap; }
+ .team-form__row .field { margin: 0; min-width: 200px; }
+-.team-list { display: grid; gap: var(--s3); }
++.team-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+ .team-card { padding: var(--s4) var(--s5); }
+ .team-card > * + * { margin-top: var(--s3); }
++/* A long name keeps to the card: its pill ends in an ellipsis, its handle wraps below it. */
++.team-card__name { min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
+ .team-card__name .pill { font-size: 13px; padding: 3px var(--s3); }
+ .team-card__about { margin-bottom: 0; }
+ .team-card__members { padding: 0; align-items: center; }
+@@ -1454,9 +1458,6 @@ input.fval__input { min-width: 0; text-overflow: ellipsis; }
+ .fval__btn:hover, .fval__pick:hover, .fval__pick:popover-open { background: var(--hover); }
+ .fval__pick { color: var(--ink); }
+ .fval__pick .pill { flex: 0 1 auto; min-width: 1.5em; }
+-/* A value's pill holds only text: a block, so a label longer than its cell ends in an ellipsis
+-   (`text-overflow` passes a flex box by). */
+-.fcell .pill { display: inline-block; }
+ .pill--more { flex: none !important; background: var(--hover); color: var(--ink-2); }
+ 
+ /* A row's date sits under its words; the button opens the browser's own picker. */
+@@ -1704,6 +1705,7 @@ input.option-row__label:hover { background: var(--hover); }
+ .editors .detail__label { margin-top: 0 !important; }
+ .editors p { margin: var(--s1) 0 0; }
+ .editors__team { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; }
++.editors__name { overflow: hidden; text-overflow: ellipsis; }
+ .editors__team .person-chip__btn { opacity: 0.7; width: 18px; margin-left: 0; color: currentColor; }
+ 
+ /* A task's comments, in the pane. ------------------------------------------------------- */
+@@ -1736,7 +1738,6 @@ input.option-row__label:hover { background: var(--hover); }
+ .view-only .lock { width: 11px; height: 11px; color: var(--ink-3); }
+ .locked { display: inline-flex; align-items: center; gap: 4px; cursor: default; }
+ .locked .lock { width: 10px; height: 10px; color: var(--ink-3); }
+-.project__readonly { display: inline-flex; align-items: center; gap: 4px; }
+ .project__readonly .lock { color: currentColor; }
+ /* A checkbox that isn't one: a faint dotted outline, no hover. */
+ .tick--still, .tick--still:hover {
+@@ -1770,7 +1771,7 @@ input.option-row__label:hover { background: var(--hover); }
+ @container view (max-width: 720px) {
+   /* Beside the pane: narrower assignee and due columns, so the title keeps the room. */
+   .list--mine { --cols: 0 28px minmax(0, 1fr) [task-end] 84px 104px 28px; }
+-  .list--mine .task-row__team { display: inline-block; max-width: 72px; }  /* block, to ellipsize */
++  .list--mine .task-row__team { max-width: 72px; }
+ }
+ .list--mine .task-row__name { container-type: inline-size; }
+ .list--mine input.task-row__title, .list--mine .task-row__title--text { flex: 1 1 auto; min-width: min(16ch, 60%); }
+@@ -2027,7 +2028,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
+ }
+ @container view (max-width: 640px) {
+   .list:not(.list--mine) { --assignee-w: 104px; --due-w: 84px; --title-floor: 280px; }
+-  .list:not(.list--mine) .task-row__team { display: inline-block; max-width: 72px; }
++  .list:not(.list--mine) .task-row__team { max-width: 72px; }
+   .project__header { flex-wrap: wrap; row-gap: var(--s2); }
+ }
+ /* Dropping a file to upload is a wide-screen, mouse gesture; the hint says so only there. */
+diff --git a/src/cairn/web/templates/admin/team_card.html b/src/cairn/web/templates/admin/team_card.html
+index eecc0f8..6f0817b 100644
+--- a/src/cairn/web/templates/admin/team_card.html
++++ b/src/cairn/web/templates/admin/team_card.html
+@@ -24,7 +24,7 @@
+   {% else %}
+   <div class="spread">
+     <div class="row team-card__name">
+-      <span class="pill">{{ team.name }}</span>
++      <span class="pill" title="{{ team.name }}">{{ team.name }}</span>
+       <span class="faint small">@{{ team.slug }}</span>
+     </div>
+     <button class="btn btn--small btn--quiet" type="button" hx-get="/admin/teams/{{ team.id }}?edit=1" hx-target="#team-{{ team.id }}">Edit</button>
+diff --git a/src/cairn/web/templates/components/team_field.html b/src/cairn/web/templates/components/team_field.html
+index 5ae120c..ea98566 100644
+--- a/src/cairn/web/templates/components/team_field.html
++++ b/src/cairn/web/templates/components/team_field.html
+@@ -4,7 +4,7 @@
+ {% if not can_edit(detail.id, "assign") %}
+ <span id="team-{{ detail.id }}" class="{% if detail.team_id %}pill {{ detail.team_colour | colour }}{% else %}faint{% endif %}">{{ detail.team_name or "No team" }}</span>
+ {% else %}
+-<select id="team-{{ detail.id }}" name="team_id" class="pill-select{% if detail.team_id %} has-value {{ detail.team_colour | colour }}{% endif %}"
++<select id="team-{{ detail.id }}" name="team_id" class="pill-select{% if detail.team_id %} has-value {{ detail.team_colour | colour }}{% endif %}"{% if detail.team_id %} title="{{ detail.team_name }}"{% endif %}
+         hx-post="/t/{{ detail.id }}" hx-trigger="change" hx-swap="none">
+   <option value="">No team</option>
+   {% for team in teams %}
+diff --git a/src/cairn/web/templates/fields/picker.html b/src/cairn/web/templates/fields/picker.html
+index b3b6088..5c3440a 100644
+--- a/src/cairn/web/templates/fields/picker.html
++++ b/src/cairn/web/templates/fields/picker.html
+@@ -13,7 +13,7 @@
+           role="menuitemcheckbox" aria-checked="{{ 'true' if on else 'false' }}"
+           hx-post="{{ url }}/toggle" hx-target="closest .pop" hx-swap="innerHTML">
+     <span class="picker__box" aria-hidden="true"></span>
+-    <span class="pill {{ option.colour | colour }}">{{ option.label }}</span>
++    <span class="pill {{ option.colour | colour }}" title="{{ option.label }}">{{ option.label }}</span>
+   </button>
+   {% else %}
+   <p class="picker__none">No options yet.</p>
+@@ -24,7 +24,7 @@
+   <button class="picker__item{% if option.id == current %} is-on{% endif %}" type="button" name="value" value="{{ option.id }}"
+           role="menuitemradio" aria-checked="{{ 'true' if option.id == current else 'false' }}"
+           hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">
+-    <span class="pill {{ option.colour | colour }}">{{ option.label }}</span>
++    <span class="pill {{ option.colour | colour }}" title="{{ option.label }}">{{ option.label }}</span>
+     <svg class="picker__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
+   </button>
+   {% else %}
+@@ -39,7 +39,7 @@
+   <button class="picker__item{% if team.id == current %} is-on{% endif %}" type="button" name="value" value="{{ team.id }}"
+           role="menuitemradio" aria-checked="{{ 'true' if team.id == current else 'false' }}"
+           hx-post="{{ url }}" hx-swap="none" hx-on::after-request="closePopover(this)">
+-    <span class="pill {{ team.colour | colour }}">{{ team.name }}</span>
++    <span class="pill {{ team.colour | colour }}" title="{{ team.name }}">{{ team.name }}</span>
+     <svg class="picker__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
+   </button>
+   {% endfor %}
+diff --git a/src/cairn/web/templates/projects/editors.html b/src/cairn/web/templates/projects/editors.html
+index b04f5c5..866f5b9 100644
+--- a/src/cairn/web/templates/projects/editors.html
++++ b/src/cairn/web/templates/projects/editors.html
+@@ -23,7 +23,7 @@
+     {% for editor in editors %}
+     {% if editor.team_id %}
+     <span class="pill editors__team {{ editor.colour | colour }}" title="Team: {{ editor.name }}">
+-      {{ editor.name }}
++      <span class="editors__name">{{ editor.name }}</span>
+       <button class="person-chip__btn" type="button" aria-label="Remove {{ editor.name }} as editors" title="Remove"
+               hx-post="/p/{{ project.id }}/editors/{{ editor.id }}/remove" hx-target="#editors-{{ project.id }}" hx-swap="outerHTML">
+         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+diff --git a/tests/browser/pills.py b/tests/browser/pills.py
+new file mode 100644
+index 0000000..672235a
+--- /dev/null
++++ b/tests/browser/pills.py
+@@ -0,0 +1,270 @@
++"""Long names in pills, in a real headless browser: a pill too long for its place ends in an
++ellipsis, and the task's pane shows it whole.
++
++    uv run python -m tests.browser.pills                 # the step; prints each check
++    uv run python -m tests.browser.pills --shots DIR     # and screenshots into DIR
++
++It seeds a fresh data directory like step 10 (`step10.seed`), adds a team whose name is as long
++as a team's name can be, a short team, a select whose option is as long as a label can be and a
++multi-select with a long tag, a County Fair whose first task the long team owns and holds every
++long value, and a Harvest Fair like it grouped by owning team in Ada's view; the long team edits
++the County Fair. It serves Cairn on 127.0.0.1 (port 8805 unless --port) and drives Chromium at
++1440 by 900 with a mouse and at 375 by 812 with touch, through every place a long name is drawn:
++a project's list, My Tasks, a grouped list's lane heads, a value's picker, the
++pane as an editor and as someone who only views it, the project's settings, and Admin → Teams.
++
++Every pill is read from the box the browser drew: one wider than its text either fits or ends
++in an ellipsis inside its colour, with its full text as a title on it or what holds it; none
++reaches past the pane, a dialog or the window; no page, pane or view scrolls sideways. In the
++pane a long value wraps onto more lines instead, and the owning team's select ends in an
++ellipsis. A team listed as an editor keeps its remove button in view, and the button works.
++
++The pieces (`seed`, `pills`) are importable, for the full smoke to run as a step of its own.
++"""
++
++from __future__ import annotations
++
++import argparse
++import sys
++import tempfile
++from pathlib import Path
++from types import SimpleNamespace
++
++from playwright.sync_api import Browser, Page, sync_playwright
++
++from cairn.db import Database, fields, projects, tasks, teams, views
++from tests.browser import step10
++from tests.browser.sorting import phone, settle
++from tests.browser.subtasks import shoot
++
++PORT = 8805
++DESK = {"width": 1440, "height": 900}
++PHONE = {"width": 375, "height": 812}
++
++LONG_TEAM = "Regional volunteer committees for parking, signage, shuttles, and lost-and-found"
++LONG_STATUS = "Waiting on the county to confirm the parade route, and roads"
++LONG_TAG = "Family friendly, wheelchair accessible"
++OWNED, OTHER = "Rent the tents", "Hire the stage crew"
++
++# Every visible pill (and the owning team's select), as the browser drew it: `where` names the
++# place that holds it, and `kind` what went wrong, or "fits", "ellipsis" or "whole" (more than one
++# line, every word showing). Only a wide list (720 px and up) scrolls sideways by design.
++READ = """() => {
++  const out = [], wideList = innerWidth >= 720;
++  const ruler = document.createElement("canvas").getContext("2d");
++  const PLACES = [".lane__value", ".picker__item", ".fields", ".editors", ".team-card",
++                  ".task-row__team", ".fcell"];
++  for (const el of document.querySelectorAll(".pill, select.pill-select")) {
++    const r = el.getBoundingClientRect();
++    const cs = getComputedStyle(el);
++    if (!r.width || !r.height || cs.visibility === "hidden") continue;
++    const select = el.tagName === "SELECT";
++    const where = PLACES.find(p => el.closest(p)) || "";
++    const text = (select ? el.selectedOptions[0]?.text ?? "" : el.textContent)
++      .trim().replace(/\\s+/g, " ");
++    let over, lines = 1;
++    if (select) {
++      ruler.font = cs.font;
++      over = ruler.measureText(text).width > el.clientWidth - 40;
++    } else {
++      over = el.scrollWidth > el.clientWidth + 1;
++      const tops = new Set(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
++      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
++        const range = document.createRange();  // a text line's rects share a top
++        range.selectNodeContents(node);
++        for (const q of range.getClientRects()) if (q.width) tops.add(Math.round(q.top));
++      }
++      lines = Math.max(tops.size, 1);
++    }
++    const block = ["block", "inline-block", "flow-root"].includes(cs.display)
++      && cs.overflowX !== "visible";
++    let kind = !over ? (lines > 1 ? "whole" : "fits")
++      : (select || block) && cs.textOverflow === "ellipsis" ? "ellipsis" : "cut mid-letter";
++    if (!select && el.scrollHeight > el.clientHeight + 1) kind = "lines cut off";
++    const button = el.querySelector("button");
++    if (button) {
++      const b = button.getBoundingClientRect(), name = el.firstElementChild;
++      kind = !b.width || b.right > r.right + 1 ? "its button hidden"
++        : name.scrollWidth > name.clientWidth + 1
++          ? (getComputedStyle(name).textOverflow === "ellipsis" ? "ellipsis" : "cut mid-letter")
++          : "fits";
++    }
++    if (kind === "ellipsis" && !select && where === ".fields") kind = "an ellipsis in the pane";
++    const list = wideList ? el.closest(".list") : null;
++    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
++      if (list && a.contains(list)) break;
++      if (getComputedStyle(a).overflowX === "visible") continue;
++      const box = a.getBoundingClientRect();
++      if (r.right > box.right + 1 || r.left < box.left - 1) kind = "past " + (a.id || a.className);
++      break;
++    }
++    if (!list && r.right > innerWidth + 1) kind = "past the window";
++    if (kind === "ellipsis" && !el.closest("[title]")?.title.includes(text))
++      kind = "an ellipsis with no title";
++    out.push({text, kind, where, lines, cls: String(el.className)});
++  }
++  const view = wideList ? "#view:not(:has(.list))" : "#view";
++  for (const [name, el] of [["the page", document.scrollingElement],
++                            ["the pane", document.getElementById("pane")],
++                            ["the view", document.querySelector(view)]])
++    if (el && el.getClientRects().length && el.scrollWidth > el.clientWidth + 1)
++      out.push({text: name, kind: "scrolls sideways", where: "", lines: 0, cls: ""});
++  return out;
++}"""
++GOOD = {"fits", "ellipsis", "whole"}
++
++
++def ok(what: str, detail: str) -> None:
++    print(f"  ok  {what}: {detail}")
++
++
++def seed(data: Path) -> SimpleNamespace:
++    """Step 10's people, the long team and Ops, three columns with long values, the County Fair
++    (the long team's task and Ops's; the long team an editor) and the Harvest Fair (the same,
++    grouped by owning team in Ada's view)."""
++    world = step10.seed(data)
++    with Database(data / "cairn.db") as db, db.write() as conn:
++        ada = world.ada
++        assert len(LONG_TEAM) == teams.NAME_MAX and len(LONG_STATUS) == fields.NAME_MAX
++        long_team = teams.create(conn, name=LONG_TEAM, colour="sky")
++        ops = teams.create(conn, name="Ops", colour="mint")
++        crew = fields.create(conn, name="Crew", type="team", created_by=ada)
++        status = fields.create(conn, name="Status", type="single_select", created_by=ada)
++        tags = fields.create(conn, name="Tags", type="multi_select", created_by=ada)
++        waiting = fields.add_option(conn, status, LONG_STATUS, "butter")
++        booked = fields.add_option(conn, status, "Booked", "mint")
++        friendly = fields.add_option(conn, tags, LONG_TAG, "lilac")
++        food = fields.add_option(conn, tags, "Food", "peach")
++        music = fields.add_option(conn, tags, "Music", "sky")
++        made: dict[str, int] = {}
++        for name, colour in (("County Fair", "sky"), ("Harvest Fair", "butter")):
++            project = projects.create(
++                conn, name=name, owner_id=ada, visibility="public", colour=colour
++            )
++            made[name] = project
++            for field in (crew, status, tags):
++                fields.add_column(conn, project, field)
++            for title, team, option, tag in (
++                (OWNED, long_team, waiting, friendly),
++                (OTHER, ops, booked, food),
++            ):
++                task = tasks.create(conn, title=title, created_by=ada, project_id=project)
++                tasks.update(conn, task, {"team_id": team, "assignee_id": ada})
++                fields.set_value(conn, task, fields.get(conn, crew), str(team))
++                fields.set_value(conn, task, fields.get(conn, status), str(option))
++                for each in (tag, food, music) if team == long_team else (tag,):  # and a "+1"
++                    fields.toggle_option(conn, task, fields.get(conn, tags), str(each))
++                made.setdefault(title, task)
++        projects.add_editor(conn, made["County Fair"], added_by=ada, team_id=long_team)
++        views.set_own(conn, made["Harvest Fair"], ada, "group", "team")
++    return SimpleNamespace(**vars(world), made=made, long_team=long_team)
++
++
++def read(page: Page, where: str) -> list[dict]:
++    """Every pill on the page, each one sound; raises naming the first that isn't."""
++    settle(page)
++    found = page.evaluate(READ)
++    bad = [f"{p['kind']}: {p['cls']} {p['text'][:40]!r}" for p in found if p["kind"] not in GOOD]
++    assert not bad, f"{where}: {bad}"
++    return found
++
++
++def pills(browser: Browser, base: str, world: SimpleNamespace, shots: Path | None = None):
++    """Each check prints as it passes; any failure raises."""
++    fair, harvest, owned = world.made["County Fair"], world.made["Harvest Fair"], world.made[OWNED]
++    for width, make in (
++        (DESK["width"], lambda: browser.new_context(base_url=base, viewport=DESK)),
++        (PHONE["width"], lambda: phone(browser, base, viewport=PHONE)),
++    ):
++        at = f"{width} px"
++        ada, bo = make().new_page(), make().new_page()
++        step10.sign_in(ada, "ada")
++        step10.sign_in(bo, "bo")
++
++        for where, url in (("the list", f"/p/{fair}"), ("My Tasks", "/")):
++            ada.goto(url)
++            found = read(ada, f"{where} at {at}")
++            rows = [p for p in found if "task-row__team" in p["cls"] and p["text"] == LONG_TEAM]
++            assert rows and all(p["kind"] == "ellipsis" for p in rows), (where, rows)
++            ok(f"{where} at {at}", f"the row's owning team ends in an ellipsis; {len(found)} pills")
++        shoot(ada, shots, f"pills-row-{width}")
++
++        ada.goto(f"/p/{harvest}")
++        heads = [p for p in read(ada, f"the lanes at {at}") if p["where"] == ".lane__value"]
++        lane = [p["kind"] for p in heads if p["text"] == LONG_TEAM]
++        assert lane == ["fits" if width == DESK["width"] else "ellipsis"], (
++            heads
++        )  # 240 px on a phone
++        ok(f"the lanes at {at}", f"the long team's lane head {lane[0]}")
++
++        for page, who in ((ada, "the pane"), (bo, "the pane, view only")):
++            page.goto(f"/t/{owned}")
++            found = [p for p in read(page, f"{who} at {at}") if p["where"] == ".fields"]
++            whole = {p["text"] for p in found if p["kind"] == "whole"}
++            assert {LONG_TEAM, LONG_STATUS} <= whole, (who, found)
++            ok(f"{who} at {at}", "the long team and status wrap whole inside it")
++        select = [p for p in found if p["cls"].startswith("pill-select")]
++        assert not select, select  # Bo can't change the owning team: a plain pill, above
++        select = [p for p in read(ada, "the pane") if p["cls"].startswith("pill-select")]
++        assert select and select[0]["kind"] == "ellipsis", select
++        ok(f"the pane's owning team at {at}", "an editor's select ends in an ellipsis")
++        shoot(ada, shots, f"pills-pane-{width}")
++
++        crew = ada.locator("#pane [aria-label^='Crew: ']")
++        crew.tap() if width == PHONE["width"] else crew.click()  # a sheet on a phone
++        ada.wait_for_selector(".picker__item .pill")
++        choices = [p for p in read(ada, f"the picker at {at}") if p["where"] == ".picker__item"]
++        assert any(p["text"] == LONG_TEAM and p["kind"] == "ellipsis" for p in choices), choices
++        ok(f"the picker at {at}", "the long team's choice ends in an ellipsis, its name its title")
++
++        ada.goto("/admin/teams")
++        card = [p for p in read(ada, f"Admin → Teams at {at}") if p["text"] == LONG_TEAM]
++        assert card and card[0]["kind"] == ("fits" if width == DESK["width"] else "ellipsis"), card
++        ok(f"Admin → Teams at {at}", f"the long team's card {card[0]['kind']}; no sideways")
++        ada.locator(".team-card").last.scroll_into_view_if_needed()
++        shoot(ada, shots, f"pills-teams-{width}")
++
++        ada.goto(f"/p/{fair}")
++        ada.locator("[aria-label='Project settings']").first.click()
++        ada.wait_for_selector("#dialog[open] .editors__team")
++        found = read(ada, f"the project's settings at {at}")
++        editor = [p for p in found if "editors__team" in p["cls"]]
++        assert editor and editor[0]["kind"] == "ellipsis", editor
++        ok(f"the project's settings at {at}", "the team's name ends in …, its button in view")
++        shoot(ada, shots, f"pills-editors-{width}")
++        if width == PHONE["width"]:
++            ada.locator(".editors__team button").tap()
++            settle(ada)
++            assert ada.locator("#dialog .editors__team").count() == 0
++            ok("the remove button", "a tap removes the long team as an editor")
++        for page in (ada, bo):
++            page.context.close()
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
++    parser.add_argument("--port", type=int, default=PORT)
++    parser.add_argument("--shots", type=Path, default=None, help="save screenshots here")
++    args = parser.parse_args()
++    if args.shots:
++        args.shots.mkdir(parents=True, exist_ok=True)
++    with tempfile.TemporaryDirectory(prefix="cairn-pills-") as scratch:
++        data = Path(scratch) / "data"
++        world = seed(data)
++        with step10.serve(data, args.port) as base, sync_playwright() as playwright:
++            browser = playwright.chromium.launch()
++            step10.watch(browser)
++            try:
++                print(f"step 23 at {DESK['width']} and {PHONE['width']} px against {base}")
++                pills(browser, base, world, args.shots)
++            finally:
++                browser.close()
++    if logged := step10.taken():
++        print(f"step 23 FAILED: the console logged {logged}")
++        return 1
++    print("step 23 passed")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tests/browser/smoke.py b/tests/browser/smoke.py
+index 282ae89..5ae20a6 100644
+--- a/tests/browser/smoke.py
++++ b/tests/browser/smoke.py
+@@ -1,8 +1,8 @@
+ """The acceptance smoke: §5 steps 1 to 13, then sorting a list as step 14, grouping one as
+ step 15, opening subtasks in one as step 16, the search palette as step 17, scrolling a list
+ wider than its view as step 18, a change morphed into the page as step 19, what a task
+-waits on as step 20, milestones as step 21 and a list's column widths as step 22, in order, in a
+-real headless browser.
++waits on as step 20, milestones as step 21, a list's column widths as step 22 and long names in
++pills as step 23, in order, in a real headless browser.
+ 
+     uv run python -m tests.browser.smoke                  # PASS or FAIL per step
+     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
+@@ -20,12 +20,13 @@ FastMCP's own client to the server's `/mcp` over HTTP, with a key minted in the
+ step 17 `tests/browser/palette.py`, the search palette at wide and phone widths, step 18
+ `tests/browser/columns.py`, a list wider than its view, step 19 `tests/browser/redraw.py`, a
+ change's answer morphed into the page, step 20 `tests/browser/dependencies.py`, what a
+-task waits on, step 21 `tests/browser/milestones.py`, milestones, and step 22
+-`tests/browser/widths.py`, dragging a list's columns to the widths you want, each on its own
++task waits on, step 21 `tests/browser/milestones.py`, milestones, step 22
++`tests/browser/widths.py`, dragging a list's columns to the widths you want, and step 23
++`tests/browser/pills.py`, long names in pills, each on its own
+ seeded data. Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one,
+ 8793 for the phone, 8794 for sorting, 8795 for grouping, 8796 for subtasks, 8797 for the
+ palette, 8798 for step 18, 8799 for step 19, 8800 for step 20, 8801 for step 21, 8802 for step
+-22.
++22, 8805 for step 23.
+ Links are only ever read, never followed: nothing leaves 127.0.0.1.
+ 
+ The database is only ever read here: for ids, and to confirm what the screens can't show (a
+@@ -70,6 +71,7 @@ from tests.browser import (
+     grouping,
+     milestones,
+     palette,
++    pills,
+     redraw,
+     sorting,
+     step10,
+@@ -85,6 +87,7 @@ REDRAW_PORT = 8799
+ DEPENDENCIES_PORT = 8800
+ MILESTONES_PORT = 8801
+ WIDTHS_PORT = 8802
++PILLS_PORT = 8805
+ DESK = {"width": 1440, "height": 960}
+ 
+ ADMIN = {"email": "mara@example.org", "username": "mara", "name": "Mara Quill"}
+@@ -983,6 +986,27 @@ class Smoke:
+         ]
+         return f"{len(checks)} column-width checks at 1280, 1024 and 375 px: {', '.join(checks)}"
+ 
++    # Step 23: long names in pills -------------------------------------------------------------
++
++    def step23(self) -> str:
++        data = self.scratch / "pills"
++        world = pills.seed(data)
++        said = io.StringIO()
++        try:
++            with step10.serve(data, PILLS_PORT) as base, redirect_stdout(said):
++                pills.pills(self.browser, base, world, self.shots)
++        except Exception as error:
++            done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
++            raise StepFailed(
++                f"after {len(done)} checks ({done[-1] if done else 'none'}): {error}"
++            ) from error
++        checks = [
++            line.strip().removeprefix("ok").split(":")[0].strip()
++            for line in said.getvalue().splitlines()
++            if line.strip().startswith("ok")
++        ]
++        return f"{len(checks)} pill checks at 1440 and 375 px: {', '.join(checks)}"
++
+     # Step 11 -------------------------------------------------------------------------------
+ 
+     def step11(self) -> str:
+@@ -1713,6 +1737,7 @@ def main() -> int:
+                 (20, smoke.step20),
+                 (21, smoke.step21),
+                 (22, smoke.step22),
++                (23, smoke.step23),
+             ]
+             try:
+                 init_and_invite()
+diff --git a/tests/test_team_field.py b/tests/test_team_field.py
+index db0af6b..00d7d68 100644
+--- a/tests/test_team_field.py
++++ b/tests/test_team_field.py
+@@ -711,7 +711,7 @@ def picker_items(html: str) -> list[tuple[str, str, str, bool]]:
+     items = []
+     for button in re.findall(r'<button class="picker__item[^"]*".*?</button>', html, re.S):
+         value = re.search(r'value="([^"]*)"', button)[1]
+-        pill = re.search(r'<span class="(pill [^"]+)">([^<]+)</span>', button)
++        pill = re.search(r'<span class="(pill [^"]+)"[^>]*>([^<]+)</span>', button)
+         on = 'aria-checked="true"' in button and "is-on" in button
+         name = pill[2] if pill else re.sub(r"<[^>]+>", "", button).strip()
+         items.append((value, pill[1] if pill else "", name, on))

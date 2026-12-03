@@ -23,7 +23,7 @@
     {% for editor in editors %}
     {% if editor.team_id %}
     <span class="pill editors__team {{ editor.colour | colour }}" title="Team: {{ editor.name }}">
-      {{ editor.name }}
+      <span class="editors__name">{{ editor.name }}</span>
       <button class="person-chip__btn" type="button" aria-label="Remove {{ editor.name }} as editors" title="Remove"
               hx-post="/p/{{ project.id }}/editors/{{ editor.id }}/remove" hx-target="#editors-{{ project.id }}" hx-swap="outerHTML">
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
