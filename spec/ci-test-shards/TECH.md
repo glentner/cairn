@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: test/ci-test-shards
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: The --shard option, the split and its record
-  status: pending
+  status: done
   satisfies:
   - R2
   - R4
@@ -83,19 +83,20 @@ code+state commit.
 **Goal:** `uv run pytest --shard I/4` runs shard I of four, every collected test in exactly one of
 them; `uv run pytest` alone runs what it ran before.
 
-- [ ] Red first: `tests/test_shards.py` (P1's tests) fails on the base with
+- [x] Red first: `tests/test_shards.py` (P1's tests) fails on the base with
   `ImportError: cannot import name 'shards' from 'tests'`, and `uv run pytest --shard 1/4` exits 4
   with `unrecognized arguments`; evidence in `.local/ci-test-shards/`.
-- [ ] `tests/shards.py`: the module docstring (the rule, the record command), `option`,
-  `weights`, `split`, `select`; the plugin's `pytest_runtest_logreport` (skipping
+- [x] `tests/shards.py`: the module docstring (the rule, the record command), `option`,
+  `weights`, `split`, `select`; the plugin's `pytest_collection_finish` (the node ids a run
+  collects, which the gate's `shards` mode reads), `pytest_runtest_logreport` (skipping
   `pytest.SubtestReport`) and `pytest_sessionfinish` (the record, on a green run); `run_pytest`
   and `record`; a `__main__` that runs `record` (P2 adds the check).
-- [ ] `tests/shard-times.json`, written by `uv run python -m tests.shards record` on the branch
+- [x] `tests/shard-times.json`, written by `uv run python -m tests.shards record` on the branch
   after `origin/main` is merged (no junit: subtests would count twice).
-- [ ] `tests/conftest.py`: `pytest_addoption` (`--shard`, `type=shards.option`) and
+- [x] `tests/conftest.py`: `pytest_addoption` (`--shard`, `type=shards.option`) and
   `pytest_collection_modifyitems` (keep the shard's items, report the rest deselected); one line
   in the module docstring pointing at `tests/shards.py`.
-- [ ] `tests/test_shards.py`: every file in exactly one shard for several N; the shards of a
+- [x] `tests/test_shards.py`: every file in exactly one shard for several N; the shards of a
   made-up collection partition it, a file the record doesn't name included; the mean rule; the
   greedy order; `option` refuses `0/4`, `5/4`, `4`, `1/0`, `a/b`, `1/4/2`, ` 1/4`, `01/4`; pytest
   exits 4 on `--shard 5/4` naming `argument --shard`.
@@ -108,8 +109,7 @@ them; `uv run pytest` alone runs what it ran before.
 **Goal:** CI runs *Lint* (with the partition check) and *Tests (1/4)* to *Tests (4/4)*; the
 check fails on any split that drops, doubles or skips a test; `AGENTS.md` says so.
 
-- [ ] `tests/shards.py`: `WORKFLOW`, `JOB`, `matrix`, the plugin's `pytest_collection_finish`,
-  `collect`, `check`; `__main__` runs the check with no arguments; the docstring names both
+- [ ] `tests/shards.py`: `WORKFLOW`, `JOB`, `matrix`, `collect`, `check`; `__main__` runs the check with no arguments; the docstring names both
   commands and `JOB`.
 - [ ] `tests/test_shards.py`: the matrix reader accepts `1/4`–`4/4`, `1/1` and `1/2, 2/2`; refuses
   a short, reordered, wrong-N or mixed-N matrix; refuses a tests job with `-k`, `|| true`, a plain
