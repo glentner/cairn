@@ -1,4 +1,4 @@
-"""Smoke step 25: a project's graph, in a real headless browser, at desktop and phone widths.
+"""Smoke step 26: a project's graph, in a real headless browser, at desktop and phone widths.
 
     uv run python -m tests.browser.graph                 # the step; prints each check
     uv run python -m tests.browser.graph --shots DIR     # and the PR's screenshots into DIR
@@ -6,14 +6,14 @@
 It seeds a fresh data directory like step 10 (`step10.seed`: Ada, an admin, and Bo, who only
 sees Ada's projects), adds an Autumn Concert to plan (three sections; tasks due around today,
 some undated, one overdue; a milestone waiting on three tasks; a dependency running backwards
-in time), serves Cairn on 127.0.0.1 (port 8805 unless --port), and drives Chromium at 1440 by
+in time), serves Cairn on 127.0.0.1 (port 8805 unless --port), and drives the engine's browser at 1440 by
 960 and at 375 by 812 with touch. Each person signs in once (sign-in is rate limited); later
 pages reuse the session.
 
 With --shots it photographs the graph at 1440 and 1024, light and dark (`graph-1440-light`,
 …), and the phone's note at 375 (`graph-phone-light`, `graph-phone-dark`), for the PR.
 
-The pieces (`seed`, `graph`) are importable, for the full smoke to run as its step 25.
+The pieces (`seed`, `graph`) are importable, for the full smoke to run as its step 26.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from cairn.db import Database, dependencies, fields, projects, sections, tasks, users
 from cairn.db.activity import Actor
-from tests.browser import step10
+from tests.browser import engine, step10
 from tests.browser.board import fresh, opened, session, show_as
 from tests.browser.redraw import Held
 from tests.browser.sorting import desk, phone, settle
@@ -245,7 +245,7 @@ def shoot(browser: Browser, base: str, state: dict, errors: list, url: str, shot
             shot.context.close()
 
 
-# Step 25 ---------------------------------------------------------------------------------
+# Step 26 ---------------------------------------------------------------------------------
 
 
 def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | None = None):
@@ -526,17 +526,18 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
             step10.watch(browser)
             try:
-                print(f"step 25 at {DESK['width']} and 375 px against {base}")
-                graph(browser, base, world, args.shots)
+                print(f"step 26 at {DESK['width']} and 375 px against {base}")
+                with engine.no_workers():
+                    graph(browser, base, world, args.shots)
             finally:
                 browser.close()
     if logged := step10.taken():
-        print(f"step 25 FAILED: the console logged {logged}")
+        print(f"step 26 FAILED: the console logged {logged}")
         return 1
-    print("step 25 passed")
+    print("step 26 passed")
     return 0
 
 

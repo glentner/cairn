@@ -36,6 +36,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 from cairn.auth import passwords
 from cairn.db import Database, fields, projects, sections, tasks, teams, users
 from cairn.db.migrate import migrate
+from tests.browser import engine
 
 PASSWORD = "a long enough passphrase"
 IPHONE = (
@@ -219,7 +220,10 @@ def watch(browser: Browser) -> None:
     def new_context(*args, **kwargs) -> BrowserContext:
         context = make(*args, **kwargs)
         context.add_init_script(VIEW_KEPT)
-        context.on("console", lambda m: m.type == "error" and heard(m.text, m.page))
+        context.on(
+            "console",
+            lambda m: m.type == "error" and heard(m.text, m.page, m.location.get("url", "")),
+        )
         context.on("weberror", lambda e: heard(f"uncaught: {e.error}", e.page))
         return context
 
@@ -227,9 +231,15 @@ def watch(browser: Browser) -> None:
     browser.watched = True
 
 
-def heard(text: str, page: Page | None) -> None:
-    if not any(pattern.search(text) for pattern in REFUSALS):
-        SEEN.append(f"{text} (at {page.url if page else '?'})")
+def heard(text: str, page: Page | None, source: str = "") -> None:
+    """A console error, matched against the refusals as `<text> @ <the URL it names>`, unless
+    the engine logs it on its own (`engine.logged`)."""
+    if engine.logged(text):
+        return
+    said = f"{text} @ {source}" if source else text
+    if not any(pattern.search(said) for pattern in REFUSALS):
+        at = page.url if page else "?"
+        SEEN.append(f"{text} (at {at}{f', for {source}' if source and source != at else ''})")
 
 
 @contextmanager
@@ -247,6 +257,19 @@ def expect_refusal(*codes: int, offline: bool = False) -> Iterator[None]:
     finally:
         for pattern in named:
             REFUSALS.remove(pattern)
+
+
+@contextmanager
+def expect_logged(pattern: str | None) -> Iterator[None]:
+    """Around an action that logs one known console error: `pattern`, matched against
+    `<text> @ <the URL it names>`, isn't a failure (none, when `pattern` is None)."""
+    named = [re.compile(pattern)] if pattern else []
+    REFUSALS.extend(named)
+    try:
+        yield
+    finally:
+        for each in named:
+            REFUSALS.remove(each)
 
 
 def taken() -> list[str]:
@@ -374,11 +397,29 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         assert status == 200 and kind == "image/png", (src, status, kind)
     ok(f"manifest parses; its {len(manifest['icons'])} icons load")
 
+    # The home-screen icon Safari takes is the page's apple-touch-icon: a 180 px PNG.
+    icon = page.evaluate(
+        """async () => {
+          const link = document.querySelector('link[rel=apple-touch-icon]');
+          const got = await fetch(link.href);
+          const drawn = await createImageBitmap(await got.blob());
+          return [got.status, got.headers.get('content-type'), drawn.width, drawn.height];
+        }"""
+    )
+    assert icon == [200, "image/png", 180, 180], icon
+    ok("the home-screen icon (apple-touch-icon) loads, a 180 by 180 PNG")
+
     # The service worker registers and takes control.
-    state = page.evaluate("navigator.serviceWorker.ready.then((r) => r.active && r.active.state)")
-    assert state in ("activating", "activated"), state
+    state = page.evaluate(
+        """Promise.race([
+          navigator.serviceWorker.ready.then((r) => r.active && r.active.state),
+          new Promise((done) => setTimeout(() => done("not active in 20 s"), 20000)),
+        ])"""
+    )
+    assert state in ("activating", "activated"), f"the service worker never became active: {state}"
     page.reload()
-    assert page.evaluate("Boolean(navigator.serviceWorker.controller)"), "no controller"
+    controlled = page.evaluate("Boolean(navigator.serviceWorker.controller)")
+    assert controlled, "the service worker doesn't control the page after a reload"
     cached = page.evaluate(
         "caches.keys().then(async (keys) => (await Promise.all(keys.map(async (k) =>"
         " (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname)))).flat())"
@@ -568,8 +609,15 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
 
     # Offline: the worker serves the offline page for a navigation it can't make.
     context.set_offline(True)
-    page.goto(f"/p/{world.workshop}")
-    expect(page.locator("body")).to_contain_text("You're offline")
+    # The offline page links the manifest, which the worker doesn't keep (it keeps the shell).
+    # Chromium says nothing when that load fails; WebKit logs it, and only that is let pass.
+    manifest = re.escape(f"{base}/manifest.webmanifest")
+    unfetched = rf"^Failed to load resource: WebKit encountered an internal error @ {manifest}$"
+    with expect_logged(unfetched if engine.webkit() else None):
+        page.goto(f"/p/{world.workshop}")
+        expect(page.locator("body")).to_contain_text("You're offline")
+        stage = page.eval_on_selector(".center-stage", "(e) => getComputedStyle(e).display")
+        assert stage == "grid", f"the offline page has no stylesheet: .center-stage is {stage}"
     no_sideways(page, "offline")
     page.wait_for_timeout(600)  # the mark's cascade, for the picture
     shoot(page, shots, "phone-offline-light")
@@ -680,7 +728,7 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
             watch(browser)
             try:
                 print(f"step 10 at {PHONE['width']}x{PHONE['height']} against {base}")

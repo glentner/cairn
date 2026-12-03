@@ -1,15 +1,20 @@
 """The acceptance smoke: §5 steps 1 to 13, then sorting a list as step 14, grouping one as
 step 15, opening subtasks in one as step 16, the search palette as step 17, scrolling a list
 wider than its view as step 18, a change morphed into the page as step 19, what a task
-waits on as step 20, milestones as step 21, a list's column widths as step 22 and long names in
-pills as step 23, in order, in a real headless browser.
+waits on as step 20, milestones as step 21, a list's column widths as step 22, long names in
+pills as step 23, a project's board as step 24, a row dragged by touch as step 25 and a
+project's graph as step 26, in order, in a real headless browser: Chromium, or WebKit
+(Safari's engine).
 
     uv run python -m tests.browser.smoke                  # PASS or FAIL per step
     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
+    uv run python -m tests.browser.smoke --engine webkit  # in WebKit (or CAIRN_SMOKE_ENGINE=webkit)
+    uv run python -m tests.browser.smoke --keep-going     # a failure skips only what needs it
+    uv run python -m tests.browser.smoke --steps 18-26    # only these steps (CI's halves)
 
 It starts from nothing: a fresh data directory, `cairn init`, and the first admin through a
 door made by the real `cairn invite --admin`. From there everything a person does happens in
-Chromium (clicks and typing), the API parts through HTTP with a key minted in the browser,
+the browser (clicks and typing), the API parts through HTTP with a key minted in the browser,
 and `cairn restore` through the real command into a second fresh data directory, which it then
 serves. Step 10 is `tests/browser/step10.py`'s phone flow, on its own seeded data. Step 12
 uploads sample files made here from invented content (`tests/samples.py`). Step 13 connects
@@ -23,11 +28,12 @@ change's answer morphed into the page, step 20 `tests/browser/dependencies.py`, 
 task waits on, step 21 `tests/browser/milestones.py`, milestones, step 22
 `tests/browser/widths.py`, dragging a list's columns to the widths you want, step 23
 `tests/browser/pills.py`, long names in pills, step 24 `tests/browser/board.py`, a project's
-board, and step 25 `tests/browser/graph.py`, a project's graph, each on its own seeded data.
+board, step 25 `tests/browser/touch.py`, a row dragged with a finger and a list swiped on a
+phone, and step 26 `tests/browser/graph.py`, a project's graph, each on its own seeded data.
 Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one, 8793 for
 the phone, 8794 for sorting, 8795 for grouping, 8796 for subtasks, 8797 for the palette, 8798
 for step 18, 8799 for step 19, 8800 for step 20, 8801 for step 21, 8802 for step 22, 8806 for
-step 23, 8804 for step 24, 8805 for step 25.
+step 23, 8804 for step 24, 8803 for step 25 and 8805 for step 26.
 Links are only ever read, never followed: nothing leaves 127.0.0.1.
 
 The database is only ever read here: for ids, and to confirm what the screens can't show (a
@@ -35,9 +41,18 @@ door's tries left, that removing someone from a team changed no task, a backup's
 `quick_check`, the blobs a backup names).
 
 Each step prints one PASS or FAIL line with its reason; the first failure skips the rest
-(they build on each other) and the exit status is non-zero. A step fails too on any console
-error or uncaught error in any of its pages, but the refusals it causes on purpose
-(`step10.watch`, `step10.expect_refusal`), and on a `#main` left without its `#view`.
+(they build on each other) and the exit status is non-zero. With `--keep-going`, as CI's WebKit
+jobs run it, a failure skips only the steps that build on it (1 to 9 and 11 to 13 build on each
+other; 10 and 14 to 25 stand on their own data), so one run shows every step that fails.
+`--steps FIRST-LAST` runs only those steps, taking all of 1 to 9 and 11 to 13 or none of them;
+CI runs WebKit's smoke in two such halves. A step fails too on any console error or uncaught
+error in any of its pages, but the refusals it causes on purpose (`step10.watch`,
+`step10.expect_refusal`) and the lines an engine logs on its own (`engine.DIFFER`), and on a
+`#main` left without its `#view`.
+
+`tests/browser/engine.py` chooses the engine, for every step. The run's first line names it and
+its version; a check that only one engine can make says on its step's PASS line that the other
+skipped it, and why, and a check WebKit fails for a reason a seed records says `known`.
 """
 
 from __future__ import annotations
@@ -70,6 +85,7 @@ from tests.browser import (
     board,
     columns,
     dependencies,
+    engine,
     graph,
     grouping,
     milestones,
@@ -79,6 +95,7 @@ from tests.browser import (
     sorting,
     step10,
     subtasks,
+    touch,
     widths,
 )
 
@@ -93,6 +110,9 @@ WIDTHS_PORT = 8802
 BOARD_PORT = 8804
 GRAPH_PORT = 8805
 PILLS_PORT = 8806
+TOUCH_PORT = 8803
+# The steps that build on each other's data, in order; the rest stand on their own.
+CHAIN = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13})
 DESK = {"width": 1440, "height": 960}
 
 ADMIN = {"email": "mara@example.org", "username": "mara", "name": "Mara Quill"}
@@ -196,6 +216,8 @@ def sign_in(page: Page, login: str, password: str) -> None:
 
 def walk_door(page: Page, path: str, email: str, code: str) -> None:
     page.goto(path)
+    # Its autofocus, before typing: a field focused later takes what is typed into the next.
+    expect(page.locator("#email")).to_be_focused()
     page.fill("#email", email)
     page.fill("#code", code)
     page.click("button[type=submit]")
@@ -332,6 +354,7 @@ class Smoke:
         path, code = admin_door
         walk_door(page, path, ADMIN["email"], code)
         page.wait_for_url("**/door/password")
+        expect(page.locator("#display_name")).to_be_focused()  # its autofocus, as at the door
         page.fill("#display_name", ADMIN["name"])
         page.fill("#username", ADMIN["username"])
         page.fill("#password", ADMIN_PW)
@@ -374,6 +397,7 @@ class Smoke:
         walk_door(bo, path, SECOND["email"], code)
         bo.wait_for_url("**/door/password")
         expect(bo.locator("h1")).to_have_text("Make yourself at home")
+        expect(bo.locator("#display_name")).to_be_focused()
         bo.fill("#display_name", SECOND["name"])
         bo.fill("#username", SECOND["username"])
         bo.fill("#password", SECOND_PW)
@@ -686,6 +710,7 @@ class Smoke:
         fresh.wait_for_url("**/door/password")
         expect(fresh.locator("h1")).to_have_text("Choose a new password")
         expect(fresh.locator("form")).to_contain_text("revokes your API keys")
+        expect(fresh.locator("#password")).to_be_focused()
         fresh.fill("#password", NEW_PW)
         fresh.fill("#again", NEW_PW)
         fresh.click("button[type=submit]")
@@ -798,7 +823,7 @@ class Smoke:
         size = f"{step10.PHONE['width']}x{step10.PHONE['height']}"
         return (
             f"{len(checks)} phone checks at {size}: sign in, drawer, switch projects, sheet "
-            "and back, complete, quick-add, manifest, icons, worker, offline"
+            "and back, complete, quick-add, manifest, icons, home-screen icon, worker, offline"
         )
 
     # Step 14 -------------------------------------------------------------------------------
@@ -871,7 +896,11 @@ class Smoke:
         world = palette.seed(data)
         said = io.StringIO()
         try:
-            with step10.serve(data, PALETTE_PORT) as base, redirect_stdout(said):
+            with (
+                step10.serve(data, PALETTE_PORT) as base,
+                redirect_stdout(said),
+                engine.no_workers(),
+            ):
                 palette.palette(self.browser, base, world, self.shots)
         except Exception as error:
             done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
@@ -914,7 +943,11 @@ class Smoke:
         world = redraw.seed(data)
         said = io.StringIO()
         try:
-            with step10.serve(data, REDRAW_PORT) as base, redirect_stdout(said):
+            with (
+                step10.serve(data, REDRAW_PORT) as base,
+                redirect_stdout(said),
+                engine.no_workers(),
+            ):
                 redraw.redraw(self.browser, base, world)
         except Exception as error:
             done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
@@ -977,7 +1010,11 @@ class Smoke:
         world = widths.seed(data)
         said = io.StringIO()
         try:
-            with step10.serve(data, WIDTHS_PORT) as base, redirect_stdout(said):
+            with (
+                step10.serve(data, WIDTHS_PORT) as base,
+                redirect_stdout(said),
+                engine.no_workers(),
+            ):
                 widths.widths(self.browser, base, world, self.shots)
         except Exception as error:
             done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
@@ -1019,7 +1056,11 @@ class Smoke:
         world = board.seed(data)
         said = io.StringIO()
         try:
-            with step10.serve(data, BOARD_PORT) as base, redirect_stdout(said):
+            with (
+                step10.serve(data, BOARD_PORT) as base,
+                redirect_stdout(said),
+                engine.no_workers(),
+            ):
                 board.board(self.browser, base, world, self.shots)
         except Exception as error:
             done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
@@ -1033,14 +1074,40 @@ class Smoke:
         ]
         return f"{len(checks)} board checks at 1440 and 375 px: {', '.join(checks)}"
 
-    # Step 25: a project's graph ---------------------------------------------------------------
+    # Step 25 -------------------------------------------------------------------------------
 
     def step25(self) -> str:
+        data = self.scratch / "touch"
+        world = touch.seed(data)
+        said = io.StringIO()
+        try:
+            with step10.serve(data, TOUCH_PORT) as base, redirect_stdout(said):
+                touch.touch(self.browser, base, world, self.shots)
+        except Exception as error:
+            done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
+            raise StepFailed(
+                f"after {len(done)} checks ({done[-1] if done else 'none'}): {error}"
+            ) from error
+        checks = [
+            line.strip().removeprefix("ok").split(":")[0].strip()
+            for line in said.getvalue().splitlines()
+            if line.strip().startswith("ok")
+        ]
+        size = f"{step10.PHONE['width']}x{step10.PHONE['height']}"
+        return f"{len(checks)} touch checks at {size}: {', '.join(checks)}"
+
+    # Step 26: a project's graph ---------------------------------------------------------------
+
+    def step26(self) -> str:
         data = self.scratch / "graph"
         world = graph.seed(data)
         said = io.StringIO()
         try:
-            with step10.serve(data, GRAPH_PORT) as base, redirect_stdout(said):
+            with (
+                step10.serve(data, GRAPH_PORT) as base,
+                redirect_stdout(said),
+                engine.no_workers(),
+            ):
                 graph.graph(self.browser, base, world, self.shots)
         except Exception as error:
             done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
@@ -1729,11 +1796,44 @@ class Smoke:
         )
 
 
+def step_range(text: str) -> range:
+    """`FIRST-LAST`, both counted: a run of steps that takes the chain whole or leaves it."""
+    first, _, last = text.partition("-")
+    if not (first.isdigit() and last.isdigit() and 1 <= int(first) <= int(last)):
+        raise argparse.ArgumentTypeError(f"{text!r} isn't FIRST-LAST")
+    chosen = range(int(first), int(last) + 1)
+    if CHAIN & set(chosen) not in (set(), set(CHAIN)):
+        raise argparse.ArgumentTypeError(
+            f"{text!r} splits steps 1-9 and 11-13, which build on each other"
+        )
+    return chosen
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--shots", type=Path, default=None, help="save screenshots here")
     parser.add_argument("--headed", action="store_true", help="show the browser")
+    parser.add_argument(
+        "--engine",
+        choices=engine.ENGINES,
+        default=None,
+        help="the browser engine (default: $CAIRN_SMOKE_ENGINE, else chromium)",
+    )
+    parser.add_argument(
+        "--steps",
+        type=step_range,
+        default=None,
+        metavar="FIRST-LAST",
+        help="run only these steps: all of 1-9 and 11-13, or none of them",
+    )
+    parser.add_argument(
+        "--keep-going",
+        action="store_true",
+        help="after a failure, run every step that doesn't build on it",
+    )
     args = parser.parse_args()
+    if args.engine:
+        engine.use(args.engine)
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)
     os.environ.update(
@@ -1744,12 +1844,14 @@ def main() -> int:
         }
     )
     failed = False
+    broke: set[int] = set()  # the steps a failure leaves without what they build on
     with tempfile.TemporaryDirectory(prefix="cairn-smoke-") as scratch_dir:
         scratch = Path(scratch_dir)
         data = scratch / "data"
         data.mkdir()
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
+            print(f"engine: {engine.name()} {browser.version}", flush=True)
             step10.watch(browser)
             smoke = Smoke(browser, scratch, args.shots)
             admin_door: tuple[str, str] | None = None
@@ -1787,21 +1889,29 @@ def main() -> int:
                 (23, smoke.step23),
                 (24, smoke.step24),
                 (25, smoke.step25),
+                (26, smoke.step26),
             ]
+            if args.steps is not None:
+                if args.steps[-1] > len(steps):
+                    parser.error(f"--steps: the smoke has {len(steps)} steps")
+                steps = [(number, run) for number, run in steps if number in args.steps]
             try:
                 init_and_invite()
                 with step10.serve(data, MAIN):
                     for number, run in steps:
-                        if failed:
+                        if failed and not (args.keep_going and number not in broke):
                             print(f"SKIP {number:>2}  (an earlier step failed)")
                             continue
                         began = time.monotonic()
+                        engine.notes()
                         try:
                             reason = run()
                             if logged := step10.taken():
                                 raise StepFailed(f"the console logged {logged}")
                         except Exception as error:
                             failed = True
+                            if number in CHAIN:
+                                broke.update(CHAIN)
                             message = " ".join(str(error).split())[:400]
                             print(
                                 f"FAIL {number:>2}  {type(error).__name__}: {message}{where(error)}"
@@ -1811,13 +1921,17 @@ def main() -> int:
                                     smoke.shoot(page, f"{number:02d}-FAILED-{name}")
                         else:
                             took = time.monotonic() - began
-                            print(f"PASS {number:>2}  {reason} ({took:.1f}s)")
+                            noted = "".join(f"; {line}" for line in engine.notes())
+                            print(f"PASS {number:>2}  {reason}{noted} ({took:.1f}s)")
                         sys.stdout.flush()
             except StepFailed as error:
                 failed = True
                 print(f"FAIL  1  {error}")
             finally:
                 browser.close()
+    if not failed and (differed := engine.unexpected({number for number, _ in steps})):
+        failed = True
+        print(f"FAIL     {engine.name()} made checks differently than listed: {differed}")
     print("smoke: FAILED" if failed else f"smoke: all {len(steps)} steps passed")
     return 1 if failed else 0
 

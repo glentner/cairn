@@ -224,14 +224,15 @@ as `data-theme` on `<html>` (`user.theme`).
 uv sync
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve
-uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone, in Chromium
-uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list, in Chromium
-uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list, in Chromium
-uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
-uv run python -m tests.browser.palette [--shots DIR]  # step 17, the search palette, in Chromium
-uv run python -m tests.browser.columns [--shots DIR]  # step 18, a list wider than its view, in Chromium
-uv run python -m tests.browser.redraw                 # step 19, a change morphed into the page, in Chromium
+uv run python -m tests.browser.step10 [--shots DIR]   # §5 step 10 on a phone
+uv run python -m tests.browser.sorting [--shots DIR]  # step 14, sorting a list
+uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list
+uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list
+uv run python -m tests.browser.palette [--shots DIR]  # step 17, the search palette
+uv run python -m tests.browser.columns [--shots DIR]  # step 18, a list wider than its view
+uv run python -m tests.browser.redraw                 # step 19, a change morphed into the page
 uv run python -m tests.browser.smoke [--shots DIR]    # every step, PASS or FAIL per step
+uv run python -m tests.browser.smoke --engine webkit  # every step in WebKit, Safari's engine
 uv run python -m tests.bench.search                   # search's timings on a full-size database
 uv run python -m tests.bench.redraw [--browser PORT] # a tick's cost at 300 rows, raw and gzipped
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
@@ -239,10 +240,17 @@ bin/throwaway.sh <cmd…>                               # <cmd…> against a dis
 uv run bin/site-icons.py                              # redraw icons/<colour>/ from icons/
 ```
 
-The browser smokes under `tests/browser/` drive a real headless Chromium through Playwright
-(a dev dependency; `uv run playwright install --only-shell chromium` once). pytest doesn't collect
-them. The search bench (`tests/bench/search.py`) builds a database of the size search is held
-to (25,000 tasks, 100,000 comments) in a temporary directory, times searches through the app
+The browser smokes under `tests/browser/` drive a real headless browser through Playwright
+(a dev dependency): Chromium by default (`uv run playwright install --only-shell chromium` once),
+or WebKit, Safari's engine (`--engine webkit`, or `CAIRN_SMOKE_ENGINE=webkit` for a step run
+alone; `uv run playwright install webkit` once). `tests/browser/engine.py` is the one place that
+chooses: every step launches through it, and it lists the checks WebKit makes differently. CI runs
+the smoke in both (WebKit's in two halves of steps, `--steps 1-17` and `--steps 18-26`), and
+pytest doesn't collect them. What only a person with a phone can check is
+in [`iphone.md`](iphone.md).
+
+The search bench (`tests/bench/search.py`) builds a database of the size search is held to
+(25,000 tasks, 100,000 comments) in a temporary directory, times searches through the app
 for three kinds of searcher, and fails at 200 ms; it also prints what the index costs a task
 save. The redraw bench (`tests/bench/redraw.py`) ticks a task on a list of 300 rows with a pane
 open, through the app in process, and prints the answer's server time and bytes, raw and
