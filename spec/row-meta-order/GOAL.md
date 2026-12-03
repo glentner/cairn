@@ -73,9 +73,9 @@ a person change it, starting from this default.
   line's first item SHALL start where a dated row's date starts, and every gap between two items
   on the line SHALL be the line's usual gap (Q2).
 - **R5** — The row goldens (`tests/golden/rows/`, § Invariants 9) SHALL change only by the due
-  date's place among a row's fields, the column names' order, and an undated row's due date cell
-  holding nothing (Q2's sub-note); what each item shows, and how it edits, opens and taps, SHALL
-  not change.
+  date's place among a row's fields, the column names' order, and the spaces round the due
+  date's text (an undated row's cell then holds nothing; Q2's sub-notes); what each item shows,
+  and how it edits, opens and taps, SHALL not change.
 
 ## Non-goals (no-gos)
 
@@ -112,6 +112,9 @@ a person change it, starting from this default.
     space. On the phone's line it is still an item, with a gap beside it, and while it holds the
     space no selector can tell it from a date. So R4 needs that cell to hold nothing, and the
     goldens change there too; R5 names it. The readings agree.
+  - Sub-note (planner, 2026-12-03): the cell is trimmed for every row, so a dated row's text loses
+    the spaces round it in the goldens as well (`Saturday`, not ` Saturday `); R5 says so. Nothing
+    drawn changes. The readings agree.
   - (a) **Recommended.** First when present, as the seed suggests: an undated row's line starts
     with its next item (R4). The date's own width varies ("Today", "Sunday 14:00", "Mar 3, 2027"),
     so a fixed slot would not line up what follows either, and it spends phone width on
