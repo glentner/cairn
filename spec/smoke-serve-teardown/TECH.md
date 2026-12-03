@@ -3,7 +3,7 @@ slug: smoke-serve-teardown
 title: A browser smoke step fails only on its own checks
 kind: test
 appetite: small
-status: in_review
+status: done
 branch: test/smoke-serve-teardown
 base: main
 current_phase: done
