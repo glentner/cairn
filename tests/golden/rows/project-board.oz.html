@@ -117,20 +117,20 @@
 <h2 class="board__name" id="board-s-none-name">No section</h2>
 <span class="board__count">1</span>
 </header>
-<div class="board__cards" id="board-s-none-cards" data-section="">
-<div class="card" id="task-3" data-task-id="3" hx-get="/t/3" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/3" hx-trigger="click[!target.closest('input, button, a, .grip')]">
-<div class="card__head">
+<div class="board__cards" id="board-s-none-cards" data-drop-path="/move" data-drop-values='{"project": "9", "section": ""}'>
+<div class="task-card" id="task-3" data-task-id="3" hx-get="/t/3" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/3" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
 <span class="tick tick--still" role="img" aria-label="Not completed">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
 </span>
-<a class="card__title" href="/t/3" hx-get="/t/3">Order badges</a>
+<a class="task-card__title" href="/t/3" hx-get="/t/3">Order badges</a>
 </div>
-<div class="card__marks">
-<span class="avatar c-lilac" title="Asa Example">AE</span>
-<span class="task-row__due"> Tomorrow <span class="faint">09:30</span>
+<div class="task-card__marks">
+<span class="task-row__due">Tomorrow <span class="faint">09:30</span>
 </span>
+<span class="avatar c-lilac" title="Asa Example">AE</span>
 </div>
 </div>
 </div>
@@ -140,18 +140,18 @@
 <h2 class="board__name" id="board-s-1-name">Program</h2>
 <span class="board__count">3</span>
 </header>
-<div class="board__cards" id="board-s-1-cards" data-section="1">
-<div class="card" id="task-1" data-task-id="1" hx-get="/t/1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1" hx-trigger="click[!target.closest('input, button, a, .grip')]">
-<div class="card__head">
+<div class="board__cards" id="board-s-1-cards" data-drop-path="/move" data-drop-values='{"project": "9", "section": "1"}'>
+<div class="task-card" id="task-1" data-task-id="1" hx-get="/t/1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
 <span class="tick tick--still" role="img" aria-label="Not completed">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
 </span>
-<a class="card__title" href="/t/1" hx-get="/t/1">Draft the call</a>
+<a class="task-card__title" href="/t/1" hx-get="/t/1">Draft the call</a>
 </div>
-<div class="card__marks">
-<span class="task-row__due is-overdue"> Yesterday </span>
+<div class="task-card__marks">
+<span class="task-row__due is-overdue">Yesterday</span>
 <span class="task-row__blocked" role="img" aria-label="Blocked by 1 open task" title="Blocked by 1 open task">
 <svg viewBox="0 0 12 12" aria-hidden="true">
 <path d="M3 1.5h6M3 10.5h6M3.5 1.5c0 2.5 2.5 3 2.5 4.5S3.5 8 3.5 10.5M8.5 1.5c0 2.5-2.5 3-2.5 4.5s2.5 2 2.5 4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -162,42 +162,42 @@
 <path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
 </svg>0/1 </span>
 </div>
-<div class="card__field">
-<span class="card__label">Venue</span>
+<div class="task-card__field">
+<span class="task-card__label">Venue</span>
 <span class="fval fval--text fval--still" id="fv-row-1-1">
 <span class="fval__text" title="Hall A">Hall A</span>
 </span>
 </div>
 </div>
-<div class="card" id="task-2" data-task-id="2" hx-get="/t/2" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/2" hx-trigger="click[!target.closest('input, button, a, .grip')]">
-<div class="card__head">
+<div class="task-card" id="task-2" data-task-id="2" hx-get="/t/2" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/2" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
 <span class="tick tick--still" role="img" aria-label="Not completed">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
 </span>
-<a class="card__title" href="/t/2" hx-get="/t/2">Book the hall</a>
+<a class="task-card__title" href="/t/2" hx-get="/t/2">Book the hall</a>
 </div>
-<div class="card__marks">
-<span class="task-row__due"> Today </span>
+<div class="task-card__marks">
+<span class="task-row__due">Today</span>
 </div>
-<div class="card__field">
-<span class="card__label">Stage</span>
+<div class="task-card__field">
+<span class="task-card__label">Stage</span>
 <span class="fval fval--single_select fval--still" id="fv-row-2-2">
 <span class="pill c-sky" title="Draft">Draft</span>
 </span>
 </div>
 </div>
-<div class="card" id="task-15" data-task-id="15" hx-get="/t/15" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/15" hx-trigger="click[!target.closest('input, button, a, .grip')]">
-<div class="card__head">
+<div class="task-card" id="task-15" data-task-id="15" hx-get="/t/15" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/15" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
 <span class="tick tick--still" role="img" aria-label="Not completed">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
 </span>
-<a class="card__title" href="/t/15" hx-get="/t/15">Hang lights</a>
+<a class="task-card__title" href="/t/15" hx-get="/t/15">Hang lights</a>
 </div>
-<div class="card__marks">
+<div class="task-card__marks">
 </div>
 </div>
 </div>
@@ -207,53 +207,53 @@
 <h2 class="board__name" id="board-s-2-name">Later</h2>
 <span class="board__count">3</span>
 </header>
-<div class="board__cards" id="board-s-2-cards" data-section="2">
-<div class="card" id="task-4" data-task-id="4" hx-get="/t/4" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/4" hx-trigger="click[!target.closest('input, button, a, .grip')]">
-<div class="card__head">
+<div class="board__cards" id="board-s-2-cards" data-drop-path="/move" data-drop-values='{"project": "9", "section": "2"}'>
+<div class="task-card" id="task-4" data-task-id="4" hx-get="/t/4" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/4" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
 <span class="tick tick--still" role="img" aria-label="Not completed">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
 </span>
-<a class="card__title" href="/t/4" hx-get="/t/4">Plan the program</a>
+<a class="task-card__title" href="/t/4" hx-get="/t/4">Plan the program</a>
 </div>
-<div class="card__marks">
+<div class="task-card__marks">
+<span class="task-row__due">Saturday</span>
 <span class="avatar c-lilac" title="Asa Example">AE</span>
-<span class="task-row__due"> Saturday </span>
 <span class="task-row__subs" title="Subtasks done">
 <svg viewBox="0 0 12 12" aria-hidden="true">
 <path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
 </svg>0/1 </span>
 </div>
 </div>
-<div class="card" id="task-6" data-task-id="6" hx-get="/t/6" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/6" hx-trigger="click[!target.closest('input, button, a, .grip')]">
-<div class="card__head">
+<div class="task-card" id="task-6" data-task-id="6" hx-get="/t/6" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/6" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
 <span class="tick tick--still" role="img" aria-label="Not completed">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
 </span>
-<a class="card__title" href="/t/6" hx-get="/t/6">Print signs</a>
+<a class="task-card__title" href="/t/6" hx-get="/t/6">Print signs</a>
 </div>
-<div class="card__marks">
+<div class="task-card__marks">
+<span class="task-row__due">Jan 5, 2027</span>
 <span class="avatar c-lilac" title="Asa Example">AE</span>
-<span class="task-row__due"> Jan 5, 2027 </span>
 <span class="task-row__subs" title="Subtasks done">
 <svg viewBox="0 0 12 12" aria-hidden="true">
 <path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
 </svg>0/1 </span>
 </div>
 </div>
-<div class="card" id="task-9" data-task-id="9" hx-get="/t/9" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9" hx-trigger="click[!target.closest('input, button, a, .grip')]">
-<div class="card__head">
+<div class="task-card" id="task-9" data-task-id="9" hx-get="/t/9" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
 <span class="tick tick--still" role="img" aria-label="Not completed">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
 </span>
-<a class="card__title" href="/t/9" hx-get="/t/9">Run the desk</a>
+<a class="task-card__title" href="/t/9" hx-get="/t/9">Run the desk</a>
 </div>
-<div class="card__marks">
+<div class="task-card__marks">
 <span class="task-row__subs" title="Subtasks done">
 <svg viewBox="0 0 12 12" aria-hidden="true">
 <path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
