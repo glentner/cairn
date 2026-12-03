@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:test-app-logging-capsys
 kind: test
 appetite: small
 lane: public
