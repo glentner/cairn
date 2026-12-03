@@ -65,17 +65,15 @@ list" is one whose columns need more than its view, as the Long Table at 1440 an
 - **R1** — WHILE a wide list at desktop or tablet width is scrolled sideways to any position, its
   project header SHALL stay in view at the left, as the task column does: the header wholly
   inside the view and no wider than it, its name (where the header draws it) and each of its
-  controls visible. [NEEDS CLARIFICATION: Q1, whether it first moves as far as the task column
-  does or never moves.]
+  controls visible. It moves as far as the task column and the section heads do, then pins
+  with them (Q1).
 - **R2** — WHILE the header is pinned, each of its controls SHALL work as it does at the list's
   left end: a click at a control's centre lands on that control, and the sort and group menu
   opens beside its control.
 - **R3** — WHILE a wide list of an archived project is scrolled sideways, its archived notice and
-  its Unarchive button SHALL stay in view at the left, as the header does. [NEEDS CLARIFICATION:
-  Q2, scope.]
+  its Unarchive button SHALL stay in view at the left, as the header does.
 - **R4** — WHEN a project with no tasks has a wide list, its empty state (the mark, the title and
   the line under it) SHALL lie wholly inside the view at either end of the sideways scroll.
-  [NEEDS CLARIFICATION: Q2, scope.]
 - **R5** — On a list that is not wide, and on a wide list at its left end, the header and the
   notice SHALL be drawn and move as they do on `main`: the header's box within 1 px of `main`'s
   at the same width, and, as the view scrolls down, the header scrolling up out of view with the
@@ -84,49 +82,34 @@ list" is one whose columns need more than its view, as the Long Table at 1440 an
   behave as they do on `main` (`list-wide-columns` R5 holds: nothing scrolls sideways).
 - **R7** — The browser smoke's wide-list step SHALL show R1, R2, R3 and R4 at 1440 by 960 and at
   1024 by 800 with a mouse, and at 1024 by 800 with touch, scrolled to both ends, with the console
-  free of errors. [NEEDS CLARIFICATION: Q4, which step file.]
+  free of errors. The checks live in step 18, `tests/browser/columns.py` (Q4).
 
 ## Non-goals (no-gos)
 
 - Pinning the header at the top as the view scrolls down: it scrolls up with the page as today.
 - Moving the header out of the view's scroller, or any change to how the view or the list scroll.
 - Changing the header's contents, its controls or how it wraps.
-- What an open task pane covers of the header (on `main` its right-hand controls lie under the
-  pane at any scroll). [NEEDS CLARIFICATION: Q3.]
+- What an open task pane covers of the header and the notice. On `main` the header's right-hand
+  controls lie under an open pane at any scroll, and they still do: the pinned header and notice
+  stay full width and don't stop short of the pane as the section heads do. Stopping short would
+  rewrap a long name's header each time the pane opens or closes and jump the list under it (Q3).
 - My Tasks and any other view: they don't scroll sideways.
 - Phone width (R6).
 
 ## Clarifications
 
-- **Q1:** How far does the header move before it pins? [NEEDS CLARIFICATION: Q1]
-  - (a) **Recommended.** As far as the task column and the section heads do (about the view's
-    left padding), then it pins with them, so the header's left keeps its line with the list's
-    pinned lines at every scroll; the same construction the list's full-width lines use
-    (`list-wide-columns` R6: "stay in view at the left, as the task column does").
-  - (b) Not at all: it stays exactly where it is at the left end, so the pinned list lines end
-    up about 30 px left of it once scrolled.
-- **Q2:** Which lines are in scope? [NEEDS CLARIFICATION: Q2]
-  - (a) The header only (R1, R2); the archived notice and the empty state are filed as seeds.
-  - (b) **Recommended.** The whole class, R1 to R4: the header, the archived notice and the empty
-    state are the lines of a project's view that are not columns and are not yet pinned, and the
-    probe found all three broken by the same cause. Fixing one leaves the next finding of the
-    class for another cycle; each is a line of the same rule.
-- **Q3:** With a task's pane open (1100 px and up), should the pinned header stop short of the
-  pane, as the section heads and add rows do (`--pane-room`)? [NEEDS CLARIFICATION: Q3]
-  - (a) **Recommended.** No, a non-goal: the header stays full width and its right-hand controls
-    lie under the pane as they do on `main` at any scroll. Stopping short would rewrap a long
-    name's header each time the pane opens or closes and jump the list under it; worth its own
-    seed if wanted.
-  - (b) Yes: the header (and the notice) stop short of an open pane, so attachments, "Show
-    completed" and settings stay in reach beside it; an R-ID for it joins R1.
-- **Q4:** Where do the browser checks live? `tests/browser/` is the Safari smoke cycle's.
-  [NEEDS CLARIFICATION: Q4]
-  - (a) **Recommended.** In step 18, `tests/browser/columns.py`, the wide-list step the seed
-    names: its project already scrolls, so the checks are a few measurements and an archived,
-    empty sibling project in its seed; no new step, port or `smoke.py` change. The Safari cycle
-    may touch the same file; the merge is ours to take after it.
-  - (b) A new step 23 (`tests/browser/header.py`, its own port) registered in `smoke.py`: no
-    overlap with `columns.py`, but a `smoke.py` edit and a step's start-up cost.
+- **Q1:** How far does the header move before it pins? — **A:** As far as the task column and the
+  section heads do, then it pins with them: the same construction, one rule (foreman's ruling,
+  2026-12-03).
+- **Q2:** Which lines are in scope? — **A:** The whole class, R1 to R4: the header, the archived
+  notice and the empty state, by one rule. If the empty state needs a different mechanism from
+  the pinned lines, the plan says so and keeps it to the smallest one (foreman's ruling,
+  2026-12-03).
+- **Q3:** With a task's pane open, does the pinned header stop short of the pane? — **A:** No; a
+  non-goal, with the reason under Non-goals (foreman's ruling, 2026-12-03).
+- **Q4:** Where do the browser checks live? — **A:** In step 18, `tests/browser/columns.py`. The
+  Safari smoke cycle is only measuring now; if it lands first, this cycle merges it (foreman's
+  ruling, 2026-12-03).
 
 ## Related materials
 
