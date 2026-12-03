@@ -1390,6 +1390,7 @@ input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
 .list__handle { display: none; }
 @media (min-width: 720px) {
   .list__head > .list__col { position: relative; }
+  .list__head > .list__task { z-index: 4; }  /* over the handles and chevrons passing under it */
   .list__handle {
     display: block;
     position: absolute; top: 0; bottom: 0; right: calc(-6px - var(--s2) / 2); z-index: 2;

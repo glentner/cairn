@@ -1138,6 +1138,22 @@ document.addEventListener("dblclick", (event) => {
   saveColumn(col, "");
 });
 
+// Focus in a project's list scrolled sideways lands clear of the pinned task column: a control
+// focused on a line (the head or a row) outside its task column is scrolled right of that
+// line's pinned cell, by the shortfall. It measures the pin as drawn, since its width is layout
+// (with the pane open it is wider than the list's floor), and doesn't lean on `scroll-margin`,
+// which Chromium ignores for an element already inside the scrollport, as one under the pin is.
+document.addEventListener("focusin", (event) => {
+  const target = event.target;
+  if (!listWide.matches || target.closest?.(".list__task")) return;
+  const line = target.closest?.("#view .list:not(.list--mine) :is(.list__head, .task-row)");
+  const pin = line?.querySelector(":scope > .list__task");
+  if (!pin) return;
+  const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
+  const short = pin.getBoundingClientRect().right + gap - target.getBoundingClientRect().left;
+  if (short > 0) document.getElementById("view").scrollLeft -= short;
+});
+
 htmx.onLoad(describeColumns);
 document.addEventListener("htmx:afterSettle", describeColumns);
 window.addEventListener("resize", describeColumns);

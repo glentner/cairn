@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/list-column-widths
 base: main
-current_phase: P3
+current_phase: P4
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -44,7 +44,7 @@ phases:
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_column_widths.py tests/test_row_html.py && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
 - id: P3
   name: Focus kept clear of the pinned task column
-  status: in_progress
+  status: done
   satisfies:
   - R9
   depends_on:
@@ -55,7 +55,7 @@ phases:
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
 - id: P4
   name: Smoke step 22, the docs, and the ledger
-  status: pending
+  status: in_progress
   satisfies:
   - R11
   depends_on:
@@ -304,20 +304,31 @@ and up; the width is saved once and never snaps back under a redraw.
 right of the pinned column: at its default width and at a set one, with the pane open, in a
 subtask row, and in the head.
 
-- [ ] `cairn.js`: one `focusin` listener on `#view`, at 720 px and up (PLAN § 2.5, F2): for a
+- [x] `cairn.js`: one `focusin` listener on `#view`, at 720 px and up (PLAN § 2.5, F2): for a
       focused element in a `.list__head` or `.task-row` and outside its `.list__task`, compare
       its left with the same line's pinned `.list__task` right edge plus the gap, and scroll
       the view left by the shortfall. A comment says why it measures (the pin is layout: with
       the pane open it is wider than the list's floor) and why not `scroll-margin` (Chromium
       ignores it inside the scrollport). `docs/architecture.md` names it.
-- [ ] `tests/browser/widths.py`, the R9 checks: scroll to the right end, Shift+Tab back onto the
+- [x] `tests/browser/widths.py`, the R9 checks: scroll to the right end, Shift+Tab back onto the
       target; its left ≥ its line's pinned cell's right and `elementFromPoint` at its centre
       lands in it. Targets: the first field cell (default task width and a set one, the
       chevrons' column showing); the same with the pane open; a depth-2 subtask row's first
       field cell; the Assignee handle and the first field's handle in the head. Each prints its
       precondition (its left minus the pin's right before the Shift+Tab, negative).
-- [ ] `issues/list-wide-columns-focus-under-pin.md`: unchanged (`adopted:list-column-widths`);
+- [x] `issues/list-wide-columns-focus-under-pin.md`: unchanged (`adopted:list-column-widths`);
       its fix lands here, by a listener rather than its Notes' `scroll-padding` (PLAN § 2.5).
+- **Amendments (build):**
+  - The head's pinned cell is raised over the head's handles and chevrons (`z-index: 4`): a
+    column's handle scrolled under the pin painted over it and took the task handle's drag
+    (found by these checks, scrolled; `cairn.css`, one line).
+  - The checks place each target under the pin inside the scrollport (the issue's case: the
+    browser counts it in view and doesn't scroll), after focusing the control beyond it; a
+    target scrolled out past the view's left edge is scrolled in by the browser itself, so it
+    proves nothing at the default width. With the pane open they wait out the pane's way in
+    and the swap's view transition, which hit-tests every point to `<html>`.
+  - The step's `press` scrolls a handle just inside the view's right end, never to the middle
+    under the pin. `docs/architecture.md` names the listener beside the pinned column.
 - **Fail-once:** deleting the listener turns the R9 checks red (they are red on `main`).
 - **Verify:** the frontmatter's `verify:` (the step file, whose R9 checks are this phase's own;
   the suite; the smoke).

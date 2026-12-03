@@ -107,6 +107,40 @@ _LINE = """(line) => {
 _VIEW = """() => { const v = document.querySelector('.view'), s = getComputedStyle(v);
   return Math.round(v.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)); }"""
 
+# Focus clear of the pin: a target's left, its line's pinned cell's right, and whether what lies
+# at its centre is it.
+_CLEAR = """(t) => {
+  const pin = t.closest('.list__head, .task-row').querySelector(':scope > .list__task');
+  const r = t.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return {left: Math.round(r.left), pin: Math.round(pin.getBoundingClientRect().right),
+          on: t.contains(hit), focused: document.activeElement === t};
+}"""
+
+# The control after a target in its line's tab order, focused without scrolling.
+_NEXT = """(t) => {
+  const all = [...t.closest('.list__head, .task-row').querySelectorAll(
+    'input, button, select, textarea, a[href], [tabindex="0"]')]
+    .filter((e) => e.tabIndex >= 0 && e.getClientRects().length);
+  const next = all[all.indexOf(t) + 1];
+  next?.focus({preventScroll: true});
+  return !!next;
+}"""
+
+# Scroll the list so a target ends just inside its line's pinned cell: under the pin, yet inside
+# the view's scrollport, where the browser counts it as in view and doesn't scroll for it.
+_UNDER = """(t) => {
+  const v = document.querySelector('.view');
+  const pin = t.closest('.list__head, .task-row').querySelector(':scope > .list__task');
+  for (let i = 0; i < 3; i++) {  // the pin travels a little before it sticks
+    v.scrollLeft += t.getBoundingClientRect().right - pin.getBoundingClientRect().right + 4;
+  }
+  return new Promise((done) => requestAnimationFrame(() => done()));
+}"""
+
+# A row's first field cell, an editor's input.
+_CELL = ".task-row__meta > .fcell .fval__input"
+
 # Installed once per page: at every swap, each named column's width as drawn, so a check reads
 # what the list showed at the morph itself, before any later pointer move.
 _AT_MORPH = (
@@ -128,8 +162,13 @@ def handle(page: Page, col: str):
 
 
 def press(page: Page, col: str, x: float = 0) -> tuple[float, float]:
-    """Put the pointer down on a column's handle, scrolled into the view; where it is."""
-    handle(page, col).scroll_into_view_if_needed()
+    """Put the pointer down on a column's handle, scrolled just into the view at its right end
+    if it is past it (never to the middle, under the pinned task column); where it is."""
+    handle(page, col).evaluate(
+        "(h) => { const v = document.querySelector('.view'); v.scrollLeft = 0;"
+        " v.scrollLeft = Math.max(0, h.getBoundingClientRect().right"
+        " - v.getBoundingClientRect().right + 24); }"
+    )
     box = handle(page, col).bounding_box()
     at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.move(*at)
@@ -154,6 +193,22 @@ def set_to(page: Page, col: str, px: int) -> int:
     """Drag a column to `px` wide (within its bounds); what it measures."""
     drag(page, col, px - drawn(page)[col])
     return drawn(page)[col]
+
+
+def clear_of_pin(page: Page, selector: str) -> int:
+    """Focus the control after the target, scroll the list until the target lies under the
+    pinned task column, and Shift+Tab back onto it: it lands wholly right of its line's
+    pinned cell and takes a click at its centre. Answers how far under the pin it lay before
+    (negative)."""
+    target = page.locator(selector).first
+    assert target.evaluate(_NEXT), selector
+    target.evaluate(_UNDER)
+    before = target.evaluate(_CLEAR)
+    assert before["left"] < before["pin"], (selector, before)
+    page.keyboard.press("Shift+Tab")
+    after = target.evaluate(_CLEAR)
+    assert after["focused"] and after["left"] >= after["pin"] and after["on"], (before, after)
+    return before["left"] - before["pin"]
 
 
 # Step 22 ---------------------------------------------------------------------------------
@@ -199,6 +254,12 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     assert wide > room + 300, (wide, room)
     ok("handles", f"{len(start)} handles; {wide} px of columns in a {room} px view; {start}")
 
+    # Focus clear of the pinned task column, at its default width (the chevrons' column showing):
+    # Shift+Tab back onto a row's first field cell from under the pin lands right of it.
+    under = clear_of_pin(ada, f"#task-{m[OTHERS[0]]} {_CELL}")
+    ok("focus-default", f"a row's first field cell, {under} px under the pin, lands clear of it")
+    ada.evaluate("() => { document.querySelector('.view').scrollLeft = 0; }")
+
     # A field's handle and the task column's: each column follows the pointer and keeps the
     # width where the drop is, in its head and its rows; one save a drag.
     n = len(posts)
@@ -229,7 +290,7 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         assert (bounds[(col, "low")], bounds[(col, "high")]) == (low, shown), (bounds, view)
         assert re.search(rf"(^|&)width={high}(&|$)", sent(n)[-1]), sent(n)
     ok("bounds", f"{bounds}, in a {view} px view; the highs saved as {MAX} and {TASK_MAX}")
-    set_to(ada, first, STARTING)
+    assert set_to(ada, first, STARTING) == STARTING
 
     # At a narrow desktop width, the task column Ada set to its bound keeps its handle in the
     # window.
@@ -304,6 +365,35 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     assert drawn(again) == mine, (drawn(again), mine)
     again.context.close()
     ok("kept", f"after a reload and in a second browser: {mine['title']} px task column")
+
+    # The same at a set width: a row's first field cell, a depth-2 subtask's, the Assignee
+    # handle and the first field's in the head; then a row's again with the pane open.
+    unders = []
+    for name, selector in (
+        ("row", f"#task-{m[OTHERS[0]]} {_CELL}"),
+        ("subtask", f"#task-{m[GRANDCHILD]} {_CELL}"),
+        ("Assignee handle", '.list__head .list__handle[data-col="assignee"]'),
+        ("field handle", f'.list__head .list__handle[data-col="{first}"]'),
+    ):
+        unders.append(f"{name} {clear_of_pin(ada, selector)}")
+    ada.locator(f"#task-{m[OTHERS[1]]} .task-row__open").click()
+    ada.locator(f"#pane [data-task-id='{m[OTHERS[1]]}']").first.wait_for()
+    settle(ada)
+    ada.evaluate(  # the pane's way in and the swap's view transition, which hit-tests to <html>
+        "() => Promise.all(document.getAnimations().filter((a) =>"
+        " a.effect?.pseudoElement?.startsWith('::view-transition')"
+        " || document.getElementById('pane').contains(a.effect?.target))"
+        ".map((a) => a.finished.catch(() => null)))"
+    )
+    unders.append(f"row, the pane open {clear_of_pin(ada, f'#task-{m[OTHERS[0]]} {_CELL}')}")
+    ada.goto(url)
+    settle(ada)
+    ok(
+        "focus",
+        f"task column {mine['title']} px; each lands clear from under the pin: "
+        + "; ".join(unders)
+        + " px",
+    )
 
     # The arrow keys, on a focused handle: 16 px a press, 64 with Shift, one save a press.
     n = len(posts)
