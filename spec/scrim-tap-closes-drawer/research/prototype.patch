@@ -1,0 +1,29 @@
+diff --git a/src/cairn/web/static/css/cairn.css b/src/cairn/web/static/css/cairn.css
+index 04a5bc4..f8eaa25 100644
+--- a/src/cairn/web/static/css/cairn.css
++++ b/src/cairn/web/static/css/cairn.css
+@@ -2113,9 +2113,11 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
+   .sidebar__close { display: inline-grid; }
+   .sidebar__brand { min-height: 44px; padding-bottom: var(--s1); }
+   .nav-item { min-height: 44px; }
++  /* A button, so a tap clicks it in WebKit too; it keeps none of a button's own look. */
+   .scrim {
+     display: block;
+     position: fixed; inset: 0; z-index: 45;
++    margin: 0; padding: 0; border: 0; appearance: none; -webkit-tap-highlight-color: transparent;
+     background: rgba(0, 0, 0, 0.24);
+     opacity: 0; pointer-events: none;
+     transition: opacity var(--mid) var(--ease);
+diff --git a/src/cairn/web/templates/layouts/app.html b/src/cairn/web/templates/layouts/app.html
+index 444bb77..a1cd28f 100644
+--- a/src/cairn/web/templates/layouts/app.html
++++ b/src/cairn/web/templates/layouts/app.html
+@@ -24,7 +24,7 @@
+     </button>
+   </header>
+   {% include "components/sidebar.html" %}
+-  <div class="scrim" data-close-drawer aria-hidden="true"></div>
++  <button class="scrim" type="button" tabindex="-1" aria-hidden="true" data-close-drawer></button>
+   <main class="main" id="main">
+     <section class="view" id="view">
+       {% block main %}{% endblock %}

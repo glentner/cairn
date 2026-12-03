@@ -359,7 +359,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
   change came from, which page asked, who owns the task or "Show completed".
 - **Built for every width from the start** (B18): one set of templates; touch targets at least 44
   px, form inputs at 16 px or more, nothing reachable only by hover or a key, safe-area insets at
-  every edge.
+  every edge. An element a document-level click listener reaches through a `data-*` hook is a
+  `<button>` or an `<a href>`, or a tap never clicks it in WebKit (`tests/test_click_targets.py`).
 - **The service worker precaches only `assets.shell(…)`, by `assets.VERSION`,** and never a page, a
   fragment or an API answer. `/a/` (attachments) is left to the network.
 - **The search palette reads the search only through `/palette`** (`routes/palette.py`), which
