@@ -3,7 +3,7 @@ slug: list-column-widths
 title: Drag a list column to the width you want, as a project default or for yourself
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/list-column-widths
 base: main
 current_phase: done
