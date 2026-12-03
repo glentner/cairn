@@ -28,7 +28,7 @@ phases:
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_column_widths.py tests/test_editing.py tests/test_list_widths.py tests/test_list_sort.py tests/test_group_view.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P2
   name: A handle on each column name, held through a redraw
-  status: pending
+  status: in_progress
   satisfies:
   - R1
   - R4
@@ -40,6 +40,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_column_widths.py tests/test_row_html.py && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
 - id: P3
   name: Focus kept clear of the pinned task column
