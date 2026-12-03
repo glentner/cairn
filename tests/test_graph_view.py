@@ -396,6 +396,36 @@ def test_a_node_is_named_and_opens_its_task(db, people, board, linked, browser):
     assert got.status_code == 200 and "Loose end" in got.text
 
 
+def test_a_task_whose_blockers_are_all_done_shows_no_blocked_mark(db, people, board, browser):
+    """An open task, not a milestone, waiting only on done tasks: no blocked mark after its
+    title and no "blocked by" in its name; one open blocker more, and both show."""
+    ada, _, _, _ = people
+    i = board.ids
+    with db.write() as conn:
+        done = [
+            tasks.create(conn, title=f"Finished {n}", created_by=ada.id, project_id=board.project)
+            for n in (1, 2)
+        ]
+        for blocker in done:
+            tasks.set_done(conn, blocker, True)
+            dependencies.add(conn, Actor(ada.id), i["Find chairs"], blocker)
+
+    def drawn(page: str) -> str:
+        found = re.search(rf'<g [^>]*id="task-{i["Find chairs"]}".*?</g>', page, flags=re.S)
+        assert found
+        return found[0]
+
+    page = on_graph(browser, board.project, "cy")
+    named = read_graph(page).nodes[i["Find chairs"]].name
+    assert "blocked by" not in named and named.endswith(", open"), named
+    assert "graph__blocked" not in drawn(page) and "graph__count" not in drawn(page)
+    with db.write() as conn:
+        dependencies.add(conn, Actor(ada.id), i["Find chairs"], i["Loose end"])
+    page = page_of(browser, board.project)
+    assert read_graph(page).nodes[i["Find chairs"]].name.endswith(", blocked by 1 open task")
+    assert "graph__blocked" in drawn(page)
+
+
 def test_a_task_homed_here_and_elsewhere_draws_once_in_this_projects_lane(
     db, people, board, linked, browser
 ):

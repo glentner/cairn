@@ -2192,7 +2192,9 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 #graph-head-late path { fill: var(--danger); }
 .graph__hit { fill: transparent; }
 .graph__ring { fill: none; stroke: none; }
-.graph__node a { cursor: pointer; outline: none; }
+/* A node's link is never dragged as a link: Safari starts one a few px into a press and then
+   sends no click, and a press short of a day's width is a click (cairn.js). */
+.graph__node a { cursor: pointer; outline: none; -webkit-user-drag: none; }
 .graph__node a:hover .graph__ring { fill: var(--hover); }
 .graph__node a:focus-visible .graph__ring { stroke: var(--focus); stroke-width: 3; }
 .graph__node.is-open .graph__ring { fill: var(--selected); }

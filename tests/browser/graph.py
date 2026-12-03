@@ -6,9 +6,9 @@
 It seeds a fresh data directory like step 10 (`step10.seed`: Ada, an admin, and Bo, who only
 sees Ada's projects), adds an Autumn Concert to plan (three sections; tasks due around today,
 some undated, one overdue; a milestone waiting on three tasks; a dependency running backwards
-in time), serves Cairn on 127.0.0.1 (port 8805 unless --port), and drives the engine's browser at 1440 by
-960 and at 375 by 812 with touch. Each person signs in once (sign-in is rate limited); later
-pages reuse the session.
+in time) and a Long Haul drawn at the narrowest day, serves Cairn on 127.0.0.1 (port 8805
+unless --port), and drives the engine's browser at 1440 by 960 and at 375 by 812 with touch.
+Each person signs in once (sign-in is rate limited); later pages reuse the session.
 
 With --shots it photographs the graph at 1440 and 1024, light and dark (`graph-1440-light`,
 …), and the phone's note at 375 (`graph-phone-light`, `graph-phone-dark`), for the PR.
@@ -284,9 +284,42 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     )
     assert far > 0, "today is in view at the canvas's start: nothing is tested"
     assert ada.locator("#graph").evaluate(TODAY_SHOWN), "a long plan didn't open on today"
+    ok("opens-on-today", "a plan that starts long ago opens scrolled to today")
+
+    report = "Report back"
+    floor = float(ada.locator("#graph svg").get_attribute("data-ppd"))
+    assert floor == 8, f"the long plan isn't at the narrowest day: {floor} px"
+    was = due(ada, report)
+    posts = Posts(ada)
+    assert opened(ada, lambda: (slide(ada, press(ada, report), 5, steps=2), ada.mouse.up())) == (
+        report
+    )
+    assert posts.stop() == [], f"a 5 px wiggle at 8 px a day sent {posts.sent}"
+    assert due(ada, report) == was
+    ada.keyboard.press("Escape")
+    settle(ada)
+    with ada.expect_request(lambda r: r.method == "POST" and "/t/" in r.url) as sent:
+        drag_days(ada, report, 3)
+    settle(ada)
+    assert f"due_date={was + timedelta(days=3)}" in (sent.value.post_data or ""), sent.value
+    assert due(ada, report) == was + timedelta(days=3), "three days at 8 px didn't land three on"
+    glyph = float(node(ada, report).get_attribute("data-cx"))
+    start = press(ada, report, at="title")
+    assert start[0] - node(ada, report).locator(".graph__glyph").bounding_box()["x"] > 10 * floor
+    slide(ada, start, 3 * floor)
+    with ada.expect_request(lambda r: r.method == "POST" and "/t/" in r.url) as sent:
+        ada.mouse.up()
+    settle(ada)
+    landed = was + timedelta(days=6)
+    assert f"due_date={landed}" in (sent.value.post_data or ""), (sent.value.post_data, landed)
+    assert float(node(ada, report).get_attribute("data-cx")) == glyph + 3 * floor
     ada.goto(url)
     settle(ada)
-    ok("opens-on-today", "a plan that starts long ago opens scrolled to today")
+    ok(
+        "floor-scale",
+        "at 8 px a day a 5 px wiggle opens and sends nothing; three days by the glyph or by"
+        " the title's end send the glyph's day plus three",
+    )
 
     box = ada.locator("#graph")
     assert box.evaluate(TODAY_SHOWN), "the graph didn't open with today in view"
@@ -349,15 +382,12 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     expect(ada.locator("#pane .history__line", has_text="the due date").first).to_be_visible()
     ok("drag", "a node dragged three days posts once; the day holds on reload and in its history")
 
-    posts = Posts(ada, opens=True)
-    start = press(ada, "Visit the hall", at="title")
-    slide(ada, start, 5, steps=2)
-    ada.mouse.up()
-    ada.wait_for_timeout(300)
-    assert posts.stop() == [], f"a 5 px wiggle sent {posts.sent}"
-    assert opened(ada, lambda: node(ada, "Visit the hall").locator(".graph__title").click()) == (
-        "Visit the hall"
-    )
+    posts = Posts(ada)
+    wiggle = 2 - float(ada.locator("#graph svg").get_attribute("data-ppd"))  # back over the node
+    assert opened(
+        ada, lambda: (slide(ada, press(ada, "Visit the hall", at="title"), wiggle), ada.mouse.up())
+    ) == ("Visit the hall")
+    assert posts.stop() == [], f"a wiggle short of a day sent {posts.sent}"
     start = press(ada, "Draft the budget")
     slide(ada, start, 3 * float(ada.locator("#graph svg").get_attribute("data-ppd")))
     expect(node(ada, "Draft the budget").locator(".graph__when")).not_to_have_text("")
@@ -368,7 +398,7 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     assert node(ada, "Draft the budget").locator(".graph__when").count() == 0
     ok(
         "still",
-        "a 5 px wiggle by the title's end sends nothing; a still click opens; Esc puts back",
+        "a wiggle short of a day by the title's end opens and sends nothing; Esc puts back",
     )
 
     for where, days in (("in place", 0), ("elsewhere", 2)):
@@ -378,14 +408,15 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
         ada.locator(f"#detail-done-{world.made[ticked]}").click()
         held.wait()
         start = press(ada, "Visit the hall")  # by today: in view beside the pane
-        slide(ada, start, 12)
+        ppd = float(ada.locator("#graph svg").get_attribute("data-ppd"))
+        slide(ada, start, ppd + 6)  # past a day's width: a drag
+        expect(node(ada, "Visit the hall")).to_have_class(re.compile(r"is-dragging"))
         with ada.expect_response(lambda r: r.url.endswith("/complete")):
             held.release()
         ada.wait_for_timeout(200)
         assert node(ada, ticked).count() == 1, f"the redraw landed mid-drag ({where})"
         posts = Posts(ada)
-        ppd = float(ada.locator("#graph svg").get_attribute("data-ppd"))
-        slide(ada, (start[0] + 12, start[1]), days * ppd - 12)
+        slide(ada, (start[0] + ppd + 6, start[1]), days * ppd - ppd - 6)
         ada.mouse.up()
         ada.wait_for_timeout(500)
         settle(ada)

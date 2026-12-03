@@ -453,6 +453,16 @@ on a node starts the same drag, and a quick swipe still scrolls the canvas.
 
 **Seed:** [`issues/graph-touch-drag.md`](issues/graph-touch-drag.md)
 
+### Keep a far due date from stretching the graph
+
+*Waited on: the graph view (graph-view) · Appetite: small*
+
+Any ISO date is taken as a due date, so a mistyped year or a placeholder like 9999-12-31 makes
+the graph's canvas millions of pixels wide. The graph stays a bounded size whatever the dates,
+and a far date can be noticed and fixed.
+
+**Seed:** [`issues/graph-far-dates.md`](issues/graph-far-dates.md)
+
 ### A spike: `cairn-tui`, Cairn in the terminal
 
 *Appetite: big*

@@ -38,6 +38,7 @@ from cairn.db import (
     visibility,
     widths,
 )
+from cairn.db.dependencies import Blockers
 from cairn.db.editing import Action
 from cairn.db.users import User
 from cairn.web import filters, timeline
@@ -284,6 +285,16 @@ def graph_lane(lane: grouping.Lane) -> str:
     return f"{lane.key.replace(':', '-')}-{lane.slot}"
 
 
+def graph_mark(row: Any, waits: Blockers) -> str | None:
+    """What a node shows after its title, as graph.html draws it: a milestone's count of its
+    blockers done, or an open task's blocked mark while one of them is open."""
+    if row["milestone"] and waits.total:
+        return "count"
+    if not row["milestone"] and waits.open and row["completed_at"] is None:
+        return "blocked"
+    return None
+
+
 def graph_of(request: Request, context: dict[str, Any]) -> timeline.Graph:
     """Where the graph draws the list's top-level rows: a lane per section, after a "No
     section" lane while one holds a task or the project has none, as the board's columns
@@ -302,6 +313,8 @@ def graph_of(request: Request, context: dict[str, Any]) -> timeline.Graph:
         if context["loose"] or not lanes:
             lanes.insert(0, timeline.Lane("s-none", "No section"))
         home = {row["id"]: f"s-{row['section_id'] or 'none'}" for row in rows}
+    shown = {"request": request}  # the template global reads only this; `pass_context` tags it
+    waits = {row["id"]: blockers(shown, row["id"]) for row in rows}
     items = [
         timeline.Item(
             id=row["id"],
@@ -311,11 +324,11 @@ def graph_of(request: Request, context: dict[str, Any]) -> timeline.Graph:
             title=row["title"],
             milestone=bool(row["milestone"]),
             done=row["completed_at"] is not None,
+            mark=graph_mark(row, waits[row["id"]]),
         )
         for row in rows
     ]
-    shown = {"request": request}  # the template global reads only this; `pass_context` tags it
-    edges = [(b, row["id"]) for row in rows for b in blockers(shown, row["id"]).ids]
+    edges = [(b, row["id"]) for row in rows for b in waits[row["id"]].ids]
     return timeline.layout(lanes, items, edges, filters.today())
 
 

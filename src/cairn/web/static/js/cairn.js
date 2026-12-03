@@ -748,9 +748,10 @@ function graphs(root) {
 }
 
 // Drag a node to another day. A mouse or a pen drags; a finger scrolls the graph, which sets no
-// `touch-action`. Past 4 px the node moves by whole days, and the glyph picks the day, not the
-// pointer: the day under the glyph's centre (`data-cx`) moved by the pointer's travel, so a
-// node grabbed anywhere and wiggled keeps its own day and sends nothing. Left of the axis's
+// `touch-action`. A press that moves less than a day's width (and never less than 4 px) is a
+// click, at every scale; past it the node moves by whole days, and the glyph picks the day, not
+// the pointer: the day under the glyph's centre (`data-cx`) moved by the pointer's travel, so a
+// node grabbed anywhere keeps its own day until the pointer has gone a day. Left of the axis's
 // first day is the tray, its lane's (`.graph__tray`, which names what a drop there sends: no
 // date); a node dropped there loses its date, and one dragged out of it takes the day it lands
 // on. A label above the node names the date it would take. The drop is the list's (`dropped`),
@@ -760,7 +761,7 @@ function graphs(root) {
 // swallowed, so only a still click opens the pane. While a node is dragged, redraws wait for
 // the drop (`dragging`), as they do for the list's. A node's arrows lift while it is hovered,
 // focused or dragged.
-const GRAPH_DRAG_PX = 4;
+const GRAPH_DRAG_PX = 4;  // the least a press moves to drag, where a day is narrower
 let pointerDrag = null;
 let clickSwallowed = false;
 const dragging = () => Boolean(Sortable.dragged || (pointerDrag?.moved && !pointerDrag.done));
@@ -830,7 +831,8 @@ document.addEventListener("pointermove", (event) => {
   if (!drag || drag.done || event.pointerId !== drag.pointer) return;
   const dx = event.clientX - drag.startX;
   if (!drag.moved) {
-    if (Math.hypot(dx, event.clientY - drag.startY) < GRAPH_DRAG_PX) return;
+    const still = Math.max(GRAPH_DRAG_PX, drag.scale.ppd);
+    if (Math.hypot(dx, event.clientY - drag.startY) < still) return;
     drag.moved = true;
     drag.node.setPointerCapture(drag.pointer);
     drag.node.classList.add("is-dragging");

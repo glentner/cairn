@@ -233,7 +233,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
   subtasks, homes and comments, settled with the list's when a page draws both. One keyword per
   question a template asks: `blockers=[…]` settles the blocker counts
   (`dependencies.blockers`) of the tasks whose blocked mark or tick's question is drawn, and
-  `task=[…]` only the task answers. A request asks each question once: what it has already
+  the graph's arrows, whose ends are those answers' blocker ids (`routes/projects.py` →
+  `graph_of`), and `task=[…]` only the task answers. A request asks each question once: what it has already
   settled is never asked again (`tests/test_rights_spent.py` holds surfaces to it). The
   `can_edit(id, action)` and `blockers(id)` template globals only read those answers: one
   nobody settled raises `http.Unsettled`, in tests and in production alike, so a handler that
@@ -366,6 +367,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   px, form inputs at 16 px or more, nothing reachable only by hover or a key, safe-area insets at
   every edge. An element a document-level click listener reaches through a `data-*` hook is a
   `<button>` or an `<a href>`, or a tap never clicks it in WebKit (`tests/test_click_targets.py`).
+  One exception, ruled: a project's Graph is wide-only. Below 720 px its canvas and the switch's
+  Graph button hide, and a note shows in its place with a button back to the list
+  (`projects/graph.html`); the list and the board stay the same project at every width.
 - **The service worker precaches only `assets.shell(…)`, by `assets.VERSION`,** and never a page, a
   fragment or an API answer. `/a/` (attachments) is left to the network.
 - **The search palette reads the search only through `/palette`** (`routes/palette.py`), which

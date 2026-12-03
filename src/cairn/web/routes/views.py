@@ -1,20 +1,19 @@
-"""How a person sees a project's list: their own sort, grouping and column widths, List or
-Board, the sections and lanes they folded and the tasks they opened to show their subtasks,
-kept on the server, and the project's default view, which its editors set.
+"""How a person sees a project's list: their own sort, grouping and column widths, List, Board or
+Graph, the sections and lanes they folded and the tasks they opened to show their subtasks, kept
+on the server, and the project's default view, which its editors set.
 
 A person's own view is theirs alone (`cairn.db.views`): picking, changing or clearing a sort, a
-grouping or a column's width, picking List or Board, or going back to the project's view,
+grouping or a column's width, picking List, Board or Graph, or going back to the project's view,
 needs only that they can see the project, changes no one else's page and writes no activity,
-because it changes nothing about the project. Making a sort (or the manual order), a grouping,
-the widths and List or Board they see the project's view is a change to the project: it asks
+because it changes nothing about the project. Making a sort (or the manual order), a grouping, the
+widths and List, Board or Graph they see the project's view is a change to the project: it asks
 `cairn.db.editing` first, is refused with a 403 naming the rule, and writes one activity row per
 setting that changed, in the same transaction. Every route asks `cairn.db.visibility` before
 anything else, so a project the person can't see answers 404 like one that doesn't exist.
 
 Each answers with the page redrawn (`routes/tasks.py` → `redraw`), as the column routes in
 `routes/fields.py` do; a fold answers nothing, and opening or closing a task answers with its
-branch.
-"""
+branch."""
 
 from __future__ import annotations
 
@@ -97,8 +96,8 @@ def set_width(
 
 @post("/p/{project_id:int}/view/reset")
 def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template | Response:
-    """Back to the project's view: drop your own sort, grouping, widths and List or Board, so
-    you follow it from now on. Your folds are yours, not the view's, and stay."""
+    """Back to the project's view: drop your own sort, grouping, widths and List, Board or
+    Graph, so you follow it from now on. Your folds are yours, not the view's, and stay."""
     project_or_404(db.read, request.user, project_id)
     with db.write() as conn:
         views.reset(conn, project_id, request.user.id)

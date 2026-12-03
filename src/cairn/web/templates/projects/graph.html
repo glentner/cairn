@@ -26,7 +26,7 @@
     <defs>
       <marker id="graph-head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z"/></marker>
       <marker id="graph-head-late" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z"/></marker>
-      <clipPath id="graph-clip"><rect width="{{ z.node_w }}" height="{{ z.row_h }}"/></clipPath>
+      <clipPath id="graph-clip"><rect width="{{ z.clip_w }}" height="{{ z.row_h }}"/></clipPath>
     </defs>
     {% for band in g.bands %}
     <g class="graph__band{% if loop.index is even %} is-alt{% endif %}" id="band-{{ band.key }}">
@@ -46,7 +46,7 @@
       {% for tick in g.ticks %}
       {% if tick.major %}<line class="graph__grid" x1="{{ '%.1f' % tick.x }}" y1="{{ g.axis_h }}" x2="{{ '%.1f' % tick.x }}" y2="{{ g.height }}"/>{% endif %}
       <line class="graph__tick{% if tick.major %} is-major{% endif %}" x1="{{ '%.1f' % tick.x }}" y1="26" x2="{{ '%.1f' % tick.x }}" y2="{{ z.axis_h }}"/>
-      <text class="graph__tick-name{% if tick.major %} is-major{% endif %}" x="{{ '%.1f' % (tick.x + 3) }}" y="22">{{ tick.label }}</text>
+      {% if tick.label %}<text class="graph__tick-name{% if tick.major %} is-major{% endif %}" x="{{ '%.1f' % (tick.x + 3) }}" y="22">{{ tick.label }}</text>{% endif %}
       {% endfor %}
     </g>
     <line class="graph__today" id="graph-today" x1="{{ '%.1f' % g.today_x }}" y1="0" x2="{{ '%.1f' % g.today_x }}" y2="{{ g.height }}"><title>Today</title></line>
@@ -82,8 +82,8 @@
          data-due="{{ task.due_date or '' }}" data-cx="{{ '%.1f' % box.cx }}" transform="translate({{ '%.1f' % box.x }} {{ box.y }})">
         <a href="{{ open_url }}" hx-get="{{ open_url }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="{{ open_url }}" aria-label="{{ named }}">
           <title>{{ named }}</title>
-          <rect class="graph__hit" width="{{ z.node_w }}" height="{{ z.row_h }}"/>
-          <rect class="graph__ring" x="-4" y="4" width="{{ z.node_w + 2 }}" height="{{ z.row_h - 8 }}" rx="8"/>
+          <rect class="graph__hit" width="{{ '%.1f' % box.w }}" height="{{ z.row_h }}"/>
+          <rect class="graph__ring" x="-4" y="4" width="{{ '%.1f' % (box.w + 2) }}" height="{{ z.row_h - 8 }}" rx="8"/>
           {% if task.milestone %}
           <rect class="graph__glyph" x="{{ z.glyph / 2 - 6 }}" y="{{ z.row_h / 2 - 6 }}" width="12" height="12" rx="2" transform="rotate(45 {{ z.glyph / 2 }} {{ z.row_h / 2 }})"/>
           {% else %}
@@ -92,10 +92,10 @@
           {% if task.completed_at %}<path class="graph__check" d="M{{ z.glyph / 2 - 3.4 }} {{ z.row_h / 2 + 0.4 }}l2.2 2.2 4.6-4.9"/>{% endif %}
           <text class="graph__title" x="{{ z.title_x }}" y="{{ z.row_h / 2 + (0 if late else 4.5) }}" clip-path="url(#graph-clip)">{{ box.title }}</text>
           {% if late %}<text class="graph__due is-overdue" x="{{ z.title_x }}" y="{{ z.row_h / 2 + 14 }}">{{ task.due_date | relative_date }}</text>{% endif %}
-          {% if task.milestone and waits.total %}
-          <text class="graph__count" x="{{ z.node_w - 4 }}" y="{{ z.row_h / 2 + 4 }}" text-anchor="end">{{ waits.done }}/{{ waits.total }}</text>
-          {% elif waiting %}
-          <path class="graph__blocked" transform="translate({{ z.node_w - 18 }} {{ z.row_h / 2 - 6 }})" d="M3 1.5h6M3 10.5h6M3.5 1.5c0 2.5 2.5 3 2.5 4.5S3.5 8 3.5 10.5M8.5 1.5c0 2.5-2.5 3-2.5 4.5s2.5 2 2.5 4.5"/>
+          {% if box.mark == "count" %}
+          <text class="graph__count" x="{{ '%.1f' % (box.w - 4) }}" y="{{ z.row_h / 2 + 4 }}" text-anchor="end">{{ waits.done }}/{{ waits.total }}</text>
+          {% elif box.mark == "blocked" %}
+          <path class="graph__blocked" transform="translate({{ '%.1f' % (box.w - 18) }} {{ z.row_h / 2 - 6 }})" d="M3 1.5h6M3 10.5h6M3.5 1.5c0 2.5 2.5 3 2.5 4.5S3.5 8 3.5 10.5M8.5 1.5c0 2.5-2.5 3-2.5 4.5s2.5 2 2.5 4.5"/>
           {% endif %}
         </a>
       </g>

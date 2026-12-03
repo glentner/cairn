@@ -60,19 +60,22 @@ def assert_inside(graph: timeline.Graph) -> None:
 
 @pytest.mark.parametrize("seed", range(20))
 def test_no_two_boxes_overlap(seed):
-    graph = layout(*workload(seed), TODAY)
-    by_row: dict[int, list[float]] = {}
-    for box in graph.boxes:
-        by_row.setdefault(box.y, []).append(box.x)
-    for xs in by_row.values():
-        xs.sort()
-        assert all(q - p >= timeline.NODE_W for p, q in itertools.pairwise(xs))
-    for box in graph.boxes:
-        if box.due is None:
-            assert box.x + timeline.NODE_W <= graph.scale.x0
-        else:
-            assert box.x >= graph.scale.x0 - timeline.GLYPH
-    assert len(graph.boxes) == 300
+    for rows in ("wired", "first-fit"):
+        graph = layout(*workload(seed), TODAY, rows=rows)
+        by_row: dict[int, list[timeline.Box]] = {}
+        for box in graph.boxes:
+            by_row.setdefault(box.y, []).append(box)
+        for row in by_row.values():
+            row.sort(key=lambda b: b.x)
+            assert all(q.x - (p.x + p.w) >= timeline.GAP for p, q in itertools.pairwise(row))
+        ys = sorted(by_row)
+        assert all(q - p >= timeline.ROW_H for p, q in itertools.pairwise(ys))
+        for box in graph.boxes:
+            if box.due is None:
+                assert box.x + box.w <= graph.scale.x0
+            else:
+                assert box.x >= graph.scale.x0 - timeline.GLYPH
+        assert len(graph.boxes) == 300
 
 
 @pytest.mark.parametrize("seed", range(5))
@@ -146,9 +149,8 @@ def test_arrows_touching_the_tray_enter_its_nodes_at_their_right_end():
     graph = layout(lanes, items, [(1, 2), (3, 1), (2, 4), (4, 3)], TODAY)
     box = {b.id: b for b in graph.boxes}
     ends = {(a.blocker, a.task): numbers(a.d)[-2:] for a in graph.arrows}
-    tray_end = box[1].x + timeline.NODE_W
-    assert ends[(3, 1)] == [tray_end, box[1].cy]
-    assert ends[(1, 2)] == [box[2].x + timeline.NODE_W, box[2].cy]
+    assert ends[(3, 1)] == [box[1].x + box[1].w + 2, box[1].cy]
+    assert ends[(1, 2)] == [box[2].x + box[2].w + 2, box[2].cy]
     assert ends[(2, 4)][1] == box[4].cy and ends[(2, 4)][0] < box[4].cx
     assert not any(a.late for a in graph.arrows)
     assert_inside(graph)
@@ -194,15 +196,15 @@ def test_the_scale_fits_a_span(span, ppd, unit, width):
 def test_an_empty_project_one_task_and_every_task_undated():
     empty = layout([Lane("s-none", "No section")], [], [], TODAY)
     assert empty.boxes == () and empty.arrows == ()
-    assert [b.h for b in empty.bands] == [timeline.HEADER_H + timeline.ROW_H]
+    assert [b.h for b in empty.bands] == [timeline.HEADER_H + timeline.PITCH]
     assert empty.scale.day(empty.today_x) == TODAY
     one = layout([Lane("s-1", "One")], [Item(1, "s-1", TODAY, None, "Only")], [], TODAY)
     assert one.scale.day(one.boxes[0].cx) == TODAY
     undated = [Item(i, "s-1", None, None, f"Undated {i}") for i in range(1, 5)]
     tray = layout([Lane("s-1", "One")], undated, [(1, 2)], TODAY)
     assert [b.y for b in tray.boxes] == sorted({b.y for b in tray.boxes})
-    assert tray.bands[0].h == timeline.HEADER_H + 4 * timeline.ROW_H
-    assert all(b.x + timeline.NODE_W <= tray.scale.x0 for b in tray.boxes)
+    assert tray.bands[0].h == timeline.HEADER_H + 4 * timeline.PITCH
+    assert all(b.x + b.w <= tray.scale.x0 for b in tray.boxes)
 
 
 def test_today_far_outside_the_tasks_span_is_still_drawn():
@@ -225,19 +227,64 @@ def test_milestones_draw_rules_with_labels_cut_and_capped_and_undated_ones_none(
     labelled = [r for r in graph.rules if r.row is not None]
     assert {r.row for r in labelled} <= {0, 1, 2} and len(labelled) == 3
     assert all(
-        r.label.endswith("…") and len(r.label) <= timeline.budget(timeline.LABEL_W)
+        r.label.endswith("…") and timeline.text_w(r.label) <= timeline.LABEL_W - timeline.GAP
         for r in labelled
     )
     assert graph.axis_h == timeline.AXIS_H + timeline.LABEL_ROWS * timeline.LABEL_H
     box = {b.id: b for b in graph.boxes}
-    assert box[7].due is None and box[7].x + timeline.NODE_W <= graph.scale.x0
+    assert box[7].due is None and box[7].x + box[7].w <= graph.scale.x0
 
 
 def test_long_titles_are_cut_with_an_ellipsis():
     graph = layout([Lane("s-1", "One")], [Item(1, "s-1", TODAY, None, "x" * 80)], [], TODAY)
     (box,) = graph.boxes
     assert box.cut and box.title.endswith("…")
-    assert len(box.title) == timeline.budget(timeline.NODE_W - timeline.TITLE_PAD)
+    assert timeline.text_w(box.title) <= timeline.TITLE_MAX
+    assert timeline.text_w(box.title[:-1] + "xx…") > timeline.TITLE_MAX
+
+
+def test_a_nodes_width_follows_its_title_up_to_the_cap():
+    """Short titles make short nodes; titles that differ late, under about thirty characters,
+    are drawn whole; the mark's room is kept after the title."""
+    titles = ["X", "Usability test round one", "Usability test round two", "y" * 90]
+    items = [Item(n, "s-1", TODAY + timedelta(days=n * 9), None, t) for n, t in enumerate(titles)]
+    items.append(Item(9, "s-1", TODAY, None, "Usability test round one", mark="blocked"))
+    graph = layout([Lane("s-1", "One")], items, [], TODAY)
+    box = {b.id: b for b in graph.boxes}
+    assert box[0].w == timeline.NODE_MIN
+    assert not box[1].cut and not box[2].cut and box[1].title != box[2].title
+    assert abs(box[1].w - box[2].w) < 4 and box[2].w < box[3].w
+    assert box[3].cut and box[3].w <= timeline.TITLE_X + timeline.TITLE_MAX + timeline.END_W
+    assert box[9].w == box[1].w - timeline.END_W + timeline.MARK_W and box[9].mark == "blocked"
+    assert all(timeline.TITLE_X + timeline.text_w(b.title) <= b.w for b in graph.boxes)
+
+
+@pytest.mark.parametrize(
+    "span", [1, 2, 7, 14, 20, 30, 34, 35, 36, 40, 60, 90, 137, 182, 183, 365, 800, 3000]
+)
+def test_tick_labels_never_overlap(span):
+    """At every scale, from 64 px a day to 8, each label drawn ends a gap before the next
+    begins, by its measured width; the first tick keeps its label, and by day or by month so
+    does every month's start."""
+    end = TODAY + timedelta(days=span - 1)
+    graph = layout([Lane("s-1", "One")], [Item(1, "s-1", end, None, "End")], [], TODAY)
+    ticks, scale = graph.ticks, graph.scale
+    shown = [t for t in ticks if t.label]
+    assert ticks[0].label
+    for p, q in itertools.pairwise(shown):
+        assert p.x + 3 + timeline.text_w(p.label, timeline.TICK_SIZE) + timeline.TICK_GAP <= q.x + 3
+    if scale.unit in ("day", "month"):
+        for tick in ticks:
+            day = scale.day(tick.x + scale.ppd / 2)
+            assert tick.label or day.day != 1, (tick, day)
+
+
+def test_the_day_scale_starts_at_exactly_thirty_pixels_a_day():
+    """A span fitted at 30 px a day is labelled by day; at 29, by week."""
+    at_30 = timeline.scale_for([TODAY + timedelta(days=34)], TODAY)
+    at_29 = timeline.scale_for([TODAY + timedelta(days=35)], TODAY)
+    assert (at_30.ppd, at_30.unit) == (timeline.DAY_SCALE, "day")
+    assert (at_29.ppd, at_29.unit) == (timeline.DAY_SCALE - 1, "week")
 
 
 @pytest.mark.parametrize("far", [date.min, date.max])
@@ -261,4 +308,5 @@ def test_the_module_imports_nothing_from_cairn():
         if isinstance(node, ast.Import)
         for alias in node.names
     } | {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert names <= {"__future__", "dataclasses", "datetime", "math", "collections.abc"}, names
+    allowed = {"__future__", "bisect", "collections", "collections.abc", "dataclasses", "datetime"}
+    assert names <= allowed | {"math"}, names

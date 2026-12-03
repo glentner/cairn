@@ -13,7 +13,8 @@ network), twenty runs each, with and without `Accept-Encoding: gzip`. It prints 
 the server time and the bytes of the answer as sent, and the same for loading the list and the
 pane beside it. Then it draws the same project as a graph and sets a row's due date as a
 drag does (`POST /t/{id}` with `due_date`), and the same post on the list, beside them; a tree
-with no graph says so and draws the list. Where the app sends a tick's answer uncompressed,
+with no graph says so and draws the list. The graph's layout is timed alone too, on the same
+project without its database (`plan`). Where the app sends a tick's answer uncompressed,
 the bench gzips the body at level 6 to say what compression would make of it.
 
 With `--browser PORT` it then serves the same list on 127.0.0.1:PORT and ticks five rows from
@@ -95,6 +96,53 @@ def build(conn, ada: int) -> dict:
         for n in range(SUBTASKS):
             tasks.create(conn, title=f"Part {n + 1}", created_by=ada, parent_id=parent)
     return {"ada": ada, "project": project, "rows": rows, "parents": parents}
+
+
+def plan(today: date) -> tuple[list, list, list]:
+    """The project `build` writes, as the graph's geometry takes it (`cairn.web.timeline`):
+    its lanes, its top-level tasks in the list's order, and its dependencies. The same
+    arithmetic, without a database, so the layout is timed alone and measured in tests."""
+    from cairn.web.timeline import Item, Lane
+
+    lanes = [Lane(f"s-{s}", f"Hall {s + 1}") for s in range(SECTIONS)]
+    per = ROWS // SECTIONS
+    start = today - timedelta(days=14)
+    items = [
+        Item(
+            k + 1,
+            f"s-{k // per}",
+            None if k % 6 == 5 else start + timedelta(days=k * 37 % 84),
+            None,
+            f"Stall {k:03d} for the fair",
+            milestone=k % 50 == 49,
+        )
+        for k in range(ROWS)
+    ]
+    edges = set()
+    for k in range(DEPENDENCIES):
+        blocker, waiter = k * 7 % ROWS, (k * 7 + 1 + k % 13) % ROWS
+        if blocker < waiter:
+            edges.add((blocker + 1, waiter + 1))
+    return lanes, items, sorted(edges)
+
+
+def layout_cost() -> str:
+    """The graph's layout alone on `plan`, p50 and p95 in ms; or why there is none."""
+    try:
+        from cairn.web import timeline
+    except ImportError:
+        return "  layout         (no graph on this tree)"
+    today = date.today()
+    lanes, items, edges = plan(today)
+    timeline.layout(lanes, items, edges, today)  # warm
+    times = []
+    for _ in range(RUNS):
+        began = time.perf_counter()
+        timeline.layout(lanes, items, edges, today)
+        times.append((time.perf_counter() - began) * 1000)
+    times.sort()
+    p95 = times[max(0, round(0.95 * len(times)) - 1)]
+    return f"  layout         alone p50 {statistics.median(times):7.1f} ms   p95 {p95:7.1f} ms"
 
 
 class Page:
@@ -214,6 +262,7 @@ def server() -> None:
             for line in (
                 *measure(page, "graph load", lambda p: page.send("GET", page.list, None, p)),
                 *measure(page, "drag (graph)", dated),
+                layout_cost(),
             ):
                 print(line)
             with client.app.state.db.write() as conn:
