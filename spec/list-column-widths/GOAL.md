@@ -47,8 +47,8 @@ settings beside them without moving them.
 
 "Wide" below means a viewport of 720 px and up; "phone" means narrower.
 
-- **R1** — WHILE wide, each column name in a project's list SHALL have a handle on its right edge
-  [NEEDS CLARIFICATION: which columns, Q2]. WHEN a person drags a handle, its column SHALL follow
+- **R1** — WHILE wide, each named column in a project's list (the task column, Assignee, Due date and
+  each field column; not the trailing "+") SHALL have a handle on its right edge (Q2). WHEN a person drags a handle, its column SHALL follow
   the pointer and keep the width where the drag ends. A width SHALL never go below the minimum or
   above the maximum the plan sets; a drag past either SHALL stop there.
 - **R2** — WHEN a person sets a width, it SHALL apply only to their view of that project; it SHALL
@@ -56,7 +56,7 @@ settings beside them without moving them.
   every other person's list SHALL be unchanged; and it SHALL need no editing rights and write no
   activity row (list-sort R9, by the same rule).
 - **R3** — WHERE the viewer is one of the project's editors, they SHALL be able to make their
-  current widths the project's default [NEEDS CLARIFICATION: which action, Q3]. Every person
+  current widths the project's default, with the same "Make this the project's view" (Q3). Every person
   without widths of their own SHALL see it on their next load, and the change SHALL write one
   activity row on the project (who, when, before and after). For anyone else the action SHALL not
   be rendered, and a request to make it SHALL be refused with 403 naming the rule (list-sort R11).
@@ -76,8 +76,7 @@ settings beside them without moving them.
   is drawn, never an error.
 - **R8** — WHILE a person has widths of their own for a project, the view control SHALL offer
   "Reset to the project's view", and WHEN they choose it, their widths SHALL go back to the
-  project's default along with their sort and grouping [NEEDS CLARIFICATION: does reset drop
-  widths, Q1].
+  project's default along with their sort and grouping (Q1).
 - **R9** — WHEN focus moves by keyboard to a field cell or a handle of a list scrolled sideways,
   the view SHALL scroll so the focused element lies wholly to the right of the pinned task column,
   at the task column's default width and at any width set for it.
@@ -111,7 +110,7 @@ settings beside them without moving them.
 ## Clarifications
 
 - **Q1:** Does "Reset to the project's view" drop a person's widths? Today it drops their sort and
-  grouping and keeps their folds. [NEEDS CLARIFICATION: reset and widths]
+  grouping and keeps their folds.
   - (a) **Recommended.** Yes: widths reset with sort and grouping. They have a project default, and
     `cairn.db.views`' own rule puts every key with a project default in `VIEW_KEYS`, which the
     reset drops ("Reset to the project's view drops the person's rows for exactly these keys");
@@ -120,25 +119,27 @@ settings beside them without moving them.
     person has widths of their own.
   - (b) No: widths are kept like folds, and only double-click (R4) puts a column back.
   - (c) A separate "Reset column widths" item beside the reset.
+  - **A:** (a), as recommended (foreman's ruling, 2026-12-03).
 - **Q2:** Which columns get a handle? The seed's Outcome says "each column name"; its R1 says "any
-  field column's width, and the task column's". [NEEDS CLARIFICATION: which columns]
+  field column's width, and the task column's".
   - (a) **Recommended.** Every column with a name on a wide screen: the task column, Assignee, Due
     date and each field column. Not the trailing "+" column. Assignee and Due date are the
     columns most often too wide or too narrow for a project, and `column-order` treats them as
     columns like the fields, so keying them the same way now saves that cycle a special case.
   - (b) The task column and the field columns only; Assignee and Due date stay fixed.
+  - **A:** (a), as recommended (foreman's ruling, 2026-12-03).
 - **Q3:** How does an editor make their widths the project's default? The view control has one
   action, "Make this the project's view", which today makes the editor's sort and grouping the
-  default and drops their own. [NEEDS CLARIFICATION: which action]
+  default and drops their own.
   - (a) **Recommended.** The same action makes their widths the default too, writing an activity
     row for each setting that changed, as it does now. Widths are part of how the list looks, and
     one "project's view" is simpler than two.
   - (b) A separate action, "Make these widths the project's", so an editor can share a sort
     without sharing widths, or the reverse.
+  - **A:** (a), as recommended (foreman's ruling, 2026-12-03).
 - **Q4:** `list-wide-columns` R4 says a project's list SHALL fill its view at wide widths, and today
   the task column's title track takes the slack (`minmax(0, 1fr)`). What happens to that slack
-  once the task column has a set width? [NEEDS CLARIFICATION: the task column and the view's
-  width]
+  once the task column has a set width?
   - (a) **Recommended.** While no width is set for the task column (by the person or the project),
     it takes the slack as today and that R4 holds. Once one is set, the task column is exactly that
     wide, and a list whose columns need less than the view ends short of its right edge: R4 is
@@ -147,6 +148,11 @@ settings beside them without moving them.
   - (b) A set width is the task column's floor, and it still grows to fill the view: R4 holds
     always, but narrowing the task column does nothing visible while the list has room to spare.
   - (c) The slack goes to the last field column instead.
+  - **A:** (d), the foreman's ruling, 2026-12-03: a set width is exact, for the task column as for
+    any other, and the slack goes to an empty track after the last column, so every row still
+    fills the view. `list-wide-columns` R4 holds unchanged; a drag always shows its effect; a list
+    scrolled sideways has a task column of exactly its set width (R9). While no width is set for
+    the task column, it takes the slack as today. The filler holds no content and takes no focus.
 - **Q5:** How does this relate to the two seeds that rework the same header, now on the roadmap?
   **A:** `issues/row-meta-order.md` (Part I) puts the due date first in a row's fields, and
   `issues/column-order.md` (Part II) lets an editor set a column order as the project's default and
@@ -162,12 +168,17 @@ settings beside them without moving them.
   Notes and the `list-wide-columns` foreman's ruling at review, 2026-12-02).
 - **Q7:** Does a set width apply only at desktop width, or at a tablet's too, where an open pane
   narrows the view and Assignee and Due date shrink to 104 px and 84 px (`@container view
-  (max-width: 640px)`)? [NEEDS CLARIFICATION: set widths in a narrowed view]
+  (max-width: 640px)`)?
   - (a) **Recommended.** At every wide width: the seed excludes only the phone (its R6), so a set
     width applies from 720 px up, the narrowed view included, and the plan decides how the 640 px
     rule yields to it. Columns without a set width keep that rule.
   - (b) Set widths apply only while the view is wider than 640 px; in a narrowed view every column
     falls back to today's narrow widths.
+  - **A:** (a), as recommended (foreman's ruling, 2026-12-03).
+
+- **Q8:** The contract has 11 R-IDs, over the size guide of 8–10. Split? **A:** No: one
+  deliverable, and R6, R9 and R10 mostly hold earlier cycles' contracts in force (foreman's ruling,
+  2026-12-03).
 
 ## Related materials
 
