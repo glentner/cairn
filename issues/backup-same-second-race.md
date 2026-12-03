@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:backup-same-second-race
 kind: fix
 appetite: small
 lane: public

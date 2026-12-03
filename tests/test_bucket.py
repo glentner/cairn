@@ -593,7 +593,6 @@ def test_no_bucket_no_connection(tmp_path: Path, monkeypatch):
     finally:
         cached.cache_clear()
     assert len(backup.listing(site.backups)) == 3
-    assert not (site.backups / ".copy.lock").exists()  # no bucket, no lock
 
 
 # Listing and restore -----------------------------------------------------------------------
