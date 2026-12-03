@@ -27,10 +27,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -I spec/team-pill-ellipsis/verify/pill_probe.py --out .local/team-pill-ellipsis/gate && sh spec/team-pill-ellipsis/verify/r8.sh && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: b77a428
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — A pill too long for its place ends in an ellipsis
