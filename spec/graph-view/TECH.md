@@ -55,7 +55,7 @@ phases:
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_timeline.py tests/test_graph_view.py tests/test_redraw.py tests/test_group_view.py tests/test_row_rights.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P4
   name: Drag into and out of the tray
-  status: pending
+  status: done
   satisfies:
   - R6
   - R10
@@ -359,14 +359,14 @@ This is the second cut: if the day runs short, this phase moves whole to
 out of the tray onto the axis gets that date. This is the first cut: if the day runs short, it
 moves whole to `issues/graph-tray-drag.md` (last item) and the tray stays read-only.
 
-- [ ] `graph.html`: the tray's `<rect class="graph__tray" data-drop-path="" data-drop-values='{"due_date": ""}'>`
+- [x] `graph.html`: the tray's `<rect class="graph__tray" data-drop-path="" data-drop-values='{"due_date": ""}'>`
       per lane; undated nodes draw `data-drag` under the same right.
-- [ ] `cairn.js`: below `x0` the drop's target is the tray (its values); from the tray, a drop on
+- [x] `cairn.js`: below `x0` the drop's target is the tray (its values); from the tray, a drop on
       the axis sends `{due_date}`; a tray node dropped back in the tray sends nothing.
-- [ ] Tests: `tests/test_graph_view.py`: into the tray clears the date and the due time with the
+- [x] Tests: `tests/test_graph_view.py`: into the tray clears the date and the due time with the
       pane's activity rows; out of it sets the date. `tests/test_redraw.py`: both, under parity.
-- [ ] Browser `graph.py`: drag a dated node into the tray and back out, reload each time.
-- [ ] Deferral ledger: walk every phase body above for "deferred", "follow-up", "known
+- [x] Browser `graph.py`: drag a dated node into the tray and back out, reload each time.
+- [x] Deferral ledger: walk every phase body above for "deferred", "follow-up", "known
       limitation", "seed" and "cut", and confirm each has an `issues/` file and a `ROADMAP.md`
       entry: at least `issues/graph-link-draw.md` and `issues/graph-multi-select.md` (filed at
       the shape commit) and `issues/graph-touch-drag.md` (filed at the plan sign-off), with
@@ -374,8 +374,18 @@ moves whole to `issues/graph-tray-drag.md` (last item) and the tray stays read-o
       `graph-tray-drag` if either phase was cut. **If this phase is cut:** write
       `issues/graph-tray-drag.md` from the ISSUE template and its `ROADMAP.md` entry, mark P4
       blocked for the foreman, and run this ledger item in the last phase built.
-- [ ] Human check: the tray's drop feel.
+- [x] Human check: the tray's drop feel.
 - **Verify:** the phase's `verify:`.
+- **Amendments (build, 2026-12-03):**
+  - The drop's target is the canvas or the node's own lane's tray (`#band-{lane}
+    .graph__tray`), and the event passed to `dropped` names it as both ends, with the day as
+    the index (the tray's `null`), so a tray node let go in the tray sends nothing as a row let
+    go in place doesn't.
+  - In the tray the dragged node follows the pointer; on the axis its glyph sits on its day's
+    centre, whichever side it came from.
+  - Ledger: nothing in P1–P4 was deferred, cut or left as a known limitation beyond the three
+    seeds filed before the build (`graph-link-draw`, `graph-multi-select`, `graph-touch-drag`),
+    each with its `ROADMAP.md` entry; neither cut was taken.
 - **Touches:** `src/cairn/web/templates/projects/graph.html`, `src/cairn/web/static/js/cairn.js`,
   tests, `tests/browser/graph.py`, `issues/`, `ROADMAP.md`.
 

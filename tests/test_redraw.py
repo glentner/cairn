@@ -541,7 +541,7 @@ def wanted(db, w: SimpleNamespace, setup: Setup) -> set[str]:
     want = {"rename from a row", "complete from a row"}
     if setup.view.get("layout") == "graph":
         want = {"set the date in the pane", "set another date in the pane", "drag a node"}
-        want |= {"the same date from the pane"}
+        want |= {"the same date from the pane", "drag into the tray", "drag out of the tray"}
         want |= {f"{what} a blocker in the pane" for what in ("add", "remove", "add back")}
         want |= {"trash a blocker", "restore a blocker"}
     elif setup.view.get("layout") == "board":
@@ -682,7 +682,8 @@ def items(rows: Node) -> list[Node]:
 def change_the_graph(walk: Walk, row: int, pane: int) -> None:
     """What moves a graph's nodes and arrows, from the pane beside it: the task's due date set
     twice from its date field, its node dragged three days on (posting what the node draws, as
-    cairn.js does) and that day set again from the pane, which draws the same page; the row
+    cairn.js does) and that day set again from the pane, which draws the same page, then into
+    its lane's tray (posting what the tray names) and out of it again; the row
     made one of its blockers, taken away and made one again, and that blocker trashed and
     restored, its arrow going and coming back."""
     page = walk.page
@@ -708,6 +709,17 @@ def change_the_graph(walk: Walk, row: int, pane: int) -> None:
         pane,
     )
     assert dragged and same == dragged, "the pane's same date drew another graph"
+    drawn = Tree(page.load()[1]).root
+    nodes = drawn.find(
+        lambda n: "data-lane" in n.attrs and n.find(lambda m: m.attrs.get("id") == f"task-{pane}")
+    )
+    band = drawn.find(lambda n: n.attrs.get("id") == f"band-{nodes.attrs['data-lane']}")
+    tray = band.find(lambda n: "graph__tray" in n.attrs.get("class", "").split())
+    body = {**tray.vals(), **json.loads(tray.attrs["data-drop-values"])}
+    walk.change("drag into the tray", f"/t/{pane}{tray.attrs['data-drop-path']}", body, pane)
+    assert tasks.get(walk.db.read, pane)["due_date"] is None, "the tray kept the date"
+    body = {**svg.vals(), "due_date": day}
+    walk.change("drag out of the tray", f"/t/{pane}{svg.attrs['data-drop-path']}", body, pane)
     arrow = f'id="dep-{row}-{pane}"'
     walk.change("add a blocker in the pane", f"/t/{pane}/blockers", {"blocker": str(row)}, pane)
     assert arrow in page.load()[1], "no arrow for the blocker added"

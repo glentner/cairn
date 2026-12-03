@@ -517,13 +517,13 @@ def test_a_drag_sets_the_date_as_the_panes_date_field_does(db, people, board, br
 
 
 def test_who_drags_a_node(db, people, board, linked, browser):
-    """Bo, an editor, drags every node with a date, a completed one too; Cy, who holds only
+    """Bo, an editor, drags every node, a completed one and one in the tray too; Cy, who holds only
     the call, drags it alone; Di drags none, and a drop she forces is refused, naming the rule,
     and changes nothing."""
     b = board
     page = on_graph(browser, b.project, "bo", "?completed=1")
     nodes = read_graph(page).nodes
-    assert {i for i, n in nodes.items() if n.drag} == {i for i, n in nodes.items() if n.due}
+    assert all(n.drag for n in nodes.values())
     assert nodes[linked.done].drag
     got = dragged(browser, b.project, linked.done, date(2026, 12, 6))
     assert got.status_code == 200 and tasks.get(db.read, linked.done)["due_date"] == "2026-12-06"
@@ -609,3 +609,46 @@ def test_a_drag_in_a_value_lane_sets_the_date_alone(db, people, board, browser, 
     ).fetchall()
     assert [r["field"] for r in rows] == ["due_date"]
     assert read_graph(main_part(got.text)).nodes[card].lane == lane
+
+
+# The tray -----------------------------------------------------------------------------------
+
+
+def test_a_drag_into_the_tray_clears_the_date_and_out_of_it_sets_one(db, people, board, browser):
+    """Each lane's tray names what a drop on it sends, no date; an undated node drags too. Bo
+    drags Write the call into the tray: the task loses its date and its due time, with the rows
+    the pane's date field writes clearing a twin's; dragged out onto the axis, it takes the day
+    it lands on, and the graph draws it there."""
+    b = board
+    card = b.ids["Write the call"]
+    with db.write() as conn:
+        tasks.update(conn, card, {"due_time": "09:30"})
+        twin = tasks.create(conn, title="Twin", created_by=b.who["bo"], project_id=b.project)
+        tasks.update(conn, twin, {"due_date": "2026-12-11", "due_time": "09:30"})
+    page = on_graph(browser, b.project, "bo")
+    trays = re.findall(r'<rect class="graph__tray"[^>]*>', page)
+    assert trays and all(
+        'data-drop-path=""' in t and 'data-drop-values=\'{"due_date": ""}\'' in t for t in trays
+    )
+    drawn = read_graph(page)
+    assert (
+        drawn.nodes[b.ids["Book the keynote"]].drag
+        and not drawn.nodes[b.ids["Book the keynote"]].due
+    )
+    got = dragged(browser, b.project, card, None)
+    assert got.status_code == 200, got.text
+    held = tasks.get(db.read, card)
+    assert (held["due_date"], held["due_time"]) == (None, None)
+    drawn = read_graph(main_part(got.text))
+    assert drawn.day(drawn.nodes[card]) is None
+    pane = browser.post(
+        f"/t/{twin}", {"due_date": ""}, htmx=True, headers=on_list(f"/p/{b.project}")
+    )
+    assert pane.status_code == 200, pane.text
+    for key in ("due_date", "due_time"):
+        assert logged(db, card, key) == logged(db, twin, key) and logged(db, card, key), key
+    got = dragged(browser, b.project, card, date(2026, 12, 9))
+    assert got.status_code == 200, got.text
+    assert tasks.get(db.read, card)["due_date"] == "2026-12-09"
+    drawn = read_graph(main_part(got.text))
+    assert drawn.day(drawn.nodes[card]) == date(2026, 12, 9)

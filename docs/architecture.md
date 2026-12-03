@@ -138,9 +138,9 @@ due date or in the tray left of the axis, a milestone's rule, and an arrow from 
 the task that waits on it. Every position comes from `web/timeline.py`, a pure module (no
 database, no request, no markup) that `project_page` calls once with the rows, the lanes and
 the blockers the page already settled for the blocked marks (`Blockers.ids`): the arrows cost
-no statement of their own. A node drags by whole days, with a mouse or a pen (cairn.js), where
-the viewer may change the task's content; the drop posts the date to the task, as the pane's
-date field does, through the list's and the board's own drop (`dropped`). Below 720 px the page
+no statement of their own. A node drags by whole days, into its lane's tray and out of it,
+with a mouse or a pen (cairn.js), where the viewer may change the task's content; the drop posts
+the date, or none, to the task, as the pane's date field does, through the list's and the board's own drop (`dropped`). Below 720 px the page
 shows a note pointing to the list instead.
 A change to a task answers with the page: `routes/tasks.py`'s `redraw` draws the list the page
 shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's task

@@ -199,11 +199,15 @@ def slide(page: Page, start: tuple[float, float], dx: float, steps: int = 6) -> 
         page.wait_for_timeout(15)
 
 
+def drag_by(page: Page, title: str, dx: float) -> None:
+    """Drag a node by its glyph `dx` pixels sideways with the mouse, and let go."""
+    slide(page, press(page, title), dx)
+    page.mouse.up()
+
+
 def drag_days(page: Page, title: str, days: int) -> None:
     """Drag a node by its glyph `days` columns sideways with the mouse, and let go."""
-    ppd = float(page.locator("#graph svg").get_attribute("data-ppd"))
-    slide(page, press(page, title), days * ppd)
-    page.mouse.up()
+    drag_by(page, title, days * float(page.locator("#graph svg").get_attribute("data-ppd")))
 
 
 class Posts:
@@ -417,6 +421,37 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     lanes_by(ada, "None")
     ok("value-lanes", "by Stage a lane per option and No value, swatched; a drag there holds")
 
+    trayed = "Choose the pieces"
+    svg = ada.locator("#graph svg")
+    x0, ppd = float(svg.get_attribute("data-x0")), float(svg.get_attribute("data-ppd"))
+    cx = float(node(ada, trayed).get_attribute("data-cx"))
+    with ada.expect_response(lambda r: re.search(r"/t/\d+$", r.url) is not None) as got:
+        slide(ada, press(ada, trayed), x0 - cx - 24)
+        expect(node(ada, trayed).locator(".graph__when")).to_have_text("No due date")
+        ada.mouse.up()
+    settle(ada)
+    assert got.value.status == 200, got.value.status
+    ada.reload()
+    settle(ada)
+    assert node(ada, trayed).get_attribute("data-due") == "", "the date stayed"
+    assert float(node(ada, trayed).get_attribute("data-cx")) < x0, "not drawn in the tray"
+    cx = float(node(ada, trayed).get_attribute("data-cx"))
+    posts = Posts(ada)
+    drag_by(ada, trayed, min(24, x0 - cx - 4))  # moved, but still in the tray
+    ada.wait_for_timeout(300)
+    assert posts.stop() == [], f"a node let go in its tray sent {posts.sent}"
+    to = float(ada.locator("#graph").get_attribute("data-today-x"))
+    day0 = date.fromisoformat(svg.get_attribute("data-day0"))
+    landed = day0 + timedelta(days=int((to - x0) // ppd))
+    with ada.expect_response(lambda r: re.search(r"/t/\d+$", r.url) is not None) as got:
+        drag_by(ada, trayed, to - cx)
+    settle(ada)
+    assert got.value.status == 200, got.value.status
+    ada.reload()
+    settle(ada)
+    assert due(ada, trayed) == landed, (due(ada, trayed), landed)
+    ok("tray", "into the tray a node loses its date, within it sends nothing, out of it dates")
+
     editing(world, bo=True)
     bo = fresh(desk, browser, base, bo_state, errors)
     bo.goto(url)
@@ -424,8 +459,7 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     expect(bo.locator(".list")).to_have_count(1)  # Ada's choice is hers
     show_as(bo, "Graph")
     expect(bo.locator("#graph .graph__node")).to_have_count(len(CONCERT))
-    dated = sum(1 for _, _, _, days, _ in CONCERT if days is not None)
-    expect(bo.locator("#graph [data-drag]")).to_have_count(dated)
+    expect(bo.locator("#graph [data-drag]")).to_have_count(len(CONCERT))  # the tray's too
     editing(world, bo=False)
     taken = "Sign the hall contract"
     was, drawn = due(bo, taken), node(bo, taken).get_attribute("transform")

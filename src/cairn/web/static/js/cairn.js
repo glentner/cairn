@@ -750,10 +750,13 @@ function graphs(root) {
 // Drag a node to another day. A mouse or a pen drags; a finger scrolls the graph, which sets no
 // `touch-action`. Past 4 px the node moves by whole days, and the glyph picks the day, not the
 // pointer: the day under the glyph's centre (`data-cx`) moved by the pointer's travel, so a
-// node grabbed anywhere and wiggled keeps its own day and sends nothing. A label above the node
-// names the date it would take. The drop is the list's (`dropped`), its "index" the day: it
-// posts the date to the task as the pane's date field does, sends nothing for the node's own
-// day, and puts the node back if refused. Escape puts it back too; the click a drag ends with is
+// node grabbed anywhere and wiggled keeps its own day and sends nothing. Left of the axis's
+// first day is the tray, its lane's (`.graph__tray`, which names what a drop there sends: no
+// date); a node dropped there loses its date, and one dragged out of it takes the day it lands
+// on. A label above the node names the date it would take. The drop is the list's (`dropped`),
+// its target the canvas or the tray and its "index" the day (the tray's `null`): it posts to
+// the task as the pane's date field does, sends nothing where the node already was, and puts
+// the node back if refused. Escape puts it back too; the click a drag ends with is
 // swallowed, so only a still click opens the pane. While a node is dragged, redraws wait for
 // the drop (`dragging`), as they do for the list's. A node's arrows lift while it is hovered,
 // focused or dragged.
@@ -791,10 +794,20 @@ function graphDropped(drag, send) {
   lightArrows(drag.node, drag.node.matches(":hover, :focus-within"));
   const putBack = () => drag.node.setAttribute("transform", drag.at);
   if (!send || drag.day === drag.from) putBack();
-  const { node, svg, from } = drag;
-  const event = { item: node, from: svg, to: svg, oldIndex: from, newIndex: send ? drag.day : from };
-  const url = `/t/${node.dataset.taskId}${svg.dataset.dropPath}`;
-  dropped(event, url, { due_date: isoDay(drag.day) }, putBack);
+  const { node, svg, from, day } = drag;
+  const lane = node.closest(".graph__nodes").dataset.lane;
+  const to = day === null ? svg.querySelector(`#band-${CSS.escape(lane)} .graph__tray`) : svg;
+  const event = { item: node, from: to, to, oldIndex: from, newIndex: send ? day : from };
+  const values = { ...JSON.parse(to.dataset.dropValues || "{}"), ...(day === null ? {} : { due_date: isoDay(day) }) };
+  dropped(event, `/t/${node.dataset.taskId}${to.dataset.dropPath}`, values, putBack);
+}
+
+// The day a node's glyph would land on, `dx` from where it was picked up; `null` in the tray.
+function graphDay(drag, dx) {
+  const { x0, ppd, day0 } = drag.scale;
+  const at = drag.cx + dx;
+  if (at < x0) return null;
+  return Math.min(day0 + Math.floor((at - x0) / ppd), day0 + Number(drag.svg.dataset.days) - 1);
 }
 
 document.addEventListener("pointerdown", (event) => {
@@ -805,11 +818,11 @@ document.addEventListener("pointerdown", (event) => {
   const [, x, y] = at.match(/translate\(([-\d.]+) ([-\d.]+)\)/);
   const scale = graphScale(svg);
   const cx = Number(node.dataset.cx);
-  const from = scale.day0 + Math.floor((cx - scale.x0) / scale.ppd);
   pointerDrag = {
-    node, svg, scale, cx, from, at, x: Number(x), y, day: from, pointer: event.pointerId,
+    node, svg, scale, cx, at, x: Number(x), y, pointer: event.pointerId,
     startX: event.clientX, startY: event.clientY, moved: false, done: false,
   };
+  pointerDrag.from = pointerDrag.day = graphDay(pointerDrag, 0);
 });
 
 document.addEventListener("pointermove", (event) => {
@@ -829,11 +842,12 @@ document.addEventListener("pointermove", (event) => {
   }
   event.preventDefault();
   const { x0, ppd, day0 } = drag.scale;
-  const last = day0 + Number(drag.svg.dataset.days) - 1;
-  const day = Math.min(Math.max(day0 + Math.floor((drag.cx + dx - x0) / ppd), day0), last);
+  const day = graphDay(drag, dx);
   drag.day = day;
-  drag.node.setAttribute("transform", `translate(${(drag.x + (day - drag.from) * ppd).toFixed(1)} ${drag.y})`);
-  drag.label.textContent = day === drag.from ? "" : shownDay(day);
+  // In the tray the node follows the pointer; on the axis its glyph sits on its day's centre.
+  const x = day === null ? Math.max(0, drag.x + dx) : x0 + (day - day0 + 0.5) * ppd - (drag.cx - drag.x);
+  drag.node.setAttribute("transform", `translate(${x.toFixed(1)} ${drag.y})`);
+  drag.label.textContent = day === drag.from ? "" : day === null ? "No due date" : shownDay(day);
 });
 
 function graphLetGo(event, send) {

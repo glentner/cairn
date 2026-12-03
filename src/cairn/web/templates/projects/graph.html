@@ -11,8 +11,9 @@
    SVG: an HTML element there would take every later node out of SVG.
    A node opens its task in the pane as a row's title does (its <a>, by click or Enter), named
    with its title, due date, assignee and state. Where the viewer may change the task's content
-   (`can_edit`, the right the pane's date field asks) a dated node drags to another day
-   (`data-drag`, cairn.js), which posts the date to the task as that field does. It scrolls both ways in its own box (`#graph`,
+   (`can_edit`, the right the pane's date field asks) a node drags to another day, into its
+   lane's tray or out of it (`data-drag`, cairn.js), which posts the date, or none, to the task
+   as that field does; the tray names what a drop on it sends (`data-drop-values`). It scrolls both ways in its own box (`#graph`,
    whose id keeps its scroll through a redraw), opening on today (cairn.js). Below 720 px the
    box and the switch's Graph button hide and the note shows, with a way back to the list. #}
 {% set g = timeline %}
@@ -30,7 +31,7 @@
     {% for band in g.bands %}
     <g class="graph__band{% if loop.index is even %} is-alt{% endif %}" id="band-{{ band.key }}">
       <rect class="graph__lane" x="0" y="{{ band.y }}" width="{{ g.width }}" height="{{ band.h }}"/>
-      <rect class="graph__tray" x="0" y="{{ band.y + z.header_h }}" width="{{ sc.x0 }}" height="{{ band.h - z.header_h }}"/>
+      <rect class="graph__tray" x="0" y="{{ band.y + z.header_h }}" width="{{ sc.x0 }}" height="{{ band.h - z.header_h }}" data-drop-path="" data-drop-values='{"due_date": ""}'/>
       {% if band.key in graph_tags %}{% set tag = graph_tags[band.key] %}
       {% if not tag %}<rect class="graph__swatch is-none" x="12.5" y="{{ band.y + 10.5 }}" width="13" height="13" rx="3"/>
       {% elif tag.kind == "person" %}<circle class="graph__swatch {{ tag.colour | colour }}" cx="19" cy="{{ band.y + 17 }}" r="7"/>
@@ -77,7 +78,7 @@
       {% set when = ("due " ~ (task.due_date | relative_date) ~ (", overdue" if late else "")) if task.due_date else "no due date" %}
       {% set named = "%s%s, %s, %s, %s%s" % ("Milestone: " if task.milestone else "", task.title, when, task.assignee_name or "unassigned", state, waiting) %}
       {% set open_url = "/t/%d" % task.id %}
-      <g class="graph__node{% if task.completed_at %} is-done{% endif %}{% if task.milestone %} is-milestone{% endif %}" id="task-{{ task.id }}" data-task-id="{{ task.id }}"{% if task.due_date and can_edit(task.id, "task") %} data-drag{% endif %}
+      <g class="graph__node{% if task.completed_at %} is-done{% endif %}{% if task.milestone %} is-milestone{% endif %}" id="task-{{ task.id }}" data-task-id="{{ task.id }}"{% if can_edit(task.id, "task") %} data-drag{% endif %}
          data-due="{{ task.due_date or '' }}" data-cx="{{ '%.1f' % box.cx }}" transform="translate({{ '%.1f' % box.x }} {{ box.y }})">
         <a href="{{ open_url }}" hx-get="{{ open_url }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="{{ open_url }}" aria-label="{{ named }}">
           <title>{{ named }}</title>
