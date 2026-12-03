@@ -4,7 +4,8 @@
    position, and nothing else decides one); `graph_rows` joins a node to its row for what the
    row shows. Time runs left to right with today marked; a lane per section, after "No
    section" while it holds a task, each headed by its name in SVG text, cut, the full name in
-   its <title>; a node per task at its due date, or in the tray left of the axis while it has
+   its <title>; grouped, a lane per value across every section instead, as the board's value
+   columns ("No value" last), its name after a swatch of its colour (`graph_tags`); a node per task at its due date, or in the tray left of the axis while it has
    none; a milestone as a diamond, with a quiet rule down every lane at its date; an arrow from
    each blocker to the task that waits on it, dashed when late. Everything inside the <svg> is
    SVG: an HTML element there would take every later node out of SVG.
@@ -30,7 +31,12 @@
     <g class="graph__band{% if loop.index is even %} is-alt{% endif %}" id="band-{{ band.key }}">
       <rect class="graph__lane" x="0" y="{{ band.y }}" width="{{ g.width }}" height="{{ band.h }}"/>
       <rect class="graph__tray" x="0" y="{{ band.y + z.header_h }}" width="{{ sc.x0 }}" height="{{ band.h - z.header_h }}"/>
-      <text class="graph__lane-name" x="12" y="{{ band.y + 21 }}"><title>{{ band.label }}</title>{{ band.name }}</text>
+      {% if band.key in graph_tags %}{% set tag = graph_tags[band.key] %}
+      {% if not tag %}<rect class="graph__swatch is-none" x="12.5" y="{{ band.y + 10.5 }}" width="13" height="13" rx="3"/>
+      {% elif tag.kind == "person" %}<circle class="graph__swatch {{ tag.colour | colour }}" cx="19" cy="{{ band.y + 17 }}" r="7"/>
+      {% else %}<rect class="graph__swatch {{ tag.colour | colour }}" x="12" y="{{ band.y + 10 }}" width="14" height="14" rx="3"/>{% endif %}
+      {% endif %}
+      <text class="graph__lane-name" x="{{ 32 if band.key in graph_tags else 12 }}" y="{{ band.y + 21 }}"><title>{{ band.label }}</title>{{ band.name }}</text>
     </g>
     {% endfor %}
     <g class="graph__axis" aria-hidden="true">

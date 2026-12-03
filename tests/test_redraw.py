@@ -370,6 +370,13 @@ SETUPS = {
     ),
     # The graph: the Conference's tasks on a timeline by section, a pane open beside it.
     "graph-sectioned": Setup(conference, row="badges", pane="stray", view={"layout": "graph"}),
+    # By Stage: a lane per option and "No value"; sorted, with "Show completed" on.
+    "graph-grouped": Setup(
+        lambda w: conference(w) + "?completed=1",
+        row="badges",
+        pane="stray",
+        view={"layout": "graph", "group": "stage", "sort": "title:asc"},
+    ),
     "mine": Setup(lambda w: "/", row="child_b", pane="lonely"),
     "mine-completed": Setup(lambda w: "/?completed=1", row="child_b"),
     "team": Setup(lambda w: f"/teams/{w.teams['stewards']}", row="lonely", pane="stray"),
@@ -484,7 +491,7 @@ def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name)
     else:
         assert title is not None, "the walk's row has no title to edit"
         rename(walk, "rename from a row", title, row, f"Zz {tasks.get(db.read, row)['title']}")
-    if "sort" in setup.view:
+    if "sort" in setup.view and not graph:  # a graph's nodes run by date, whatever the sort
         after = re.findall(r'id="task-(\d+)"', page.load()[1])
         assert after != before, "the rename didn't move the row under the sort"
     if pane is not None:
@@ -533,7 +540,8 @@ def wanted(db, w: SimpleNamespace, setup: Setup) -> set[str]:
     """The changes a setup's page offers, each of which the walk must have made."""
     want = {"rename from a row", "complete from a row"}
     if setup.view.get("layout") == "graph":
-        want = {"set the date in the pane", "set another date in the pane"}
+        want = {"set the date in the pane", "set another date in the pane", "drag a node"}
+        want |= {"the same date from the pane"}
         want |= {f"{what} a blocker in the pane" for what in ("add", "remove", "add back")}
         want |= {"trash a blocker", "restore a blocker"}
     elif setup.view.get("layout") == "board":

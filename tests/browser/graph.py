@@ -28,7 +28,7 @@ from types import SimpleNamespace
 
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
-from cairn.db import Database, dependencies, projects, sections, tasks, users
+from cairn.db import Database, dependencies, fields, projects, sections, tasks, users
 from cairn.db.activity import Actor
 from tests.browser import step10
 from tests.browser.board import fresh, opened, session, show_as
@@ -63,6 +63,9 @@ WAITS = (
     ("Rehearse with the choir", "Book the piano tuner"),  # late: the tuner is booked after
     ("Order chairs", "Sign the hall contract"),  # into the tray
 )
+# A Stage single select on the concert, and the tasks that hold an option.
+STAGES = (("Idea", "sky"), ("Booked", "mint"))
+STAGED = {"Visit the hall": "Booked", "Draft the budget": "Idea", "Choose the pieces": "Idea"}
 FORWARD = "Visit the hall blocks Sign the hall contract"
 # Whether today's line is inside the graph's box, as shown.
 TODAY_SHOWN = """(b) => {
@@ -116,6 +119,12 @@ def seed(data: Path) -> SimpleNamespace:
             )
         for waits, on in WAITS:
             dependencies.add(conn, Actor(ada), made[waits], made[on])
+        stage = fields.create(conn, name="Stage", type="single_select", created_by=ada)
+        options = {label: fields.add_option(conn, stage, label, c) for label, c in STAGES}
+        fields.add_column(conn, concert, stage)
+        stage_f = fields.get(conn, stage)
+        for title, option in STAGED.items():
+            fields.set_value(conn, made[title], stage_f, str(options[option]))
         # A long plan, its first task far before today, so today is far from its left edge.
         long = projects.create(conn, name="Long Haul", owner_id=ada, visibility="public")
         for title, days in (("Start the survey", -200), ("Report back", 5)):
@@ -148,6 +157,19 @@ def node(page: Page, title: str):
     """A task's node, by the start of its name (its title may be cut where it's drawn)."""
     named = f'a[aria-label^="{title}, "], a[aria-label^="Milestone: {title}, "]'
     return page.locator(f"#graph .graph__node:has({named})")
+
+
+def lanes_by(page: Page, name: str) -> None:
+    """Pick what the graph's lanes are by, in the view control's Group by block."""
+    page.locator(".view__header .view-sort").click()
+    block = page.locator('.pop:popover-open [aria-label="Group by"]')
+    expect(block).to_have_count(1)
+    with page.expect_response(
+        lambda r: r.url.endswith("/view") and r.request.method == "POST"
+    ) as got:
+        block.get_by_role("button", name=name, exact=True).click()
+    assert got.value.ok, got.value.status
+    settle(page)
 
 
 def due(page: Page, title: str) -> date:
@@ -373,6 +395,27 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
         ada.goto(url)
         settle(ada)
     ok("drag-held-redraw", "a redraw answered mid-drag waits for the drop, in place or not")
+
+    lanes_by(ada, "Stage")
+    names = ada.locator("#graph .graph__lane-name").evaluate_all(
+        "(ts) => ts.map((t) => t.querySelector('title').textContent)"
+    )
+    assert names == [*(label for label, _ in STAGES), "No value"], names
+    expect(ada.locator("#graph .graph__swatch")).to_have_count(len(STAGES) + 1)
+    lane = node(ada, "Visit the hall").locator("xpath=..").get_attribute("data-lane")
+    was = due(ada, "Visit the hall")
+    if shots is not None:
+        ada.screenshot(path=str(shots / "graph-stage-1440-light.png"))
+    with ada.expect_response(lambda r: re.search(r"/t/\d+$", r.url) is not None) as got:
+        drag_days(ada, "Visit the hall", 2)
+    settle(ada)
+    assert got.value.status == 200, got.value.status
+    ada.reload()
+    settle(ada)
+    assert due(ada, "Visit the hall") == was + timedelta(days=2), "the day didn't hold"
+    assert node(ada, "Visit the hall").locator("xpath=..").get_attribute("data-lane") == lane
+    lanes_by(ada, "None")
+    ok("value-lanes", "by Stage a lane per option and No value, swatched; a drag there holds")
 
     editing(world, bo=True)
     bo = fresh(desk, browser, base, bo_state, errors)

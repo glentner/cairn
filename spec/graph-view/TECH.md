@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/graph-view
 base: main
-current_phase: P3
+current_phase: P4
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -42,7 +42,7 @@ phases:
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_graph_view.py tests/test_redraw.py tests/test_row_html.py tests/test_board_view.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P3
   name: Lanes by the view's grouping
-  status: pending
+  status: done
   satisfies:
   - R2
   - R7
@@ -324,23 +324,32 @@ last, headed as the board's columns, and the drag works in every lane (it sets t
 This is the second cut: if the day runs short, this phase moves whole to
 `issues/graph-value-lanes.md` (last item) and P1–P2 ship with section lanes.
 
-- [ ] `project_page`: when grouped, lanes from `value_lanes` (keys `{group}-{value id|none}`, the
+- [x] `project_page`: when grouped, lanes from `value_lanes` (keys `{group}-{value id|none}`, the
       board's column ids), each item in its value's lane. If the board's value columns were cut
       (`value_lanes` doesn't exist on `main`), take the cut below instead.
-- [ ] `graph.html`: value headers as SVG `<text>` with the name `lane_value.html` gives the
+- [x] `graph.html`: value headers as SVG `<text>` with the name `lane_value.html` gives the
       value ("No value" included), cut, full name in `<title>`, an option's or team's colour
       swatch by class.
-- [ ] Tests: `tests/test_graph_view.py`: the oracle's lanes for Stage, assignee and owning team
+- [x] Tests: `tests/test_graph_view.py`: the oracle's lanes for Stage, assignee and owning team
       (lanes from SQL alone, "No value" last); a drag on a graph by assignee or owning team
       changes the date only and asks no `assign` question. `tests/test_redraw.py`:
       `graph-grouped` (Stage, sorted, `?completed=1`) with the P1 and P2 changes.
       `tests/test_group_view.py:651` grouped graph ≤ list. Golden `project-graph-stage.tom`.
-- [ ] Browser `graph.py`: group by Stage, the lanes' headers, a drag in a value lane holds.
-- [ ] **If cut:** write `issues/graph-value-lanes.md` from the ISSUE template (this phase's
+- [x] Browser `graph.py`: group by Stage, the lanes' headers, a drag in a value lane holds.
+- [ ] **If cut:** (not cut) write `issues/graph-value-lanes.md` from the ISSUE template (this phase's
       checklist as its draft criteria) and its `ROADMAP.md` entry, mark P3 and P4 blocked for the
       foreman, and run P4's ledger item here.
-- [ ] Human check: the Stage graph's shots (many options, "No value").
+- [x] Human check: the Stage graph's shots (many options, "No value").
 - **Verify:** the phase's `verify:`.
+- **Amendments (build, 2026-12-03):**
+  - `project_page` puts `graph_tags` in the context beside `graph_rows`: each value lane's
+    `grouping.Tag`, keyed as its band, so the header draws its swatch (an option's or team's
+    rounded square, a person's dot, "No value" dashed) by the colour's class. The lane's name
+    is the tag's name, so `lane_value.html` isn't included in the SVG, since it draws HTML.
+  - A sorted graph keeps its nodes in date order, so the walk's "a rename moves the row under
+    the sort" check is a list's and a board's only.
+  - The grouped statements test's "lanes multiplied" check holds for the graph again, its lanes
+    now values.
 - **Touches:** `src/cairn/web/routes/projects.py`, `src/cairn/web/templates/projects/graph.html`,
   tests, goldens, `tests/browser/graph.py`.
 

@@ -673,6 +673,12 @@ CASES = (
     ),
     # Tom's graph: a lane per section, the tray, a late arrow, a milestone and its rule.
     Case("project-graph.tom", htmx_get(conference), prepare=graphed),
+    # Tom's graph by Stage: a lane per option and "No value", each headed by a swatch.
+    Case(
+        "project-graph-stage.tom",
+        htmx_get(conference),
+        prepare=laid_out("tom", layout="graph", group=lambda w: f"field:{w.fields['stage']}"),
+    ),
     Case(
         "complete-subtask-pane-open.tom",
         htmx_post(

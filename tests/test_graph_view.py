@@ -26,7 +26,7 @@ import pytest
 from cairn.db import activity, dependencies, projects, tasks, views
 from cairn.db.activity import Actor
 from cairn.web import filters
-from tests.test_board_view import page_of, pick, post_view, switch
+from tests.test_board_view import page_of, pick, post_view, switch, value_oracle
 from tests.test_editing import db, main_part, people  # noqa: F401
 from tests.test_group_view import board  # noqa: F401
 from tests.test_projects import HTMX, on_list, sign_in
@@ -536,3 +536,76 @@ def test_who_drags_a_node(db, people, board, linked, browser):
     assert got.status_code == 403
     assert got.text.startswith("Only the assignee, the owning team and the project's editors")
     assert list(db.read.iterdump()) == before
+
+
+# Lanes by the view's grouping ---------------------------------------------------------------
+
+
+def value_lanes_oracle(db, b, by: str) -> list[tuple[str, list[int]]]:
+    """A grouped graph's lanes and their tasks from the database alone: by Stage, the board's
+    columns (every live option in order, an archived one only while held); by assignee or
+    owning team, each value held, by name; "No value" last, always."""
+    if by == "stage":
+        return [
+            (c.removeprefix("board-"), ids) for c, ids in value_oracle(db, b, b.stage, "option")
+        ]
+    column, table, name = {
+        "assignee": ("assignee_id", "user", "display_name"),
+        "team": ("team_id", "team", "name"),
+    }[by]
+    nodes, _, _ = graph_oracle(db, b.project)
+    held = {
+        i: db.read.execute(f"SELECT {column} FROM task WHERE id = ?", (i,)).fetchone()[0]
+        for i in nodes
+    }
+    named = {r[0]: r[1] for r in db.read.execute(f"SELECT id, {name} FROM {table}")}
+    known = sorted({v for v in held.values() if v}, key=lambda v: (named[v].casefold(), v))
+    return [(f"{by}-{v or 'none'}", [i for i in nodes if held[i] == v]) for v in [*known, None]]
+
+
+@pytest.mark.parametrize("by", ["stage", "assignee", "team"])
+def test_a_grouped_graph_draws_a_lane_per_value(db, people, board, linked, browser, by):
+    """Grouped, the lanes are the values across every section, as the board's columns are,
+    "No value" last; each node in its value's lane at its due date, the arrows unchanged, a
+    lane's header named as its value with a swatch of its colour."""
+    b = board
+    group = f"field:{b.stage}" if by == "stage" else by
+    page = on_graph(browser, b.project, "bo", group=group)
+    got = read_graph(page)
+    want = value_lanes_oracle(db, b, by)
+    nodes, _, arrows = graph_oracle(db, b.project)
+    assert got.lanes == [lane for lane, _ in want]
+    assert {i: n.lane for i, n in got.nodes.items()} == {i: k for k, ids in want for i in ids}
+    assert {i: n.due for i, n in got.nodes.items()} == {i: due for i, (_, due) in nodes.items()}
+    assert {k: "is-late" in v for k, v in got.arrows.items()} == arrows
+    assert got.lane_names[want[-1][0]][0] == "No value"
+    swatches = re.findall(r'class="graph__swatch( is-none| c-[a-z]+)"', page)
+    assert len(swatches) == len(want) and swatches[-1] == " is-none"
+    if by == "stage":
+        stage = {o: f"field-{b.stage}-{i}" for o, i in b.options.items()}
+        assert got.lane_names[stage["Review"]][0] == "Review"
+        assert got.tags <= SVG_TAGS
+
+
+@pytest.mark.parametrize("by", ["assignee", "team"])
+def test_a_drag_in_a_value_lane_sets_the_date_alone(db, people, board, browser, by):
+    """On a graph by assignee or owning team, Cy, who holds only the call, drags it to another
+    day: the task keeps its assignee, its team and its lane, and the one row logged is the
+    date's."""
+    b = board
+    card = b.ids["Write the call"]
+    page = on_graph(browser, b.project, "cy", group=by)
+    lane = read_graph(page).nodes[card].lane
+    assert [i for i, n in read_graph(page).nodes.items() if n.drag] == [card]
+    before = dict(tasks.get(db.read, card))
+    logged_before = db.read.execute("SELECT coalesce(max(id), 0) FROM activity").fetchone()[0]
+    got = dragged(browser, b.project, card, date(2026, 12, 15))
+    assert got.status_code == 200, got.text
+    after = dict(tasks.get(db.read, card))
+    assert {k for k in before if before[k] != after[k]} <= {"due_date", "updated_at"}
+    assert after["due_date"] == "2026-12-15"
+    rows = db.read.execute(
+        "SELECT field FROM activity WHERE id > ? AND target_kind = 'task'", (logged_before,)
+    ).fetchall()
+    assert [r["field"] for r in rows] == ["due_date"]
+    assert read_graph(main_part(got.text)).nodes[card].lane == lane

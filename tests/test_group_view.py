@@ -692,6 +692,5 @@ def test_a_grouped_list_asks_the_rule_no_more_than_ungrouped(
             if layout == "graph":
                 assert total == measure(key, "list")[1], (key, n)
     for key in ("team", f"field:{b.stage}"):
-        if layout != "graph":  # the graph's lanes are its sections until it draws values
-            assert counts[(key, 40)][1] > counts[(key, 2)][1] + 30, key  # the lanes multiplied
+        assert counts[(key, 40)][1] > counts[(key, 2)][1] + 30, key  # the lanes multiplied
         assert counts[(key, 40)][0] == counts[(key, 2)][0], key

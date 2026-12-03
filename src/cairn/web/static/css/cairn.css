@@ -2182,6 +2182,8 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 .graph__today { stroke: var(--accent); stroke-width: 1.5; opacity: 0.7; }
 .graph__rule line { stroke: var(--stone-2); stroke-dasharray: 2 4; }
 .graph__rule text { font-size: 11px; font-weight: 600; fill: var(--ink-2); }
+.graph__swatch { fill: var(--tint-dot); }
+.graph__swatch.is-none { fill: none; stroke: var(--ink-3); stroke-dasharray: 2 2; }
 .graph__arrow { fill: none; stroke: var(--ink-3); stroke-width: 1.2; opacity: 0.45; }
 .graph__arrow.is-late { stroke: var(--danger); stroke-dasharray: 5 3; opacity: 1; stroke-width: 1.5; }
 .graph__arrow.is-lit { opacity: 1; stroke: var(--accent); stroke-width: 2; }

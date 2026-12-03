@@ -274,24 +274,38 @@ def project_page(
     if context["drawn_as"] == "graph":
         context["timeline"] = graph_of(request, context)
         context["graph_rows"] = {row["id"]: row for row in context["flat_rows"]}
+        valued = context["value_lanes"] or []
+        context["graph_tags"] = {graph_lane(lane): lane.tag for lane in valued}
     return page(request, "projects/list.html", **{**context, **extra})
+
+
+def graph_lane(lane: grouping.Lane) -> str:
+    """A value lane's key, as the board names its column: `{group key}-{value id|none}`."""
+    return f"{lane.key.replace(':', '-')}-{lane.slot}"
 
 
 def graph_of(request: Request, context: dict[str, Any]) -> timeline.Graph:
     """Where the graph draws the list's top-level rows: a lane per section, after a "No
     section" lane while one holds a task or the project has none, as the board's columns
-    run; each row at its due date in its lane, or in the tray; an arrow for each blocker
-    drawn too. The arrows are the blockers the page has just settled for the blocked marks,
-    read through the template's own reader (it reads only the request), so they cost no
-    statement and no hidden task is ever an end."""
+    run; grouped, a lane per value across every section instead, as the board's value columns
+    (`value_lanes`), "No value" last. Each row sits at its due date in its lane, or in the
+    tray; an arrow for each blocker drawn too. The arrows are the blockers the page has just
+    settled for the blocked marks, read through the template's own reader (it reads only the
+    request), so they cost no statement and no hidden task is ever an end."""
     rows = context["flat_rows"]
-    lanes = [timeline.Lane(f"s-{s['id']}", s["name"]) for s, _, _ in context["sections"]]
-    if context["loose"] or not lanes:
-        lanes.insert(0, timeline.Lane("s-none", "No section"))
+    valued = context["value_lanes"]
+    if valued is not None:
+        lanes = [timeline.Lane(graph_lane(v), v.label or "No value") for v in valued]
+        home = {row["id"]: graph_lane(v) for v in valued for row in v.rows}
+    else:
+        lanes = [timeline.Lane(f"s-{s['id']}", s["name"]) for s, _, _ in context["sections"]]
+        if context["loose"] or not lanes:
+            lanes.insert(0, timeline.Lane("s-none", "No section"))
+        home = {row["id"]: f"s-{row['section_id'] or 'none'}" for row in rows}
     items = [
         timeline.Item(
             id=row["id"],
-            lane=f"s-{row['section_id'] or 'none'}",
+            lane=home[row["id"]],
             due=date.fromisoformat(row["due_date"][:10]) if row["due_date"] else None,
             time=row["due_time"],
             title=row["title"],

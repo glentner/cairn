@@ -132,7 +132,8 @@ option of a single select and "No value" though no task holds them (`value_lanes
 there posts the column's value to the field's own route (`/t/<id>/fields/<field>`), as the
 pane's edit does; by assignee or owning team (`Group.action` is None) the board only shows.
 A project's graph (`projects/graph.html`, while the person's view says Graph) draws the same
-top-level tasks a third way, as one SVG on a timeline: a lane per section, each task at its
+top-level tasks a third way, as one SVG on a timeline: a lane per section (grouped, per value,
+as the board's columns), each task at its
 due date or in the tray left of the axis, a milestone's rule, and an arrow from each blocker to
 the task that waits on it. Every position comes from `web/timeline.py`, a pure module (no
 database, no request, no markup) that `project_page` calls once with the rows, the lanes and
