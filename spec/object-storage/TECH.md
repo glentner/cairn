@@ -60,10 +60,10 @@ phases:
   hill: downhill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_bucket.py -k "test_admin_ or test_secret_" && uv run pytest -q && sh spec/object-storage/verify/gate.sh hygiene && sh spec/object-storage/verify/gate.sh docs
 review:
-  last_reviewed_commit: 4b7548c9e6b5d101814a83292faa3b31e4199680
+  last_reviewed_commit: 3339fe1
   verdict: changes-requested
   blocked_reason: ''
-  cycle: 1
+  cycle: 2
 ---
 
 # TECH.md — Copy backups off the server to an S3-compatible bucket, and restore from one

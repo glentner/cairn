@@ -51,3 +51,38 @@ The other findings are fixed:
 - F5: a test pins that the copy runs after retention.
 
 `bucket.py` joins AGENTS.md's high-blast-radius list.
+
+## Review cycle 2: changes requested (2026-12-02)
+
+A fresh blind pass over the full spec-excluded diff at 3339fe1. The reviewer drove the real
+program against an independent S3 server (moto) and the fake, checked 15 signatures against
+botocore (15/15 match) and planted 27 mutants (21 killed). Evidence is in `.local/review2/`.
+Cycle 1's F1–F5 hold as fixed: each is pinned by the test R1 names, and its mutant is killed.
+
+| ID | Grade | Where | Finding |
+|---|---|---|---|
+| F6 | MEDIUM, CONFIRMED | `AGENTS.md` § Invariants 5 | `backups/.copy.lock` is what keeps R6 true when two runs copy at once (M4 is killed by the two-runs test), but the operating manual never says that copies take turns or names the lock. |
+| F7 | MEDIUM, PLAUSIBLE | `docs/deploy.md` (R9) | "Leave the provider's encryption at rest on (it is on by default on the ones above)" claims a default for every provider listed. It is not true of them all, and the copies hold password hashes. |
+| F8 | LOW, CONFIRMED (forced timing) | `src/cairn/backup.py` `run()` | With `CAIRN_BACKUP_KEEP=1` and two runs at once, the newer run prunes the older run's backup before it copies. The older run records a failed copy, and Admin can show "failed" while the newest backup is in the bucket. |
+| F9 | LOW, CONFIRMED | (tests) | Surviving mutants pin gaps in stated behaviour. M19: a non-bucket error during a copy, such as a file swept mid-copy, is still recorded and never raises. M23: restore fetches only the files `files/` lacks (R8). M27: a copy sends only the files its own backup names (Q (review)). M21: an empty `CAIRN_BUCKET_REGION=` falls back to the default, which is computed in two places. |
+
+**Not findings:**
+- M9 (fetch without its own check) needs a tampered bucket object; it is hardening.
+- M22 is the wording of a warning.
+
+## Foreman ruling (2026-12-02)
+
+F8 is a second finding of cycle 1's class: two runs at once produce a false failure. The fix is
+by construction. With a bucket set, a whole run (backup, retention, copy) holds the host's
+lock, so runs take turns and no run prunes another's backup before it copies. Without a bucket
+nothing changes (R1): no lock is taken and no lock file is made. That also closes F6's subject.
+AGENTS.md § Invariants 5 says that runs take turns under `backups/.copy.lock` when a bucket is
+set.
+
+The remaining findings are fixed:
+- F7: the docs stop asserting providers' defaults. They tell the operator to check that the
+  provider encrypts at rest and to turn it on where it isn't the default.
+- F9: a test for each of M19, M23 and M27. M21 gets a test, and the default lives in one place.
+
+Cycle 3 is scoped to verifying R2's remediation. The foreman reruns cycle 1's and cycle 2's
+probes, the gate and the mutants named here.
