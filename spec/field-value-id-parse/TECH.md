@@ -3,10 +3,10 @@ slug: field-value-id-parse
 title: Refuse, don't fail on, ids that only look like digits
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/field-value-id-parse
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -25,7 +25,7 @@ phases:
   verify: sh spec/field-value-id-parse/verify/no-spec-ids.sh && uv run --no-project python -I spec/field-value-id-parse/verify/id_reader_gate.py && uv run --no-project python -I spec/field-value-id-parse/verify/id_reader_gate.py --self-test && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_id_text.py && uv run pytest
 - id: P2
   name: Ids the frameworks hand over, past SQLite's range
-  status: pending
+  status: done
   satisfies:
   - R4
   - R5
@@ -113,22 +113,23 @@ atomic code+state commit.
 **Goal:** a path id, an `/api/v1` body id or an MCP argument of `2**63` or more answers as an id
 that names nothing, never a 500 or "Error calling tool …".
 
-- [ ] Red first, in `tests/test_id_text.py`: path ids at `2**63` on the web (a page, an htmx
+- [x] Red first, in `tests/test_id_text.py`: path ids at `2**63` on the web (a page, an htmx
       request) and `/api/v1` (GET, PATCH, DELETE, an attachment route) answer as a missing id
       (404, same body); every `/api/v1` body id PLAN § 4 lists answers 404 `not found` and
       changes nothing; the MCP tools PLAN § 4 lists, given `2**63` as a number and as digits,
       refuse with `not found` (`assignee_id`/`team_id`: "That person isn't here." / "That team
       isn't here."); `path_id` given 5000 digits refuses with `not found`. Show red on base.
-- [ ] `src/cairn/web/__init__.py`: `OverflowError` in `exception_handlers`, answered exactly as
+- [x] `src/cairn/web/__init__.py`: `OverflowError` in `exception_handlers`, answered exactly as
       `not_found` answers; its docstring says why an overflow is "names nothing" and what it
       assumes (PLAN § 5).
-- [ ] `src/cairn/web/mcp.py`: `tool`'s wrapper answers `OverflowError` with
+- [x] `src/cairn/web/mcp.py`: `tool`'s wrapper answers `OverflowError` with
       `ToolError(NOT_FOUND)`.
-- [ ] `docs/api.md` (What you can see) and `docs/mcp.md` (the `path_id` sentence and Seeing):
+- [x] `docs/api.md` (What you can see) and `docs/mcp.md` (the `path_id` sentence and Seeing):
       an id past the largest one SQLite holds answers as a missing one (same commit).
-- [ ] **Deferral ledger** (last phase): walk P1 and P2's bodies and commits for "do not fix
+- [x] **Deferral ledger** (last phase): walk P1 and P2's bodies and commits for "do not fix
       here", "known limitation", "follow-up", "out of scope"; each needs an `issues/` seed and
       a `ROADMAP.md` entry. PLAN's deviation rows are design choices, not deferrals.
+      Walked 2026-12-03: none found; no seed needed.
 - **Verify:** the frontmatter's `verify:`; run everything before the smoke without the lock,
   then the smoke alone under the shared lock.
 - **Touches:** `src/cairn/web/__init__.py`, `src/cairn/web/mcp.py`, `docs/api.md`,

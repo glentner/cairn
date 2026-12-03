@@ -15,7 +15,9 @@ import pytest
 
 from cairn import ids
 from cairn.db import fields
+from cairn.web.mcp import NOT_FOUND
 from tests.test_editing import api_for, db, people, snapshot, world  # noqa: F401
+from tests.test_mcp import session_for, unchanged
 from tests.test_projects import sign_in
 
 ODD = {"superscript": "²", "5000 digits": "9" * 5000, "2**63": str(2**63)}
@@ -186,3 +188,156 @@ def test_the_reader():
     # What it takes and no row id can be is an id no row has.
     for text in ("²", "٣", "9" * 5000, str(ids.ID_MAX + 1)):
         assert ids.read(text) == ids.NOWHERE, text
+
+
+# Ids the frameworks hand over as integers: a path segment, an API body, a tool's argument. One
+# past SQLite's largest names no row, and answers as one that doesn't exist.
+
+BIG = 2**63
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/t/{id}", "/p/{id}", "/c/{id}/edit", "/teams/{id}"],
+)
+@pytest.mark.parametrize("htmx", [False, True], ids=["page", "htmx"])
+def test_a_path_id_past_the_range_answers_as_a_missing_one(signed_in, browser, path, htmx):
+    headers = {"hx-request": "true"} if htmx else {}
+    expected = browser.get(path.format(id=MISSING), headers=headers)
+    assert expected.status_code == 404
+    got = browser.get(path.format(id=BIG), headers=headers)
+    assert _answer(got) == _answer(expected)
+
+
+def test_a_posted_path_id_past_the_range_changes_nothing(db, signed_in, browser):  # noqa: F811
+    before = snapshot(db)
+    expected = browser.post(f"/t/{MISSING}", {"title": "Renamed"}, htmx=True)
+    got = browser.post(f"/t/{BIG}", {"title": "Renamed"}, htmx=True)
+    assert expected.status_code == 404
+    assert _answer(got) == _answer(expected)
+    assert snapshot(db) == before
+
+
+API_PATHS = [
+    ("GET", "/tasks/{id}", None),
+    ("PATCH", "/tasks/{id}", {"title": "Renamed"}),
+    ("GET", "/projects/{id}/tasks", None),
+    ("POST", "/tasks/{id}/blocked-by", {"blocked_by": 1}),
+    ("DELETE", "/comments/{id}", None),
+    ("GET", "/attachments/{id}", None),
+]
+
+
+@pytest.mark.parametrize("method,path,body", API_PATHS, ids=[f"{m} {p}" for m, p, _ in API_PATHS])
+def test_an_api_path_id_past_the_range_answers_as_a_missing_one(
+    client,
+    db,  # noqa: F811
+    people,  # noqa: F811
+    world,  # noqa: F811
+    browser,
+    method,
+    path,
+    body,
+):
+    api = api_for(client, browser, "ada")
+    expected = api(method, path.format(id=MISSING), body)
+    assert expected.status_code == 404
+    before = snapshot(db)
+    got = api(method, path.format(id=BIG), body)
+    assert (got.status_code, got.json()) == (404, expected.json())
+    assert snapshot(db) == before
+
+
+def _api_bodies(w) -> dict[str, tuple[str, str, dict]]:
+    return {
+        "a new task's section": (
+            "POST",
+            f"/projects/{w.conference}/tasks",
+            {"title": "x", "section_id": BIG},
+        ),
+        "a task's new section": ("PATCH", f"/tasks/{w.owned}", {"section_id": BIG}),
+        "a home's project": ("POST", f"/tasks/{w.owned}/homes", {"project_id": BIG}),
+        "a home's section": (
+            "POST",
+            f"/tasks/{w.owned}/homes",
+            {"project_id": w.conference, "section_id": BIG},
+        ),
+        "a blocker": ("POST", f"/tasks/{w.owned}/blocked-by", {"blocked_by": BIG}),
+        "a column's field": ("POST", f"/projects/{w.conference}/fields", {"field_id": BIG}),
+        "a new field's project": (
+            "POST",
+            "/fields",
+            {"project_id": BIG, "name": "Cost", "type": "text"},
+        ),
+    }
+
+
+def test_an_api_body_id_past_the_range_is_not_found(client, db, people, world, browser):  # noqa: F811
+    api = api_for(client, browser, "ada")
+    for name, (method, path, body) in _api_bodies(world).items():
+        before = snapshot(db)
+        got = api(method, path, body)
+        assert (got.status_code, got.json()) == (404, {"error": "not found"}), name
+        assert snapshot(db) == before, name
+
+
+def _tools(w) -> dict[str, tuple[str, dict]]:
+    return {
+        "get_task": ("get_task", {"task_id": BIG}),
+        "list_tasks": ("list_tasks", {"project_id": BIG}),
+        "list_attachments": ("list_attachments", {"task_id": BIG}),
+        "update_task's task": ("update_task", {"task_id": BIG, "title": "Renamed"}),
+        "update_task's section": ("update_task", {"task_id": w.owned, "section_id": BIG}),
+        "create_task's section": (
+            "create_task",
+            {"project_id": w.conference, "title": "x", "section_id": BIG},
+        ),
+        "add_dependency's task": ("add_dependency", {"task_id": BIG, "blocked_by": w.stray}),
+        "add_dependency's blocker": ("add_dependency", {"task_id": w.owned, "blocked_by": BIG}),
+        "remove_dependency's blocker": (
+            "remove_dependency",
+            {"task_id": w.owned, "blocked_by": BIG},
+        ),
+        "add_field_to_project's field": (
+            "add_field_to_project",
+            {"project_id": w.conference, "field_id": BIG},
+        ),
+        "add_field_to_project's project": (
+            "add_field_to_project",
+            {"project_id": BIG, "field_id": w.venue},
+        ),
+    }
+
+
+@pytest.mark.parametrize("as_digits", [False, True], ids=["number", "digits"])
+def test_a_tool_id_past_the_range_is_not_found(client, db, people, world, browser, as_digits):  # noqa: F811
+    session = session_for(client, browser, "ada")
+    before = unchanged(db)
+    for name, (tool, arguments) in _tools(world).items():
+        sent = {k: str(v) if as_digits and v == BIG else v for k, v in arguments.items()}
+        assert session.refusal(tool, **sent) == NOT_FOUND, name
+    assert unchanged(db) == before
+
+
+def test_a_tool_reads_an_assignee_and_team_past_the_range_as_missing(
+    client,
+    db,  # noqa: F811
+    people,  # noqa: F811
+    world,  # noqa: F811
+    browser,
+):
+    session = session_for(client, browser, "ada")
+    before = unchanged(db)
+    for key in ("assignee_id", "team_id"):
+        expected = session.refusal("update_task", task_id=world.owned, **{key: int(MISSING)})
+        assert session.refusal("update_task", task_id=world.owned, **{key: BIG}) == expected
+    assert unchanged(db) == before
+
+
+def test_a_tool_path_id_of_odd_text_is_not_found(client, db, people, world, browser):  # noqa: F811
+    session = session_for(client, browser, "ada")
+    for raw in ODD.values():
+        got = session.refusal("add_field_to_project", project_id=raw, field_id=world.venue)
+        assert got == NOT_FOUND, raw[:12]
+        got = session.refusal("remove_dependency", task_id=world.owned, blocked_by=raw)
+        assert got == NOT_FOUND, raw[:12]

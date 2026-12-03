@@ -233,7 +233,8 @@ def tool(
         def run(*args: Any, **kwargs: Any) -> Any:
             try:
                 return fn(*args, **kwargs)
-            except NotFoundException:
+            except (NotFoundException, OverflowError):
+                # An id past SQLite's largest integer names nothing (see `web.too_large`).
                 raise ToolError(NOT_FOUND) from None
             except PermissionDeniedException as refused:
                 raise ToolError(refused.detail) from None

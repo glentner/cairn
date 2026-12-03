@@ -31,8 +31,10 @@ doesn't work here, and a token doesn't work on the web pages.
 ## What you can see
 
 The same as on the web: every public project and your own private ones. A project or task you
-can't see answers 404, exactly like one that doesn't exist. A task's `homes` and `fields` show
-only projects you can see.
+can't see answers 404, exactly like one that doesn't exist. An id past the largest one SQLite
+holds (2^63 − 1) names nothing: it answers 404 too, in a path or a body, except `assignee_id`
+and `team_id`, which say who or what isn't here. A task's `homes` and `fields` show only
+projects you can see.
 
 ## What you can change
 

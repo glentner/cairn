@@ -133,6 +133,7 @@ def create_app(config: Settings | None = None) -> Litestar:
             NotAuthorizedException: not_signed_in,
             PermissionDeniedException: not_allowed,
             NotFoundException: not_found,
+            OverflowError: too_large,
             MethodNotAllowedException: wrong_method,
         },
         lifespan=[lifespan],
@@ -168,6 +169,14 @@ def not_found(request: Request, exc: NotFoundException) -> Response:
     if request.headers.get("hx-request"):
         return Response(None, status_code=404)
     return Template("errors/not_found.html", status_code=404)
+
+
+def too_large(request: Request, exc: OverflowError) -> Response:
+    """An integer past SQLite's largest, from a path, a body or a query, names no row, and
+    answers as one that doesn't exist. Ids in text never get here (`cairn.ids`); an integer a
+    framework parsed does, when SQLite refuses to bind it. No request value reaches date or
+    float arithmetic, so binding is the only way a request overflows."""
+    return not_found(request, NotFoundException())
 
 
 def wrong_method(request: Request, exc: MethodNotAllowedException) -> Response:
