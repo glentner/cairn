@@ -3,7 +3,7 @@ slug: team-pill-ellipsis
 title: A pill too long for its place ends in an ellipsis
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/team-pill-ellipsis
 base: main
 current_phase: done
