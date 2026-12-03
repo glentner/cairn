@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:list-column-widths
 kind: fix
 appetite: small
 lane: public
