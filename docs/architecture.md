@@ -11,6 +11,8 @@ src/cairn/
 │   ├── migrate.py      numbered .sql files, PRAGMA user_version, a backup before migrating data
 │   ├── visibility.py   who sees what (B8); editing.py, who changes what (B19)
 │   ├── activity.py     the activity log: one row per field changed
+│   ├── dependencies.py what a task waits on: one relation read from both ends, the rule
+│   │                   that both tasks are seen and live, and the check that no loop forms
 │   ├── views.py        view settings, per project and person; ordering.py, a list's sort
 │   │                   and grouping.py, its lanes inside each section
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep

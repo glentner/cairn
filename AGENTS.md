@@ -195,6 +195,10 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **Invisible answers like missing:** 404, never 403, so a private project's existence never leaks.
   That includes ids inside a request (a section, a project, a field), not only the path.
 - A task's project chips show only the homes the viewer can see.
+- **A dependency** ("A waits on B", `cairn.db.dependencies`) exists for a viewer exactly when
+  they can see both tasks and neither is in the trash: its lists, its counts, a task's history
+  and a refusal never name or count a task the viewer can't see, and naming one at either end
+  is a 404. The rule is in that module alone.
 
 ### 2. Editing and the activity log (`src/cairn/db/editing.py`, `src/cairn/db/activity.py`) — read before touching [human gate]
 

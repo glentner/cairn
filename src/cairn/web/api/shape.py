@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from cairn.db import comments, fields, tasks, visibility
+from cairn.db import comments, dependencies, fields, tasks, visibility
 from cairn.db.fields import Field, Value
 from cairn.db.users import User
 from cairn.web.api import schemas
@@ -129,8 +129,10 @@ def task_list(
 
 
 def task_detail(conn: sqlite3.Connection, me: User, task_id: int) -> schemas.TaskDetail:
-    """One task with its subtasks, the people on it and its comments."""
+    """One task with its subtasks, the people on it, its comments, and what it waits on and
+    what waits on it (never in a list's rows)."""
     row = tasks.get(conn, task_id)
+    blocked_by, blocking = dependencies.of_task(conn, me.id, task_id)
     shown = fields.of_task(conn, me.id, task_id)
     values = fields.values_of(conn, [task_id], [f.id for f in shown]).get(task_id, {})
     return task(
@@ -163,4 +165,12 @@ def task_detail(conn: sqlite3.Connection, me: User, task_id: int) -> schemas.Tas
             )
             for c in comments.of_task(conn, task_id)
         ],
+        blocked_by=[_dependency(d) for d in blocked_by],
+        blocking=[_dependency(d) for d in blocking],
+    )
+
+
+def _dependency(row: sqlite3.Row) -> schemas.Dependency:
+    return schemas.Dependency(
+        id=row["id"], title=row["title"], completed=row["completed_at"] is not None
     )

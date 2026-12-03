@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/task-dependencies
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: The relation, through /api/v1 and the MCP
-  status: pending
+  status: done
   satisfies:
   - R3
   - R4
@@ -21,6 +21,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 2
   verify: sh spec/task-dependencies/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_dependencies.py tests/test_mcp.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P2
   name: The pane's two lists, the add and remove controls, the history
@@ -138,28 +139,28 @@ amendment, not a GOAL contradiction.
 **Goal:** a dependency can be added, removed and read over `/api/v1` and the MCP, under the
 existing rights and visibility, with its activity row; the stored graph never holds a cycle.
 
-- [ ] `src/cairn/db/migrations/011_dependency.sql`: the table and index of PLAN § 2, with a
+- [x] `src/cairn/db/migrations/011_dependency.sql`: the table and index of PLAN § 2, with a
       header in `009`'s style (version 11, additive, what the table means, why rows outlive the
       trash).
-- [ ] `src/cairn/db/dependencies.py`: the module docstring states the rule (a dependency exists
+- [x] `src/cairn/db/dependencies.py`: the module docstring states the rule (a dependency exists
       for a viewer while they can see both tasks and neither is trashed); `of_task`,
       `open_blockers`, `add`, `remove` and the `UNION` cycle walk as PLAN § 2 says. The other end
       is named `t` so `visibility.TASK_VISIBLE` is spliced unchanged; `visibility.py` is not
       edited. The refusal sentences: "“{chosen}” already waits on “{this}”." (titles cut to 60
       characters with "…") and "A task can't wait on itself."
-- [ ] `src/cairn/web/api/schemas.py`: `Dependency(id, title, completed)`, `NewDependency(blocked_by)`
+- [x] `src/cairn/web/api/schemas.py`: `Dependency(id, title, completed)`, `NewDependency(blocked_by)`
       (`forbid_unknown_fields`); `TaskDetail.blocked_by` and `.blocking`. `shape.task_detail`
       fills them; `shape.task` doesn't.
-- [ ] `src/cairn/web/api/write.py`: `add_dependency` / `remove_dependency` action functions (the
+- [x] `src/cairn/web/api/write.py`: `add_dependency` / `remove_dependency` action functions (the
       one door the API, the MCP and P2's web routes all call) in the order 404 path task
       (`live_task_or_404`) → 404 blocker (`live_task_or_404`: missing, hidden or trashed) →
       `editing.require(…, Action.TASK, "what this task waits on")` → `dependencies.add/remove`,
       all in one `db.write()`; the two routes in `ROUTES` (201 / 200, the task in full).
-- [ ] `src/cairn/web/mcp.py`: `add_dependency(task_id, blocked_by)` (`idempotent=True,
+- [x] `src/cairn/web/mcp.py`: `add_dependency(task_id, blocked_by)` (`idempotent=True,
       as_sent=True`), `remove_dependency(task_id, blocked_by)` (`destructive=True,
       idempotent=True, as_sent=True`), both returning `_detail`; `INSTRUCTIONS` and `get_task`'s
       docstring.
-- [ ] Tests, red on base first: `tests/test_dependencies.py` per PLAN § 6 (P1's list), including
+- [x] Tests, red on base first: `tests/test_dependencies.py` per PLAN § 6 (P1's list), including
       the cycle through a trashed task and through a private task, 404 for hidden or trashed
       ends in the path and the body (for an editor and for a viewer who can't edit: 404, not
       403), `open_blockers` answering 0 for every id asked and nothing for a trashed subject, re-add and missing removal with no activity, trash and
@@ -168,7 +169,7 @@ existing rights and visibility, with its activity row; the stored graph never ho
       `tests/test_mcp.py`: `TOOLS`, the not-found list, `test_refusals_carry_the_rule`, the two
       tools' hints. `tests/test_editing.py`: the two API routes join the walk (a seeded
       dependency so remove refuses a real row).
-- [ ] Docs, same commit: `docs/api.md` (two routes after the homes rows, `GET /tasks/{id}`'s
+- [x] Docs, same commit: `docs/api.md` (two routes after the homes rows, `GET /tasks/{id}`'s
       lists, what you can change, a missing removal answers 200), `docs/mcp.md` (two tools,
       `get_task`, Rights → Changing), `docs/architecture.md` (the module), AGENTS.md § 1 (one
       bullet: the dependency rule, pointing at `cairn.db.dependencies`).

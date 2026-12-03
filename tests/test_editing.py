@@ -791,6 +791,10 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
             "https://example.org/b",
             None,
         )
+        # A dependency for the remove routes to refuse: "Book the hall" waits on Bo's task.
+        conn.execute(
+            "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)", (w.stray, w.owned)
+        )
     (editor,) = projects.editors(db.read, w.conference)
     api = api_for(client, browser, "bo")
     sign_in(browser, "bo")
@@ -805,6 +809,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         "comment_id": comment,
         "activity_id": logged,
         "attachment_id": attached,
+        "blocker_id": w.owned,
     }
     form = {
         "name": "x",
@@ -849,6 +854,8 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         # Venue is already one of Conference's columns: the rule is asked before the no-op.
         ("POST", f"{v1}/projects/{{project_id:int}}/fields"): {"field_id": w.venue},
         ("POST", f"{v1}/fields"): {"project_id": w.conference, "name": "x", "type": "text"},
+        ("POST", f"{v1}/tasks/{{task_id:int}}/blocked-by"): {"blocked_by": w.owned},
+        ("DELETE", f"{v1}/tasks/{{task_id:int}}/blocked-by/{{blocker_id:int}}"): None,
     }
 
     checked = []
@@ -884,6 +891,8 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     assert ("DELETE", "/api/v1/tasks/{task_id:int}/homes/{project_id:int}") in checked
     assert ("POST", "/api/v1/projects/{project_id:int}/fields") in checked
     assert ("POST", "/api/v1/fields") in checked
+    assert ("POST", "/api/v1/tasks/{task_id:int}/blocked-by") in checked
+    assert ("DELETE", "/api/v1/tasks/{task_id:int}/blocked-by/{blocker_id:int}") in checked
     for path in ("/t/{task_id:int}/attachments", "/api/v1/tasks/{task_id:int}/attachments"):
         assert ("POST", path) in checked
     assert ("POST", "/a/{attachment_id:int}/trash") in checked

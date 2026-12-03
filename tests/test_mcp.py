@@ -43,6 +43,8 @@ TOOLS = {
     "add_field_to_project",
     "create_field",
     "search",
+    "add_dependency",
+    "remove_dependency",
 }
 
 
@@ -305,6 +307,10 @@ def test_reads(client, db, people, world, browser):
         ("add_comment", {"task_id": hidden, "body": "Hello"}),
         ("add_link", {"task_id": hidden, "url": "https://example.org/x"}),
         ("create_task", {"project_id": private, "title": "Sneak in"}),
+        ("add_dependency", {"task_id": hidden, "blocked_by": w.owned}),
+        ("add_dependency", {"task_id": w.owned, "blocked_by": hidden}),
+        ("remove_dependency", {"task_id": hidden, "blocked_by": w.owned}),
+        ("remove_dependency", {"task_id": w.owned, "blocked_by": hidden}),
     ):
         assert bo_mcp.refusal(name, **arguments) == "not found", name
     assert tasks.get(db.read, hidden)["title"] == "Pick the hotel"
@@ -421,6 +427,12 @@ def test_refusals_carry_the_rule(client, db, people, world, browser):
         ("create_field", "project"): bo_mcp.refusal(
             "create_field", project_id=w.conference, name="Mine", type="text"
         ),
+        ("add_dependency", "stray"): bo_mcp.refusal(
+            "add_dependency", task_id=w.stray, blocked_by=w.owned
+        ),
+        ("remove_dependency", "stray"): bo_mcp.refusal(
+            "remove_dependency", task_id=w.stray, blocked_by=w.owned
+        ),
     }
     assert refused == {
         ("create_task", "project"): "Only this project's editors can change its tasks.",
@@ -442,6 +454,14 @@ def test_refusals_carry_the_rule(client, db, people, world, browser):
         ("add_link", "stray"): refused[("add_link", "stray")],
         ("add_field_to_project", "project"): "Only this project's editors can change its columns.",
         ("create_field", "project"): "Only this project's editors can change its columns.",
+        ("add_dependency", "stray"): (
+            "Only the assignee, the owning team and the project's editors can change "
+            "what this task waits on."
+        ),
+        ("remove_dependency", "stray"): (
+            "Only the assignee, the owning team and the project's editors can change "
+            "what this task waits on."
+        ),
     }
     assert refused[("add_link", "project")].startswith("Only this project's editors")
     assert refused[("add_link", "stray")].startswith("Only the assignee, the owning team")
@@ -458,7 +478,26 @@ def test_refusals_carry_the_rule(client, db, people, world, browser):
     assert bo_mcp.call("complete_task", task_id=w.owned)["completed"] is True
     assert bo_mcp.call("add_comment", task_id=w.stray, body="I can help")["body"] == "I can help"
     assert bo_mcp.call("add_link", task_id=w.owned, url="https://example.org/draft")["id"]
+    assert bo_mcp.call("add_dependency", task_id=w.owned, blocked_by=w.stray)["blocked_by"]
     assert all(via for _, via, _ in history(db, w.owned))
+
+
+def test_the_dependency_tools_describe_themselves(client, browser, people):
+    """Adding a dependency only adds, and can be repeated; removing one takes something away,
+    so a client may ask first, and can be repeated too."""
+    session = session_for(client, browser, "ada")
+    tools = {t.name: t for t in session.run(lambda s: s.list_tools())}
+    adding, removing = tools["add_dependency"], tools["remove_dependency"]
+    assert adding.annotations.read_only_hint is not True
+    assert adding.annotations.destructive_hint is False
+    assert adding.annotations.idempotent_hint is True
+    assert removing.annotations.read_only_hint is not True
+    assert removing.annotations.destructive_hint is True
+    assert removing.annotations.idempotent_hint is True
+    for phrase in ("waits on", "blocked_by", "get_task"):
+        assert phrase in adding.description, phrase
+    assert "blocked_by" in tools["get_task"].description
+    assert "blocking" in tools["get_task"].description
 
 
 def test_add_link_never_fetches(client, db, people, world, browser, monkeypatch):
