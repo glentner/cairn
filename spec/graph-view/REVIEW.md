@@ -457,3 +457,28 @@ the 250-seed rule test takes 0.4 s. Full pytest 257 s wall.
 
 **Gate:** ruff check and format clean; pytest exit 0 (1 skipped); full smoke alone under the
 lock in Chromium, 26 of 26 (step 26 with 15 checks); step 26 alone in WebKit, passed.
+
+## Cycle 9: foreman, at 9203057 (2026-12-03)
+
+R4 follows the ruling; the foreman re-ran review 4's own probes (`probe_harness.py`,
+`probe_wiring4.py`) on the remediated tree.
+
+- **F1:** combs into a task: 0 on plans A and C, dense, the bench, seeds 0–249 and the wide set
+  (were 21, 66 and 92); 28 remain on the any-input set, all late or same-day entries. P2 and P7
+  killed.
+- **F2:** runs within 6 px of a drawn rule: 0 everywhere (were 9). Where a hook has no room on
+  either side, the rule yields across that row rather than the wire detouring (no detour exists
+  there); reached by a constructed fixture only, 0 of 1,650 random plans, pinned and its mutant
+  killed. Accepted. The probe's "rule broken where no node is" now counts the gaps the ruling asked
+  for (a gap covers a glyph's whole run on its day) and is no longer a defect measure;
+  `test_a_rule_runs_down_every_lane` holds the rule's reach.
+- **F3:** step 26 checks the 1024 px opening with the pane closed.
+- **F4:** J1, J5, S2 and S5 killed; the clearances are literals from the contract.
+- **Locality:** the probe's remaining moves are all date moves that rescale the axis, as ruled.
+- **Seed:** `issues/graph-cross-lane-routing.md` with its `ROADMAP.md` entry.
+- **Gate:** ruff; pytest exit 0 (1 skipped); the Chromium smoke alone under the lock, 26 of 26;
+  step 26 in WebKit. Bench: graph load 21.8 ms p50 against the list's 44.7; layout alone 7.9 ms.
+
+## Foreman ruling (2026-12-03)
+
+Approved.
