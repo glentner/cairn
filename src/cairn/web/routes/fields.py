@@ -4,7 +4,7 @@ value edits made from a list cell or from the pane.
 Columns. The "+" at the end of the list's column header opens a dialog that adds a library
 field, or a new one, as the project's last column. Each column's header has a small menu:
 edit the field, move it left or right, or remove it (its values stay with the tasks). These
-answer with the list, redrawn; a pane that is open stays open.
+answer with the page redrawn (`routes/tasks.py` → `redraw`); a pane that is open stays open.
 
 Fields and options. A field is shared by every project that shows it, and its name and options
 are project structure, so renaming it or editing its options (add, rename, recolour, reorder,
@@ -41,8 +41,7 @@ from cairn.db.users import User
 from cairn.web.filters import COLOURS
 from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post, settle
 from cairn.web.routes.projects import project_or_404
-from cairn.web.routes.tasks import VALUES, _pane_shows, _refuse, task_or_404
-from cairn.web.routes.views import current_list
+from cairn.web.routes.tasks import VALUES, _pane_shows, _refuse, redraw, task_or_404
 
 
 def _int(value: str | None) -> int | None:
@@ -59,16 +58,11 @@ def field_or_404(conn: sqlite3.Connection, me: User, field_id: int) -> Field:
     return found
 
 
-def _to_list(template: Template) -> Template:
-    """Send a redrawn list to the view, whatever element asked (a dialog, a menu)."""
-    template.headers.update({"HX-Retarget": "#view", "HX-Reswap": "innerHTML"})
-    return template
-
-
 @get("/p/{project_id:int}/list")
-def refresh_list(request: Request, db: DB, project_id: FromPath[int]) -> Template:
-    """The list alone, as the page shows it: what a closing field dialog asks for."""
-    return current_list(request, db.read, project_or_404(db.read, request.user, project_id))
+def refresh_list(request: Request, db: DB, project_id: FromPath[int]) -> Template | Response:
+    """The page redrawn, as a change answers: what a closing field dialog asks for."""
+    project_or_404(db.read, request.user, project_id)
+    return redraw(request, db.read)
 
 
 # Columns ----------------------------------------------------------------------------------
@@ -102,7 +96,9 @@ def new_column(request: Request, db: DB, project_id: FromPath[int]) -> Template:
 
 
 @post("/p/{project_id:int}/fields")
-def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) -> Template:
+def add_column(
+    request: Request, db: DB, project_id: FromPath[int], data: Form
+) -> Template | Response:
     """Add a library field (`field`) as the last column, or make a new one and add it."""
     project = project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, COLUMNS)
@@ -132,7 +128,7 @@ def add_column(request: Request, db: DB, project_id: FromPath[int], data: Form) 
                 )
     except tasks.Invalid as error:
         return _add_dialog(request, db.read, project, values=data, error=str(error))
-    return _to_list(current_list(request, db.read, project))
+    return redraw(request, db.read)
 
 
 def make_field(
@@ -199,22 +195,22 @@ def _labels(text: str) -> list[str]:
 @post("/p/{project_id:int}/fields/{field_id:int}/remove")
 def remove_column(
     request: Request, db: DB, project_id: FromPath[int], field_id: FromPath[int]
-) -> Template:
+) -> Template | Response:
     """Stop showing a field here; every task keeps its value."""
-    project = project_or_404(db.read, request.user, project_id)
+    project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, COLUMNS)
     with db.write() as conn:
         if field_id in _columns(conn, project_id):
             fields.remove_column(conn, project_id, field_id)
             activity.project(conn, actor(request), project_id, "column", {"field": field_id})
-    return _to_list(current_list(request, db.read, project))
+    return redraw(request, db.read)
 
 
 @post("/p/{project_id:int}/fields/{field_id:int}/move")
 def move_column(
     request: Request, db: DB, project_id: FromPath[int], field_id: FromPath[int], data: Form
-) -> Template:
-    project = project_or_404(db.read, request.user, project_id)
+) -> Template | Response:
+    project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, COLUMNS)
     step = {"left": -1, "right": 1}.get(data.get("to", ""), 0)
     if step:
@@ -223,7 +219,7 @@ def move_column(
             fields.move_column(conn, project_id, field_id, step)
             after = _columns(conn, project_id)
             activity.project(conn, actor(request), project_id, "column_order", before, after)
-    return _to_list(current_list(request, db.read, project))
+    return redraw(request, db.read)
 
 
 # A field and its options: the field's dialog ------------------------------------------------

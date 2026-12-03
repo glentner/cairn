@@ -16,6 +16,15 @@ PASSWORD = "a long enough passphrase"
 HTMX = {"hx-request": "true"}
 
 
+ORIGIN = "http://127.0.0.1:8000"
+
+
+def on_list(url: str, pane: str | None = None) -> dict[str, str]:
+    """The headers of a request from a page showing the list at `url`, and a pane at `pane`:
+    the list's own URL (`data-list-url`, which cairn.js adds) and the page's (htmx's)."""
+    return {"cairn-list": url, **({"hx-current-url": ORIGIN + pane} if pane else {})}
+
+
 @pytest.fixture
 def db(client):
     return client.app.state.db
@@ -197,7 +206,7 @@ def test_project_view_whole_and_fragment(db, people, browser):
     assert part.status_code == 200
     assert 'class="sidebar"' not in part.text and "<html" not in part.text
     assert "<title>Book fair · Cairn</title>" in part.text
-    assert 'id="pane" hx-swap-oob="innerHTML"' in part.text  # the pane closes with the swap
+    assert 'id="pane" aria-label="Task detail" hx-swap-oob="true"></aside>' in part.text  # closed
     assert "Find tables" in part.text
 
 
@@ -255,9 +264,10 @@ def test_add_edit_and_complete_through_the_routes(db, people, browser):
             "due_time": "09:30",
         },
         htmx=True,
+        headers=on_list(f"/p/{club}", f"/t/{task}"),
     )
     assert edited.status_code == 200
-    assert oob(edited.text, f"task-{task}")  # the row follows the pane
+    assert f'id="task-{task}"' in edited.text  # the list, redrawn beside the pane
     stored = tasks.get(db.read, task)
     assert (stored["assignee_id"], stored["due_date"], stored["due_time"]) == (
         bo.id,
@@ -268,8 +278,10 @@ def test_add_edit_and_complete_through_the_routes(db, people, browser):
     assert tasks.get(db.read, task)["due_time"] is None  # no time without a date
     assert browser.post(f"/t/{task}", {"due_date": "someday"}, htmx=True).status_code == 400
 
-    done = browser.post(f"/t/{task}/complete", {"done": "1", "from": "row"}, htmx=True)
-    assert "is-checked" in done.text and "just-done" in done.text
+    done = browser.post(
+        f"/t/{task}/complete", {"done": "1"}, htmx=True, headers=on_list(f"/p/{club}", f"/t/{task}")
+    )
+    assert "is-checked just-done" in done.text  # the pane's button
     assert tasks.get(db.read, task)["completed_at"] is not None
     assert titles(db, club) == []
     assert titles(db, club, completed=True) == ["Rake leaves"]
@@ -359,10 +371,14 @@ def test_subtasks_live_in_the_pane(db, people, browser):
     assert titles(db, club) == ["Spring fair"]  # subtasks stay out of the list's top level
     assert visibility.can_see_task(db.read, bo.id, sub)  # they share the parent's homes
 
-    data = {**beside, "done": "1", "from": "subtask"}
-    done = browser.post(f"/t/{sub}/complete", data, htmx=True)
-    assert f'id="subtask-{sub}"' in done.text and "is-checked" in done.text
-    assert "1/1" in done.text  # the parent's row, out of band
+    done = browser.post(
+        f"/t/{sub}/complete",
+        {"done": "1"},
+        htmx=True,
+        headers=on_list(f"/p/{club}", f"/t/{parent}"),
+    )
+    assert re.search(rf'id="subtask-{sub}"[^>]*>\s*<button class="tick is-checked', done.text)
+    assert "1/1" in done.text  # the parent's row, redrawn with the page
     assert "Spring fair" in browser.get(f"/t/{sub}", headers=HTMX).text  # back to the parent
 
 

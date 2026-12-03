@@ -8,6 +8,9 @@ who is asking. A missing or disabled person is a 404 to everyone.
 
 from __future__ import annotations
 
+import sqlite3
+from typing import Any
+
 from litestar import Request
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
@@ -16,10 +19,10 @@ from cairn.db import tasks, teams, users, visibility
 from cairn.web.http import DB, FromPath, get, page, settle
 
 
-@get("/people/{person_id:int}")
-def person_page(request: Request, db: DB, person_id: FromPath[int]) -> Template:
+def person_page(
+    request: Request, conn: sqlite3.Connection, person_id: int, **extra: Any
+) -> Template:
     """A person: their names, their teams, and their open tasks, soonest due first."""
-    conn = db.read
     person = users.get(conn, person_id)
     if person is None or person.disabled:
         raise NotFoundException()
@@ -27,17 +30,21 @@ def person_page(request: Request, db: DB, person_id: FromPath[int]) -> Template:
     rows = tasks.for_assignee(conn, me.id, person_id)
     ids = [row["id"] for row in rows]
     settle(request, tasks=ids)
-    return page(
-        request,
-        "people/person.html",
-        person=person,
-        email=person.email if me.is_admin else None,
-        teams=teams.of_user(conn, person_id),
-        rows=rows,
-        homes_of=visibility.visible_homes_of(conn, me.id, ids),
-        here=f"/people/{person_id}",
-        mine=True,  # rows as in My Tasks: chips, no dragging, the pane at /t/<id>?mine=1
-    )
+    context = {
+        "person": person,
+        "email": person.email if me.is_admin else None,
+        "person_teams": teams.of_user(conn, person_id),
+        "rows": rows,
+        "homes_of": visibility.visible_homes_of(conn, me.id, ids),
+        "here": f"/people/{person_id}",
+        "mine": True,  # rows as in My Tasks: chips, no dragging, the pane at /t/<id>?mine=1
+    }
+    return page(request, "people/person.html", **{**context, **extra})
 
 
-ROUTES = [person_page]
+@get("/people/{person_id:int}")
+def person_view(request: Request, db: DB, person_id: FromPath[int]) -> Template:
+    return person_page(request, db.read, person_id)
+
+
+ROUTES = [person_view]

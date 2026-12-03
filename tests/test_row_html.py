@@ -49,7 +49,7 @@ from cairn.db.editing import Action
 from cairn.db.views import set_own
 from cairn.web import filters
 from cairn.web.routes import mine as mine_routes
-from tests.test_projects import HTMX, PASSWORD, sign_in
+from tests.test_projects import HTMX, PASSWORD, on_list, sign_in
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "tests" / "golden" / "rows"
@@ -418,14 +418,14 @@ def htmx_post(
     *,
     pane_open: str | None = None,
 ) -> Run:
-    """A POST as htmx sends it; `pane_open` names the task whose pane the page shows."""
+    """A POST as htmx sends it, with the list the page shows (Conference's for `p`, My Tasks for
+    `mine`); `pane_open` names the task whose pane the page shows."""
 
     def run(browser, w, made):
-        headers = {}
-        if pane_open is not None:
-            task = w.tasks[pane_open]
-            headers["hx-current-url"] = f"http://127.0.0.1:8000/t/{task}"
-        return browser.post(url(w, made), data(w), htmx=True, headers=headers)
+        sent = data(w)
+        listed = f"/p/{sent['p']}" if "p" in sent else "/"
+        pane = f"/t/{w.tasks[pane_open]}" if pane_open is not None else None
+        return browser.post(url(w, made), sent, htmx=True, headers=on_list(listed, pane))
 
     return run
 

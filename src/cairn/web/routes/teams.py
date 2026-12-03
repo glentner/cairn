@@ -12,6 +12,7 @@ answers its own edits; making a team redraws the list. Membership changes write 
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from litestar import Request
@@ -26,25 +27,27 @@ from cairn.web.routes.admin import admins_only
 GUARDS = {"guards": [admins_only]}
 
 
-@get("/teams/{team_id:int}")
-def team_page(request: Request, db: DB, team_id: FromPath[int]) -> Template:
+def team_page(request: Request, conn: sqlite3.Connection, team_id: int, **extra: Any) -> Template:
     """A team: who is on it, and its open tasks that the viewer can see, soonest due first."""
-    conn = db.read
     team = teams.get(conn, team_id)
     if team is None:
         raise NotFoundException()
     rows = tasks.for_team(conn, request.user.id, team_id)
     settle(request, tasks=[row["id"] for row in rows])
-    return page(
-        request,
-        "teams/team.html",
-        team=team,
-        members=teams.members(conn, team_id),
-        rows=rows,
-        homes_of=visibility.visible_homes_of(conn, request.user.id, [r["id"] for r in rows]),
-        here=f"/teams/{team_id}",
-        mine=True,  # rows as in My Tasks: chips, no dragging, the pane at /t/<id>?mine=1
-    )
+    context = {
+        "team": team,
+        "members": teams.members(conn, team_id),
+        "rows": rows,
+        "homes_of": visibility.visible_homes_of(conn, request.user.id, [r["id"] for r in rows]),
+        "here": f"/teams/{team_id}",
+        "mine": True,  # rows as in My Tasks: chips, no dragging, the pane at /t/<id>?mine=1
+    }
+    return page(request, "teams/team.html", **{**context, **extra})
+
+
+@get("/teams/{team_id:int}")
+def team_view(request: Request, db: DB, team_id: FromPath[int]) -> Template:
+    return team_page(request, db.read, team_id)
 
 
 def _card(db: Database, team_id: int, **extra: Any) -> Template:
@@ -134,4 +137,4 @@ def remove_member(db: DB, team_id: FromPath[int], user_id: FromPath[int]) -> Tem
     return _card(db, team_id)
 
 
-ROUTES = [team_page, team_list, create_team, team_card, update_team, add_member, remove_member]
+ROUTES = [team_view, team_list, create_team, team_card, update_team, add_member, remove_member]

@@ -548,7 +548,7 @@ def test_a_team_value_is_not_the_owning_team(db, people, world, browser):
     ).fetchone()
     sign_in(browser, "ada")
     moved = browser.post(f"/t/{w.owned}", {"team_id": str(w.volunteers)}, htmx=True)
-    assert moved.status_code == 200
+    assert moved.is_success
     assert tasks.get(db.read, w.owned)["team_id"] == w.volunteers
     assert tuple(
         db.read.execute(

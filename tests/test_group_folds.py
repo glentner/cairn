@@ -19,7 +19,7 @@ import pytest
 from cairn.db import fields, projects, sections, tasks, views
 from tests.test_editing import db, main_part, people  # noqa: F401
 from tests.test_group_view import board, choose, lanes_of, listing, sections_of  # noqa: F401
-from tests.test_projects import make_project, sign_in
+from tests.test_projects import make_project, on_list, sign_in
 
 
 def fold_url(project: int) -> str:
@@ -129,7 +129,9 @@ def test_reset_keeps_the_folds(db, people, board, browser):
     sign_in(browser, "bo")
     choose(browser, b.project, group="team", sort="due")
     assert post_fold(browser, b.project, program, None, True).status_code == 204
-    got = browser.post(f"/p/{b.project}/view/reset", {}, htmx=True)
+    got = browser.post(
+        f"/p/{b.project}/view/reset", {}, htmx=True, headers=on_list(f"/p/{b.project}")
+    )
     assert got.status_code == 200
     assert drawn_folds(main_part(got.text))[0] == {program}
 

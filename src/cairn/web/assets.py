@@ -31,6 +31,7 @@ VERSION = f"{__version__}-{_digest()}"
 # The vendored scripts carry their own versions; base.html asks for these same URLs.
 HTMX = "/static/js/htmx.min.js?v=2.0.11"
 SORTABLE = "/static/js/Sortable.min.js?v=1.15.7"
+IDIOMORPH = "/static/js/idiomorph-ext.min.js?v=0.8.0"
 CSS = f"/static/css/cairn.css?v={VERSION}"
 JS = f"/static/js/cairn.js?v={VERSION}"
 PALETTE = f"/static/js/palette.js?v={VERSION}"
@@ -64,4 +65,5 @@ FONT = "/static/fonts/nunito-800.woff2"
 
 def shell(colour: str = "") -> list[str]:
     """What the service worker precaches for a site: the same for everyone on it."""
-    return [CSS, JS, PALETTE, HTMX, SORTABLE, FONT, *(icons(colour) + n for n in ICONS), OFFLINE]
+    head = [CSS, JS, PALETTE, HTMX, IDIOMORPH, SORTABLE, FONT]
+    return [*head, *(icons(colour) + n for n in ICONS), OFFLINE]

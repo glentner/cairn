@@ -37,7 +37,7 @@ src/cairn/
     ├── mcp.py          the MCP at /mcp (FastMCP, mounted here): tools over api/'s functions
     ├── templates/      layouts/, components/ (one partial per component), and views
     └── static/         cairn.css, cairn.js, palette.js (the search palette, Cmd/Ctrl+K), vendored
-                        htmx and SortableJS; the mark (cairn.svg),
+                        htmx, idiomorph and SortableJS; the mark (cairn.svg),
                         icons/ (favicon and app icons, and in icons/<colour>/ a copy for each
                         site colour, drawn by bin/site-icons.py), fonts/ (Nunito 800 and its OFL)
 ```
@@ -101,8 +101,12 @@ and, under a task the person opened, its subtasks as rows of their own, at any d
 tasks a person opened is `expanded` in their view of the project (`cairn.db.views`); the rows
 under them come from one walk (`tasks.beneath`), and `routes/projects.py`'s `branch_steps`
 flattens each branch into open and close steps that the partial draws in one loop, so no depth
-recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back. An edit
-answers with the piece that asked and sends what changed around the task out of band:
+recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back. A tick, an edit,
+and a change to the view or the columns answer with the page: `routes/tasks.py`'s `redraw`
+draws the list the page names (`Cairn-List`) and the pane its URL shows by their GET routes'
+own functions, in `layouts/redraw.html`, and idiomorph merges it into `<main>`, which keeps
+focus, typing, scroll and the pane. The other changes answer with the piece that asked and send
+what changed around the task out of band:
 `routes/tasks.py`'s `_around` decides the pieces (the task's row, its parent's row, or its
 parent's branch when the live count crosses 0 and 1, a new subtask's branch, the parent pane's
 line, a trashed branch's removal), sending each only where the list beside the answer draws

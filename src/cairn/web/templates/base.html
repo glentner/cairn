@@ -13,11 +13,12 @@
   {# The pane's chosen width (B21), before first paint, so it never jumps. #}
   <script>try{var w=parseInt(localStorage.getItem("cairn:pane-w"),10);if(w>0)document.documentElement.style.setProperty("--pane-w",w+"px")}catch(e){}</script>
   <script src="{{ assets.HTMX }}" defer></script>
+  <script src="{{ assets.IDIOMORPH }}" defer></script>
   <script src="{{ assets.SORTABLE }}" defer></script>
   <script src="{{ assets.JS }}" defer></script>
   <script src="{{ assets.PALETTE }}" defer></script>
 </head>
-<body hx-headers='{"x-csrftoken": "{{ csrf_token() }}"}'>
+<body hx-ext="morph" hx-headers='{"x-csrftoken": "{{ csrf_token() }}"}'>
 {% block body %}{% endblock %}
 </body>
 </html>

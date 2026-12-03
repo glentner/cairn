@@ -12,7 +12,16 @@ from cairn.db import projects, sections, tasks, teams, users, visibility
 from cairn.web.filters import today
 from tests.conftest import Browser, join
 from tests.test_auth import make_invite
-from tests.test_projects import HTMX, PASSWORD, make_editor, make_project, make_task, oob, sign_in
+from tests.test_projects import (
+    HTMX,
+    PASSWORD,
+    make_editor,
+    make_project,
+    make_task,
+    on_list,
+    oob,
+    sign_in,
+)
 
 ADMIN_PW = "correct horse battery"
 SECOND_PW = "staple paper clip tree"
@@ -318,16 +327,26 @@ def test_assigning_out_of_sight_gets_a_gentle_note(db, people, browser):
     both = make_team(db, "Party crew", ada, bo, cy)
     sign_in(browser, "ada")
 
-    assigned = browser.post(f"/t/{task}", {"from": "pane", "assignee_id": str(bo.id)}, htmx=True)
+    assigned = browser.post(
+        f"/t/{task}",
+        {"assignee_id": str(bo.id)},
+        htmx=True,
+        headers=on_list(f"/p/{plans}", f"/t/{task}"),
+    )
     assert assigned.status_code == 200  # stored, not refused
-    assert oob(assigned.text, f"assignee-note-{task}")
+    assert f'id="assignee-note-{task}"' in assigned.text
     assert "Only you can see this one" in assigned.text and "Bo can&#39;t yet" in assigned.text
     assert tasks.get(db.read, task)["assignee_id"] == bo.id
 
     # With a team, the note names everyone who can't see it.
-    owned = browser.post(f"/t/{task}", {"from": "pane", "team_id": str(both)}, htmx=True)
+    owned = browser.post(
+        f"/t/{task}",
+        {"team_id": str(both)},
+        htmx=True,
+        headers=on_list(f"/p/{plans}", f"/t/{task}"),
+    )
     assert "so Bo and Cy can&#39;t yet" in owned.text
-    assert oob(owned.text, f"team-{task}")  # the team's pill follows the choice
+    assert f'id="team-{task}"' in owned.text  # the team's pill follows the choice
 
     # A private home of Bo's own lets him see it: only Cy is left out.
     bos = make_project(db, bo, "Bo's private", visibility="private")
@@ -414,9 +433,13 @@ def test_my_tasks_pane_has_its_own_url(db, people, browser):
     assert re.search(rf'class="task-row[^"]*is-open[^"]*"\s+id="task-{task}"', whole)
     assert 'hx-push-url="/"' in whole  # closing the pane returns to My Tasks
 
-    # Completing from My Tasks redraws the row with its chips.
-    done = browser.post(f"/t/{task}/complete", {"done": "1", "from": "row", "mine": "1"}, htmx=True)
-    assert "is-checked" in done.text and "Garden club" in done.text and "?mine=1" in done.text
+    # Completing from My Tasks redraws it as a load draws it: the task leaves the list, and its
+    # pane stays My Tasks' own.
+    done = browser.post(
+        f"/t/{task}/complete", {"done": "1"}, htmx=True, headers=on_list("/", f"/t/{task}")
+    )
+    assert "is-checked just-done" in done.text and 'hx-push-url="/"' in done.text
+    assert f'id="task-{task}"' not in done.text
 
 
 def test_team_membership_changes_my_tasks_and_no_task(db, people):
@@ -536,8 +559,13 @@ def test_the_team_shows_as_a_pill_in_the_row_and_pane(db, people, browser):
     sign_in(browser, "ada")
 
     beside = {"from": "pane", "p": str(club)}  # the list beside the pane, as the pane sends it
-    edited = browser.post(f"/t/{task}", {**beside, "team_id": str(crew)}, htmx=True)
-    assert oob(edited.text, f"task-{task}") and "task-row__team c-butter" in edited.text
+    edited = browser.post(
+        f"/t/{task}",
+        {**beside, "team_id": str(crew)},
+        htmx=True,
+        headers=on_list(f"/p/{club}", f"/t/{task}"),
+    )
+    assert "task-row__team c-butter" in edited.text
     pane = browser.get(f"/t/{task}", headers=HTMX).text
     assert re.search(r'class="pill-select has-value c-butter"', pane)
     assert browser.post(f"/t/{task}", {"team_id": "9999"}, htmx=True).status_code == 400

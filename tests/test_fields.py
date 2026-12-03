@@ -8,7 +8,7 @@ import pytest
 
 from cairn.auth import passwords
 from cairn.db import fields, tasks, teams, users
-from tests.test_projects import PASSWORD, make_project, make_task, oob, plan, sign_in
+from tests.test_projects import HTMX, PASSWORD, make_project, make_task, on_list, oob, plan, sign_in
 
 
 @pytest.fixture
@@ -38,10 +38,13 @@ def people(db):
 def add_field(browser, project_id: int, name: str, kind: str, **extra) -> int:
     """Make a new field through the "+" dialog; it lands as the project's last column."""
     answer = browser.post(
-        f"/p/{project_id}/fields", {"name": name, "type": kind, **extra}, htmx=True
+        f"/p/{project_id}/fields",
+        {"name": name, "type": kind, **extra},
+        htmx=True,
+        headers=on_list(f"/p/{project_id}"),
     )
     assert answer.status_code == 200, answer.text
-    assert answer.headers["hx-retarget"] == "#view"
+    assert answer.headers["hx-retarget"] == "#main"
     found = browser.client.app.state.db.read.execute(
         "SELECT id FROM field WHERE name = ?", (name,)
     ).fetchall()
@@ -180,7 +183,9 @@ def test_a_value_belongs_to_the_task_across_projects(db, people, browser):
         tasks.add_home(conn, task, fair)
     sign_in(browser, "ada")
     budget = add_field(browser, club, "Budget", "number", precision="2", unit="$")
-    browser.post(f"/p/{fair}/fields", {"field": str(budget)}, htmx=True)
+    browser.post(
+        f"/p/{fair}/fields", {"field": str(budget)}, htmx=True, headers=on_list(f"/p/{fair}")
+    )
     assert [f.id for f in fields.columns(db.read, fair)] == [budget]
 
     # Set from the club's list; the fair's list shows the same one value.
@@ -210,7 +215,9 @@ def test_removing_a_column_keeps_the_value(db, people, browser):
     notes = add_field(browser, club, "Supplier", "text")
     set_value(browser, task, notes, "Example Seeds Co", p=club)
 
-    answer = browser.post(f"/p/{club}/fields/{notes}/remove", htmx=True)
+    answer = browser.post(
+        f"/p/{club}/fields/{notes}/remove", htmx=True, headers=on_list(f"/p/{club}")
+    )
     assert answer.status_code == 200
     assert fields.columns(db.read, club) == []
     assert "Supplier" not in browser.get(f"/p/{club}").text
@@ -219,7 +226,9 @@ def test_removing_a_column_keeps_the_value(db, people, browser):
     # Back from the library, the value is still there.
     dialog = browser.get(f"/p/{club}/fields/new", headers={"hx-request": "true"}).text
     assert "From the library" in dialog and "Supplier" in dialog
-    browser.post(f"/p/{club}/fields", {"field": str(notes)}, htmx=True)
+    browser.post(
+        f"/p/{club}/fields", {"field": str(notes)}, htmx=True, headers=on_list(f"/p/{club}")
+    )
     assert 'value="Example Seeds Co"' in browser.get(f"/p/{club}").text
 
 
@@ -228,10 +237,16 @@ def test_columns_move_left_and_right(db, people, browser):
     club = make_project(db, ada, "Garden club")
     sign_in(browser, "ada")
     one, two, three = (add_field(browser, club, name, "text") for name in ("One", "Two", "Three"))
-    browser.post(f"/p/{club}/fields/{three}/move", {"to": "left"}, htmx=True)
+    browser.post(
+        f"/p/{club}/fields/{three}/move", {"to": "left"}, htmx=True, headers=on_list(f"/p/{club}")
+    )
     assert [f.id for f in fields.columns(db.read, club)] == [one, three, two]
-    browser.post(f"/p/{club}/fields/{one}/move", {"to": "left"}, htmx=True)  # already first
-    browser.post(f"/p/{club}/fields/{one}/move", {"to": "right"}, htmx=True)
+    browser.post(
+        f"/p/{club}/fields/{one}/move", {"to": "left"}, htmx=True, headers=on_list(f"/p/{club}")
+    )  # already first
+    browser.post(
+        f"/p/{club}/fields/{one}/move", {"to": "right"}, htmx=True, headers=on_list(f"/p/{club}")
+    )
     assert [f.id for f in fields.columns(db.read, club)] == [three, one, two]
 
 
@@ -349,7 +364,12 @@ def test_values_follow_visibility(db, people, browser):
     assert browser.get(f"/t/{hidden}/fields/{mood}/pick").status_code == 404
     assert value_of(db, hidden, mood).text == "giddy"
     # A private project's columns aren't Bo's to change either.
-    assert browser.post(f"/p/{secret}/fields/{mood}/remove", htmx=True).status_code == 404
+    assert (
+        browser.post(
+            f"/p/{secret}/fields/{mood}/remove", htmx=True, headers=on_list(f"/p/{secret}")
+        ).status_code
+        == 404
+    )
     assert browser.get(f"/p/{secret}/fields/new").status_code == 404
 
     # On a task Bo can see, only the fields of homes Bo can see are his to edit or see; and
@@ -406,7 +426,7 @@ def test_field_dialog_renames_and_edits_options(db, people, browser):
 
     # The list, redrawn when the dialog closes, shows the new names.
     set_value(browser, task, stage, str(ids["Urgent"]), p=club)
-    page = browser.get(f"/p/{club}/list", headers={"hx-request": "true"}).text
+    page = browser.get(f"/p/{club}/list", headers={**HTMX, **on_list(f"/p/{club}")}).text
     assert '<span class="list__col-name">Priority</span>' in page and ">Now</span>" in page
 
 

@@ -340,8 +340,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
   in `cairn.db.<aggregate>` with the connection first. Module docstrings say what the module is for
   and why; comments say why, not what.
 - Dependencies are pinned exactly in `pyproject.toml` and locked in `uv.lock`; a vendored
-  script's version is in its URL in `src/cairn/web/assets.py` (`HTMX`, `SORTABLE`) and moves with
-  the file.
+  script's version is in its URL in `src/cairn/web/assets.py` (`HTMX`, `SORTABLE`, `IDIOMORPH`)
+  and moves with the file.
 - Deleting files: the maintainer's shell blocks interactive `rm` (it suggests `del`). The one place
   this repo deletes with `rm` is a script removing its own `mktemp` directory (`bin/throwaway.sh`).
 - `.security/` (gitignored) holds unremediated weaknesses, never the public tree.

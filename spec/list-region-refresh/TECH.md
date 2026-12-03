@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: refactor/list-region-refresh
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-02'
 phases:
 - id: P1
   name: One redraw, merged by a morph, for ticks and edits
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -118,31 +118,31 @@ code+state commit.
 page, drawn by the code that draws it on a load, morphed into `#main`; the view and column routes
 share the same function.
 
-- [ ] Vendor idiomorph 0.8.0's htmx build as `src/cairn/web/static/js/idiomorph-ext.min.js`
+- [x] Vendor idiomorph 0.8.0's htmx build as `src/cairn/web/static/js/idiomorph-ext.min.js`
       (`https://unpkg.com/idiomorph@0.8.0/dist/idiomorph-ext.min.js`, sha256 starting `5811b9a7`,
       0BSD). `assets.IDIOMORPH = "/static/js/idiomorph-ext.min.js?v=0.8.0"`, in `SHELL`; its
       script tag after htmx in `base.html`; `hx-ext="morph"` on `<body>`. README's vendored
       licences line and AGENTS.md § Conventions' vendored-version sentence name it.
-- [ ] `components/pane_handle.html` (moved out of `layouts/app.html`); `layouts/redraw.html`
+- [x] `components/pane_handle.html` (moved out of `layouts/app.html`); `layouts/redraw.html`
       draws `<title>`, the view section with the main block, the handle and the pane aside with
       the pane block, exactly as `app.html`'s `<main>` does; `app.html`'s `<main>` gains
       `hx-sync="#main:queue all"`.
-- [ ] `routes/teams.py` and `routes/people.py`: split `team_page(request, conn, team_id, **extra)`
+- [x] `routes/teams.py` and `routes/people.py`: split `team_page(request, conn, team_id, **extra)`
       and `person_page(request, conn, person_id, **extra)` out of their GET routes, as
       `mine_page` is. `teams/team.html` and `people/person.html` draw `task_detail.html` in their
       pane block when `detail` is set. Rename the person page's `teams` key (the pane's context
       sets `teams` too).
-- [ ] `routes/tasks.py` → `redraw(request, conn, **marks)` per PLAN § 2: the list from
+- [x] `routes/tasks.py` → `redraw(request, conn, **marks)` per PLAN § 2: the list from
       `Cairn-List`, "Show completed" from its query only, the pane from `HX-Current-URL`'s
       `/t/<id>` if visible (`back`, `mine`, `open_id`), `page()` with `layouts/redraw.html`
       (which draws `<title>`), headers `HX-Retarget: #main`, `HX-Reswap: morph:innerHTML`,
       `HX-Push-Url: false` and `Cairn-List` echoing the list drawn. No list, or a list the viewer
       can no longer see → the pane alone into `#pane` (never a 404 after the write); no list and
       no pane → 204; a list path with no drawer raises.
-- [ ] `update_task` and `complete_task` return `redraw(…)` (`just_done=` the task id;
+- [x] `update_task` and `complete_task` return `redraw(…)` (`just_done=` the task id;
       `components/check.html` compares it with the tick's id). `_changed` goes.
-- [ ] `views.current_list` goes; `routes/views.py` and `routes/fields.py` call `redraw`.
-- [ ] `cairn.js` per PLAN § 2 → The merge: `Cairn-List` in the existing `htmx:configRequest`
+- [x] `views.current_list` goes; `routes/views.py` and `routes/fields.py` call `redraw`.
+- [x] `cairn.js` per PLAN § 2 → The merge: `Cairn-List` in the existing `htmx:configRequest`
       handler; `htmx:beforeSwap` drops a redraw whose echoed `Cairn-List` is no longer the page's
       `data-list-url`; `Idiomorph.defaults.ignoreActiveValue = true`; the dialog-close handler
       (l. 161) matches a swap into `#main` too; fold posts sent from their section (so
@@ -153,7 +153,7 @@ share the same function.
       a row title committed with Enter if it is still on the page; a redraw landing while
       `Sortable.dragged` is set is held and applied at the drop unless the drop sent a move
       (replayed through `htmx.swap` with `contextElement: document.body`).
-- [ ] `tests/test_redraw.py` per PLAN § 6: the page's identity read from what the setup drew
+- [x] `tests/test_redraw.py` per PLAN § 6: the page's identity read from what the setup drew
       (`Cairn-List` from its `data-list-url`, `HX-Current-URL` the URL it navigated to, bodies
       with the drawn control's and its ancestors' `hx-vals`); the oracle (fresh htmx GETs of
       that list URL and of the pane URL); the normaliser (`test_row_html.normalise`, then
@@ -166,10 +166,27 @@ share the same function.
       `test_a_redraw_spends_the_same_statements_for_20_rows_and_200[project|team|mine|person]`
       (R7) through the tick's POST, the project case growing open parents' subtask rows and a
       grouped lane, the project count held.
-- [ ] Update or delete the tests that pin a tick's or an edit's old answer (`test_projects`,
+- [x] Update or delete the tests that pin a tick's or an edit's old answer (`test_projects`,
       `test_teams`, `test_fields`, `test_list_view` `REDRAWS`, `test_subtask_rows`' tick cases,
       `test_row_html` `CASES` for `complete-*`/`update-pane*`, which also send `Cairn-List`);
       goldens rewritten in their own commit.
+- **Amended in build (2026-12-02):**
+  - `ignoreActiveValue` is not used: idiomorph also leaves the focused element's children
+    unmorphed under it, so a sort header just clicked kept its old arrow (smoke step 14). One
+    `beforeAttributeUpdated` callback refuses a `value` update on the focused element instead.
+  - The open-popover rule covers pickers (a `.pop` with `hx-get`, whose choices reload). A menu
+    drawn with the page (`.pop--menu`: the view's, a column's) closes on its choice, as a single
+    select's picker does, and is morphed like the rest (smoke step 15: it stayed open).
+  - Sortables are remade on every `htmx:load`: the morph keeps the lists' nodes, so a list that
+    stopped dragging (sorted) kept its Sortable (smoke step 14).
+  - idiomorph-ext 0.8.0's `isInlineSwap` answers true for any non-morph style, so an out-of-band
+    `innerHTML` landed as the element itself inside its target (the empty pane opened, smoke
+    step 3). `layouts/fragment.html` sends the pane whole (`hx-swap-oob="true"`), as
+    `layouts/app.html` draws it. The `beforeend` out-of-band swaps P2 deletes are the only other
+    such styles.
+  - R1's sorted setup sorts by title, not due date, so the walk's rename moves the row (R4).
+  - Smoke steps 14 and 16 expected a ticked row to stay drawn; with "Show completed" off it
+    leaves (R3), and they now say so.
 - **Verify:** the frontmatter's `verify:` (spec-id scan, ruff, `tests/test_redraw.py`, the
   suite, the smoke).
 - **Touches:** `src/cairn/web/routes/{tasks,views,fields,teams,people}.py`, `assets.py`,

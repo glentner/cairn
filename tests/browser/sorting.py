@@ -646,14 +646,19 @@ def sorting(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     with ada.expect_response(lambda r: r.url.endswith("/complete")):
         coffee.locator("button.tick").click()
     settle(ada)
-    expect(step10.task_row(ada, COFFEE)).to_have_class(re.compile(r"\bis-done\b"))
-    assert grips(ada) == 0, "a completed row came back with a grip"
+    expect(step10.task_row(ada, COFFEE)).to_have_count(0)  # "Show completed" is off: it leaves
+    assert grips(ada) == 0, "the redrawn list came back with a grip"
+    ada.goto(f"{workshop}?completed=1")
+    settle(ada)
     with ada.expect_response(lambda r: r.url.endswith("/complete")):
         step10.task_row(ada, COFFEE).locator("button.tick").click()
     settle(ada)
+    expect(step10.task_row(ada, COFFEE)).not_to_have_class(re.compile(r"\bis-done\b"))
     assert grips(ada) == 0, "a reopened row came back with a grip"
     expect(ada.locator("#pane .detail")).to_have_count(0)
-    ok("drag-off-while-sorted", "no task grip or Sortable, sections still drag, redrawn rows too")
+    ada.goto(workshop)
+    settle(ada)
+    ok("drag-off-while-sorted", "no task grip or Sortable, sections still drag, redrawn lists too")
 
     stage = ada.locator(".list__col-btn").first
     target = stage.get_attribute("popovertarget")

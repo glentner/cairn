@@ -22,9 +22,10 @@ editor can restore a previous value.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import ParseResult, parse_qs, urlparse
 
 from litestar import Request, Response
 from litestar.exceptions import NotFoundException
@@ -61,7 +62,9 @@ from cairn.web.http import (
     settle,
 )
 from cairn.web.routes.mine import mine_page
+from cairn.web.routes.people import person_page
 from cairn.web.routes.projects import branch_steps, columns_context, project_or_404, project_page
+from cairn.web.routes.teams import team_page
 
 CHANGED = "tasks/changed.html"
 
@@ -203,6 +206,60 @@ def _pane_shows(request: Request, task_id: int) -> bool:
     return urlparse(request.headers.get("hx-current-url", "")).path == f"/t/{task_id}"
 
 
+def redraw(request: Request, conn: sqlite3.Connection, **marks: Any) -> Template | Response:
+    """The answer to a change to a task: the page as a load draws it, morphed into `<main>`.
+
+    The list is the one the page names as its own (`Cairn-List`: cairn.js sends the list's
+    `data-list-url`, where closing the pane returns), drawn by the function its GET route
+    calls, "Show completed" from that URL alone; the pane is the task the page's URL opens
+    (`/t/<id>`), if the viewer can see it. Nothing else decides what is drawn, so the page
+    shows what a reload would, every row. `marks` name the task just acted on, for motion
+    only (`just_done`, `added`). A list the viewer can no longer see (the change is already
+    written) or a page with no list answers with the pane alone; with no pane either, nothing.
+    """
+    listed = urlparse(request.headers.get("cairn-list", ""))
+    project = re.fullmatch(r"/p/(\d+)", listed.path)
+    shown = re.fullmatch(r"/t/(\d+)", urlparse(request.headers.get("hx-current-url", "")).path)
+    pane: dict[str, Any] = {}
+    if shown and visibility.can_see_task(conn, request.user.id, int(shown[1])):
+        back = int(project[1]) if project else None
+        task = tasks.get(conn, int(shown[1]))
+        pane = pane_context(conn, request.user, task, back, mine=bool(listed.path) and not back)
+        pane["open_id"] = task["id"]
+    try:
+        answer = _draw(request, conn, listed, {**pane, **marks}) if listed.path else None
+    except NotFoundException:
+        answer = None
+    if answer is not None:
+        answer.context["layout"] = "layouts/redraw.html"
+        answer.headers.update({"HX-Retarget": "#main", "Cairn-List": listed.geturl()})
+    elif pane:
+        answer = fragment("components/task_detail.html", **pane, **marks)
+        answer.headers["HX-Retarget"] = "#pane"
+    else:
+        return Response(None, status_code=204)
+    answer.headers.update({"HX-Reswap": "morph:innerHTML", "HX-Push-Url": "false"})
+    return answer
+
+
+def _draw(
+    request: Request, conn: sqlite3.Connection, listed: ParseResult, extra: dict[str, Any]
+) -> Template:
+    """The page a list URL names, by its GET route's function; a 404 for one the viewer can't
+    see, and an error for a URL no page draws."""
+    completed = parse_qs(listed.query).get("completed", [""])[0] in ("1", "true")
+    if found := re.fullmatch(r"/p/(\d+)", listed.path):
+        project = project_or_404(conn, request.user, int(found[1]))
+        return project_page(request, conn, project, completed=completed, **extra)
+    if listed.path == "/":
+        return mine_page(request, conn, completed=completed, **extra)
+    if found := re.fullmatch(r"/teams/(\d+)", listed.path):
+        return team_page(request, conn, int(found[1]), **extra)
+    if found := re.fullmatch(r"/people/(\d+)", listed.path):
+        return person_page(request, conn, int(found[1]), **extra)
+    raise ValueError(f"no page draws the list {listed.path!r}")
+
+
 @get("/t/{task_id:int}")
 def task_view(
     request: Request,
@@ -295,53 +352,21 @@ def update_task(
             activity.task_edits(conn, actor(request), task, stored)
     except tasks.Invalid as error:
         return _refuse(error)
-    return _changed(request, db, task, data, main=None, event="edit")
+    return redraw(request, db.read)
 
 
 @post("/t/{task_id:int}/complete")
-def complete_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Template:
-    """The round checkbox (row, subtask) and the pane's button: the asker comes back filled."""
+def complete_task(
+    request: Request, db: DB, task_id: FromPath[int], data: Form
+) -> Template | Response:
+    """The round checkbox (row, subtask) and the pane's button."""
     task = task_or_404(db.read, request.user, task_id)
     editing.require(db.read, request.user, task_id, Action.TASK, "whether this task is done")
     done = data.get("done") == "1"
     with db.write() as conn:
         tasks.set_done(conn, task_id, done)
         activity.task(conn, actor(request), task_id, "completed", bool(task["completed_at"]), done)
-    main = {"row": "row", "subtask": "subtask"}.get(data.get("from", ""), "done")
-    return _changed(request, db, task, data, main=main, event="complete", just_done=done)
-
-
-def _changed(
-    request: Request,
-    db: DB,
-    task: sqlite3.Row,
-    data: dict[str, str],
-    *,
-    main: str | None,
-    event: str,
-    just_done: bool = False,
-) -> Template:
-    """Answer an edit with the piece that asked (`main`), and the task's other copies.
-
-    From a row, the pane is redrawn out of band when it shows this task. Everything else
-    around the task (its row, its parent's count, the parent pane's line) is `_around`'s.
-    """
-    conn = db.read
-    came_from = data.get("from", "pane")
-    context = _pane_after(conn, request.user, task["id"], data)
-    around = _around(conn, request, data, context["detail"], event, context)
-    settle_rows(request, context, task["id"], *around.pop("drawn"))
-    return fragment(
-        CHANGED,
-        **context,
-        **around,
-        main=main,
-        came_from=came_from,
-        task=tasks.row(conn, task["id"]),
-        sub=context["detail"],
-        just_done=just_done,
-        oob_pane=came_from == "row" and _pane_shows(request, task["id"]),
-    )
+    return redraw(request, db.read, just_done=task_id if done else None)
 
 
 # What moves a parent's count: its subtasks' done/total.

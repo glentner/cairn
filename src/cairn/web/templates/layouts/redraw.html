@@ -1,0 +1,8 @@
+{# The answer to a change to a task (routes/tasks.py → redraw): what <main> holds in
+   layouts/app.html, the view, the pane's handle and the pane, morphed into it in one swap. #}
+<title>{% block title %}{{ site_name }}{% endblock %}</title>
+<section class="view" id="view">
+  {% block main %}{% endblock %}
+</section>
+{% include "components/pane_handle.html" %}
+<aside class="pane" id="pane" aria-label="Task detail">{% block pane %}{% endblock %}</aside>

@@ -4,9 +4,13 @@
 // Keys ------------------------------------------------------------------------------------
 
 document.addEventListener("keydown", (event) => {
-  // Enter in a one-line editor (a title, a section name) saves: blurring fires its change.
+  // Enter in a one-line editor (a title, a section name) saves: blurring fires its change. A
+  // row's title so saved is focused again once the redraw lands, wherever the sort moved it.
   if (event.key === "Enter" && event.target.matches("[data-enter-blurs]")) {
     event.preventDefault();
+    if (event.target.matches(".task-row__title") && event.target.value !== event.target.defaultValue) {
+      entered = event.target;
+    }
     event.target.blur();
     return;
   }
@@ -158,7 +162,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
   if (!target) return;  // a history restore (the back gesture) names no target
   if (target.id === "dialog" && !target.open) target.showModal();
   // A dialog whose answer redrew the list (a field added) is done.
-  if (target.id === "view") {
+  if (target.id === "view" || target.id === "main") {
     const dialog = document.getElementById("dialog");
     if (dialog && dialog.open) dialog.close();
   }
@@ -279,6 +283,7 @@ document.addEventListener("htmx:responseError", (event) => {
   }
   const element = event.detail.elt;
   if (element && element.matches("input")) element.value = element.defaultValue;
+  entered = null;
 });
 
 // Where we are: the sidebar's highlight and the open row follow each swap. ----------------
@@ -322,14 +327,81 @@ function markComment() {
 
 document.addEventListener("htmx:afterSettle", markComment);
 
-// Closing the pane returns to the list on screen as it stands, "show completed" and all:
-// the list names its own URL (`data-list-url`), so the close button asks for that one.
+// The list on screen names its own URL (`data-list-url`, "show completed" and all). Every
+// request says it (`Cairn-List`), so a change's answer redraws that list (routes/tasks.py →
+// redraw), and closing the pane returns to it.
 document.addEventListener("htmx:configRequest", (event) => {
   const button = event.detail.elt;
   const list = document.querySelector("#view [data-list-url]");
-  if (!list || !button.matches?.("[data-close-pane]")) return;
+  if (!list) return;
+  event.detail.headers["Cairn-List"] = list.dataset.listUrl;
+  if (!button.matches?.("[data-close-pane]")) return;
   event.detail.path = list.dataset.listUrl;
   button.setAttribute("hx-push-url", list.dataset.listUrl);
+});
+
+// A redraw is morphed into <main>, which keeps focus, typed text and caret, scroll, the pane
+// and a drag. It leaves alone what a person is in the middle of: the focused field's value, an
+// open picker (its choices load again, as opening it does, so a multi select's stays open) and
+// a form with unsent words (notes, a comment). Not idiomorph's `ignoreActiveValue`, which also
+// leaves the focused element's children as they were: a sort header just clicked would keep
+// its old arrow. A menu drawn with the page (the view's, a column's) closes on its choice, as
+// a single select's picker does, and is redrawn like the rest.
+Idiomorph.defaults.callbacks.beforeAttributeUpdated = (name, node) =>
+  !(name === "value" && node === document.activeElement);
+Idiomorph.defaults.callbacks.beforeNodeMorphed = (old) => {
+  if (old.matches?.(".pop[hx-get]:popover-open")) {
+    htmx.ajax("GET", old.getAttribute("hx-get"), { source: old, target: old, swap: "innerHTML" });
+    return false;
+  }
+  const unsent = (field) => ["text", "textarea"].includes(field.type) && field.value !== field.defaultValue;
+  return !(old.matches?.("form") && [...old.elements].some(unsent));
+};
+
+document.addEventListener("htmx:beforeRequest", (event) => {
+  if (event.detail.elt.closest?.(".pop--menu")) closePopover(event.detail.elt);
+});
+
+// What only the page knows is put back after a redraw: the keyboard's selection, the pane's
+// width on its handle, My Tasks' folds (kept in the browser) and a title saved with Enter. A redraw for a list no longer on
+// screen (the person went elsewhere while it was on its way) is dropped, and one that lands
+// mid-drag waits for the drop (`sortables`).
+let entered = null;
+let kept = null;
+let heldRedraw = null;
+
+document.addEventListener("htmx:beforeSwap", (event) => {
+  const drawn = event.detail.xhr.getResponseHeader("Cairn-List");
+  if (!drawn) return;
+  if (drawn !== document.querySelector("#view [data-list-url]")?.dataset.listUrl) {
+    event.detail.shouldSwap = false;
+  } else if (Sortable.dragged) {
+    event.detail.shouldSwap = false;
+    heldRedraw = event.detail.serverResponse;
+  } else {
+    keep();
+  }
+});
+
+function keep() {
+  kept = {
+    selected: document.querySelector("#view .task-row.is-selected")?.id,
+    folded: [...document.querySelectorAll("#view .mine__group.is-folded")].map((box) => box.id),
+  };
+}
+
+document.addEventListener("htmx:afterSettle", () => {
+  if (!kept) return;
+  const { selected, folded } = kept;
+  kept = null;
+  document.getElementById(selected)?.classList.add("is-selected");
+  describeHandle();
+  folded.forEach((id) => { const box = document.getElementById(id); if (box) fold(box, true); });
+  if (entered?.isConnected) {
+    entered.focus({ preventScroll: true });
+    entered.scrollIntoView({ block: "nearest" });
+  }
+  entered = null;
 });
 
 // The mark's motion (B17) ----------------------------------------------------------------
@@ -385,38 +457,17 @@ function fold(box, closed) {
   if (toggle) toggle.setAttribute("aria-expanded", String(!closed));
 }
 
-// Fold posts go one after another, so quick taps land in order. Each is sent from the body,
-// never the toggle: htmx sends nothing for an element a redraw has taken off the page. While
-// one is on its way, a request that redraws the list waits for it (htmx:confirm below), so
-// the list it draws has the fold.
-let folding = Promise.resolve();
-let foldsPending = 0;
-const heldRedraws = [];
-
+// A fold is sent from its section, so it queues on <main> with every change (app.html's
+// hx-sync): quick taps land in order, and a redraw drawn after one has the fold.
 function saveFold(box, closed) {
   const project = box.closest("[data-project-id]")?.dataset.projectId;
   if (!project) return;
-  const values = {
-    section: box.closest(".section")?.dataset.sectionId || "",
-    folded: closed ? "1" : "0",
-  };
+  const section = box.closest(".section");
+  const values = { section: section.dataset.sectionId || "", folded: closed ? "1" : "0" };
   if (box.matches(".lane")) values.lane = box.dataset.fold;
-  foldsPending += 1;
-  folding = folding
-    .then(() => htmx.ajax("POST", `/p/${project}/view/fold`, { source: document.body, swap: "none", values }))
-    .catch(() => {})  // the page stays as tapped; the next load shows what was kept
-    .finally(() => {
-      foldsPending -= 1;
-      if (!foldsPending) heldRedraws.splice(0).forEach((issue) => issue());
-    });
+  htmx.ajax("POST", `/p/${project}/view/fold`, { source: section, swap: "none", values })
+    .catch(() => {});  // the page stays as tapped; the next load shows what was kept
 }
-
-document.addEventListener("htmx:confirm", (event) => {
-  // A question is the soft confirm's to ask; by its answer the fold has landed.
-  if (!foldsPending || event.detail.question || event.detail.target?.id !== "view") return;
-  event.preventDefault();
-  heldRedraws.push(() => event.detail.issueRequest(true));
-});
 
 document.addEventListener("click", (event) => {
   const toggle = event.target.closest("[data-collapse]");
@@ -492,9 +543,21 @@ const DRAG = {
   dragClass: "is-dragging",
 };
 
+// A redraw held through a drag lands at the drop, unless the drop sent a move: the move's own
+// answer is newer.
+function dropHeld(sent) {
+  const html = heldRedraw;
+  heldRedraw = null;
+  if (!html || sent) return;
+  keep();
+  htmx.swap("#main", html, { swapStyle: "morph:innerHTML" }, { contextElement: document.body });
+}
+
+// A redraw keeps the lists' nodes (it is morphed in), so each list's Sortable is made again
+// from what was drawn: none while sorted, its lane's rules while grouped.
 function sortables(root) {
+  root.querySelectorAll(".rows, .sections").forEach((list) => Sortable.get(list)?.destroy());
   root.querySelectorAll("[data-sortable-tasks]").forEach((rows) => {
-    if (Sortable.get(rows)) return;
     Sortable.create(rows, {
       ...DRAG,
       group: taskGroup(rows),
@@ -510,18 +573,18 @@ function sortables(root) {
         if (sent && event.to.hasAttribute("data-lane-any")) {
           sent.then(() => htmx.ajax("GET", project.dataset.listUrl, { target: "#view", swap: "innerHTML" }));
         }
+        dropHeld(sent);
       },
     });
   });
   root.querySelectorAll("[data-sortable-sections]").forEach((list) => {
-    if (Sortable.get(list)) return;
     Sortable.create(list, {
       ...DRAG,
       handle: ".section__grip",
       draggable: ".section",
       onEnd: (event) => {
-        dropped(event, `/s/${event.item.dataset.sectionId}/move`,
-          neighbours(event.item, "sectionId"));
+        dropHeld(dropped(event, `/s/${event.item.dataset.sectionId}/move`,
+          neighbours(event.item, "sectionId")));
       },
     });
   });

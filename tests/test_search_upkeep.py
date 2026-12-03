@@ -79,7 +79,7 @@ def town(client, db, people, browser) -> SimpleNamespace:
         if "cairn_session" not in client.cookies:
             sign_in(browser, "ada")
         response = browser.post(url, form or {}, htmx=True)
-        assert response.status_code in (200, 303), response.text
+        assert response.status_code in (200, 204, 303), response.text
         return response
 
     t.answer, t.find, t.api, t.mcp, t.web = answer, find, api, mcp, web

@@ -6,7 +6,7 @@
   {{ "Completed" if detail.completed_at else "Not done yet" }}
 </span>
 {% else %}
-<button class="done-btn{% if detail.completed_at %} is-checked{% endif %}{% if detail.completed_at and just_done %} just-done{% endif %}"
+<button class="done-btn{% if detail.completed_at %} is-checked{% endif %}{% if detail.completed_at and just_done == detail.id %} just-done{% endif %}"
         id="detail-done-{{ detail.id }}" type="button"{% if oob %} hx-swap-oob="true"{% endif %}
         aria-pressed="{{ 'true' if detail.completed_at else 'false' }}"
         hx-post="/t/{{ detail.id }}/complete" hx-vals='{"done": "{{ 0 if detail.completed_at else 1 }}"}' hx-target="this" hx-swap="outerHTML">

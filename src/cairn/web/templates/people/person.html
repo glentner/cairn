@@ -17,7 +17,7 @@
   <section class="team-page__members" aria-label="Teams">
     <h2 class="detail__label">Teams</h2>
     <div class="chips team-page__chips">
-      {% for team in teams %}
+      {% for team in person_teams %}
       <a class="chip {{ team.colour | colour }}" href="/teams/{{ team.id }}" hx-get="/teams/{{ team.id }}" hx-target="#view" hx-swap="innerHTML show:#view:top" hx-push-url="/teams/{{ team.id }}"><span class="dot"></span><span>{{ team.name }}</span></a>
       {% else %}
       <span class="faint small">Not on a team.</span>
@@ -43,4 +43,4 @@
   </div>
 </div>
 {% endblock %}
-{% block pane %}{% endblock %}
+{% block pane %}{% if detail %}{% include "components/task_detail.html" %}{% endif %}{% endblock %}
