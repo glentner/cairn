@@ -17,10 +17,11 @@ and are listed under *Settled questions*).
 
 ## Part I: now
 
-In order, top first. Column widths, task dependencies and milestones keep the maintainer's order
-of 2026-12-02. Two fixes that touch the same list sit after the widths: keeping the project
-header in view, found while building the sideways scroll, and the due date's place in a row.
-After them come gaps in what Cairn and its tests already do.
+Of the maintainer's order of 2026-12-02, task dependencies and milestones have landed, and column
+widths, the one left, is in progress on its own branch. Two fixes that touch the same list sit
+after the widths: keeping the project header in view, found while building the sideways scroll,
+and the due date's place in a row. After them come gaps in what Cairn and its tests already do,
+in no order the maintainer has set.
 
 ### Drag list columns to the width you want
 
