@@ -3,7 +3,7 @@ slug: list-header-scrolls-off
 title: Keep the project header in view when the list scrolls sideways
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/list-header-scrolls-off
 base: main
 current_phase: done
