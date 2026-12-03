@@ -1,0 +1,26 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: task-dependencies
+escaped_from: null
+planned: {date: '2026-12-02', phases: 4}
+landed:
+  date: '2026-12-03'
+  phases: 4
+  failed_verifies: 6
+  lines:
+    base: 547abf61f3db
+    production: [552, 33]
+    tests: [1966, 47]
+    spec_docs: [1602, 18]
+open: null
+runs:
+- {step: feature, start: '2026-12-02T16:50:49-05:00', stop: '2026-12-02T16:54:28-05:00', seconds: 219, end: question, agent: claude-opus-5-5}
+- {step: plan, start: '2026-12-02T18:22:16-05:00', stop: '2026-12-02T18:55:12-05:00', seconds: 1976, end: gate, agent: claude-opus-5-5}
+- {step: 'build:P1', start: '2026-12-02T23:28:51-05:00', stop: '2026-12-03T00:44:00-05:00', seconds: 4509, end: gate, agent: null}
+- {step: review, start: '2026-12-03T00:44:00-05:00', stop: '2026-12-03T01:02:34-05:00', seconds: 1114, end: gate, agent: null}
+- {step: publish, start: '2026-12-03T01:02:35-05:00', stop: '2026-12-03T01:02:35-05:00', seconds: 0, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

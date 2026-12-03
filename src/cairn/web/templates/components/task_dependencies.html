@@ -1,0 +1,35 @@
+{# What this task waits on ("Blocked by") and what waits on it ("Blocking"): one relation, read
+   from both ends (cairn.db.dependencies), holding only tasks the viewer sees and none in the
+   trash. Each entry shows its completion as a still mark, never a control that completes it,
+   and its title opens its pane, as a subtask line does. Whoever may change this task
+   (`may_task`, B19) removes an entry and adds one by its title; the choices load as they type
+   (routes/tasks.py → blocker_choices), and a choice or a remove answers with the page,
+   redrawn. A pick taken has sent what was typed, so the add control clears it then (a
+   refused one keeps it): its one POST, the search being a GET; the pick's own button has
+   left the page by then, so htmx tells the control. "Blocking" is set from the waiting task alone, so it is never a control here.
+   A direction with no entries draws nothing but the add control; a task in the trash, neither. #}
+{% if not detail.deleted_at %}
+{% if blocked_by or may_task %}
+<h3 class="detail__label">Blocked by</h3>
+{% if blocked_by %}
+<ul class="deps" id="blocked-by-{{ detail.id }}">
+  {% for dep in blocked_by %}{% with removable=may_task %}{% include "components/dependency.html" %}{% endwith %}{% endfor %}
+</ul>
+{% endif %}
+{% if may_task %}
+<div class="dep-add" id="dep-add-{{ detail.id }}"
+     hx-on::after-request="if (event.detail.successful && event.detail.requestConfig.verb === 'post') this.querySelector('input').value = ''">
+  <input type="search" name="q" placeholder="Add a task it waits on…" aria-label="Add a task this waits on"
+         autocomplete="off" hx-get="/t/{{ detail.id }}/blockers/choices" hx-trigger="input changed delay:150ms, search"
+         hx-target="#blocker-choices-{{ detail.id }}" hx-swap="innerHTML" hx-sync="this:replace">
+  <div class="picker dep-add__choices" id="blocker-choices-{{ detail.id }}"></div>
+</div>
+{% endif %}
+{% endif %}
+{% if blocking %}
+<h3 class="detail__label">Blocking</h3>
+<ul class="deps" id="blocking-{{ detail.id }}">
+  {% for dep in blocking %}{% with removable=False %}{% include "components/dependency.html" %}{% endwith %}{% endfor %}
+</ul>
+{% endif %}
+{% endif %}

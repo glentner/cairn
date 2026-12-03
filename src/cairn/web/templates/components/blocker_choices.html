@@ -1,0 +1,13 @@
+{# The tasks a pane's "Blocked by" offers for what was typed (routes/tasks.py → blocker_choices):
+   up to eight the viewer sees, never the task itself or one it already waits on. Each names
+   its first home, so two tasks of one title can be told apart; choosing one answers with the
+   page, redrawn. #}
+{% for hit in choices %}
+<button class="picker__item" type="button" name="blocker" value="{{ hit.id }}"
+        hx-post="/t/{{ task_id }}/blockers" hx-target="#pane" hx-swap="innerHTML">
+  <span class="picker__label">{{ hit.title }}</span>
+  {% if hit.homes %}<span class="picker__home faint small">{{ hit.homes[0].project }}</span>{% endif %}
+</button>
+{% else %}
+{% if q.strip() %}<p class="picker__none">No task by that name.</p>{% endif %}
+{% endfor %}

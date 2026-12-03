@@ -1,9 +1,10 @@
 """A task's history as its pane shows it (B19): one short line per change, newest first.
 
 The log (`cairn.db.activity`) keeps raw values; this names them: people, teams, options and
-projects by their names, dates in relative words. Rows about a project the viewer can't see
-are already left out by the query, and a custom field's rows show only while the pane shows
-that field, so a private project's columns never leak into a public view.
+projects by their names, dates in relative words. Rows about a project, or a task waited on,
+that the viewer can't see are already left out by the query, and a custom field's rows show
+only while the pane shows that field, so a private project's columns never leak into a public
+view.
 
 `put_back` restores a previous value (a row's `before`) and logs the restore as its own row.
 """
@@ -44,6 +45,7 @@ class Line:
     before: str | None = None
     after: str | None = None
     restorable: bool = False
+    completes: bool = False  # putting it back completes the task
 
 
 class _Names:
@@ -72,6 +74,9 @@ class _Names:
     def project(self, id_: int) -> str:
         return self._get("project", id_, lambda i: (p := projects.get(self.conn, i)) and p["name"])
 
+    def task(self, id_: int) -> str:
+        return self._get("task", id_, lambda i: (t := tasks.get(self.conn, i)) and t["title"])
+
     def option(self, id_: int) -> str:
         return self._get("option", id_, lambda i: (o := fields.option(self.conn, i)) and o["label"])
 
@@ -88,6 +93,7 @@ def lines(conn: sqlite3.Connection, user_id: int, task_id: int, shown: list[Fiel
         if described is None:
             continue
         text, before, after = described
+        completes = row["field"] == "completed" and bool(json.loads(row["before"]))
         out.append(
             Line(
                 id=row["id"],
@@ -99,6 +105,7 @@ def lines(conn: sqlite3.Connection, user_id: int, task_id: int, shown: list[Fiel
                 before=before,
                 after=after,
                 restorable=restorable(row["field"]),
+                completes=completes,
             )
         )
     return out
@@ -149,6 +156,10 @@ def _describe(
             if after is None:
                 return f"took {person} off", None, None
             return f"made {person} {after['role']}", None, None
+        case "blocked_by":
+            if after:
+                return f"waits on “{names.task(after['task'])}”", None, None
+            return f"no longer waits on “{names.task(before['task'])}”", None, None
         case "subtask":
             return f"added the subtask “{after['title']}”", None, None
         case "attachment":

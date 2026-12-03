@@ -27,7 +27,7 @@ from jinja2 import pass_context
 
 import cairn.db
 from cairn.db import fields, projects, sections, tasks, teams
-from cairn.web import filters
+from cairn.web import filters, http
 from cairn.web.routes import mine as mine_routes
 from tests.test_projects import HTMX, sign_in
 from tests.test_row_html import (
@@ -43,6 +43,7 @@ from tests.test_row_html import (
 
 SRC = Path(cairn.db.__file__).resolve().parents[1]  # src/cairn
 EDITING = str(SRC / "db" / "editing.py")
+DEPENDENCIES = str(SRC / "db" / "dependencies.py")
 TEMPLATES = SRC / "web" / "templates"
 
 # The task pane and what it alone draws: these still ask the rule while they render. A row
@@ -90,20 +91,30 @@ class Statement:
     sql: str
     rights: bool  # the editing rule ran it
     templates: tuple[str, ...]  # the templates rendering when it ran, innermost first
+    counts: bool = False  # a count of blockers ran it (`cairn.db.dependencies`)
 
 
 def stack() -> tuple[bool, tuple[str, ...]]:
     """Whether the editing rule is on the caller's stack, and the templates on it."""
-    rights, templates = False, []
-    frame = sys._getframe(2)
+    rights, _, templates = frames()
+    return rights, templates
+
+
+def frames() -> tuple[bool, bool, tuple[str, ...]]:
+    """Whether the editing rule, and the dependencies module, are on the caller's stack, and
+    the templates on it."""
+    rights, counts, templates = False, False, []
+    frame = sys._getframe(1)
     while frame is not None:
         name = frame.f_code.co_filename
         if name == EDITING:
             rights = True
+        elif name == DEPENDENCIES:
+            counts = True
         elif name.endswith(".html"):
             templates.append(name)
         frame = frame.f_back
-    return rights, tuple(templates)
+    return rights, counts, tuple(templates)
 
 
 def shown(templates: tuple[str, ...]) -> str:
@@ -122,8 +133,8 @@ def statements(database, monkeypatch) -> Iterator[list[Statement]]:
     seen: list[Statement] = []
 
     def spy(sql: str) -> None:
-        rights, templates = stack()
-        seen.append(Statement(sql, rights, templates))
+        rights, counts, templates = frames()
+        seen.append(Statement(sql, rights, templates, counts))
 
     real = cairn.db.connect
 
@@ -154,7 +165,8 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
     assigned to Ivy, in sections and loose, some with a value. The Floor's page and Oz's My
     Tasks (Oz is on the Floor): its tasks at the top level, some assigned to Asa (so editable
     for her and view-only otherwise), a subtask, and a sub-subtask held only by the Floor.
-    Oz's page: the same mix, every row assigned to Oz.
+    Oz's page: the same mix, every row assigned to Oz. Every row waits on another task
+    (`waits`).
     """
     with db.write() as conn:
         for k in range(start, stop):
@@ -171,6 +183,7 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
                 tasks.update(conn, made, (crew, {}, ivy, crew)[k % 4])
                 if k % 4 == 3:
                     fields.set_value(conn, made, fields.get(conn, w.fields["venue"]), f"Room {k}")
+                waits(conn, w, made, k)
                 continue
             floor = {"team_id": w.extra["floor"]}
             if page == "person":  # every row Oz's, so all of them are on his page
@@ -188,15 +201,30 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
 
             match k % 4:
                 case 0:
-                    tasks.update(conn, top(f"Shift {k}"), floor)
+                    shift = top(f"Shift {k}")
                 case 1:
-                    made = top(f"Shift {k}")
-                    tasks.update(conn, made, {"assignee_id": w.people["asa"].id, **floor})
+                    shift = top(f"Shift {k}")
+                    floor["assignee_id"] = floor.get("assignee_id", w.people["asa"].id)
                 case 2:
-                    tasks.update(conn, sub(f"Shift {k}", top(f"Carrier {k}")), floor)
+                    shift = sub(f"Shift {k}", top(f"Carrier {k}"))
                 case 3:
-                    middle = sub(f"Middle {k}", top(f"Carrier {k}"))
-                    tasks.update(conn, sub(f"Shift {k}", middle), floor)
+                    shift = sub(f"Shift {k}", sub(f"Middle {k}", top(f"Carrier {k}")))
+            tasks.update(conn, shift, floor)
+            waits(conn, w, shift, k)
+
+
+def waits(conn, w: SimpleNamespace, task_id: int, k: int) -> None:
+    """Row `k` waits on one of four blockers in turn: an open one, a done one, one in the
+    trash and one only Owen and Ada see; every fifth row waits on one more open one."""
+    blockers = (w.tasks["stray"], w.extra["done"], w.tasks["binned"], w.tasks["hidden"])
+    conn.execute(
+        "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)", (task_id, blockers[k % 4])
+    )
+    if k % 5 == 0:
+        conn.execute(
+            "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+            (task_id, w.tasks["badges"]),
+        )
 
 
 @pytest.fixture
@@ -213,7 +241,9 @@ def counted(db, world):
         a, b = sections.create(conn, rows, "A"), sections.create(conn, rows, "B")
         fields.add_column(conn, rows, w.fields["venue"])
         fields.add_column(conn, rows, w.fields["stage"])
-    w.extra = {"rows": rows, "store": store, "floor": floor, "a": a, "b": b}
+        done = tasks.create(conn, title="Done already", created_by=owen, project_id=store)
+        tasks.set_done(conn, done, True)
+    w.extra = {"rows": rows, "store": store, "floor": floor, "a": a, "b": b, "done": done}
     return w
 
 
@@ -261,8 +291,9 @@ def unsettled_asks(client) -> Iterator[list[tuple[str, Any, str]]]:
     The keys the handler settled are read at the first ask of the request, before any ask
     made while rendering can add to them."""
     env = client.app.template_engine.engine
-    real = env.globals["can_edit"]
+    real, real_blockers = env.globals["can_edit"], env.globals["blockers"]
     settled: list[frozenset] = []
+    counted: list[frozenset] = []
     missed: list[tuple[str, Any, str]] = []
 
     @pass_context
@@ -275,11 +306,23 @@ def unsettled_asks(client) -> Iterator[list[tuple[str, Any, str]]]:
             missed.append((action, target, shown(templates)))
         return real(context, target, action)
 
+    @pass_context
+    def counting(context, task_id):
+        request = context.get("request")
+        if not counted:
+            counted.append(frozenset(request.scope.get(http.BLOCKERS, {})))
+        _, templates = stack()
+        if not is_the_panes(templates) and task_id not in counted[0]:
+            missed.append(("blockers", task_id, shown(templates)))
+        return real_blockers(context, task_id)
+
     env.globals["can_edit"] = checking
+    env.globals["blockers"] = counting
     try:
         yield missed
     finally:
         env.globals["can_edit"] = real
+        env.globals["blockers"] = real_blockers
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
@@ -287,15 +330,17 @@ def test_a_row_reads_answers_settled_before_rendering(
     client, browser, db, world, monkeypatch, case
 ):
     """Each list page and each fragment that redraws a row: every answer a row or page asks
-    for was settled by the handler, and the rule runs no statement while they render. The
-    pane may still ask while it renders."""
+    for (its rights, its blockers) was settled by the handler, and neither the rule nor a count
+    of blockers runs a statement while they render. The pane may still ask while it renders."""
     made = case.prepare(db, world) if case.prepare else {}
     sign_in(browser, case.viewer)
     with unsettled_asks(client) as missed, statements(db, monkeypatch) as seen:
         response = case.run(browser, world, made)
     assert response.status_code == 200, response.text
     assert not missed, missed
-    rendering = [s for s in seen if s.rights and s.templates and not is_the_panes(s.templates)]
+    rendering = [
+        s for s in seen if (s.rights or s.counts) and s.templates and not is_the_panes(s.templates)
+    ]
     assert not rendering, [(shown(s.templates), s.sql[:60]) for s in rendering]
 
 

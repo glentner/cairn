@@ -714,7 +714,8 @@ def test_the_upgrade_changes_no_projects_order(tmp_path: Path, monkeypatch):
     (page and API, its owner and someone else) shows the order it showed before, which is not
     its due order. A project made after the upgrade shows its manual order too."""
     store = _store()
-    below = [m for m in migrate.available() if m.version < store.version]
+    every = migrate.available()
+    below = [m for m in every if m.version < store.version]
     up_to_store = [m for m in migrate.available() if m.version <= store.version]
     settings = make_settings(tmp_path / "data")
     with Database(settings.database) as database:
@@ -785,6 +786,8 @@ def test_the_upgrade_changes_no_projects_order(tmp_path: Path, monkeypatch):
 
     from cairn.web import create_app
 
+    # Served as a release serves it: whatever came after the store migrates as it starts.
+    monkeypatch.setattr(migrate, "available", lambda: every)
     with TestClient(app=create_app(settings), base_url="http://127.0.0.1:8000") as client:
         with client.app.state.db.write() as conn:
             pid.append(projects.create(conn, name="New", owner_id=ada, visibility="public"))

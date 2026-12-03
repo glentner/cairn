@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:task-dependencies
 kind: feature
 appetite: big
 lane: public

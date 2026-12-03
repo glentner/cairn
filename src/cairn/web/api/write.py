@@ -1,10 +1,11 @@
 """The API's writes: change a project, add a section, add a task to a project, change a task
-(its fields, custom-field values, section, completion), give it a home or take one away,
-comment on it, and edit or delete a comment.
+(its fields, custom-field values, section, completion), give it a home or take one away, say
+what it waits on, comment on it, and edit or delete a comment.
 
 Each write is one small action function (`change_project`, `add_section`, `add_task`,
-`change_task`, `add_home`, `remove_home`, `comment_on`) that its route goes through, and
-that the MCP's tools (`cairn.web.mcp`) call too. The route has already
+`change_task`, `add_home`, `remove_home`, `add_dependency`, `remove_dependency`,
+`comment_on`) that its route goes through, and that the MCP's tools (`cairn.web.mcp`) call
+too; the task pane's dependency routes call the dependency pair as well. The route has already
 answered 404 for anything the caller can't see; the action asks B19's rule
 (`cairn.db.editing`) inside its transaction, exactly as the pages do, and a refusal answers
 `403 {"error": …}` with the same sentence a page shows. An API key carries exactly its
@@ -38,6 +39,7 @@ from cairn.db import (
     Database,
     activity,
     comments,
+    dependencies,
     editing,
     fields,
     projects,
@@ -58,6 +60,7 @@ from cairn.web.routes.projects import ARCHIVING, LOOK, SECTIONS, clean_project, 
 from cairn.web.routes.tasks import TASKS, created, moved, place, require_changes
 
 Invalid = tasks.Invalid
+WAITS_ON = "what this task waits on"
 _EDITABLE = ("title", "notes", "assignee_id", "team_id", "due_date", "start_date")
 
 
@@ -421,6 +424,28 @@ def remove_home(db: Database, me: User, who: Actor, task: sqlite3.Row, project_i
         activity.task(conn, who, task["id"], "homes", home, None, project_id=project_id)
 
 
+def add_dependency(db: Database, me: User, who: Actor, task_id: int, blocker_id: int) -> None:
+    """Say a task waits on another. Both must be live and visible (else 404, the blocker
+    before the rights, so a hidden task is not found for everyone); then whoever may change
+    the waiting task may (B19). Adding one that is there changes nothing; one that would close
+    a loop is refused (`cairn.db.dependencies`)."""
+    with db.write() as conn:
+        live_task_or_404(conn, me, task_id)
+        live_task_or_404(conn, me, blocker_id)
+        editing.require(conn, me, task_id, Action.TASK, WAITS_ON)
+        dependencies.add(conn, who, task_id, blocker_id)
+
+
+def remove_dependency(db: Database, me: User, who: Actor, task_id: int, blocker_id: int) -> None:
+    """A task no longer waits on another, under `add_dependency`'s checks; removing one that
+    isn't there changes nothing."""
+    with db.write() as conn:
+        live_task_or_404(conn, me, task_id)
+        live_task_or_404(conn, me, blocker_id)
+        editing.require(conn, me, task_id, Action.TASK, WAITS_ON)
+        dependencies.remove(conn, who, task_id, blocker_id)
+
+
 # The routes -----------------------------------------------------------------------------
 
 
@@ -457,6 +482,22 @@ def delete_home(
 ) -> schemas.TaskDetail:
     task = live_task_or_404(db.read, request.user, task_id)
     remove_home(db, request.user, actor(request), task, project_id)
+    return shape.task_detail(db.read, request.user, task_id)
+
+
+@post("/tasks/{task_id:int}/blocked-by")
+def create_dependency(
+    request: Request, db: DB, task_id: FromPath[int], data: JSONBody[schemas.NewDependency]
+) -> schemas.TaskDetail:
+    add_dependency(db, request.user, actor(request), task_id, data.blocked_by)
+    return shape.task_detail(db.read, request.user, task_id)
+
+
+@delete("/tasks/{task_id:int}/blocked-by/{blocker_id:int}")
+def delete_dependency(
+    request: Request, db: DB, task_id: FromPath[int], blocker_id: FromPath[int]
+) -> schemas.TaskDetail:
+    remove_dependency(db, request.user, actor(request), task_id, blocker_id)
     return shape.task_detail(db.read, request.user, task_id)
 
 
@@ -559,6 +600,8 @@ ROUTES = [
     update_task,
     create_home,
     delete_home,
+    create_dependency,
+    delete_dependency,
     add_comment,
     update_comment,
     delete_comment,

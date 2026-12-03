@@ -81,6 +81,7 @@ def create_app(config: Settings | None = None) -> Litestar:
             assets=assets,
             development=config.development,
             can_edit=http.can_edit,
+            blockers=http.blockers,
             max_upload=config.max_upload,
             site_name=config.site_name,
             icons=assets.icons(config.site_colour),

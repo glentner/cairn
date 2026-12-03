@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from cairn.db.fields import Field, Value
-from cairn.db.visibility import project_visible
+from cairn.db.visibility import TASK_VISIBLE, project_visible
 
 # The task fields a history can put back, besides custom fields (`field:<id>`).
 RESTORABLE = frozenset(
@@ -156,8 +156,17 @@ def raw(fld: Field, value: Value | None) -> Any:
     return value.text
 
 
+# A dependency's row (`blocked_by`, `{"task": id}` before or after) shows only while the viewer
+# can see the task it names (`cairn.db.dependencies`).
+_DEPENDENCY_SEEN = (
+    "EXISTS (SELECT 1 FROM task t WHERE t.id = coalesce(json_extract(a.after, '$.task'),"
+    f" json_extract(a.before, '$.task')) AND {TASK_VISIBLE})"
+)
+
+
 def of_task(conn: sqlite3.Connection, user_id: int, task_id: int) -> list[sqlite3.Row]:
-    """A task's history, newest first, without rows about projects the viewer can't see."""
+    """A task's history, newest first, without rows about projects or tasks the viewer can't
+    see."""
     return conn.execute(
         "SELECT a.id, a.actor_id, u.display_name AS actor_name, u.colour AS actor_colour, a.at,"
         "       a.field, a.before, a.after, a.via_api, a.restores, a.project_id"
@@ -165,6 +174,7 @@ def of_task(conn: sqlite3.Connection, user_id: int, task_id: int) -> list[sqlite
         "  LEFT JOIN project p ON p.id = a.project_id"
         " WHERE a.target_kind = 'task' AND a.target_id = :task"
         f"  AND (a.project_id IS NULL OR {project_visible('p')})"
+        f"  AND (a.field <> 'blocked_by' OR {_DEPENDENCY_SEEN})"
         " ORDER BY a.id DESC",
         {"task": task_id, "me": user_id},
     ).fetchall()
