@@ -15,7 +15,7 @@ lane: public
 
 Attachments' bytes live in `files/` on the server's disk (`src/cairn/files.py`), written once
 and named by their hashes. They grow the disk without bound: every file a team uploads stays
-until no attachment names it, and then 30 days more. Once `object-storage` lands, a site with a
+until no attachment names it, and then 30 days more. Since `object-storage` (#24), a site with a
 bucket keeps a second copy of each one there, but the disk still has to hold them all.
 
 ## Why it was deferred
@@ -59,5 +59,5 @@ one set of files. Without a bucket, nothing changes.
   whole. If the live store moves to the bucket, the 30-day sweep would remove blobs there; shaping
   decides whether it does, and what an old backup copy then restores.
 - **The client.** Reuse the S3 client `object-storage` builds; no second one.
-- Related: `spec/object-storage/GOAL.md`, `issues/object-storage.md`.
+- Related: `spec/object-storage/GOAL.md`.
 - Found by: the `object-storage` gate, 2026-12-02 (split from the seed's widened scope).

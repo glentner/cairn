@@ -13,7 +13,7 @@ lane: public
 
 ## Problem
 
-Good default widths (`issues/list-wide-columns.md`) still guess, and people read a project
+Good default widths (`spec/list-wide-columns/`) still guess, and people read a project
 differently. One wants a wide notes column; another wants every field narrow so more fit on
 screen. Today no one can change a column's width.
 
@@ -60,8 +60,8 @@ keys, so widths can be set without a mouse.
 - **Saving while dragging.** Save once when the drag ends, not on every move.
 - **API and MCP.** Widths are presentation only. They stay out of `/api/v1` and the MCP unless
   shaping finds a reason to include them.
-- **Order.** Comes after `issues/list-wide-columns.md`, so the handles have a scrolled list to
-  live in.
+- **Order.** Comes after `list-wide-columns` (#22, `spec/list-wide-columns/`), so the handles
+  have a scrolled list to live in.
 - Must fix `list-wide-columns-focus-under-pin` (keyboard focus lands under the pinned column):
   its R-IDs include that focus moved by keyboard lies wholly right of the pinned column.
 - **Found by:** the maintainer, 2026-12-02.

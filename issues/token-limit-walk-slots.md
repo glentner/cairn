@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: declined
 kind: test
 appetite: small
 lane: public
@@ -10,6 +10,13 @@ lane: public
 > **Candidate, not a contract.** `code cairn feature` promotes it into `spec/{slug}/GOAL.md`,
 > where appetite, non-goals and R-IDs are negotiated. Body sections mirror the GOAL template so
 > promotion is a move-and-fill.
+
+## Declined (2026-12-02)
+
+Test-only hardening against a fault built for the purpose. No class in Cairn uses `__slots__`, so
+no count can hide where the guard doesn't look, and the code it guards is correct. The maintainer
+agreed to decline it on 2026-12-02. Kept as the record that the question was asked; a slotted
+class in Cairn's own code reopens it.
 
 ## Problem
 
