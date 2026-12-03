@@ -1,6 +1,7 @@
 """Smoke step 18: a list wider than its view, in a real headless browser. It scrolls sideways
 with its task column, its column names, its section and lane heads and its add rows in view,
-and each field column starts as wide as what it holds.
+the project's header, an archived project's notice and an empty project's message too, and
+each field column starts as wide as what it holds.
 
     uv run python -m tests.browser.columns                 # the step; prints each check
     uv run python -m tests.browser.columns --shots DIR     # and the PR's screenshots into DIR
@@ -8,12 +9,14 @@ and each field column starts as wide as what it holds.
 It seeds a fresh data directory like step 10 (`step10.seed`), adds a County Fair with eight
 field columns of every type (realistic labels, one status longer than a column holds), two
 sections and a parent opened to show its subtasks in Ada's view, a grouped Harvest Fair with
-the same columns, and a Bake Sale with no fields; serves Cairn on 127.0.0.1 (port 8798 unless
---port), and drives Chromium at 1280 by 900, at 1440 by 900, at 768 by 900 and at 375 by 812
-with touch.
+the same columns, an archived Winter Fair with the same columns and no tasks, and a Bake Sale
+with no fields; serves Cairn on 127.0.0.1 (port 8798 unless --port), and drives Chromium at
+1280 by 900, at 1440 by 900 and by 960, at 1024 by 800 with a mouse and with touch, at 768 by
+900 and at 375 by 812 with touch.
 
 With --shots it photographs the County Fair scrolled to its right end, light and dark
-(`columns-desk-light`, `columns-desk-dark`), and on a phone (`columns-phone-light`).
+(`columns-desk-light`, `columns-desk-dark`), at 1440 and at 1024 (`columns-header-1440`,
+`columns-header-1024`), and on a phone (`columns-phone-light`).
 
 The pieces (`seed`, `columns`) are importable, for the full smoke to run as its step 18.
 """
@@ -38,6 +41,12 @@ PORT = 8798
 DESK = {"width": 1280, "height": 900}
 MEDIUM = {"width": 768, "height": 900}
 WIDE = {"width": 1440, "height": 900}
+# Where the project's header and the lines around it are checked: (name, context options).
+SHAPES = (
+    ("1440", {"viewport": {"width": 1440, "height": 960}}),
+    ("1024", {"viewport": {"width": 1024, "height": 800}}),
+    ("1024 touch", {"viewport": {"width": 1024, "height": 800}, "has_touch": True}),
+)
 
 LONGEST_TAG = "Family friendly"
 CREW = "Facilities and grounds"
@@ -62,7 +71,8 @@ COLUMNS = (
 def seed(data: Path) -> SimpleNamespace:
     """Step 10's people, a crew with a long name, a person with a long first name, the County
     Fair (two sections, eight columns, a parent open in Ada's view), the Harvest Fair grouped by
-    Status in Ada's view, and the Bake Sale with no fields."""
+    Status in Ada's view, the archived Winter Fair (the same columns, no tasks, a long name),
+    and the Bake Sale with no fields."""
     world = step10.seed(data)
     with Database(data / "cairn.db") as db, db.write() as conn:
         ada = world.ada
@@ -87,13 +97,15 @@ def seed(data: Path) -> SimpleNamespace:
             )
 
         fair, harvest, bake = project("County Fair", "sky"), project("Harvest Fair", "butter"), None
+        winter = project("Winter Fair, the one that moved indoors for the snow", "mint")
         made: dict[str, int] = {}
         for name, kind, labels in COLUMNS:
             made[name] = fields.create(conn, name=name, type=kind, created_by=ada)
             for label in labels:
                 made[label] = fields.add_option(conn, made[name], label, "sky")
-            fields.add_column(conn, fair, made[name])
-            fields.add_column(conn, harvest, made[name])
+            for each in (fair, harvest, winter):
+                fields.add_column(conn, each, made[name])
+        projects.archive(conn, winter)
         status, tags = fields.get(conn, made["Status"]), fields.get(conn, made["Tags"])
         grounds = sections.create(conn, fair, "Grounds")
         stage = sections.create(conn, fair, "Stage")
@@ -117,6 +129,7 @@ def seed(data: Path) -> SimpleNamespace:
         bake = project("Bake Sale", "peach")
         task("Bake the bread", bake)
     world.fair, world.harvest, world.bake, world.made = fair, harvest, bake, made
+    world.winter = winter
     world.grounds = grounds
     return world
 
@@ -169,6 +182,15 @@ _IN_VIEW = """(e) => {
   const v = document.querySelector('.view').getBoundingClientRect(), r = e.getBoundingClientRect();
   return r.width > 0 && r.left >= v.left - 0.5 && r.right <= v.right + 0.5;
 }"""
+
+# Every view transition and the pane's own animations, finished: while a transition runs every
+# point hit-tests to <html>.
+_TRANSITIONS = (
+    "() => Promise.all(document.getAnimations().filter((a) =>"
+    " a.effect?.pseudoElement?.startsWith('::view-transition')"
+    " || document.getElementById('pane')?.contains(a.effect?.target))"
+    ".map((a) => a.finished.catch(() => null)))"
+)
 
 # What lies at an element's centre is the element, or inside it: nothing is drawn over it.
 _ON_TOP = """(e) => {
@@ -227,6 +249,154 @@ def pinned(page: Page, m: dict[str, int]) -> int:
     head = page.locator(".list__head .list__sort").first
     assert head.evaluate(_ON_TOP) and head.evaluate(_IN_VIEW)
     return went
+
+
+# The view's content box, from the view's left and top edges: what its container units (`cqi`)
+# measure, and where an unscrolled line starts.
+_CONTENT = """() => { const v = document.querySelector('.view'), s = getComputedStyle(v);
+  return {left: parseFloat(s.paddingLeft), right: v.clientWidth - parseFloat(s.paddingRight),
+          top: parseFloat(s.paddingTop)}; }"""
+
+# An element's box from the view's left and top edges.
+_BOX = """(e) => { const v = document.querySelector('.view').getBoundingClientRect(),
+  r = e.getBoundingClientRect();
+  return {left: r.left - v.left, right: r.right - v.left, top: r.top - v.top, width: r.width}; }"""
+
+
+def near(a: float, b: float) -> bool:
+    return abs(a - b) <= 1
+
+
+def header_in_view(page: Page) -> dict[str, float]:
+    """The project's header lies inside the view and is no wider than its content; its name,
+    where the header draws it, and each control it shows lie inside the view with nothing over
+    them. Its box."""
+    header = page.locator(".project__header")
+    content, box = page.evaluate(_CONTENT), header.evaluate(_BOX)
+    assert header.evaluate(_IN_VIEW), ("the header is out of view", box)
+    assert box["width"] <= content["right"] - content["left"] + 0.5, (box, content)
+    name = header.locator("h1")
+    if name.evaluate("(e) => e.getBoundingClientRect().width > 1"):  # in the top bar below 1100
+        assert name.evaluate(_IN_VIEW) and name.evaluate(_ON_TOP), name.evaluate(_BOX)
+    controls = header.locator("button, a[href]")
+    shown = [controls.nth(i) for i in range(controls.count()) if controls.nth(i).is_visible()]
+    assert len(shown) >= 3, len(shown)
+    for control in shown:
+        assert control.evaluate(_IN_VIEW), ("a control is out of view", control.evaluate(_BOX))
+        assert control.evaluate(_ON_TOP), ("a control is covered", control.evaluate(_BOX))
+    return box
+
+
+def menu_beside(page: Page) -> None:
+    """The sort and group control, clicked, opens its menu just under it and lined up with it;
+    Escape closes it."""
+    control = page.locator(".project__header .view-sort")
+    control.click()
+    menu = page.locator(".pop:popover-open")
+    assert menu.count() == 1, menu.count()
+    page.wait_for_function("() => document.querySelector('.pop:popover-open').style.top")
+    menu.evaluate("(m) => Promise.all(m.getAnimations().map((a) => a.finished))")
+    at, opened = control.bounding_box(), menu.bounding_box()
+    below = opened["y"] - (at["y"] + at["height"])
+    assert 0 <= below <= 8 and near(opened["x"], at["x"]), (at, opened)
+    page.keyboard.press("Escape")
+    assert page.locator(".pop:popover-open").count() == 0
+
+
+def lines_in_view(page: Page) -> int:
+    """An archived project's notice and its Unarchive button, and an empty list's mark, title
+    and hint, lie inside the view with nothing over them."""
+    pieces = page.locator(
+        ".project__archived, .project__archived button,"
+        " .list .empty__mark, .list .empty__title, .list .empty > .muted"
+    )
+    assert pieces.count() == 5, pieces.count()
+    for i in range(pieces.count()):
+        piece = pieces.nth(i)
+        assert piece.evaluate(_IN_VIEW), (f"piece {i} is out of view", piece.evaluate(_BOX))
+        assert piece.evaluate(_ON_TOP), (f"piece {i} is covered", piece.evaluate(_BOX))
+    return pieces.count()
+
+
+def goes_up(page: Page, rest: dict[str, float]) -> int:
+    """Scrolled down in a short window, the header goes up with the page and the column names
+    stay at the top; then back. How far it went."""
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["width"], "height": 400})
+    down = page.evaluate(
+        "() => { const v = document.querySelector('.view'); v.scrollTop = 120;"
+        " return v.scrollTop; }"
+    )
+    page.wait_for_timeout(100)
+    up = page.locator(".project__header").evaluate(_BOX)
+    names = page.locator(".list__head").evaluate(_BOX)
+    assert down >= 100 and near(up["top"], rest["top"] - down), (down, up, rest)
+    assert near(names["top"], 0), names
+    page.evaluate("() => { document.querySelector('.view').scrollTop = 0; }")
+    page.set_viewport_size(size)
+    page.wait_for_timeout(100)
+    return down
+
+
+def at_rest(page: Page) -> dict[str, float]:
+    """Unscrolled, the header is where main draws it: its box the view's content box. Its box."""
+    scroll_to(page, 0)
+    content, rest = page.evaluate(_CONTENT), header_in_view(page)
+    assert near(rest["left"], content["left"]) and near(rest["right"], content["right"]), rest
+    assert near(rest["top"], content["top"]), (rest, content)
+    return rest
+
+
+def header_pins(page: Page) -> tuple[int, float]:
+    """From the left end to the right end the header stays in view, having moved as far as a
+    section's head did, a few pixels, before it pinned. How far the view scrolled, and how far
+    the header moved."""
+    head = page.locator(".section__head").first
+    scroll_to(page, 0)
+    rest, head_rest = header_in_view(page)["left"], head.evaluate(_BOX)["left"]
+    went = scroll_to(page)
+    assert went > 300, went
+    travel = rest - header_in_view(page)["left"]
+    head_travel = head_rest - head.evaluate(_BOX)["left"]
+    assert near(travel, head_travel) and 0 < travel < 40, (travel, head_travel)
+    return went, travel
+
+
+def page_lines(
+    browser: Browser,
+    base: str,
+    world: SimpleNamespace,
+    options: dict,
+    shots: Path | None,
+    name: str,
+) -> str:
+    """At one width, on the fair: the header unscrolled where main draws it, going up with the
+    page as the view scrolls down, and pinned in view at the right end, its menu opening by
+    its control; then on the archived, empty Winter Fair, the notice and the message in view
+    at both ends."""
+    page = browser.new_context(base_url=base, **options).new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    step10.sign_in(page, "ada")
+    page.goto(f"/p/{world.fair}")
+    settle(page)
+    down = goes_up(page, at_rest(page))
+    went, travel = header_pins(page)
+    menu_beside(page)
+    shoot(page, shots, f"columns-header-{name.split()[0]}")
+    page.goto(f"/p/{world.winter}")
+    settle(page)
+    count = lines_in_view(page)
+    assert scroll_to(page) > 300
+    header_in_view(page)
+    lines_in_view(page)
+    page.context.close()
+    assert not errors, errors
+    return (
+        f"at {name}: the header, and {count} pieces of the notice and the message, in view at both"
+        f" ends, scrolled {went} px; it moved {travel:.0f} px, as a section's head did; it went"
+        f" up {down} px with the page"
+    )
 
 
 def heads_in_view(page: Page) -> int:
@@ -309,13 +479,23 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     assert ada.locator("#pane .detail, #pane > *").count() >= 1
     scroll_to(ada)
     heads_in_view(ada)
-    ok("heads-in-view", f"{count} section names and add rows in view, scrolled and with the pane")
+    # The header stays in view too; its right-hand controls lie under the pane, as unscrolled.
+    ada.evaluate(_TRANSITIONS)
+    for part in (".project__header h1", ".project__header .view-sort"):
+        assert ada.locator(part).evaluate(_IN_VIEW), part
+        assert ada.locator(part).evaluate(_ON_TOP), part
+    ok(
+        "heads-in-view",
+        f"{count} section names and add rows in view, scrolled and with the pane; the project's"
+        " name and its sort control too",
+    )
     ada.goto(f"/p/{world.fair}")
     settle(ada)
     scroll_to(ada)
 
     # A drag by the pinned grip, while scrolled, lands and is kept.
     target = ada.locator(f"#task-{m['Hire the stage crew']}")
+    step10.task_row(ada, "Rent the tents").hover()  # as `drag` does; it scrolls the row in
     held = scrolled(ada)
     assert drag(ada, "Rent the tents", target, edge="bottom"), "the drop posted no move"
     after = scrolled(ada)
@@ -344,6 +524,11 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
         assert lanes.nth(i).evaluate(_IN_VIEW), f"lane {i} is out of view"
     ok("lanes-in-view", "a grouped list's lane names stay in view while scrolled")
     ada.context.close()
+
+    # The project's header, an archived project's notice and an empty project's message stay in
+    # view as the list scrolls sideways, at each width.
+    for name, options in SHAPES:
+        ok("page-lines", page_lines(browser, base, world, options, shots, name))
 
     # A medium width: the view's content is 704 px, narrower than at 1280, but wider than
     # the 640 px where a project's narrow grids start, so the wide grid scrolls here.
@@ -378,6 +563,8 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     )
     assert width > 1080 and abs(width - inner) < 1, (width, inner)
     ok("fills", f"a list without fields is {width:.0f} px, the whole view, at 1440")
+    at_rest(page)  # its header where it is on main: the view's content box
+    ok("header-rest", "a list that isn't wide has its header where it was, the view's width")
     page.context.close()
 
     # The phone: as on main. Nothing sideways, no column names, values under the title.
@@ -398,6 +585,8 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     title, meta = tents.locator(".task-row__name"), tents.locator(".task-row__meta")
     assert meta.locator(".fcell--team").is_visible()
     assert meta.bounding_box()["y"] > title.bounding_box()["y"]
+    content, header = small.evaluate(_CONTENT), small.locator(".project__header").evaluate(_BOX)
+    assert near(header["left"], content["left"]) and near(header["right"], content["right"])
     shoot(small, shots, "columns-phone-light", full=True)
     small.context.close()
     ok("phone", "the view doesn't scroll sideways; no column names; a row's values under its title")
@@ -431,7 +620,8 @@ def main() -> int:
             step10.watch(browser)
             try:
                 print(
-                    f"step 18 at {DESK['width']}, {WIDE['width']}, {MEDIUM['width']} and 375 px"
+                    f"step 18 at {DESK['width']}, {WIDE['width']}, 1024, {MEDIUM['width']} and"
+                    " 375 px"
                     f" against {base}"
                 )
                 columns(browser, base, world, args.shots)

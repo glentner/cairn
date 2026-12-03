@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:pane-rights-before-render
 kind: refactor
 appetite: small
 lane: public

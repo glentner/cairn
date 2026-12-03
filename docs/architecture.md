@@ -68,12 +68,14 @@ project and the private projects they own; a task is visible when one of its hom
 action)`), and it asks visibility first. Every write route, page, fragment or `/api/v1`, calls
 it (`editing.require`) before writing: a refusal is a 403 naming the rule, plain text for htmx
 (shown in the toast), `{"error": …}` for the API. Templates draw from the same rule, so a control
-appears only where the route will take it; anything else renders as plain text. A list page or
-a fragment that draws task rows settles their answers in its handler (`http.settle`, from
-`editing.can_edit_many`) before it renders, and with them each row's blocker counts
-(`dependencies.blockers`: the blocked mark and the complete controls' question); other
-templates ask the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s arguments in
-its own order. AGENTS.md § Invariants 2 says which is which.
+appears only where the route will take it; anything else renders as plain text. Every
+handler settles the answers its templates draw from before it renders (`http.settle`, from
+`editing.can_edit_many`, each question once per request), and the blocker counts of the tasks
+whose blocked mark or complete control it draws (`settle(…, blockers=[…])`, from
+`dependencies.blockers`). Templates read
+them through the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s arguments in
+its own order, which never read the database: an answer nobody settled raises
+`http.Unsettled`. AGENTS.md § Invariants 2 says more.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
 own view of a project's list (its sort, grouping, column widths, folds and open rows,
 `routes/views.py`) needs only visibility; a project's
@@ -162,8 +164,10 @@ mark opens the sidebar as a drawer, and the pane as a sheet from the right; narr
 under the title, quick-add floating) and the touch rules (44 px targets, 16 px fields, nothing
 only on hover, `env(safe-area-inset-*)` at every edge). A new template is built for both from
 the start. From 720 px a list fills its view; a project's list keeps a floor for its titles, so
-one with many field columns scrolls sideways, with each line's task column (`.list__task`) and
-its section and lane heads and add rows pinned at the view's left edge; a `focusin` listener in
+one with many field columns scrolls sideways, with each line's task column (`.list__task`), its
+section and lane heads, add rows and empty state, and the project's header and archived notice
+pinned at the view's left edge (the project's own box takes none, `display: contents`, so its
+header and notice are lines of the view); a `focusin` listener in
 `cairn.js` scrolls a control focused under the pinned column out beside it. Each field column starts
 as wide as what it holds (`fields.widths`: dates, numbers and text by type, a column of labels by
 its widest label), set on the list as `--field-cols`. `/manifest.webmanifest`, `/sw.js` and

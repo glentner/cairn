@@ -41,7 +41,7 @@ from cairn.db.editing import Action
 from cairn.db.fields import Field
 from cairn.db.users import User
 from cairn.web.filters import COLOURS
-from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post
+from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post, settle
 from cairn.web.routes.projects import project_or_404
 from cairn.web.routes.tasks import VALUES, _refuse, redraw, task_or_404
 
@@ -418,6 +418,9 @@ def pick(
     conn = db.read
     task, fld = _task_field(conn, request.user, task_id, field_id)
     editing.require(conn, request.user, task_id, Action.TASK, VALUES)
+    settle(
+        request, field=[fld.id] if fld.type in fields.SELECTS else []
+    )  # a select's foot edits it
     return fragment("fields/picker.html", **_picker(conn, task, fld, where, p))
 
 

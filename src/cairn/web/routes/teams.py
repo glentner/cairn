@@ -34,7 +34,8 @@ def team_page(request: Request, conn: sqlite3.Connection, team_id: int, **extra:
     if team is None:
         raise NotFoundException()
     rows = tasks.for_team(conn, request.user.id, team_id)
-    settle(request, tasks=[row["id"] for row in rows])
+    drawn = [row["id"] for row in rows]
+    settle(request, extra.pop("asks", {}), task=drawn, blockers=drawn)  # with an open pane's
     context = {
         "team": team,
         "members": teams.members(conn, team_id),
