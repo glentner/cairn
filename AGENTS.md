@@ -179,6 +179,7 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - `src/cairn/db/migrate.py`
 - `src/cairn/db/migrations/`
 - `src/cairn/backup.py`
+- `src/cairn/bucket.py`
 - `src/cairn/files.py`
 - `src/cairn/web/mcp.py`
 - `src/cairn/web/http.py`
@@ -280,10 +281,11 @@ never remove the old entry. Skills and templates cite this list and never copy i
   it restores exactly as from the disk.
 - A blob no attachment names is removed only after 30 days, so restoring a recent backup still finds
   its files. A backup run checks every blob its copy names.
-- With a bucket set (`src/cairn/bucket.py`), a good run's last step copies what the bucket lacks:
-  every good backup on the disk it doesn't hold, oldest first, each after every file it names, so
-  a backup in the bucket never names a missing file. Cairn never deletes or overwrites anything in
-  the bucket, and a failed copy is logged and recorded with the run and leaves the backup good.
+- With a bucket set (`src/cairn/bucket.py`), a good run's last step copies its own backup: every
+  file it names that the bucket lacks, then the backup (skipped if the bucket holds it), so a
+  backup in the bucket never names a missing file. Cairn never deletes or overwrites anything in
+  the bucket. A failed copy is logged and recorded with the run and leaves the backup good; the
+  next good run's copy supersedes it.
 
 ### 6. Attachments (`src/cairn/files.py`, `src/cairn/web/routes/attachments.py`, `src/cairn/web/api/attachments.py`) — read before touching [human gate]
 

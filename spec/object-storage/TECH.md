@@ -178,7 +178,7 @@ bucket; a failed copy is logged and recorded and changes nothing local; no bucke
       (a closed port) each leave `ok = 1`, the backup file and retention as before, with
       `copy_ok = 0` and a reason, and the next run copies what's missing; two runs started
       together on threads, sharing a blob the bucket lacks, put it once; a backup key already
-      in the bucket is refused and not re-sent; the pre-migration backup copies nothing.
+      in the bucket is skipped and not re-sent; the pre-migration backup copies nothing.
       With `fake.fail` on one blob's prefix, the run is good, `copy_ok = 0`, and
       `backups/<name>` is not in the bucket (R3's order). `test_no_bucket_*` —
       `socket.socket.connect` patched to raise while `backup.run`, `cairn backup` and *Back up
@@ -259,6 +259,27 @@ one up, lock it down, limit it and drill a restore from the docs alone.
   `issues/` + `ROADMAP.md` pair the ledger needs.
 
 ---
+
+## Amendment: review cycle 1 remediation (R1, 2026-12-02)
+
+Review cycle 1 asked for changes (`REVIEW.md`); the foreman ruled them (GOAL Q (review)). P2, P3
+and P4 were reopened and built together in one commit, since their findings share
+`tests/test_bucket.py` and `backup.py`:
+
+- P2 (F1, F2, F5): the catch-up of older backups goes. `copy(bucket, backup, store)` sends the
+  run's own backup only, after the files it names that the bucket lacks; a backup already in the
+  bucket is skipped, not refused. P2's checklist line "a backup key already in the bucket is
+  refused and not re-sent" now reads "skipped and not re-sent". New tests: a failed copy
+  superseded by the next good run, a file swept after a failed copy, two runs at once both
+  recording `copy_ok = 1`, the copy running after retention.
+- P4 (F3): the last copy is the newest run with `copy_finished_at` set, so a backup that copies
+  nothing (a migration's) doesn't hide it; the line reads "no copy has finished yet" before the
+  first. `bucket.py` joins § Invariants' high-blast-radius list.
+- P3 (F4): `cairn backups` prints the disk's backups, then the bucket's error, and exits 1.
+
+The gate for the combined tree is the profile's whole `verify` plus `gate.sh hygiene` and
+`gate.sh docs`, run once; it stands in for P2's, P3's and P4's `verify:`, whose `-k` selections
+the whole suite includes.
 
 ## How `code-build` drives this
 

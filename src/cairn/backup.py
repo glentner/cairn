@@ -14,10 +14,10 @@ retention prunes as usual). The
 scheduler's upkeep removes blobs no attachment names only after 30 days
 (`cairn.db.attachments.sweep`), so a restore of a recent backup still finds its files.
 
-With a bucket set (`cairn.bucket`), a good run's last step copies off the server what the bucket
-lacks: every good backup on the disk it doesn't hold, oldest first, each after every file it
-names. So a backup in the bucket never names a missing file, and nothing there is written twice.
-A failed copy leaves the backup good; the next good run copies whatever the bucket still lacks.
+With a bucket set (`cairn.bucket`), a good run's last step copies its backup off the server:
+first every file the backup names that the bucket lacks, then the backup. So a backup in the
+bucket never names a missing file, and nothing there is written twice. A failed copy leaves the
+backup good; the next good run's copy supersedes it, sending every file the newer backup needs.
 Restoring from the bucket fetches what the disk lacks (`fetch`), then restores as from the disk.
 """
 
@@ -115,23 +115,18 @@ def run(
     return dest
 
 
-def copy(bucket: Bucket, backup: Path, store: Store, good: list[Path]) -> None:
-    """Copy to the bucket what it lacks of the `good` backups (oldest first, `backup` among
-    them): each one after every file it names. `backup` itself already there, taken under the
-    same name on another disk, is refused: nothing in the bucket is written over."""
-    sent = bucket.keys("backups/")
-    if f"backups/{backup.name}" in sent:
-        raise BackupError(f"backups/{backup.name} is already in bucket {bucket.name}")
+def copy(bucket: Bucket, backup: Path, store: Store) -> None:
+    """Copy a good backup to the bucket: every file it names that the bucket lacks, then the
+    backup, unless the bucket holds it already. Files are named by their hashes and backups by
+    when they were taken, so what is there already is never written again."""
     held = bucket.keys("files/")
-    for path in good:
-        if f"backups/{path.name}" in sent:
-            continue
-        for sha256, _ in named(path):
-            key = f"files/{sha256[:2]}/{sha256}"
-            if key not in held:
-                bucket.put(key, store.path(sha256), sha256)
-                held[key] = 0
-        bucket.put(f"backups/{path.name}", path, file_sha256(path))
+    for sha256, _ in named(backup):
+        key = f"files/{sha256[:2]}/{sha256}"
+        if key not in held:
+            bucket.put(key, store.path(sha256), sha256)
+    key = f"backups/{backup.name}"
+    if key not in bucket.keys(key):
+        bucket.put(key, backup, file_sha256(backup))
 
 
 def _copy_and_record(db: Database, run_id: int, bucket: Bucket, dest: Path, store: Store) -> None:
@@ -142,9 +137,7 @@ def _copy_and_record(db: Database, run_id: int, bucket: Bucket, dest: Path, stor
         # both found missing is put once: the second lists after the first has finished.
         with (dest.parent / ".copy.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            ok = {row[0] for row in db.read.execute("SELECT file FROM backup_run WHERE ok = 1")}
-            good = [f.path for f in reversed(listing(dest.parent)) if f.name in ok]
-            copy(bucket, dest, store, good)
+            copy(bucket, dest, store)
         log.info("backup %s copied to bucket %s", dest.name, bucket.name)
     except Exception as failure:  # whatever it is, the local backup stays good
         error = str(failure) or type(failure).__name__

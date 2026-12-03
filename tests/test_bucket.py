@@ -265,12 +265,10 @@ def test_copy_a_second_run_sends_only_what_is_new(db, settings, fake):
 
 
 @pytest.mark.parametrize("fault", ["refused", "cut short", "unreachable"])
-def test_copy_a_failed_copy_keeps_the_backup_and_the_next_run_catches_up(
-    db, settings, fake, caplog, fault
-):
+def test_copy_a_failed_copy_is_superseded_by_the_next_good_run(db, settings, fake, caplog, fault):
     store = Store(settings.files)
-    add_blob(db, store, b"named by both")
-    oldest = take(db, settings, None)  # before the bucket: good, and on the disk
+    both = add_blob(db, store, b"named by both")
+    older = take(db, settings, None)  # before the bucket: it stays on the disk only
     bucket = fake.bucket()
     if fault == "refused":
         fake.refuse = True
@@ -283,19 +281,37 @@ def test_copy_a_failed_copy_keeps_the_backup_and_the_next_run_catches_up(
     with caplog.at_level(logging.INFO, logger="cairn.backup"):
         failed = take(db, settings, bucket, keep=2)
     run = last_run(db)
-    assert failed.exists() and oldest.exists() and run["ok"] == 1
+    assert failed.exists() and older.exists() and run["ok"] == 1
     assert run["copy_ok"] == 0 and run["copy_error"] and run["copy_finished_at"]
     assert f"copy to bucket {fake.bucket().name} failed" in caplog.text
     assert not any(key.startswith("backups/") for key in fake.objects)
     fake.refuse, fake.cut_after = False, None
-    later = take(db, settings, fake.bucket(), keep=2)  # retention as before: two on the disk
-    assert not oldest.exists() and [f.name for f in backup.listing(settings.backups)] == [
-        later.name,
-        failed.name,
-    ]
-    sent = [key for key in fake.puts() if key.startswith("backups/")]
-    assert sent[-2:] == [f"backups/{failed.name}", f"backups/{later.name}"]
+    new = add_blob(db, store, b"added since")
+    later = take(db, settings, fake.bucket(), keep=2)
+    assert [f.name for f in backup.listing(settings.backups)] == [later.name, failed.name]
+    assert {key for key in fake.objects if key.startswith("backups/")} == {f"backups/{later.name}"}
+    assert {blob_key(both), blob_key(new)} <= set(fake.objects)
     assert last_run(db)["copy_ok"] == 1
+
+
+def test_copy_a_file_swept_after_a_failed_copy_never_stops_later_copies(db, settings, fake):
+    from datetime import UTC, datetime, timedelta
+
+    from cairn.db import attachments
+
+    store = Store(settings.files)
+    gone = add_blob(db, store, b"its attachment was deleted 30 days ago")
+    attachments.upkeep(db, store, at=datetime.now(UTC) - timedelta(days=30, hours=1))
+    kept = add_blob(db, store, b"a file in its grace for days yet")
+    fake.refuse = True
+    take(db, settings, fake.bucket(), keep=30)
+    assert last_run(db)["copy_ok"] == 0
+    assert gone in attachments.upkeep(db, store)  # the sweep, right after: its 30 days are up
+    fake.refuse = False
+    later = take(db, settings, fake.bucket(), keep=30)
+    assert last_run(db)["copy_ok"] == 1
+    assert f"backups/{later.name}" in fake.objects and blob_key(kept) in fake.objects
+    assert blob_key(gone) not in fake.objects
 
 
 def test_copy_a_failed_runs_backup_never_blocks_later_copies(db, settings, fake):
@@ -315,9 +331,17 @@ def test_copy_a_failed_runs_backup_never_blocks_later_copies(db, settings, fake)
     assert f"backups/{bad.name}" not in fake.objects
 
 
-def test_copy_two_runs_at_once_put_a_shared_file_once(db, settings, fake):
+def test_copy_two_runs_at_once_both_copy_and_share_a_file_once(db, settings, fake, monkeypatch):
     store = Store(settings.files)
     digest = add_blob(db, store, b"wanted by both")
+    real = backup._copy_and_record
+    both_good = threading.Barrier(2)
+
+    def aligned(*args):
+        both_good.wait(timeout=30)  # timing only: both runs are recorded good, then they copy
+        return real(*args)
+
+    monkeypatch.setattr(backup, "_copy_and_record", aligned)
     made: list[Path] = []
 
     def one(reason: str) -> None:
@@ -336,11 +360,13 @@ def test_copy_two_runs_at_once_put_a_shared_file_once(db, settings, fake):
     assert len(made) == 2
     assert fake.puts().count(blob_key(digest)) == 1
     assert {f"backups/{path.name}" for path in made} <= set(fake.objects)
+    copied = [row[0] for row in db.read.execute("SELECT copy_ok FROM backup_run")]
+    assert copied == [1, 1]
 
 
-def test_copy_a_backup_already_in_the_bucket_is_refused_not_resent(db, settings, fake):
+def test_copy_a_backup_already_in_the_bucket_is_skipped_not_resent(db, settings, fake):
     store = Store(settings.files)
-    add_blob(db, store, b"a file")
+    digest = add_blob(db, store, b"a file")
     dest = take(db, settings, None)
     dest.unlink()  # its name comes round again, as on a new disk after a restore
     other = b"taken on another disk"
@@ -349,9 +375,25 @@ def test_copy_a_backup_already_in_the_bucket_is_refused_not_resent(db, settings,
     if again.name != dest.name:
         pytest.skip("the clock moved on a second between the two runs")
     run = last_run(db)
-    assert run["ok"] == 1 and run["copy_ok"] == 0 and "already in bucket" in run["copy_error"]
+    assert run["ok"] == 1 and run["copy_ok"] == 1 and run["copy_error"] == ""
     assert fake.objects[f"backups/{dest.name}"] == other
-    assert f"backups/{dest.name}" not in fake.puts()
+    assert fake.puts() == [blob_key(digest)]
+
+
+def test_copy_runs_after_retention(db, settings, fake, monkeypatch):
+    real = backup.copy
+    on_disk: list[list[str]] = []
+
+    def watched(bucket, dest, store):
+        on_disk.append([f.name for f in backup.listing(settings.backups)])
+        return real(bucket, dest, store)
+
+    monkeypatch.setattr(backup, "copy", watched)
+    take(db, settings, None, keep=1)
+    later = take(db, settings, fake.bucket(), keep=1)
+    # A slow or stalled copy never holds back retention: the disk is pruned before it starts.
+    assert on_disk == [[later.name]]
+    assert last_run(db)["copy_ok"] == 1
 
 
 def test_copy_a_refused_file_keeps_the_backup_out_of_the_bucket(db, settings, fake):
@@ -533,6 +575,17 @@ def test_listing_says_where_each_backup_is(db, settings, fake, monkeypatch, caps
     ]
 
 
+def test_listing_shows_the_disk_when_the_bucket_fails(db, settings, fake, monkeypatch, capsys):
+    made = take(db, settings, None)
+    fake.refuse = True
+    environment(monkeypatch, settings.data, fake.bucket())
+    assert cairn(monkeypatch, "backups") == 1
+    said = capsys.readouterr()
+    assert said.out.splitlines()[0].split()[0] == made.name
+    assert said.out.rstrip().endswith("disk")
+    assert len(said.err.splitlines()) == 1 and "403" in said.err
+
+
 def test_restore_the_drill_brings_a_site_back_whole(
     client,
     people,  # noqa: F811
@@ -653,7 +706,7 @@ def test_admin_shows_the_bucket_and_how_the_last_copy_went(tmp_path: Path, fake)
     with signed_in_admin(site) as browser:
         line = bucket_line(browser.get("/admin/system").text)
         assert "site-backups" in line and fake.endpoint in line
-        assert "the newest backup isn't in it yet" in line
+        assert "no copy has finished yet" in line
         made = browser.post("/admin/system/backup", htmx=True)
         assert "the last copy went through" in bucket_line(made.text)
         assert "the last copy went through" in bucket_line(browser.get("/admin/system").text)
@@ -661,9 +714,17 @@ def test_admin_shows_the_bucket_and_how_the_last_copy_went(tmp_path: Path, fake)
         failed = bucket_line(browser.post("/admin/system/backup", htmx=True).text)
         assert "the last copy failed" in failed and "403" in failed
         fake.refuse = False
+
+
+def test_admin_a_backup_that_copies_nothing_keeps_the_last_copy_in_view(tmp_path: Path, fake):
+    site = make_settings(tmp_path / "data", bucket=fake.bucket())
+    with signed_in_admin(site) as browser:
+        assert browser.post("/admin/system/backup", htmx=True).status_code == 200
         db = browser.client.app.state.db
-        backup.run(db, site.backups, files=site.files)  # good, and not (yet) copied
-        assert "isn't in it yet" in bucket_line(browser.get("/admin/system").text)
+        # Good, and copied nowhere: the backup a migration takes before it runs.
+        backup.run(db, site.backups, reason="pre-v99", check_blobs=False)
+        assert last_run(db)["ok"] == 1 and last_run(db)["copy_ok"] is None
+        assert "the last copy went through" in bucket_line(browser.get("/admin/system").text)
 
 
 def test_secret_appears_nowhere_after_failed_copies(tmp_path: Path, fake, caplog):

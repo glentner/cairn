@@ -77,10 +77,14 @@ class Backups(Application):
             for name, size in here.items():
                 print(f"{name}  {filesize(size):>9}")
             return
-        there = {
-            key.removeprefix("backups/"): size
-            for key, size in config.bucket.keys("backups/").items()
-        }
+        try:
+            listed = config.bucket.keys("backups/")
+        except BucketError:
+            # The disk's backups first: they are what an operator needs while the bucket is down.
+            for name, size in here.items():
+                print(f"{name}  {filesize(size):>9}  disk")
+            raise
+        there = {key.removeprefix("backups/"): size for key, size in listed.items()}
         # Newest first: by the UTC stamp each name starts with, then by what follows it.
         names = sorted(here.keys() | there.keys(), key=lambda n: n.removesuffix(".db"))
         for name in reversed(names):

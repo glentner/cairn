@@ -208,11 +208,10 @@ sets the current database aside (with its `-wal` and `-shm` files) as
 Set the five `CAIRN_BUCKET_*` settings (section 2) and every good backup is copied to an
 S3-compatible bucket as the run's last step: AWS S3, Cloudflare R2, Backblaze B2, MinIO and the
 like, anything that speaks the S3 API with signature version 4. Make one bucket for this site
-alone. The copy sends what the bucket lacks: each good backup on the disk that isn't there yet,
-oldest first, and before each one every attachment file it names that isn't there yet. So the
-first copy after you set a bucket also sends the good backups already on the disk, and after an
-outage the next good run catches up. Attachments are still stored and served from the disk; the
-bucket holds copies.
+alone. Each copy sends the run's own backup, after every attachment file it names that the
+bucket doesn't hold yet, so the first copy sends every file in use and later ones only what is
+new. Backups taken before the bucket was set stay on the disk. Attachments are still stored and
+served from the disk; the bucket holds copies.
 
 The bucket looks like the data directory:
 
@@ -224,8 +223,9 @@ files/<aa>/<sha256>       attachments' bytes, named by their hash
 Cairn never deletes or overwrites anything in the bucket: when the disk prunes a backup, its copy
 stays. **Admin → System** says where the copies go and how the last one went; a failed copy (the
 bucket unreachable, the key refused, an upload cut short) is logged, shown there, and leaves the
-local backup good, and the next good run sends whatever is still missing. `cairn backups` lists
-the bucket's backups beside the disk's, saying where each one is.
+local backup good. The next good run's copy supersedes it: its backup is newer, and it sends
+every file that backup names which the bucket still lacks. `cairn backups` lists the bucket's
+backups beside the disk's, saying where each one is.
 
 **Lock it down.** A copy holds the whole database, password hashes included (argon2id, but
 still), every task and comment, and the attachments' bytes. Keep the bucket private, and give
@@ -269,10 +269,8 @@ put-bucket-lifecycle-configuration`; R2 and B2 have the same setting in their da
 }
 ```
 
-Keep the days longer than the disk keeps backups (`CAIRN_BACKUP_KEEP` times
-`CAIRN_BACKUP_INTERVAL`, a week by default), or a backup the bucket expired is sent again while
-the disk still holds it. Files whose attachments were deleted stay in the bucket; that is the
-price of every backup there restoring whole.
+Files whose attachments were deleted stay in the bucket; that is the price of every backup
+there restoring whole.
 
 **Bucket drill** (safe on the live site: it restores into a scratch directory). From the
 container terminal, or the `cairn` shell without a container:
