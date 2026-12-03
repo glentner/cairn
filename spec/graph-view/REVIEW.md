@@ -380,3 +380,45 @@ light and dark, each canvas whole, and each scrolled 500 px at 1024.
 
 **Gate:** ruff check and format clean; pytest exit 0 (1 skipped); full smoke alone under the
 lock in Chromium, 26 of 26 (step 26 with 15 checks); step 26 alone in WebKit, passed.
+
+## Cycle 7: blind, at f186c60 (2026-12-03)
+
+A fresh reviewer worked from the GOAL, the rubric, the mutation guide and the diff against
+b94c5fc, with the earlier harnesses. Gate: ruff; pytest exit 0 (1 skipped); the Chromium smoke
+alone under the lock, 26 of 26; step 26 alone in WebKit. It measured R11 over 1,050+ random plans
+of three shapes, plan A, plan C, dense and the bench; drove the opening scroll and the pinned names
+in both engines at 1440 and 1024, pane open and closed; checked the test sweep against an
+independent pairwise count on 1,310 drawings (all agree); and ran mutants on the changed code.
+Evidence is in `.local/review4/`.
+
+| ID | Grade | Where | Finding |
+|---|---|---|---|
+| F1 | MEDIUM, CONFIRMED | `timeline.py` `_spread` keying | A Z or hook with two runs down keys its last run to the blocker, so arrows into one task fan into a comb 3 px apart (21 of the seeded 50; none on plans A, C or dense). The harness test checks the channel, not the column; P2 and P7 survive. |
+| F2 | MEDIUM, CONFIRMED | `hook` fallback; rule gaps | Nine runs come within 6 px of a drawn rule (3 of 250 plans): the hook's fallback when the row has no room, and runs leaving a glyph on the rule's day past the gap. The test covers seeds 0–49 only. |
+| F3 | MEDIUM, CONFIRMED | `.graph` padding below 1100 px | At 1024 with the pane open, today opens under the pane: the pane is a sheet there and the canvas has no room to scroll it clear. |
+| F4 | MEDIUM, coverage | step 26; wiring tests | Survivors on reachable input: J1 (the pane ignored by `graphSeen`), J5 (today's room), S2 (a rule's last span dropped: the rule no longer runs down every lane), S5 (the rule-clearance oracle reads `RULE_CLEAR` from the code; the lane-name test likewise). |
+
+Observed: 23 of 1,818 single-lane date moves changed another lane's rows, every one through a
+rescaled axis, none through a link. R1–R11 otherwise hold; bench graph load 21.4 ms p50 (list
+42.9), layout alone 7.9 ms. Measured and accepted for this round: plan C 30 crossings against
+first-fit's 21; 13 of the seeded 50 individually worse than first-fit; long right-side detours of
+cross-lane links.
+
+## Foreman ruling (2026-12-03)
+
+Changes requested; a short remediation, R4, then a foreman check with the reviewer's probes.
+
+- **F1:** a run down into a task is keyed to that task's harness, whatever its count. The harness
+  test checks the column too; P2 and P7 killed.
+- **F2:** the hook's fallback never lands within 6 px of a rule (try the other side, else route
+  the run as a detour); a rule's gap covers the whole run of a glyph on its day. The test runs
+  over seeds 0–249.
+- **F3:** not a defect. Below 1100 px the pane is a sheet over the page, so nothing behind it is
+  in view; closing it shows today. The opening scroll is checked with the pane closed there.
+- **F4:** step 26's near-edge plan puts today where the pane branch decides (about 1050–1150 px
+  at 1440); J5 is pinned; a test that a rule runs down every lane; the 6 px clearance and the
+  lane-name clearance are written from the contract, not read from the module.
+- **Locality:** R11's sentence covers rows moved by links. A date move that rescales the axis
+  re-places every lane, as any reload at the new scale would; that stands.
+- **Cross-lane routing:** the long right-side detours, plan C, and individual plans worse than
+  first-fit go to the seed `issues/graph-cross-lane-routing.md` with its `ROADMAP.md` entry.
