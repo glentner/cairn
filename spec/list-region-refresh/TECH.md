@@ -63,10 +63,10 @@ phases:
   hill: uphill
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f tests/bench/redraw.py && test -f spec/list-region-refresh/MEASURED.md && uv run pytest tests/test_compression.py && sh spec/list-region-refresh/verify/gone.sh && sh spec/list-region-refresh/verify/lines.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke'
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: d9c07c4262074a70ab7f8b7c241de918c899d4e8
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Answer an edit by redrawing the list and morphing it in, not by routing rows by hand
