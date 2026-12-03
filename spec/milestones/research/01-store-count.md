@@ -110,8 +110,11 @@ fills in zeros, as `visibility.visible_homes_of` does (`visibility.py:72-87`):
 class Blockers(NamedTuple):
     done: int = 0
     total: int = 0
+
     @property
-    def open(self) -> int: return self.total - self.done
+    def open(self) -> int:
+        return self.total - self.done
+
 
 def blockers(conn, me, task_ids) -> dict[int, Blockers]:
     answer = dict.fromkeys(task_ids, Blockers())

@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/milestones
 base: main
-current_phase: P1
-last_updated: '2026-12-02'
+current_phase: P2
+last_updated: '2026-12-03'
 phases:
 - id: P1
   name: The mark, stored and set from the web, /api/v1 and the MCP, with its history
-  status: pending
+  status: done
   satisfies:
   - R1
   - R5
@@ -20,6 +20,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: sh spec/milestones/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_milestones.py tests/test_mcp.py tests/test_editing.py tests/test_api.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P2
   name: The diamond on a milestone's row, pane and subtask line, and the pane's control
@@ -139,28 +140,28 @@ GOAL contradiction. The migration is the next number after the last one on `main
 MCP, under `Action.TASK`, with one activity row in the same write; every read says whether a
 task is one.
 
-- [ ] `src/cairn/db/migrations/012_milestone.sql`: `ALTER TABLE task ADD COLUMN milestone
+- [x] `src/cairn/db/migrations/012_milestone.sql`: `ALTER TABLE task ADD COLUMN milestone
       INTEGER NOT NULL DEFAULT 0 CHECK (milestone IN (0, 1));` with a header in `005`'s style
       (version 12, additive, what a milestone is).
-- [ ] `src/cairn/db/tasks.py`: `t.milestone` in `_ROW_COLUMNS`; `clean` accepts `milestone`
+- [x] `src/cairn/db/tasks.py`: `t.milestone` in `_ROW_COLUMNS`; `clean` accepts `milestone`
       (a `bool`, or `"1"`/`"0"` from the pane → `bool`, else `Invalid("A milestone is yes or
       no.")`).
-- [ ] `src/cairn/db/activity.py`: `task_edits` logs a boolean column's `before` as a JSON boolean.
-- [ ] `src/cairn/web/routes/tasks.py`: `"milestone"` in `CONTENT`, so `require_changes` asks
+- [x] `src/cairn/db/activity.py`: `task_edits` logs a boolean column's `before` as a JSON boolean.
+- [x] `src/cairn/web/routes/tasks.py`: `"milestone"` in `CONTENT`, so `require_changes` asks
       `Action.TASK`. Nothing else changes in `update_task` (it already answers `redraw`).
-- [ ] `src/cairn/web/history.py`: `_describe`'s `case "milestone"` ("marked it a milestone" /
+- [x] `src/cairn/web/history.py`: `_describe`'s `case "milestone"` ("marked it a milestone" /
       "unmarked it as a milestone"). Not in `RESTORABLE`.
-- [ ] `src/cairn/web/api/`: `schemas.Task.milestone: bool` after `completed_at`;
+- [x] `src/cairn/web/api/`: `schemas.Task.milestone: bool` after `completed_at`;
       `NewTask.milestone: bool = False`; `TaskChanges.milestone: bool | UnsetType = UNSET`;
       `shape.task` fills it; `"milestone"` in `write._EDITABLE`.
-- [ ] `src/cairn/web/mcp.py`: `create_task` and `update_task` gain `milestone: bool | None =
+- [x] `src/cairn/web/mcp.py`: `create_task` and `update_task` gain `milestone: bool | None =
       None` through `_given`; `INSTRUCTIONS` gains one line in "The model" and "whether it is a
       milestone" in the content list; `my_tasks`' and `update_task`'s docstrings name the field.
-- [ ] Tests, red on base first: `tests/test_milestones.py` per PLAN § 6 (P1's list), including
+- [x] Tests, red on base first: `tests/test_milestones.py` per PLAN § 6 (P1's list), including
       `milestone` posted **alone** by a viewer who may not change the task, on the web and the
       API: 403, database unchanged; and by the task's assignee who is not a project editor: 200
       and one activity row, on both.
-- [ ] Docs, same commit: `docs/api.md` (content list, task shape, `POST`/`PATCH` take
+- [x] Docs, same commit: `docs/api.md` (content list, task shape, `POST`/`PATCH` take
       `milestone`, `null` refused), `docs/mcp.md` (`create_task`/`update_task`, Rights →
       Changing).
 - **Verify:** the frontmatter's `verify:`.
@@ -268,6 +269,34 @@ milestone through the confirm, unmarks it, and the PR has its eight screenshots.
   doesn't run.
 
 ---
+
+## Amendments
+
+- **2026-12-03, build, before P1 — the base as it landed.** No rebase: `origin/main` (e00d7ed,
+  carrying `list-region-refresh` #25 and `task-dependencies` #27) is merged into the branch
+  (61409c8, then 4cc9ea4 for the migration's number). `task-dependencies` shipped the widened
+  count itself (GOAL Q5): `dependencies.blockers(conn, user_id, task_ids) -> dict[int,
+  Blockers]`, `Blockers` a frozen dataclass with `done`, `total` and `.open`; `http.settle`
+  stores it; the template global is `blockers(id)`; the blocked mark (`task_row.html`) and
+  `blocked_confirm.html` read `.open`; `task_dependencies.html` and the 20/200 statement test
+  (`tests/test_redraw.py`) carry those names. AGENTS.md § 2 and `docs/architecture.md` already
+  name `dependencies.blockers` as `settle`'s count. So P3's first item, its second, and its
+  AGENTS.md and architecture lines are done on `main`; P3 reads `blockers` as it is, and
+  `src/cairn/web/http.py` and `src/cairn/web/__init__.py` are not touched by this cycle.
+- **2026-12-03, build, P1 — an upgrade test read the list with today's columns.**
+  `tests/test_list_sort.py`'s upgrade test read a project's list through `tasks.for_project`
+  on a database from before the view-settings store (version 7, then 8); `_ROW_COLUMNS` now
+  names `t.milestone`, which that schema lacks. Its before-and-after reads now take the same
+  rows and order with `t.*` (a test-local query), so a later column on `task` can't break
+  them; the half that serves the upgraded database (page and API, after every migration) is
+  unchanged. A change from the pane answers with `redraw`, a 204 when the request names no
+  list or pane, so the web tests assert success rather than 200.
+- **2026-12-03, build, P1 — the gate's first run was red on the plan's own research.** `ruff
+  format --check .` (ruff 0.17 formats a Markdown file's Python blocks) refused a one-line
+  `def` in `research/01-store-count.md`'s sketch of `Blockers`; the plan ran only
+  `no-spec-ids.sh`, so nothing saw it. It is this cycle's own unlanded text, so it is
+  reformatted in place (four lines, no change of meaning), recorded as P1's attempt 1, and
+  the gate re-run from its first step.
 
 ## How `code-build` drives this
 

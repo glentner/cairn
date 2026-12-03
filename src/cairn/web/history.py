@@ -138,6 +138,8 @@ def _describe(
             return _changed(field, restored), names.team(before), names.team(after)
         case "completed":
             return ("completed it" if after else "reopened it"), None, None
+        case "milestone":
+            return ("marked it a milestone" if after else "unmarked it as a milestone"), None, None
         case "trashed":
             return ("moved it to the trash" if after else "took it out of the trash"), None, None
         case "homes":

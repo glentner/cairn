@@ -61,7 +61,7 @@ from cairn.web.routes.tasks import TASKS, created, moved, place, require_changes
 
 Invalid = tasks.Invalid
 WAITS_ON = "what this task waits on"
-_EDITABLE = ("title", "notes", "assignee_id", "team_id", "due_date", "start_date")
+_EDITABLE = ("title", "notes", "assignee_id", "team_id", "due_date", "start_date", "milestone")
 
 
 def _edits(body: schemas.NewTask | schemas.TaskChanges) -> dict[str, Any]:

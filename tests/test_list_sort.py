@@ -808,13 +808,28 @@ def test_the_upgrade_changes_no_projects_order(tmp_path: Path, monkeypatch):
                 assert [t["id"] for t in answer.json()] == order[p], (username, p)
 
 
+# The list query's rows and order, read with `t.*`: the upgrade's reads run on a schema from
+# before the store, which lacks the columns later migrations add to `task` and the list reads.
+_LISTED = """
+SELECT t.*, h.section_id, h.position
+  FROM task_home h JOIN task t ON t.id = h.task_id
+ WHERE h.project_id = :project AND t.parent_id IS NULL AND t.deleted_at IS NULL
+   AND (:completed OR t.completed_at IS NULL)
+ ORDER BY h.section_id, h.position
+"""
+
+
+def _listed(conn, project: int, *, completed: bool = False) -> list[sqlite3.Row]:
+    return conn.execute(_LISTED, {"project": project, "completed": int(completed)}).fetchall()
+
+
 def _rows(conn, project: int) -> list[tuple]:
-    return [tuple(r) for r in tasks.for_project(conn, project, completed=True)]
+    return [tuple(r) for r in _listed(conn, project, completed=True)]
 
 
 def _by_section(conn, project: int) -> list[int]:
     """A project's open top-level tasks as its list draws them: no section first, then each
     section in its order, each in the order of the list query."""
     rank = {s["id"]: i for i, s in enumerate(sections.of_project(conn, project), 1)}
-    rows = sorted(tasks.for_project(conn, project), key=lambda r: rank.get(r["section_id"], 0))
+    rows = sorted(_listed(conn, project), key=lambda r: rank.get(r["section_id"], 0))
     return [r["id"] for r in rows]
