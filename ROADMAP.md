@@ -205,6 +205,25 @@ WebKit (and likely on an iPhone) a tap beside the open drawer does nothing.
 
 **Seed:** [`issues/scrim-tap-closes-drawer.md`](issues/scrim-tap-closes-drawer.md)
 
+### Split CI's tests into parallel shards
+
+*Appetite: small*
+
+CI runs lint and the whole suite in one job, which has grown into its 10-minute timeout. Lint gets
+a job of its own and the suite runs as parallel shards, with a check that every test runs in
+exactly one of them.
+
+**Seed:** [`issues/ci-test-shards.md`](issues/ci-test-shards.md)
+
+### Retry a stalled browser-dependency install in CI
+
+*Appetite: small*
+
+A slow apt mirror once took 12½ minutes to install the smoke's system packages and timed the
+smoke job out. The install step should have its own bound and one retry.
+
+**Seed:** [`issues/ci-apt-install-stall.md`](issues/ci-apt-install-stall.md)
+
 ## Part II: next
 
 Features a team will want soon, most of them small.
