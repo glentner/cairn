@@ -65,7 +65,9 @@ need `ASSIGN`; a field's value needs `TASK` on the task.
   it, and Cairn SHALL keep the choice for that person and project on the server, so they see it on
   their next load in any browser or device; it SHALL change no one else's view, need no editing
   rights, and write no activity row. Every project, existing and new, SHALL show List until a
-  person picks Board, or as Q9 settles for the project's default.
+  person picks Board, or an editor makes Board the project's default view (Q9) with the view
+  control's existing action, which writes its activity row; "Reset to the project's view" SHALL
+  drop the person's own choice with their sort and grouping.
 - **R2** — WHILE the view's grouping is "None", the board's columns SHALL be the project's
   sections in their order, with the tasks in no section as Q7 settles. WHILE the view is grouped,
   the columns SHALL be the grouping's values, across every section, in the order `section-groups`
@@ -119,9 +121,9 @@ need `ASSIGN`; a field's value needs `TASK` on the task.
 ## Non-goals (no-gos)
 
 - **Adding tasks on the board.** No add-task row in a column in this cycle; tasks are added in
-  the list, one click away. It is the next board seed (`board-add`), reusing the lane's add row.
-- **Folding a column**, and honouring the list's section or lane folds on the board (Q2 as
-  recommended). Every column draws open.
+  the list, one click away. It is the next board seed, [`issues/board-add.md`](../../issues/board-add.md).
+- **Folding a column**, and honouring the list's section or lane folds on the board (Q2). Every
+  column draws open.
 - **Editing on the card**, beyond the tick (Q1): titles and values change in the pane or sheet.
 - **Swim lanes on the board** (sections × values), more than one level of columns, or columns by
   a multi-select, date, number, text or checkbox field. The board's columns are one level, from
@@ -135,7 +137,7 @@ need `ASSIGN`; a field's value needs `TASK` on the task.
   changes from the keyboard in the pane, as today.
 - **The graph view.** It follows this cycle, as its own seed on the roadmap.
 - **Cut first, if the build day can't land everything:** within-column reorder on a board by a
-  grouping's values is already out under Q5's recommendation; next, the board by a grouping's
+  grouping's values is already out under Q5; next, the board by a grouping's
   values (R2's grouped half, R6's last sentence and R11's single-select drag) would move to a
   seed `board-value-columns`, leaving a board of sections with drag between them. The plan names
   the phase boundary where that cut falls.
@@ -160,76 +162,69 @@ need `ASSIGN`; a field's value needs `TASK` on the task.
   is unchanged (Non-goals). The seed's "as dragging a row into a lane does" is stale: a lane sets
   its value through its add row, not a drag. `list-sort` R9 (a view choice writes no activity) and
   its non-goal on view settings in the API hold for the new setting.
-- **Q1 — What does a card show?** `[NEEDS CLARIFICATION: card contents]`
-  (A) The title with its tick; a line with the assignee's avatar, the due date, the blocked mark
-  and the open-subtask count, as the row draws them; then each of the project's shown custom
-  fields that holds a value, small and labelled, leaving out the field the columns are by. Read
-  only but for the tick. **Recommended:** a card is a row folded onto its value-bearing cells,
-  drawn by the same parts, and a status board's card needs no "Status: Doing" in the Doing column.
-  (B) Title, assignee and due date only. (C) Every column the list shows, empty ones included.
-- **Q2 — Does a column fold?** `[NEEDS CLARIFICATION: column folding]`
-  (A) No: every column draws open, and the list's section and lane folds don't apply to the
-  board. A later seed if asked. **Recommended:** a folded column adds a narrow-strip state, a
-  fold key and its redraw case for little gain on a page that already scrolls sideways.
-  (B) A column folds to a narrow strip, kept per person in the view store (its own key).
-  (C) The board honours the list's folds (a folded section is a folded column).
-- **Q3 — Do completed cards show?** `[NEEDS CLARIFICATION: completed cards]`
-  (A) As the list's "Show completed" toggle says, on the same URL; a completed card is drawn as a
+- **Q1 — What does a card show? (2026-12-03, foreman's ruling at GOAL sign-off):** option (A).
+  The title with its tick; a line with the assignee's avatar, the due date, the blocked mark and
+  the open-subtask count, as the row draws them; then each of the project's shown custom fields
+  that holds a value, small and labelled, leaving out the field the columns are by. Read only but
+  for the tick. R4 states it. Options (B), title, assignee and due date only, and (C), every
+  column with empty ones, were not taken. (resolved 2026-12-03)
+- **Q2 — Does a column fold? (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). No:
+  every column draws open, and the list's section and lane folds don't apply to the board.
+  Options (B), a narrow strip kept in the view store, and (C), honouring the list's folds, were
+  not taken. (resolved 2026-12-03)
+- **Q3 — Do completed cards show? (2026-12-03, foreman's ruling at GOAL sign-off):** option (A).
+  As the list's "Show completed" toggle says, on the same URL; a completed card is drawn as a
   completed row is, and a task ticked done leaves the board on the redraw while the toggle is off
-  (`list-region-refresh` R3). **Recommended:** it is seed R4's "exactly the tasks the list shows",
-  with no second rule. (B) Never on the board. (C) Always, in a "Completed" column of their own.
-- **Q4 — What does the board do on a phone?** `[NEEDS CLARIFICATION: phone behaviour]`
-  (A) Columns side by side, each most of the screen wide, scrolling sideways with snap to a
-  column; a tap on a card opens the task sheet; no drag below the phone breakpoint, where a
-  card's value changes in the sheet. **Recommended:** a drag that must also scroll the board
-  sideways is the hardest touch gesture to get right, the `safari-and-touch` cycle is changing
-  the touch tests now, and the sheet already changes every value.
-  (B) As (A), with a long-press drag between columns. (C) One column at a time, with a column
-  picker in the header.
-- **Q5 — On a board by a grouping's values, under the manual sort, does a card reorder within
-  its column?** `[NEEDS CLARIFICATION: value-column reorder]` A value column holds cards from
-  several sections, interleaved in the list's order (R3), and the board doesn't show sections.
-  (A) Yes, as a grouped list's drag does (`section-groups` R7): the card takes the section and
-  the place of the card it lands beside, so it may change section unseen.
-  (B) Yes, but only among cards of its own section; a drop past another section's card lands at
-  its own section's edge.
-  (C) No, in this cycle: the column draws the list's order and offers no within-column drag; a
-  drop in another column changes the value only (R6). A later seed if wanted. **Recommended:**
-  a reorder whose effect on sections the reader can't see doesn't read at a glance, and it is
-  the build's riskiest drop. The ruling's "reorders only when manual" still holds on the
-  sectioned board, where a column is one section.
-- **Q6 — Which value columns show when no card holds the value?**
-  `[NEEDS CLARIFICATION: empty value columns]`
-  (A) A single-select's every live option, empty or not (archived options only while they hold a
-  card); for the assignee, the owning team, and person and team fields, only values that hold a
-  card; "No value" always, last. **Recommended:** a status board needs its empty "Done" column to
-  drop into, while every person or team on the site would be an unbounded row of empty columns.
-  (B) Only values that hold a card, as the list's lanes (`section-groups` Q2); a drop to an
-  absent value goes through the pane. (C) As (A), plus every project editor as a person column.
-- **Q7 — Where do the tasks in no section go on a sectioned board?**
-  `[NEEDS CLARIFICATION: no-section column]`
-  (A) A "No section" column first, shown while it holds a card or the project has no sections.
-  **Recommended:** it matches the list, which draws those tasks above the first section and
-  shows their add row only while there are no sections. (B) Always shown, first. (C) Last, as
-  "No value" is on a value board.
-- **Q8 — Are the board's columns the view's grouping, or a setting of their own?**
-  `[NEEDS CLARIFICATION: columns setting]`
-  (A) The view's grouping: "None" gives section columns, a grouping gives its values' columns, and
-  the one view control sets it in either view. **Recommended:** one setting, one control and one
-  source of values (`grouping.splitter`); switching views keeps how the person split the work.
-  (B) A separate board-columns setting in the view store, with its own default and its own
-  choice in the control, so the list can stay ungrouped while the board is by status.
-- **Q9 — Can a project's editors make Board the project's default view?**
-  `[NEEDS CLARIFICATION: default view]`
-  (A) Yes: the view (List or Board) is one more view setting with a project default, set by the
-  view control's existing "make this the project's view" with its activity row, and dropped by
-  "Reset to the project's view". **Recommended:** that is how the list's sort and grouping are
-  kept (the ruling's "as the list's view is"), with no new rule. (B) No: the view is personal
-  only, like folds, and every project opens as List until a person picks Board.
-- **Size (shaping, 2026-12-03):** 11 acceptance criteria against the shaping rule's ~8–10. Kept as
-  one cycle: R7, R8 and R11 extend contracts that already exist to the board rather than add
-  behaviour. `[NEEDS CLARIFICATION: accept or split]` **Recommended:** accept, with the cut named
-  in Non-goals.
+  (`list-region-refresh` R3). R3 and R7 state it. Options (B), never, and (C), a "Completed"
+  column, were not taken. (resolved 2026-12-03)
+- **Q4 — What does the board do on a phone? (2026-12-03, foreman's ruling at GOAL sign-off):**
+  option (A). Columns side by side, each most of the screen wide, scrolling sideways with snap to
+  a column; a tap on a card opens the task sheet; no drag below the phone breakpoint, where a
+  card's value changes in the sheet. At tablet widths, touch drag is offered only if it falls out
+  of the shared Sortable setup for free; otherwise drag is by mouse only, and phones and tablets
+  change values in the sheet. R9 and R11 state it. Options (B), a long-press drag on the phone,
+  and (C), one column at a time with a picker, were not taken. (resolved 2026-12-03)
+- **Q5 — On a board by a grouping's values, under the manual sort, does a card reorder within its
+  column? (2026-12-03, foreman's ruling at GOAL sign-off):** option (C). Not in this cycle: the
+  column draws the list's order (R3) and offers no within-column drag, and a drop in another
+  column changes the value only (R6). This is the foreman's reading of the maintainer's "dragging
+  within a column reorders only when the sort is manual": it applies to the sectioned board,
+  where a column is one section and so one manual order; a value column interleaves several
+  sections' manual orders, and a reorder there would change a task's section unseen. Options (A),
+  taking the neighbour's section and place as `section-groups` R7 does, and (B), reordering only
+  among the card's own section, were not taken. (resolved 2026-12-03)
+- **Q6 — Which value columns show when no card holds the value? (2026-12-03, foreman's ruling at
+  GOAL sign-off):** option (A). A single-select's every live option, empty or not (archived
+  options only while they hold a card); for the assignee, the owning team, and person and team
+  fields, only values that hold a card; "No value" always, last. R2 states it. Options (B), only
+  values that hold a card, and (C), every project editor as a person column too, were not taken.
+  (resolved 2026-12-03)
+- **Q7 — Where do the tasks in no section go on a sectioned board? (2026-12-03, foreman's ruling
+  at GOAL sign-off):** option (A). A "No section" column first, shown while it holds a card or
+  the project has no sections, as the list draws those tasks above the first section. R2 states
+  it. Options (B), always shown, and (C), last, were not taken. (resolved 2026-12-03)
+- **Q8 — Are the board's columns the view's grouping, or a setting of their own? (2026-12-03,
+  foreman's ruling at GOAL sign-off):** option (A). One setting: the board's columns are the
+  view's grouping, "None" gives section columns, and the one view control sets it in either view.
+  R2 states it. Option (B), a separate board-columns setting, was not taken. (resolved 2026-12-03)
+- **Q9 — Can a project's editors make Board the project's default view? (2026-12-03, foreman's
+  ruling at GOAL sign-off):** option (A), on the condition that the existing view store already
+  carries a project default for its keys, so that Board is one more value in the same store with
+  its reset and activity row; else option (B), personal only. The condition holds on `main` at
+  8f23a42: `view_default` holds a default per key, `views.set_default` writes any key, `reset`
+  drops every key in `VIEW_KEYS`, and `routes/views.py` `set_default_view` writes one activity row
+  per key it sets. The view (List or Board) joins `VIEW_KEYS` and `set_default_view`, with no new
+  store machinery: (A). R1 states it. (resolved 2026-12-03)
+- **Size (2026-12-03, foreman's ruling at GOAL sign-off):** 11 acceptance criteria, past the
+  shaping rule's ~8–10, accepted as one cycle with no split. (resolved 2026-12-03)
+- **Scope calls (2026-12-03, foreman's ruling at GOAL sign-off):** accepted as Non-goals word
+  them: no adding on the board (seed `issues/board-add.md`, filed in this branch), no editing on
+  the card beyond the tick, no `/api/v1` or MCP change, no board for My Tasks or a team's page,
+  no keyboard moves between columns. (resolved 2026-12-03)
+- **Cut order (2026-12-03, foreman's ruling at GOAL sign-off):** accepted. The phases put the
+  boundary at it: the first phases deliver a complete sectioned board with drag between sections,
+  shippable alone; the board by a grouping's values is the last phase, with
+  `board-value-columns` as its fallback seed if the day runs out. (resolved 2026-12-03)
 
 ## Related materials
 
