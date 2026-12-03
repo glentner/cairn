@@ -15,7 +15,8 @@ that own work together, custom fields of eight types, lists each person can sort
 and split into lanes inside each section, by owning team, assignee or a single-select, person or
 team field, folding away any section or lane, and opening a task to show its subtasks beneath it
 as rows of their own, to any depth (all remembered for each person across devices, with a default
-view the project's editors set), scoped editing with
+view the project's editors set), tasks that wait on other tasks (what blocks a task and what it
+blocks, in its pane), scoped editing with
 an activity log,
 attachments and links, a search palette (Cmd/Ctrl+K, or the Search control) that finds tasks,
 projects, people, teams and comments as you type, a page for each person with their teams and

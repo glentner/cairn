@@ -329,6 +329,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **The search palette reads the search only through `/palette`** (`routes/palette.py`), which
   calls the same `search_for` as `/api/v1/search` and the MCP tool and adds nothing of its own
   but the marks; `/api/v1` still refuses a session cookie.
+  The pane's "Blocked by" choices (`/t/<id>/blockers/choices`, `routes/tasks.py`) are the one
+  other page that reads it: the same `search_for`, less the task and what it already waits on.
 - Vendored scripts and fonts only; nothing is loaded from a CDN at runtime.
 - Known limitation, declined: no colours in browsers without `light-dark()` (releases from before
   early 2024). Cairn doesn't chase older browsers until someone using one reports it →

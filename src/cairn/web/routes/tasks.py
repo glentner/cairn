@@ -6,7 +6,8 @@ parent's pane. A change answers with the page, drawn by the code that draws it o
 which of them the page shows.
 
 The pane also holds a task's homes (B7: add it to another project's section, take it out of
-one), its team (B9) and the people involved or interested (B10). A pane opened from My Tasks
+one), its team (B9), the people involved or interested (B10), and what it waits on and what
+waits on it (`cairn.db.dependencies`). A pane opened from My Tasks
 carries `mine=1`, so its rows come back with their project chips and closing it returns there.
 
 Every handler first checks `cairn.db.visibility` and answers 404 for a task the signed-in
@@ -31,6 +32,7 @@ from cairn.db import (
     activity,
     attachments,
     comments,
+    dependencies,
     editing,
     fields,
     grouping,
@@ -91,12 +93,15 @@ def pane_context(
     parent = tasks.get(conn, task["parent_id"]) if task["parent_id"] else None
     everyone = users.everyone(conn, include_disabled=False)
     task_fields = fields.of_task(conn, me.id, task["id"], first=here["id"])
+    blocked_by, blocking = dependencies.of_task(conn, me.id, task["id"])
     return {
         "detail": task,
         "homes": homes,
         "back": here,
         "parent": parent,
         "subtasks": tasks.subtasks(conn, task["id"]),
+        "blocked_by": blocked_by,
+        "blocking": blocking,
         "people": everyone,
         "teams": teams.everything(conn),
         "places": [] if parent else _places(conn, me, task, homes),
@@ -689,6 +694,63 @@ def _listed(conn: sqlite3.Connection, task_id: int, user_id: int) -> dict[str, A
     return {"user": user_id, "role": row["role"]} if row else None
 
 
+# Dependencies -------------------------------------------------------------------------------
+# What a task waits on, from its pane: the same action functions as `/api/v1` and the MCP
+# (`cairn.web.api.write`), so the checks are theirs: both tasks live and visible (else 404),
+# then whoever may change the waiting task, then no loop. They are imported where they're
+# called, since the API's writes import this module.
+
+
+@get("/t/{task_id:int}/blockers/choices")
+def blocker_choices(
+    request: Request, db: DB, task_id: FromPath[int], q: FromQuery[str] = ""
+) -> Template:
+    """The tasks the pane's "Blocked by" offers for what was typed: what the search palette
+    would find (`search_for`, the tasks the viewer sees, none in the trash), less the task
+    itself and those it already waits on, eight at most."""
+    from cairn.web.api.search import LIMIT_MAX, search_for
+
+    conn = db.read
+    task_or_404(conn, request.user, task_id)
+    blocked_by, _ = dependencies.of_task(conn, request.user.id, task_id)
+    taken = {task_id, *(d["id"] for d in blocked_by)}
+    limit = min(CHOICES + 1 + len(blocked_by), LIMIT_MAX)
+    found = search_for(conn, request.user, q, kind="task", limit=limit)
+    choices = [hit for hit in found.results if hit.id not in taken][:CHOICES]
+    return fragment("components/blocker_choices.html", task_id=task_id, choices=choices, q=q)
+
+
+CHOICES = 8
+
+
+@post("/t/{task_id:int}/blockers")
+def add_blocker(
+    request: Request, db: DB, task_id: FromPath[int], data: Form
+) -> Template | Response:
+    """The task waits on the one chosen (`blocker`); answered with the page."""
+    from cairn.web.api import write
+
+    blocker = _int(data.get("blocker"))
+    if blocker is None:
+        return _refuse(tasks.Invalid("Which task?"))
+    try:
+        write.add_dependency(db, request.user, actor(request), task_id, blocker)
+    except tasks.Invalid as error:
+        return _refuse(error)
+    return redraw(request, db.read)
+
+
+@post("/t/{task_id:int}/blockers/{blocker_id:int}/remove")
+def remove_blocker(
+    request: Request, db: DB, task_id: FromPath[int], blocker_id: FromPath[int]
+) -> Template | Response:
+    """The task no longer waits on that one; answered with the page."""
+    from cairn.web.api import write
+
+    write.remove_dependency(db, request.user, actor(request), task_id, blocker_id)
+    return redraw(request, db.read)
+
+
 # Comments ---------------------------------------------------------------------------------
 
 
@@ -822,6 +884,9 @@ ROUTES = [
     save_notes,
     add_home,
     remove_home,
+    blocker_choices,
+    add_blocker,
+    remove_blocker,
     set_person,
     remove_person,
     add_comment,

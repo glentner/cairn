@@ -482,6 +482,23 @@ def opened_by(person: str, *names: str) -> Callable[[Any, SimpleNamespace], dict
     return prepare
 
 
+def waiting(db, w: SimpleNamespace) -> dict[str, Any]:
+    """The Crew's call waits on the hall, on the hidden money count (only Owen and Ada see it)
+    and on the binned banner; the program waits on the call."""
+    with db.write() as conn:
+        for task, blocker in (
+            ("owned", "stray"),
+            ("owned", "hidden"),
+            ("owned", "binned"),
+            ("parent", "owned"),
+        ):
+            conn.execute(
+                "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+                (w.tasks[task], w.tasks[blocker]),
+            )
+    return {}
+
+
 def conference(w: SimpleNamespace, *_: Any) -> str:
     return f"/p/{w.projects['conference']}"
 
@@ -511,6 +528,12 @@ CASES = (
     # A task opened beside its list, on a direct load.
     Case("task-full.tom", full_get(task_url("owned"))),
     Case("task-full-mine.ivy", full_get(task_url("child", "?mine=1"))),
+    # A task's pane with what it waits on and what waits on it: for Tom, who may change it
+    # (the Crew's), and for Oz, who may not.
+    *(
+        Case(f"task-dependencies.{who}", htmx_get(task_url("owned")), prepare=waiting)
+        for who in ("tom", "oz")
+    ),
     # A few answers, each the page redrawn (tests/test_redraw.py walks every change).
     Case(
         "add-task.uma",

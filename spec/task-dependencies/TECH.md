@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/task-dependencies
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -25,7 +25,7 @@ phases:
   verify: sh spec/task-dependencies/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_dependencies.py tests/test_mcp.py tests/test_editing.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P2
   name: The pane's two lists, the add and remove controls, the history
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -37,6 +37,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: sh spec/task-dependencies/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_dependency_pane.py tests/test_editing.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P3
   name: The row mark and the confirm, from one settled count
@@ -184,24 +185,24 @@ existing rights and visibility, with its activity row; the stored graph never ho
 one by its title and removes one; the page redraws; a refused cycle shows as a toast; the
 history shows each change only to those who can see both tasks.
 
-- [ ] `routes/tasks.py`: `pane_context` reads `dependencies.of_task` for a live task;
+- [x] `routes/tasks.py`: `pane_context` reads `dependencies.of_task` for a live task;
       `GET /t/{id}/blockers/choices` (`search_for(kind="task", limit=9 + len(blockers))` minus
       the task and its blockers, cut to eight); `POST /t/{id}/blockers` and
       `POST /t/{id}/blockers/{bid}/remove`, each calling P1's `write.add_dependency` /
       `write.remove_dependency` with the request's actor (no second copy of the checks), `Invalid`
       through `_refuse` (400 text), success answering `redraw(request, db.read)`.
-- [ ] `components/task_dependencies.html`, included in `task_detail.html`: Blocked by (still
+- [x] `components/task_dependencies.html`, included in `task_detail.html`: Blocked by (still
       ticks, titles opening the pane, remove buttons and the bare-input typeahead with
       `hx-sync="this:replace"` for an editor; for a view-only viewer the same entries, titles
       still opening the pane, without add or remove), Blocking (read-only); empty directions draw nothing but the
       editor's add control; nothing for a trashed task. CSS for the section; the remove button's
       44 px ring.
-- [ ] `activity.of_task`: the `blocked_by` visibility clause; `history._describe`: the
+- [x] `activity.of_task`: the `blocked_by` visibility clause; `history._describe`: the
       `blocked_by` case and a task-title lookup on `_Names`. Not in `RESTORABLE`.
-- [ ] Tests, red on base first: `tests/test_dependency_pane.py` per PLAN § 6 (P2's list);
+- [x] Tests, red on base first: `tests/test_dependency_pane.py` per PLAN § 6 (P2's list);
       `tests/test_editing.py`: the two web routes join the walk (form key `blocker`); goldens
       for an editor's and a viewer's pane in `tests/test_row_html.py` (their own commit).
-- [ ] AGENTS.md § 8: the choices route named as a second reader of `search_for`, beside the
+- [x] AGENTS.md § 8: the choices route named as a second reader of `search_for`, beside the
       palette's clause. README's features: one line.
 - **Verify:** the frontmatter's `verify:`.
 - **Touches:** `src/cairn/web/routes/tasks.py`, `src/cairn/web/templates/components/`,

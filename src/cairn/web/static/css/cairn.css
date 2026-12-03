@@ -1148,6 +1148,30 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
 .avatar--sm { width: 20px; height: 20px; font-size: 9px; }
 .add-task--sub { margin: 0; padding-left: 0; }
 
+/* What a task waits on, and what waits on it (components/task_dependencies.html): subtask-like
+   lines with a still mark, a quiet remove on the waiting side, and a title search to add one. */
+.deps { list-style: none; margin: 0; padding: 0; }
+.dep__remove {
+  flex: none;
+  display: inline-grid; place-items: center;
+  width: 22px; height: 22px; padding: 0;
+  color: var(--ink-3); background: none; border: 0; border-radius: 50%;
+  opacity: 0.6; cursor: pointer;
+  transition: opacity var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.dep__remove svg { width: 10px; height: 10px; }
+.dep__remove:hover, .dep__remove:focus-visible { opacity: 1; background: var(--hover); color: var(--ink); }
+.dep-add { margin-top: var(--s1); }
+.dep-add input {
+  width: 100%; min-height: 36px; padding: 0 var(--s2);
+  font: inherit; color: inherit; background: none;
+  border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0;
+}
+.dep-add input:hover { background: var(--hover); }
+.dep-add input:focus { background: var(--surface); outline: none; border-bottom-color: var(--accent); }
+.dep-add__choices:not(:empty) { margin-top: var(--s1); }
+.picker__home { margin-left: auto; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .detail__meta { margin-top: var(--s6) !important; }
 
 /* The dialog: a soft card over a blurred page ------------------------------------------- */
@@ -2232,11 +2256,11 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .picker__row { min-height: 44px; }
   .picker__dir { width: 44px; height: 44px; }
   .fields--custom .fval__pick, .fields--custom .fval__btn, select.chip-add, .chip { min-height: 36px; }
-  .add-task input, .add-section input { min-height: 44px; }
+  .add-task input, .add-section input, .dep-add input { min-height: 44px; }
   .swatch { width: 34px; height: 34px; }
-  .section__toggle, .person-chip__btn, .fval__clear, button.tick { position: relative; }
+  .section__toggle, .person-chip__btn, .fval__clear, button.tick, .dep__remove { position: relative; }
   .section__toggle::before, .person-chip__btn::before, .fval__clear::before,
-  button.tick::before {
+  button.tick::before, .dep__remove::before {
     content: ""; position: absolute; top: 50%; left: 50%;
     width: 44px; height: 44px; transform: translate(-50%, -50%);
     border-radius: 50%;

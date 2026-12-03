@@ -832,6 +832,7 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
         "url": "https://example.org/c",
         "sort": "due:asc",
         "group": "assignee",
+        "blocker": str(w.owned),
     }
     v1 = "/api/v1"
     bodies = {  # a body each API write would take, were it allowed
@@ -893,6 +894,8 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     assert ("POST", "/api/v1/fields") in checked
     assert ("POST", "/api/v1/tasks/{task_id:int}/blocked-by") in checked
     assert ("DELETE", "/api/v1/tasks/{task_id:int}/blocked-by/{blocker_id:int}") in checked
+    assert ("POST", "/t/{task_id:int}/blockers") in checked
+    assert ("POST", "/t/{task_id:int}/blockers/{blocker_id:int}/remove") in checked
     for path in ("/t/{task_id:int}/attachments", "/api/v1/tasks/{task_id:int}/attachments"):
         assert ("POST", path) in checked
     assert ("POST", "/a/{attachment_id:int}/trash") in checked

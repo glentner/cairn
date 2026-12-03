@@ -88,7 +88,8 @@ statement that applies the limit (`cairn.db.search`), so a project going private
 reindex. `api.search.search_for` shapes the answer for `GET /api/v1/search`, the MCP's
 `search` tool and the palette's `GET /palette` (`routes/palette.py`), which marks each title
 and excerpt by `cairn.db.search.highlight`: FTS5's `highlight()`, the index's tokenizer and
-the search's own MATCH.
+the search's own MATCH. A task pane's "Blocked by" offers its choices from the same `search_for`
+(`/t/<id>/blockers/choices`, `routes/tasks.py`).
 
 **Routes.** Handlers are plain functions; `cairn.web.http.get/post/…` run them in a worker
 thread. Ask for `db: DB`, `config: Config`, `data: Form`, `request: Request`, and path values
