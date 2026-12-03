@@ -3,7 +3,7 @@ slug: object-storage
 title: Copy backups off the server to an S3-compatible bucket, and restore from one
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/object-storage
 base: main
 current_phase: done
