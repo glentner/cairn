@@ -3,15 +3,15 @@ slug: list-header-scrolls-off
 title: Keep the project header in view when the list scrolls sideways
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/list-header-scrolls-off
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Pin the project's header, notice and empty state with the list's lines
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -93,7 +93,7 @@ in view at the left of a list scrolled sideways, pinned by the list's own constr
 left end, the phone and a list that isn't wide are as on `main`; step 18 shows it at 1440 and
 1024, mouse and touch.
 
-- [ ] Tests first: `tests/browser/columns.py` as PLAN § 2.2 says (the Winter Fair in `seed`,
+- [x] Tests first: `tests/browser/columns.py` as PLAN § 2.2 says (the Winter Fair in `seed`,
       `SHAPES`, `header_in_view`, `at_rest`, `goes_up`, `header_pins`, `menu_beside`,
       `lines_in_view`, `page_lines` per shape, the Bake Sale's `at_rest`, the pane check in
       `heads-in-view` after the view transition, the phone's header box, the hold after the
@@ -102,23 +102,32 @@ left end, the phone and a list that isn't wide are as on `main`; step 18 shows i
       9078 and 9074, saving both logs under `.local/list-header-scrolls-off/red/`: `pinned`
       and `lines-right` red at every width, `lines-left` red at 1024, the rest green; step 18
       stops at `page-lines` ("the header is out of view").
-- [ ] `cairn.css` as PLAN § 2.1 says: `.project { display: contents; }` and the header's and
+- [x] `cairn.css` as PLAN § 2.1 says: `.project { display: contents; }` and the header's and
       notice's sticky `left: calc(4px - var(--s6))`; `.empty` in the list lines' rule, whose
       `left` is written `calc(4px - var(--s6) - var(--s2))`; the empty state's gutter margin;
       the block's comment rewritten. All inside the 720 px block.
-- [ ] `docs/architecture.md`: the width paragraph names the header, the archived notice and the
+- [x] `docs/architecture.md`: the width paragraph names the header, the archived notice and the
       empty state among the pinned lines, and `display: contents` (same commit).
-- [ ] `tests/browser/smoke.py`: step 18's summary names 1024 among its widths (one string; the
+- [x] `tests/browser/smoke.py`: step 18's summary names 1024 among its widths (one string; the
       file is the Safari cycle's, so nothing else in it changes).
-- [ ] Fail-once: delete `.project { display: contents; }` (the file copied aside first), run
+- [x] Fail-once: delete `.project { display: contents; }` (the file copied aside first), run
       `each_check.py --expect fixed`, see it red, restore with `cp` and confirm with `cmp`.
-- [ ] Screenshots: `.local/list-header-scrolls-off/probe.py` on the built tree into
+- [x] Screenshots: `.local/list-header-scrolls-off/probe.py` on the built tree into
       `.local/list-header-scrolls-off/after/`, beside the base's in `before/`, and step 18's
       `--shots` (`columns-header-1440`, `columns-header-1024`). For a person: the pinned header
       reads aligned with the section heads, 4 px inside the view's edge, light and dark.
-- [ ] Deferral ledger: walk this phase's body, the PLAN and the commit bodies after the plan for
+- [x] Deferral ledger: walk this phase's body, the PLAN and the commit bodies after the plan for
       deferral words ("defer", "later", "follow-up", "not fixed here", "known limitation"); each
       names an `issues/` seed with a `ROADMAP.md` entry, or there are none.
+- **Amendments (build):**
+  - `origin/main` moved twice after the plan (#36, #37); merged before the build. Neither
+    touches these files but `docs/architecture.md`, a paragraph away; the patch applied cleanly.
+  - On the base's `cairn.css` step 18 stops earlier than the plan said: at the pane check in
+    `heads-in-view` (the header's name off the view with the pane open at the right end, at
+    1280), before `page-lines`. Red for the defect either way; `each_check.py --expect base`
+    gives every check's verdict (`.local/list-header-scrolls-off/red/`).
+  - The ledger walk found no deferral words in this phase, the PLAN, or this cycle's commit
+    bodies after the plan.
 - **Verify:** the frontmatter's `verify:` (the spec-id scan, lint, the suite, every check alone
   on the fix, then the full smoke, run alone under the shared smoke lock).
 - **Touches:** `src/cairn/web/static/css/cairn.css`, `tests/browser/columns.py`,
