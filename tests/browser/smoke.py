@@ -21,12 +21,12 @@ step 17 `tests/browser/palette.py`, the search palette at wide and phone widths,
 `tests/browser/columns.py`, a list wider than its view, step 19 `tests/browser/redraw.py`, a
 change's answer morphed into the page, step 20 `tests/browser/dependencies.py`, what a
 task waits on, step 21 `tests/browser/milestones.py`, milestones, step 22
-`tests/browser/widths.py`, dragging a list's columns to the widths you want, and step 23
-`tests/browser/pills.py`, long names in pills, each on its own
-seeded data. Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one,
-8793 for the phone, 8794 for sorting, 8795 for grouping, 8796 for subtasks, 8797 for the
-palette, 8798 for step 18, 8799 for step 19, 8800 for step 20, 8801 for step 21, 8802 for step
-22, 8806 for step 23.
+`tests/browser/widths.py`, dragging a list's columns to the widths you want, step 23
+`tests/browser/pills.py`, long names in pills, and step 24 `tests/browser/board.py`, a
+project's board, each on its own seeded data. Cairn runs on 127.0.0.1: port 8791 for the
+main server, 8792 for the restored one, 8793 for the phone, 8794 for sorting, 8795 for
+grouping, 8796 for subtasks, 8797 for the palette, 8798 for step 18, 8799 for step 19, 8800
+for step 20, 8801 for step 21, 8802 for step 22, 8806 for step 23, 8804 for step 24.
 Links are only ever read, never followed: nothing leaves 127.0.0.1.
 
 The database is only ever read here: for ids, and to confirm what the screens can't show (a
@@ -66,6 +66,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 
 from tests import samples
 from tests.browser import (
+    board,
     columns,
     dependencies,
     grouping,
@@ -87,6 +88,7 @@ REDRAW_PORT = 8799
 DEPENDENCIES_PORT = 8800
 MILESTONES_PORT = 8801
 WIDTHS_PORT = 8802
+BOARD_PORT = 8804
 PILLS_PORT = 8806
 DESK = {"width": 1440, "height": 960}
 
@@ -1007,6 +1009,27 @@ class Smoke:
         ]
         return f"{len(checks)} pill checks at 1440 and 375 px: {', '.join(checks)}"
 
+    # Step 24: a project's board ---------------------------------------------------------------
+
+    def step24(self) -> str:
+        data = self.scratch / "board"
+        world = board.seed(data)
+        said = io.StringIO()
+        try:
+            with step10.serve(data, BOARD_PORT) as base, redirect_stdout(said):
+                board.board(self.browser, base, world, self.shots)
+        except Exception as error:
+            done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
+            raise StepFailed(
+                f"after {len(done)} checks ({done[-1] if done else 'none'}): {error}"
+            ) from error
+        checks = [
+            line.strip().removeprefix("ok").split(":")[0].strip()
+            for line in said.getvalue().splitlines()
+            if line.strip().startswith("ok")
+        ]
+        return f"{len(checks)} board checks at 1440 and 375 px: {', '.join(checks)}"
+
     # Step 11 -------------------------------------------------------------------------------
 
     def step11(self) -> str:
@@ -1738,6 +1761,7 @@ def main() -> int:
                 (21, smoke.step21),
                 (22, smoke.step22),
                 (23, smoke.step23),
+                (24, smoke.step24),
             ]
             try:
                 init_and_invite()

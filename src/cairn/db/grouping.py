@@ -13,7 +13,9 @@ for everything else; "No value" is last. A lane is its value's id, never its nam
 of one name are two lanes.
 
 Which grouping a person sees is `current`'s answer, and lanes come only from `splitter`, so the
-page and the API can't disagree.
+page and the API can't disagree. A board splits the whole list at once into its columns, and
+asks for every value a task may be moved to (`every`): each live option of a single select, and
+"No value", with or without tasks.
 """
 
 from __future__ import annotations
@@ -48,6 +50,15 @@ class Group:
     @property
     def grouped(self) -> bool:
         return self.key != NONE
+
+    @property
+    def action(self) -> str | None:
+        """The rule a drop between a board's columns asks (`cairn.db.editing.Action`): the
+        project's, for a section (ungrouped); the task's, for a field's value; None for the
+        assignee and the owning team, which a board doesn't set by a drop."""
+        if not self.grouped:
+            return "project"
+        return "task" if self.field is not None else None
 
 
 Group.NONE = Group(NONE)
@@ -120,6 +131,12 @@ def _option(conn: sqlite3.Connection, fld: Field) -> Callable[[Value | None], Pl
         tag = Tag(o["id"], o["label"], o["colour"], "option", o["id"] not in archived)
         return tag, (place.get(o["id"], -1), o["id"])
 
+    # Every value a task may still be given, for a board's columns (`every`).
+    placed.live = [  # type: ignore[attr-defined]
+        (Tag(o["id"], o["label"], o["colour"], "option"), (place[o["id"]], o["id"]))
+        for o in options
+        if not o["archived_at"]
+    ]
     return placed
 
 
@@ -243,16 +260,22 @@ def splitter(
 ) -> Callable[[Sequence[sqlite3.Row]], list[Lane]]:
     """A function from one section's rows, in order, to its lanes in order, only those with
     rows. `values` are the rows' field values (`fields.values_of`), read for a field grouping.
+    With `every`, the lanes also hold each value a task may be given though no row has it: a
+    single select's live options and "No value" (a board's columns).
 
     What it reads (a single select's options, or who is disabled, for a person) it reads once,
     however many sections it splits, so a page's statements don't grow with its lanes.
     """
     if not group.grouped:
         raise ValueError("an ungrouped list has no lanes")
-    placed = _placer(conn, group, values)
+    placed, live = _placer(conn, group, values)
 
-    def split(rows: Sequence[sqlite3.Row]) -> list[Lane]:
+    def split(rows: Sequence[sqlite3.Row], *, every: bool = False) -> list[Lane]:
         lanes: dict[int | None, tuple[tuple[Any, ...], Lane]] = {}
+        if every:
+            for tag, place in live:
+                lanes[tag.id] = ((0, place), Lane(group.key, tag))
+            lanes[None] = ((1,), Lane(group.key, None))
         for row in rows:
             got = placed(row)
             tag, place = got if got else (None, None)
@@ -267,25 +290,33 @@ def splitter(
 
 def _placer(
     conn: sqlite3.Connection, group: Group, values: dict[int, dict[int, Value]]
-) -> Callable[[sqlite3.Row], Placed]:
+) -> tuple[Callable[[sqlite3.Row], Placed], Sequence[tuple[Tag, tuple[Any, ...]]]]:
     """A row's lane tag and place under this grouping; owning team and assignee come from the
-    row itself, a field's from its value."""
+    row itself, a field's from its value. And the values with a lane though no row holds them,
+    for `every`: a single select's live options; no person or team."""
     match group.key:
         case "team":
-            return lambda r: (
-                _team_lane(r["team_id"], r["team_name"], r["team_colour"])
-                if r["team_id"] is not None
-                else None
+            return (
+                lambda r: (
+                    _team_lane(r["team_id"], r["team_name"], r["team_colour"])
+                    if r["team_id"] is not None
+                    else None
+                ),
+                (),
             )
         case "assignee":
             person = _people(conn)
-            return lambda r: (
-                person(r["assignee_id"], r["assignee_name"], r["assignee_colour"])
-                if r["assignee_id"] is not None
-                else None
+            return (
+                lambda r: (
+                    person(r["assignee_id"], r["assignee_name"], r["assignee_colour"])
+                    if r["assignee_id"] is not None
+                    else None
+                ),
+                (),
             )
     fld = group.field
     if fld is None or fld.type not in FIELD_LANES:
         raise ValueError(f"no lanes for {group.key}")
     of_value = FIELD_LANES[fld.type](conn, fld)
-    return lambda r: of_value(values.get(r["id"], {}).get(fld.id))
+    live = getattr(of_value, "live", ())
+    return lambda r: of_value(values.get(r["id"], {}).get(fld.id)), live

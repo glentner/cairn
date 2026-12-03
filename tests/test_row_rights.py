@@ -29,7 +29,7 @@ import pytest
 from jinja2 import pass_context
 
 import cairn.db
-from cairn.db import attachments, comments, fields, projects, sections, tasks, teams
+from cairn.db import attachments, comments, fields, projects, sections, tasks, teams, views
 from cairn.db.activity import Actor
 from cairn.web import filters, http
 from cairn.web.routes import mine as mine_routes
@@ -150,11 +150,15 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
     Tasks (Oz is on the Floor): its tasks at the top level, some assigned to Asa (so editable
     for her and view-only otherwise), a subtask, and a sub-subtask held only by the Floor.
     Oz's page: the same mix, every row assigned to Oz. Every row waits on another task
-    (`waits`).
+    (`waits`). The board is the Volunteers' rows as Ted's board by Stage draws them.
     """
     with db.write() as conn:
+        if page == "board":  # by Stage, so a column per option, "No value" included
+            ted = w.people["ted"].id
+            views.set_own(conn, w.extra["rows"], ted, "layout", "board")
+            views.set_own(conn, w.extra["rows"], ted, "group", f"field:{w.fields['stage']}")
         for k in range(start, stop):
-            if page == "project":
+            if page in ("project", "board"):
                 section = (w.extra["a"], w.extra["b"], None, w.extra["a"])[k % 4]
                 made = tasks.create(
                     conn,
@@ -237,6 +241,7 @@ def counted(db, world):
 
 PAGES = {
     "project": ("ted", lambda w: f"/p/{w.extra['rows']}"),
+    "board": ("ted", lambda w: f"/p/{w.extra['rows']}"),
     "team": ("asa", lambda w: f"/teams/{w.extra['floor']}"),
     "mine": ("oz", lambda w: "/"),
     "person": ("asa", lambda w: f"/people/{w.people['oz'].id}"),

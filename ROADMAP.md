@@ -368,6 +368,26 @@ a column's values, and dragging a card to another column sets that value.
 
 **Seed:** [`issues/board-view.md`](issues/board-view.md)
 
+### Add a task in a board's column
+
+*Waited on: the board view (board-view) · Appetite: small*
+
+The board's columns have no add-task row, so a task is added in the list and then moved. Each
+column ends in an add row, as a section and a lane do, giving the task the column's section or
+value.
+
+**Seed:** [`issues/board-add.md`](issues/board-add.md)
+
+### Drag a card on a board by assignee or owning team
+
+*Waited on: the board view (board-view) · Appetite: small*
+
+A board by assignee or owning team is read-only, because asking the editing rule who may assign
+each card costs a statement or two per card. One statement for any number of tasks lets those
+boards drag like the others.
+
+**Seed:** [`issues/board-assign-drag.md`](issues/board-assign-drag.md)
+
 ### A graph view to wire dependencies and plan dates
 
 *Waited on: task dependencies (#27) and milestones (#28), both landed · Appetite: big*

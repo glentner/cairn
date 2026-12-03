@@ -1,0 +1,268 @@
+<title>Conference · Cairn</title>
+<div class="project c-sky" data-nav-here="/p/9" data-project-id="9" data-list-url="/p/9">
+<header class="view__header project__header">
+<div class="view__title">
+<span class="dot project__dot">
+</span>
+<h1>Conference</h1>
+<span class="pill" title="Everyone on this server can see it; its editors change it">Public</span>
+<span class="pill c-slate project__readonly" title="Only this project's editors can change it">
+<svg class="lock" viewBox="0 0 12 12" aria-hidden="true">
+<rect x="2.5" y="5.25" width="7" height="5" rx="1.4" fill="currentColor"/>
+<path d="M4.2 5.25V3.9a1.8 1.8 0 0 1 3.6 0v1.35" fill="none" stroke="currentColor" stroke-width="1.2"/>
+</svg>View only</span>
+<div class="layout-switch" role="group" aria-label="Show as">
+<button class="layout-switch__btn" type="button" aria-pressed="false" hx-post="/p/9/view" hx-vals='{"layout": "list"}' hx-target="#view" hx-swap="innerHTML">List</button>
+<button class="layout-switch__btn" type="button" aria-pressed="true" hx-post="/p/9/view" hx-vals='{"layout": "board"}' hx-target="#view" hx-swap="innerHTML">Board</button>
+</div>
+<button class="btn btn--small btn--quiet view-sort" type="button" popovertarget="view-9" title="In manual order">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M5 3v10M2.5 10.5L5 13l2.5-2.5M11 13V3M8.5 5.5L11 3l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+<span class="view-sort__label">Manual order</span>
+<span class="view-sort__group"> · Columns: Sections</span>
+</button>
+<div class="pop pop--menu" popover id="view-9" aria-label="Sort and group the list">
+<div class="picker">
+<div class="picker__row" role="group" aria-label="Due date">
+<span class="picker__label">Due date</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Due date, ascending" title="Due date, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Due date, descending" title="Due date, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Task name">
+<span class="picker__label">Task name</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "title:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Task name, ascending" title="Task name, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "title:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Task name, descending" title="Task name, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Assignee">
+<span class="picker__label">Assignee</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Assignee, ascending" title="Assignee, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Assignee, descending" title="Assignee, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Owning team">
+<span class="picker__label">Owning team</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "team:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Owning team, ascending" title="Owning team, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "team:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Owning team, descending" title="Owning team, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Start date">
+<span class="picker__label">Start date</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "start:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Start date, ascending" title="Start date, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "start:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Start date, descending" title="Start date, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Created">
+<span class="picker__label">Created</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "created:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Created, ascending" title="Created, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "created:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Created, descending" title="Created, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Completed">
+<span class="picker__label">Completed</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "completed:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Completed, ascending" title="Completed, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "completed:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Completed, descending" title="Completed, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Venue">
+<span class="picker__label">Venue</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:1:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Venue, ascending" title="Venue, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:1:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Venue, descending" title="Venue, descending">↓</button>
+</div>
+<div class="picker__row" role="group" aria-label="Stage">
+<span class="picker__label">Stage</span>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Stage, ascending" title="Stage, ascending">↑</button>
+<button class="picker__dir" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:desc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Stage, descending" title="Stage, descending">↓</button>
+</div>
+<div class="picker__foot picker" role="group" aria-label="Columns">
+<p class="picker__heading">Columns</p>
+<button class="picker__item is-on" type="button" hx-post="/p/9/view" hx-vals='{"group": "none"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sections</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"group": "team"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Owning team</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"group": "assignee"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Assignee</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"group": "field:2"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Stage</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+</div>
+<div class="picker__foot picker">
+<button class="picker__item picker__item--quiet" type="button" hx-post="/p/9/view/reset" hx-target="#view" hx-swap="innerHTML">Reset to the project's view</button>
+</div>
+</div>
+</div>
+</div>
+<div class="grow">
+</div>
+<button class="btn btn--small btn--quiet project__clip" id="project-clip-9" type="button" hx-get="/p/9/attachments" hx-target="#dialog" hx-swap="innerHTML" aria-label="Attachments" title="Attachments">
+<svg viewBox="0 0 20 20" aria-hidden="true">
+<path d="M14.5 9.5l-4.8 4.8a3 3 0 0 1-4.2-4.2l5.3-5.3a2 2 0 0 1 2.8 2.8l-5.2 5.2a1 1 0 0 1-1.4-1.4l4.6-4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</button>
+<button class="btn btn--small btn--quiet" type="button" aria-pressed="false" hx-get="/p/9?completed=1" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/9?completed=1"> Show completed </button>
+</header>
+<div class="board" id="board" hx-vals='{"p": "9"}'>
+<section class="board__col" id="board-s-none" aria-labelledby="board-s-none-name">
+<header class="board__head">
+<h2 class="board__name" id="board-s-none-name">No section</h2>
+<span class="board__count">1</span>
+</header>
+<div class="board__cards" id="board-s-none-cards" data-drop-path="/move" data-drop-values='{"project": "9", "section": ""}'>
+<div class="task-card" id="task-3" data-task-id="3" hx-get="/t/3" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/3" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<a class="task-card__title" href="/t/3" hx-get="/t/3">Order badges</a>
+</div>
+<div class="task-card__marks">
+<span class="task-row__due">Tomorrow <span class="faint">09:30</span>
+</span>
+<span class="avatar c-lilac" title="Asa Example">AE</span>
+</div>
+</div>
+</div>
+</section>
+<section class="board__col" id="board-s-1" aria-labelledby="board-s-1-name">
+<header class="board__head">
+<h2 class="board__name" id="board-s-1-name">Program</h2>
+<span class="board__count">3</span>
+</header>
+<div class="board__cards" id="board-s-1-cards" data-drop-path="/move" data-drop-values='{"project": "9", "section": "1"}'>
+<div class="task-card" id="task-1" data-task-id="1" hx-get="/t/1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<a class="task-card__title" href="/t/1" hx-get="/t/1">Draft the call</a>
+</div>
+<div class="task-card__marks">
+<span class="task-row__due is-overdue">Yesterday</span>
+<span class="task-row__blocked" role="img" aria-label="Blocked by 1 open task" title="Blocked by 1 open task">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 1.5h6M3 10.5h6M3.5 1.5c0 2.5 2.5 3 2.5 4.5S3.5 8 3.5 10.5M8.5 1.5c0 2.5-2.5 3-2.5 4.5s2.5 2 2.5 4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</span>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</div>
+<div class="task-card__field">
+<span class="task-card__label">Venue</span>
+<span class="fval fval--text fval--still" id="fv-row-1-1">
+<span class="fval__text" title="Hall A">Hall A</span>
+</span>
+</div>
+</div>
+<div class="task-card" id="task-2" data-task-id="2" hx-get="/t/2" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/2" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<a class="task-card__title" href="/t/2" hx-get="/t/2">Book the hall</a>
+</div>
+<div class="task-card__marks">
+<span class="task-row__due">Today</span>
+</div>
+<div class="task-card__field">
+<span class="task-card__label">Stage</span>
+<span class="fval fval--single_select fval--still" id="fv-row-2-2">
+<span class="pill c-sky" title="Draft">Draft</span>
+</span>
+</div>
+</div>
+<div class="task-card" id="task-15" data-task-id="15" hx-get="/t/15" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/15" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<a class="task-card__title" href="/t/15" hx-get="/t/15">Hang lights</a>
+</div>
+<div class="task-card__marks">
+</div>
+</div>
+</div>
+</section>
+<section class="board__col" id="board-s-2" aria-labelledby="board-s-2-name">
+<header class="board__head">
+<h2 class="board__name" id="board-s-2-name">Later</h2>
+<span class="board__count">3</span>
+</header>
+<div class="board__cards" id="board-s-2-cards" data-drop-path="/move" data-drop-values='{"project": "9", "section": "2"}'>
+<div class="task-card" id="task-4" data-task-id="4" hx-get="/t/4" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/4" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<a class="task-card__title" href="/t/4" hx-get="/t/4">Plan the program</a>
+</div>
+<div class="task-card__marks">
+<span class="task-row__due">Saturday</span>
+<span class="avatar c-lilac" title="Asa Example">AE</span>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</div>
+</div>
+<div class="task-card" id="task-6" data-task-id="6" hx-get="/t/6" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/6" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<a class="task-card__title" href="/t/6" hx-get="/t/6">Print signs</a>
+</div>
+<div class="task-card__marks">
+<span class="task-row__due">Jan 5, 2027</span>
+<span class="avatar c-lilac" title="Asa Example">AE</span>
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</div>
+</div>
+<div class="task-card" id="task-9" data-task-id="9" hx-get="/t/9" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9" hx-trigger="click[!target.closest('input, button, a, .grip')]">
+<div class="task-card__head">
+<span class="tick tick--still" role="img" aria-label="Not completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<a class="task-card__title" href="/t/9" hx-get="/t/9">Run the desk</a>
+</div>
+<div class="task-card__marks">
+<span class="task-row__subs" title="Subtasks done">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 2v5.5a1.5 1.5 0 0 0 1.5 1.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+</svg>0/1 </span>
+</div>
+</div>
+</div>
+</section>
+</div>
+</div>
+<aside class="pane" id="pane" aria-label="Task detail" hx-swap-oob="true">
+</aside>
