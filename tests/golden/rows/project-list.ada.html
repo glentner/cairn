@@ -9,6 +9,7 @@
 <div class="layout-switch" role="group" aria-label="Show as">
 <button class="layout-switch__btn" type="button" aria-pressed="true" hx-post="/p/9/view" hx-vals='{"layout": "list"}' hx-target="#view" hx-swap="innerHTML">List</button>
 <button class="layout-switch__btn" type="button" aria-pressed="false" hx-post="/p/9/view" hx-vals='{"layout": "board"}' hx-target="#view" hx-swap="innerHTML">Board</button>
+<button class="layout-switch__btn layout-switch__graph" type="button" aria-pressed="false" hx-post="/p/9/view" hx-vals='{"layout": "graph"}' hx-target="#view" hx-swap="innerHTML">Graph</button>
 </div>
 <button class="btn btn--small btn--quiet view-sort" type="button" popovertarget="view-9" title="In manual order">
 <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -91,7 +92,7 @@
 </button>
 </div>
 <div class="picker__foot picker">
-<button class="picker__item picker__item--quiet" type="button" hx-post="/p/9/view/default" hx-vals='{"sort": "manual", "group": "none", "layout": "list"}' hx-target="#view" hx-swap="innerHTML" title="What everyone without a view of their own sees: the sort, grouping, widths and List or Board">Make this the project's view</button>
+<button class="picker__item picker__item--quiet" type="button" hx-post="/p/9/view/default" hx-vals='{"sort": "manual", "group": "none", "layout": "list"}' hx-target="#view" hx-swap="innerHTML" title="What everyone without a view of their own sees: the sort, grouping, widths and List, Board or Graph">Make this the project's view</button>
 </div>
 </div>
 </div>

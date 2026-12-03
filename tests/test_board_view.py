@@ -152,7 +152,7 @@ def test_every_project_shows_its_list_until_someone_picks_the_board(db, people, 
         sign_in(browser, who)
         page = page_of(browser, board.project)
         assert not is_board(page) and 'class="list"' in page, who
-        assert switch(page) == {"List": "true", "Board": "false"}, who
+        assert switch(page) == {"List": "true", "Board": "false", "Graph": "false"}, who
 
 
 def test_a_viewer_picks_the_board_for_themselves_alone(db, people, board, browser):
@@ -165,7 +165,7 @@ def test_a_viewer_picks_the_board_for_themselves_alone(db, people, board, browse
     sign_in(browser, "cy")
     page = pick(browser, b.project, layout="board")
     assert is_board(page)
-    assert switch(page) == {"List": "false", "Board": "true"}
+    assert switch(page) == {"List": "false", "Board": "true", "Graph": "false"}
     assert views.effective(db.read, b.project, cy.id).values == {"layout": "board"}
     assert views.default(db.read, b.project, "layout") is None
     assert activity.of_project(db.read, b.project) == before
@@ -199,7 +199,7 @@ def test_an_editor_makes_the_board_the_projects_view(db, people, board, browser)
     )
     assert made, "no default button"
     assert markup.unescape(made[1]) == '{"sort": "manual", "group": "none", "layout": "board"}'
-    assert "List or Board" in made[2]
+    assert "List, Board or Graph" in made[2]
     assert "Reset to the project" in page
     got = post_view(browser, b.project, "/default", sort="manual", group="none", layout="board")
     assert got.status_code == 200, got.text

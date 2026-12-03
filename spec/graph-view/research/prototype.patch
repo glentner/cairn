@@ -1,0 +1,397 @@
+diff --git a/src/cairn/db/dependencies.py b/src/cairn/db/dependencies.py
+index a71a8e9..d78c936 100644
+--- a/src/cairn/db/dependencies.py
++++ b/src/cairn/db/dependencies.py
+@@ -47,14 +47,13 @@ SELECT 'blocking' AS side, t.id, t.title, t.completed_at
+  ORDER BY side, id
+ """
+ 
+-# For each live task asked, how many blockers the viewer sees, and how many of them are done.
++# For each live task asked, every blocker the viewer sees, and whether it is done.
+ _BLOCKERS = f"""
+-SELECT d.task_id, count(*) AS total, count(t.completed_at) AS done
++SELECT d.task_id, d.blocker_id, t.completed_at IS NOT NULL AS done
+   FROM dependency d
+   JOIN task s ON s.id = d.task_id
+   JOIN task t ON t.id = d.blocker_id
+  WHERE d.task_id IN (SELECT value FROM json_each(:ids)) AND s.deleted_at IS NULL AND {_SHOWN}
+- GROUP BY d.task_id
+ """
+ 
+ # Whether `:task` is among what `:blocker` already waits on, at any distance. `UNION`, never
+@@ -75,10 +74,11 @@ _TITLE_SHOWN = 60
+ 
+ @dataclass(frozen=True)
+ class Blockers:
+-    """A task's blockers as its viewer sees them: how many, and how many are done."""
++    """A task's blockers as its viewer sees them: how many, how many are done, and which."""
+ 
+     done: int
+     total: int
++    ids: frozenset[int] = frozenset()
+ 
+     @property
+     def open(self) -> int:
+@@ -99,12 +99,18 @@ def of_task(
+ def blockers(conn: sqlite3.Connection, user_id: int, task_ids: list[int]) -> dict[int, Blockers]:
+     """Each task's blockers, in one statement however many tasks; every id asked is answered
+     (a task in the trash has none)."""
+-    found = {task_id: Blockers(0, 0) for task_id in task_ids}
++    seen: dict[int, list[tuple[int, bool]]] = {task_id: [] for task_id in task_ids}
+     if task_ids:
+-        rows = conn.execute(_BLOCKERS, {"ids": json.dumps(task_ids), "me": user_id})
+-        for row in rows:
+-            found[row["task_id"]] = Blockers(done=row["done"], total=row["total"])
+-    return found
++        for row in conn.execute(_BLOCKERS, {"ids": json.dumps(task_ids), "me": user_id}):
++            seen[row["task_id"]].append((row["blocker_id"], bool(row["done"])))
++    return {
++        task_id: Blockers(
++            done=sum(done for _, done in ends),
++            total=len(ends),
++            ids=frozenset(blocker for blocker, _ in ends),
++        )
++        for task_id, ends in seen.items()
++    }
+ 
+ 
+ def _cut(title: str) -> str:
+diff --git a/src/cairn/web/timeline.py b/src/cairn/web/timeline.py
+new file mode 100644
+index 0000000..dd1207b
+--- /dev/null
++++ b/src/cairn/web/timeline.py
+@@ -0,0 +1,247 @@
++"""Where a project's graph draws each thing: a timeline's geometry, and nothing else.
++
++Pure: no database, no request, no markup. `layout` takes the lanes, the tasks in the list's
++order and the dependencies among them, and answers with every position the graph's template
++prints. Time runs left to right; a day is a column `ppd` pixels wide, and a task sits at the
++centre of its due date's column, so `scale.day(scale.x(d)) == d` and a drag snaps by rounding.
++Undated tasks stack in the tray, left of day 0, in their lanes. Within a lane, dated tasks are
++packed into rows first-fit by date, so no two boxes overlap. An arrow runs from a blocker to
++the task that waits on it; it is late when the blocker is open and due after that task.
++"""
++
++from __future__ import annotations
++
++import math
++from collections.abc import Iterable, Sequence
++from dataclasses import dataclass
++from datetime import date, timedelta
++
++TARGET = 1100  # the axis a typical span is fitted to, in px
++FLOOR = 8  # the narrowest day, so a drag can land on one
++CEIL = 64  # the widest day
++DAY_SCALE = 30  # from this many px a day, the axis is labelled by day
++WEEK_SPAN = 182  # up to this many days, by week; past it, by month
++NODE_W = 168
++ROW_H = 44
++GLYPH = 16
++GAP = 8
++HEADER_H = 32
++AXIS_H = 36
++TRAY_PAD = 12
++TRAY_W = NODE_W + 2 * TRAY_PAD
++CHAR_W = 7.2
++MARK_W = 28
++BEND = 40
++
++
++@dataclass(frozen=True)
++class Lane:
++    key: str
++    label: str
++
++
++@dataclass(frozen=True)
++class Item:
++    id: int
++    lane: str
++    due: date | None
++    title: str
++    milestone: bool = False
++    done: bool = False
++
++
++@dataclass(frozen=True)
++class Scale:
++    day0: date
++    days: int
++    ppd: int
++    unit: str
++    x0: int
++
++    def x(self, day: date) -> float:
++        return self.x0 + ((day - self.day0).days + 0.5) * self.ppd
++
++    def day(self, x: float) -> date:
++        return self.day0 + timedelta(days=math.floor((x - self.x0) / self.ppd))
++
++
++@dataclass(frozen=True)
++class Tick:
++    x: float
++    label: str
++    major: bool
++
++
++@dataclass(frozen=True)
++class Band:
++    key: str
++    label: str
++    y: int
++    h: int
++
++
++@dataclass(frozen=True)
++class Box:
++    id: int
++    x: float  # left edge
++    y: int  # top edge
++    cx: float  # the glyph's centre
++    cy: float
++    due: date | None
++    title: str  # cut to fit
++    cut: bool
++
++
++@dataclass(frozen=True)
++class Rule:
++    id: int
++    x: float
++    label: str
++    row: int
++
++
++@dataclass(frozen=True)
++class Arrow:
++    blocker: int
++    task: int
++    d: str
++    late: bool
++
++
++@dataclass(frozen=True)
++class Graph:
++    width: int
++    height: int
++    axis_h: int
++    scale: Scale
++    today_x: float
++    ticks: tuple[Tick, ...]
++    bands: tuple[Band, ...]
++    boxes: tuple[Box, ...]
++    rules: tuple[Rule, ...]
++    arrows: tuple[Arrow, ...]
++
++
++def scale_for(dates: Iterable[date], today: date) -> Scale:
++    """The scale a span of due dates (and today) is drawn at."""
++    days = [*dates, today]
++    first, last = min(days) - timedelta(days=1), max(days)
++    core = (last - first).days + 1
++    ppd = max(FLOOR, min(CEIL, TARGET // core))
++    unit = "day" if ppd >= DAY_SCALE else "week" if core <= WEEK_SPAN else "month"
++    return Scale(first, core + math.ceil(NODE_W / ppd), ppd, unit, TRAY_W)
++
++
++def _ticks(scale: Scale) -> tuple[Tick, ...]:
++    out = []
++    for i in range(scale.days):
++        day = scale.day0 + timedelta(days=i)
++        x = scale.x0 + i * scale.ppd
++        if scale.unit == "day":
++            out.append(Tick(x, day.strftime("%b %-d") if day.day == 1 or i == 0 else str(day.day),
++                            day.weekday() == 0))
++        elif scale.unit == "week" and day.weekday() == 0:
++            out.append(Tick(x, day.strftime("%b %-d"), day.day <= 7))
++        elif scale.unit == "month" and day.day == 1:
++            out.append(Tick(x, day.strftime("%b %Y") if day.month == 1 else day.strftime("%b"),
++                            day.month == 1))
++    return tuple(out)
++
++
++def _pack(lefts: Sequence[float], width: float) -> list[int]:
++    """First-fit rows for boxes whose left edges come in ascending order."""
++    ends: list[float] = []
++    rows = []
++    for left in lefts:
++        row = next((r for r, end in enumerate(ends) if end <= left), len(ends))
++        if row == len(ends):
++            ends.append(0)
++        ends[row] = left + width + GAP
++        rows.append(row)
++    return rows
++
++
++def _cut(title: str) -> tuple[str, bool]:
++    budget = int((NODE_W - GLYPH - 6 - MARK_W) // CHAR_W)
++    return (title, False) if len(title) <= budget else (title[: budget - 1] + "…", True)
++
++
++def _arrow(a: Box, b: Box, tray: bool) -> str:
++    """From blocker `a` into waiting `b`'s glyph from the left."""
++    ex, ey = b.cx - GLYPH / 2 - 2, b.cy
++    if tray:  # into the tray, or out of it: a plain curve, end to end
++        sx, sy = (a.x + NODE_W, a.cy) if a.x + NODE_W <= ex else (a.cx - GLYPH / 2, a.cy)
++        if b.x + NODE_W <= TRAY_W and a.x + NODE_W <= TRAY_W:  # tray to tray: out and back
++            sx, k = a.x + NODE_W, BEND
++            return f"M{sx:g} {sy:g}C{sx + k:g} {sy:g} {sx + k:g} {ey:g} {b.x + NODE_W:g} {ey:g}"
++        k = max(abs(ex - sx) / 2, 20)
++        return f"M{sx:g} {sy:g}C{sx + k:g} {sy:g} {ex - k:g} {ey:g} {ex:g} {ey:g}"
++    sx, sy = a.x + NODE_W, a.cy
++    if ex - sx >= 2 * GAP:  # forward with room
++        k = min((ex - sx) / 2, BEND)
++        return f"M{sx:g} {sy:g}C{sx + k:g} {sy:g} {ex - k:g} {ey:g} {ex:g} {ey:g}"
++    if b.cx > a.cx and b.y != a.y:  # forward, under the blocker's title: out of the glyph
++        cy = a.cy + (GLYPH / 2 + 1) * (1 if ey > a.cy else -1)
++        k = min((ex - a.cx) / 2, BEND)
++        return f"M{a.cx:g} {cy:g}C{a.cx:g} {ey:g} {ex - k:g} {ey:g} {ex:g} {ey:g}"
++    yb = b.y + ROW_H - 4  # backward or the same day: out, down to the gutter, and back in
++    mx = (sx + ex) / 2
++    return (
++        f"M{sx:g} {sy:g}C{sx + BEND:g} {sy:g} {sx + BEND:g} {yb:g} {mx:g} {yb:g}"
++        f"C{ex - BEND:g} {yb:g} {ex - BEND:g} {ey:g} {ex:g} {ey:g}"
++    )
++
++
++def layout(
++    lanes: Sequence[Lane], items: Sequence[Item], edges: Iterable[tuple[int, int]], today: date
++) -> Graph:
++    scale = scale_for((i.due for i in items if i.due), today)
++    order = {item.id: n for n, item in enumerate(items)}
++    milestones = sorted((i for i in items if i.milestone and i.due), key=lambda i: (i.due, order[i.id]))
++    label_rows = _pack([scale.x(m.due) for m in milestones], NODE_W)
++    rules = tuple(
++        Rule(m.id, scale.x(m.due), m.title, row) for m, row in zip(milestones, label_rows, strict=True)
++    )
++    axis_h = AXIS_H + (max(label_rows) + 1) * 18 if label_rows else AXIS_H
++    boxes: dict[int, Box] = {}
++    bands = []
++    y = axis_h
++    for lane in lanes:
++        mine = [i for i in items if i.lane == lane.key]
++        dated = sorted((i for i in mine if i.due), key=lambda i: (i.due, order[i.id]))
++        lefts = [scale.x(i.due) - GLYPH / 2 for i in dated]
++        rows = _pack(lefts, NODE_W)
++        tray = [i for i in mine if not i.due]
++        height = HEADER_H + max(1, (max(rows) + 1) if rows else 0, len(tray)) * ROW_H
++        top = y + HEADER_H
++        for item, left, row in zip(dated, lefts, rows, strict=True):
++            title, cut = _cut(item.title)
++            boxes[item.id] = Box(item.id, left, top + row * ROW_H, left + GLYPH / 2,
++                                 top + row * ROW_H + ROW_H / 2, item.due, title, cut)
++        for row, item in enumerate(tray):
++            title, cut = _cut(item.title)
++            boxes[item.id] = Box(item.id, TRAY_PAD, top + row * ROW_H, TRAY_PAD + GLYPH / 2,
++                                 top + row * ROW_H + ROW_H / 2, None, title, cut)
++        bands.append(Band(lane.key, lane.label, y, height))
++        y += height
++    dues = {i.id: i for i in items}
++    arrows = []
++    for blocker, task in sorted(set(edges)):
++        if blocker == task or blocker not in boxes or task not in boxes:
++            continue
++        a, b = boxes[blocker], boxes[task]
++        tray = a.due is None or b.due is None
++        late = not tray and not dues[blocker].done and a.due > b.due
++        arrows.append(Arrow(blocker, task, _arrow(a, b, tray), late))
++    return Graph(
++        width=scale.x0 + scale.days * scale.ppd,
++        height=y,
++        axis_h=axis_h,
++        scale=scale,
++        today_x=scale.x(today),
++        ticks=_ticks(scale),
++        bands=tuple(bands),
++        boxes=tuple(boxes[i.id] for i in items if i.id in boxes),
++        rules=rules,
++        arrows=tuple(arrows),
++    )
+diff --git a/tests/test_timeline.py b/tests/test_timeline.py
+new file mode 100644
+index 0000000..6d986cb
+--- /dev/null
++++ b/tests/test_timeline.py
+@@ -0,0 +1,80 @@
++"""The graph's geometry, alone: no overlaps, the snap's round trip, every arrow once, lateness."""
++
++from __future__ import annotations
++
++import random
++from datetime import date, timedelta
++
++import pytest
++
++from cairn.web import timeline
++from cairn.web.timeline import Item, Lane, layout
++
++TODAY = date(2026, 12, 3)
++
++
++def workload(seed: int, n: int = 300, lanes: int = 3, edges: int = 150):
++    rng = random.Random(seed)
++    lane_list = [Lane(f"s{k}", f"Section {k}") for k in range(lanes)]
++    items = []
++    for i in range(1, n + 1):
++        due = None if i % 6 == 0 else TODAY + timedelta(days=rng.randint(-14, 70))
++        items.append(Item(i, f"s{rng.randrange(lanes)}", due, f"Task number {i} " * rng.randint(1, 3),
++                          milestone=i % 50 == 0, done=rng.random() < 0.15))
++    pairs = set()
++    while len(pairs) < edges:
++        a, b = rng.sample(range(1, n + 1), 2)
++        pairs.add((a, b))
++    return lane_list, items, sorted(pairs)
++
++
++@pytest.mark.parametrize("seed", range(20))
++def test_no_two_boxes_overlap(seed):
++    graph = layout(*workload(seed), TODAY)
++    by_row: dict[int, list[float]] = {}
++    for box in graph.boxes:
++        by_row.setdefault(box.y, []).append(box.x)
++    for xs in by_row.values():
++        xs.sort()
++        assert all(q - p >= timeline.NODE_W for p, q in zip(xs, xs[1:]))
++    for box in graph.boxes:
++        if box.due is None:
++            assert box.x + timeline.NODE_W <= graph.scale.x0
++
++
++@pytest.mark.parametrize("seed", range(5))
++def test_snap_round_trip(seed):
++    graph = layout(*workload(seed), TODAY)
++    scale = graph.scale
++    for i in range(-3, scale.days + 3):
++        day = scale.day0 + timedelta(days=i)
++        x = scale.x(day)
++        assert scale.day(x) == day
++        assert scale.day(x - scale.ppd / 2 + 0.01) == day
++        assert scale.day(x + scale.ppd / 2 - 0.01) == day
++
++
++@pytest.mark.parametrize("seed", range(20))
++def test_every_arrow_once_and_late_exactly(seed):
++    lanes, items, edges = workload(seed)
++    drawn = {i.id for i in items}
++    graph = layout(lanes, items, [*edges, *edges[:10], (1, 1), (1, 9999)], TODAY)
++    assert {(a.blocker, a.task) for a in graph.arrows} == {e for e in edges if set(e) <= drawn}
++    assert len(graph.arrows) == len({(a.blocker, a.task) for a in graph.arrows})
++    item = {i.id: i for i in items}
++    for arrow in graph.arrows:
++        b, t = item[arrow.blocker], item[arrow.task]
++        assert arrow.late == bool(b.due and t.due and not b.done and b.due > t.due)
++
++
++def test_deterministic():
++    lanes, items, edges = workload(7)
++    assert layout(lanes, items, edges, TODAY) == layout(lanes, items, reversed(edges), TODAY)
++
++
++@pytest.mark.parametrize(
++    ("span", "ppd", "unit"), [(14, 64, "day"), (90, 12, "week"), (365, 8, "month"), (1095, 8, "month")]
++)
++def test_scale(span, ppd, unit):
++    scale = timeline.scale_for([TODAY + timedelta(days=span - 1)], TODAY)
++    assert (scale.ppd, scale.unit) == (ppd, unit)

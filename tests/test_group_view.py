@@ -648,7 +648,7 @@ def more_rows(db, b, start: int, stop: int) -> None:
     assert db.read.execute("SELECT max(id) FROM task").fetchone()[0] < FAR
 
 
-@pytest.mark.parametrize("layout", ["list", "board"])
+@pytest.mark.parametrize("layout", ["list", "board", "graph"])
 @pytest.mark.parametrize("viewer", ["bo", "di"])
 def test_a_grouped_list_asks_the_rule_no_more_than_ungrouped(
     client, db, people, board, browser, monkeypatch, viewer, layout
@@ -656,7 +656,8 @@ def test_a_grouped_list_asks_the_rule_no_more_than_ungrouped(
     """Grouped by each key, a page's rights statements are at most the ungrouped page's, at
     2 extra rows and at 40, and its totals don't grow as rows and lanes multiply; every answer
     it reads was settled before it rendered. The same for the board, whose columns are the
-    lanes, and which asks no more than the list grouped the same way."""
+    lanes, and which asks no more than the list grouped the same way; and for the graph, which
+    spends exactly the list's statements, its arrows included."""
     b = board
     sign_in(browser, viewer)
     url = f"/p/{b.project}"
@@ -668,7 +669,13 @@ def test_a_grouped_list_asks_the_rule_no_more_than_ungrouped(
             got = browser.get(url, headers=HTMX)
         assert got.status_code == 200 and not missed, missed
         page = main_part(got.text)
-        lanes = page.count('class="board__col"') if shown == "board" else len(lanes_of(page))
+        lanes = (
+            page.count('class="board__col"')
+            if shown == "board"
+            else page.count('class="graph__band')
+            if shown == "graph"
+            else len(lanes_of(page))
+        )
         return sum(s.rights for s in seen), len(seen), lanes
 
     counts = {}
@@ -682,6 +689,8 @@ def test_a_grouped_list_asks_the_rule_no_more_than_ungrouped(
             counts[(key, n)] = (total, lanes)
             if layout == "board":
                 assert rights <= measure(key, "list")[0], (key, n)
+            if layout == "graph":
+                assert total == measure(key, "list")[1], (key, n)
     for key in ("team", f"field:{b.stage}"):
         assert counts[(key, 40)][1] > counts[(key, 2)][1] + 30, key  # the lanes multiplied
         assert counts[(key, 40)][0] == counts[(key, 2)][0], key

@@ -15,7 +15,7 @@ src/cairn/
 │   ├── activity.py     the activity log: one row per field changed
 │   ├── dependencies.py what a task waits on: one relation read from both ends, the rule
 │   │                   that both tasks are seen and live, and the check that no loop forms
-│   ├── views.py        view settings, per project and person (List or Board among them);
+│   ├── views.py        view settings, per project and person (List, Board or Graph among them);
 │   │                   ordering.py, a list's sort, grouping.py, its lanes inside each
 │   │                   section, and widths.py, each column's width (the person's, the
 │   │                   project's, or its starting width)
@@ -34,6 +34,7 @@ src/cairn/
     ├── http.py         route decorators, page()/fragment(), Form, DB/Config dependencies
     ├── assets.py       the static shell and its version, for pages and the service worker
     ├── filters.py      Jinja filters: relative dates, initials, Markdown, colours
+    ├── timeline.py     a project's graph's geometry: scale, lanes, nodes, arrows; pure
     ├── routes/         one module per area, each ending in ROUTES = [...]; views.py, how
     │                   each person sees a list, and the list redrawn as the page shows it;
     │                   people.py, a person's page (templates/people/), as teams.py a team's
@@ -78,7 +79,7 @@ them through the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s
 its own order, which never read the database: an answer nobody settled raises
 `http.Unsettled`. AGENTS.md § Invariants 2 says more.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
-own view of a project's list (its sort, grouping, column widths, List or Board, folds and open rows,
+own view of a project's list (its sort, grouping, column widths, List, Board or Graph, folds and open rows,
 `routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
 
@@ -127,9 +128,20 @@ board's columns) draws where a drop on it posts and what it sends (`data-drop-pa
 board's column, whose drop names no neighbours and lands last); a refused drop goes back.
 Grouped, a board's columns are the grouping's values across every section: `list_context`
 splits the whole list once with `grouping.splitter(...)(rows, every=True)`, which adds each live
-option of a single select and "No value" though no task holds them (`board_lanes`). A drop
+option of a single select and "No value" though no task holds them (`value_lanes`). A drop
 there posts the column's value to the field's own route (`/t/<id>/fields/<field>`), as the
 pane's edit does; by assignee or owning team (`Group.action` is None) the board only shows.
+A project's graph (`projects/graph.html`, while the person's view says Graph) draws the same
+top-level tasks a third way, as one SVG on a timeline: a lane per section (grouped, per value,
+as the board's columns), each task at its
+due date or in the tray left of the axis, a milestone's rule, and an arrow from each blocker to
+the task that waits on it. Every position comes from `web/timeline.py`, a pure module (no
+database, no request, no markup) that `project_page` calls once with the rows, the lanes and
+the blockers the page already settled for the blocked marks (`Blockers.ids`): the arrows cost
+no statement of their own. A node drags by whole days, into its lane's tray and out of it,
+with a mouse or a pen (cairn.js), where the viewer may change the task's content; the drop posts
+the date, or none, to the task, as the pane's date field does, through the list's and the board's own drop (`dropped`). Below 720 px the page
+shows a note pointing to the list instead.
 A change to a task answers with the page: `routes/tasks.py`'s `redraw` draws the list the page
 shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's task
 (`Cairn-Pane`), by their GET routes' own functions, in `layouts/redraw.html`, and names both
@@ -233,7 +245,7 @@ The browser smokes under `tests/browser/` drive a real headless browser through 
 or WebKit, Safari's engine (`--engine webkit`, or `CAIRN_SMOKE_ENGINE=webkit` for a step run
 alone; `uv run playwright install webkit` once). `tests/browser/engine.py` is the one place that
 chooses: every step launches through it, and it lists the checks WebKit makes differently. CI runs
-the smoke in both (WebKit's in two halves of steps, `--steps 1-17` and `--steps 18-25`), and
+the smoke in both (WebKit's in two halves of steps, `--steps 1-17` and `--steps 18-26`), and
 pytest doesn't collect them. What only a person with a phone can check is
 in [`iphone.md`](iphone.md).
 

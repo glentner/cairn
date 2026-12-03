@@ -2,14 +2,15 @@
 step 15, opening subtasks in one as step 16, the search palette as step 17, scrolling a list
 wider than its view as step 18, a change morphed into the page as step 19, what a task
 waits on as step 20, milestones as step 21, a list's column widths as step 22, long names in
-pills as step 23, a project's board as step 24 and a row dragged by touch as step 25, in
-order, in a real headless browser: Chromium, or WebKit (Safari's engine).
+pills as step 23, a project's board as step 24, a row dragged by touch as step 25 and a
+project's graph as step 26, in order, in a real headless browser: Chromium, or WebKit
+(Safari's engine).
 
     uv run python -m tests.browser.smoke                  # PASS or FAIL per step
     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
     uv run python -m tests.browser.smoke --engine webkit  # in WebKit (or CAIRN_SMOKE_ENGINE=webkit)
     uv run python -m tests.browser.smoke --keep-going     # a failure skips only what needs it
-    uv run python -m tests.browser.smoke --steps 18-25    # only these steps (CI's halves)
+    uv run python -m tests.browser.smoke --steps 18-26    # only these steps (CI's halves)
 
 It starts from nothing: a fresh data directory, `cairn init`, and the first admin through a
 door made by the real `cairn invite --admin`. From there everything a person does happens in
@@ -27,11 +28,12 @@ change's answer morphed into the page, step 20 `tests/browser/dependencies.py`, 
 task waits on, step 21 `tests/browser/milestones.py`, milestones, step 22
 `tests/browser/widths.py`, dragging a list's columns to the widths you want, step 23
 `tests/browser/pills.py`, long names in pills, step 24 `tests/browser/board.py`, a project's
-board, and step 25 `tests/browser/touch.py`, a row dragged with a finger and a list swiped on a
-phone, each on its own seeded data. Cairn runs on 127.0.0.1: port 8791 for the main server,
-8792 for the restored one, 8793 for the phone, 8794 for sorting, 8795 for grouping, 8796 for
-subtasks, 8797 for the palette, 8798 for step 18, 8799 for step 19, 8800 for step 20, 8801 for
-step 21, 8802 for step 22, 8806 for step 23, 8804 for step 24 and 8803 for step 25.
+board, step 25 `tests/browser/touch.py`, a row dragged with a finger and a list swiped on a
+phone, and step 26 `tests/browser/graph.py`, a project's graph, each on its own seeded data.
+Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one, 8793 for
+the phone, 8794 for sorting, 8795 for grouping, 8796 for subtasks, 8797 for the palette, 8798
+for step 18, 8799 for step 19, 8800 for step 20, 8801 for step 21, 8802 for step 22, 8806 for
+step 23, 8804 for step 24, 8803 for step 25 and 8805 for step 26.
 Links are only ever read, never followed: nothing leaves 127.0.0.1.
 
 The database is only ever read here: for ids, and to confirm what the screens can't show (a
@@ -84,6 +86,7 @@ from tests.browser import (
     columns,
     dependencies,
     engine,
+    graph,
     grouping,
     milestones,
     palette,
@@ -105,6 +108,7 @@ DEPENDENCIES_PORT = 8800
 MILESTONES_PORT = 8801
 WIDTHS_PORT = 8802
 BOARD_PORT = 8804
+GRAPH_PORT = 8805
 PILLS_PORT = 8806
 TOUCH_PORT = 8803
 # The steps that build on each other's data, in order; the rest stand on their own.
@@ -1092,6 +1096,31 @@ class Smoke:
         size = f"{step10.PHONE['width']}x{step10.PHONE['height']}"
         return f"{len(checks)} touch checks at {size}: {', '.join(checks)}"
 
+    # Step 26: a project's graph ---------------------------------------------------------------
+
+    def step26(self) -> str:
+        data = self.scratch / "graph"
+        world = graph.seed(data)
+        said = io.StringIO()
+        try:
+            with (
+                step10.serve(data, GRAPH_PORT) as base,
+                redirect_stdout(said),
+                engine.no_workers(),
+            ):
+                graph.graph(self.browser, base, world, self.shots)
+        except Exception as error:
+            done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
+            raise StepFailed(
+                f"after {len(done)} checks ({done[-1] if done else 'none'}): {error}"
+            ) from error
+        checks = [
+            line.strip().removeprefix("ok").split(":")[0].strip()
+            for line in said.getvalue().splitlines()
+            if line.strip().startswith("ok")
+        ]
+        return f"{len(checks)} graph checks at 1440 and 375 px: {', '.join(checks)}"
+
     # Step 11 -------------------------------------------------------------------------------
 
     def step11(self) -> str:
@@ -1860,6 +1889,7 @@ def main() -> int:
                 (23, smoke.step23),
                 (24, smoke.step24),
                 (25, smoke.step25),
+                (26, smoke.step26),
             ]
             if args.steps is not None:
                 if args.steps[-1] > len(steps):

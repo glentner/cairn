@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        steps: ["1-17", "18-25"]
+        steps: ["1-17", "18-26"]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

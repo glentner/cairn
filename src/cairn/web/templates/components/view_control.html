@@ -1,5 +1,6 @@
-{# The project's view, in its header, for every viewer: first a List / Board switch, two
-   buttons, the one shown pressed, each posting your own `layout` (routes/views.py); then one
+{# The project's view, in its header, for every viewer: first a List / Board / Graph switch, a
+   button per layout (`layouts`), the one shown pressed, each posting your own `layout`
+   (routes/views.py); Graph is offered only from 720 px, where the graph draws (cairn.css); then one
    button naming the view ("Manual order", or the sort and an arrow, then " · Grouped by …"
    while grouped; on the board " · Columns: Sections", or the grouping's name, since the
    board's columns are its grouping) that opens a menu of
@@ -10,14 +11,14 @@
    project's view" while the viewer has a sort, a grouping, column widths or a layout of their
    own (`sort_own`, `group_own`, `widths_own`, `layout_own`), and, for the project's editors
    only (`may_change`), "Make this the project's view", which makes the order, grouping, widths
-   and List or Board they see the project's default. A person's own view needs no right (routes/views.py); the rest of the context comes
+   and layout they see the project's default. A person's own view needs no right (routes/views.py); the rest of the context comes
    from `list_context`, settled before rendering. #}
 {% set view_url = "/p/%d/view" % project.id %}
 {% set direction = "ascending" if sort.direction == "asc" else "descending" %}
 <div class="layout-switch" role="group" aria-label="Show as">
-  {% for value, name in (("list", "List"), ("board", "Board")) %}
-  <button class="layout-switch__btn" type="button" aria-pressed="{{ 'true' if board == (value == 'board') else 'false' }}"
-          hx-post="{{ view_url }}" hx-vals='{"layout": "{{ value }}"}' hx-target="#view" hx-swap="innerHTML">{{ name }}</button>
+  {% for value in layouts %}
+  <button class="layout-switch__btn{% if value == 'graph' %} layout-switch__graph{% endif %}" type="button" aria-pressed="{{ 'true' if drawn_as == value else 'false' }}"
+          hx-post="{{ view_url }}" hx-vals='{"layout": "{{ value }}"}' hx-target="#view" hx-swap="innerHTML">{{ value | capitalize }}</button>
   {% endfor %}
 </div>
 <button class="btn btn--small btn--quiet view-sort{% if list_sorted %} is-sorted{% endif %}" type="button" popovertarget="view-{{ project.id }}"
@@ -28,7 +29,7 @@
   {% else %}
   <span class="view-sort__label">Manual order</span>
   {% endif %}
-  {% if board %}<span class="view-sort__group"> · Columns: {{ "Sections" if not grouping.grouped else dict(group_choices)[grouping.key] }}</span>
+  {% if drawn_as == "board" %}<span class="view-sort__group"> · Columns: {{ "Sections" if not grouping.grouped else dict(group_choices)[grouping.key] }}</span>
   {% elif grouping.grouped %}<span class="view-sort__group"> · Grouped by {{ group_name }}</span>{% endif %}
 </button>
 <div class="pop pop--menu" popover id="view-{{ project.id }}" aria-label="Sort and group the list">
@@ -60,12 +61,12 @@
               hx-target="#view" hx-swap="innerHTML">Clear sort</button>
     </div>
     {% endif %}
-    {% set group_heading = "Columns" if board else "Group by" %}
+    {% set group_heading = "Columns" if drawn_as == "board" else "Group by" %}
     <div class="picker__foot picker" role="group" aria-label="{{ group_heading }}">
       <p class="picker__heading">{{ group_heading }}</p>
       {% for key, name in group_choices %}
       <button class="picker__item{% if grouping.key == key %} is-on{% endif %}" type="button" hx-post="{{ view_url }}" hx-vals='{"group": "{{ key }}"}'
-              hx-target="#view" hx-swap="innerHTML"><span class="picker__label">{{ "Sections" if board and key == "none" else name }}</span>
+              hx-target="#view" hx-swap="innerHTML"><span class="picker__label">{{ "Sections" if drawn_as == "board" and key == "none" else name }}</span>
         <svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>
       </button>
       {% endfor %}
@@ -77,8 +78,8 @@
               hx-target="#view" hx-swap="innerHTML">Reset to the project's view</button>
       {% endif %}
       {% if may_change %}
-      <button class="picker__item picker__item--quiet" type="button" hx-post="{{ view_url }}/default" hx-vals='{"sort": "{{ sort }}", "group": "{{ grouping }}", "layout": "{{ 'board' if board else 'list' }}"}'
-              hx-target="#view" hx-swap="innerHTML" title="What everyone without a view of their own sees: the sort, grouping, widths and List or Board">Make this the project's view</button>
+      <button class="picker__item picker__item--quiet" type="button" hx-post="{{ view_url }}/default" hx-vals='{"sort": "{{ sort }}", "group": "{{ grouping }}", "layout": "{{ drawn_as }}"}'
+              hx-target="#view" hx-swap="innerHTML" title="What everyone without a view of their own sees: the sort, grouping, widths and List, Board or Graph">Make this the project's view</button>
       {% endif %}
     </div>
     {% endif %}

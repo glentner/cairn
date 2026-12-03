@@ -44,6 +44,7 @@ uv run python -m tests.browser.widths [--shots DIR]     # step 22 alone, a list'
 uv run python -m tests.browser.pills [--shots DIR]      # step 23 alone, long names in pills
 uv run python -m tests.browser.board [--shots DIR]      # step 24 alone, a project's board
 uv run python -m tests.browser.touch [--shots DIR]      # step 25 alone, a row dragged by touch
+uv run python -m tests.browser.graph [--shots DIR]      # step 26 alone, a project's graph
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
@@ -72,7 +73,7 @@ The method and the skills live in the operator's KB (`method/agentic-engineering
 | commit categories | `[feature]`, `[fix]`, `[perf]`, `[refactor]`, `[docs]`, `[test]`, `[ci]`, `[design]`, `[deps]`, `[release]`, and new lowercase categories where one fits. Branch commits take the GOAL's `kind` verbatim (an open set); landing subjects use these categories |
 | branch commits | `[{kind}] Build {slug} P<n>`, a body that says why; signed; no `Co-Authored-By` or other trailers |
 | landing | `squash-pr`: one PR per cycle into `main`, squashed on merge, subject `[category] Imperative summary` |
-| ci | `gh pr checks` must be green before landing: the `CI` workflow's *Lint*, *Tests (1/4)* to *Tests (4/4)*, *Browser smoke (§5)*, *Browser smoke (§5), WebKit, steps 1-17* and *…, steps 18-25* (the WebKit smoke in two halves) and *Container image* jobs |
+| ci | `gh pr checks` must be green before landing: the `CI` workflow's *Lint*, *Tests (1/4)* to *Tests (4/4)*, *Browser smoke (§5)*, *Browser smoke (§5), WebKit, steps 1-17* and *…, steps 18-26* (the WebKit smoke in two halves) and *Container image* jobs |
 | setup | `uv sync --locked` |
 | verify | `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit`. Red is a non-zero exit from any of the five; ruff findings are red, pytest warnings are not. No baseline file |
 | throwaway environment | `bin/throwaway.sh <cmd…>` (contract below) |
@@ -232,13 +233,14 @@ never remove the old entry. Skills and templates cite this list and never copy i
   subtasks, homes and comments, settled with the list's when a page draws both. One keyword per
   question a template asks: `blockers=[…]` settles the blocker counts
   (`dependencies.blockers`) of the tasks whose blocked mark or tick's question is drawn, and
-  `task=[…]` only the task answers. A request asks each question once: what it has already
+  the graph's arrows, whose ends are those answers' blocker ids (`routes/projects.py` →
+  `graph_of`), and `task=[…]` only the task answers. A request asks each question once: what it has already
   settled is never asked again (`tests/test_rights_spent.py` holds surfaces to it). The
   `can_edit(id, action)` and `blockers(id)` template globals only read those answers: one
   nobody settled raises `http.Unsettled`, in tests and in production alike, so a handler that
   draws a new control settles it there.
-- **A person's own view of a project's list** (its sort, grouping and column widths, List or
-  Board, which sections and lanes they folded, and which tasks they opened to show their
+- **A person's own view of a project's list** (its sort, grouping and column widths, List,
+  Board or Graph, which sections and lanes they folded, and which tasks they opened to show their
   subtasks, kept in `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or
   opening it needs only that they can see the project, and writes no activity, which is why
   its five routes are in the route walk's allow-list. A project's
@@ -365,6 +367,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   px, form inputs at 16 px or more, nothing reachable only by hover or a key, safe-area insets at
   every edge. An element a document-level click listener reaches through a `data-*` hook is a
   `<button>` or an `<a href>`, or a tap never clicks it in WebKit (`tests/test_click_targets.py`).
+  One exception, ruled: a project's Graph is wide-only. Below 720 px its canvas and the switch's
+  Graph button hide, and a note shows in its place with a button back to the list
+  (`projects/graph.html`); the list and the board stay the same project at every width.
 - **The service worker precaches only `assets.shell(…)`, by `assets.VERSION`,** and never a page, a
   fragment or an API answer. `/a/` (attachments) is left to the network.
 - **The search palette reads the search only through `/palette`** (`routes/palette.py`), which

@@ -303,7 +303,7 @@ function markCurrent() {
   }
   nameView();
   const open = document.querySelector("#pane [data-task-id]");
-  document.querySelectorAll(".task-row, .task-card").forEach((row) => {
+  document.querySelectorAll(".task-row, .task-card, .graph__node").forEach((row) => {
     row.classList.toggle("is-open", Boolean(open) && row.dataset.taskId === open.dataset.taskId);
   });
 }
@@ -475,7 +475,7 @@ function land(xhr, html, from) {
 }
 
 function put(redraw, dropped = false) {
-  if (Sortable.dragged && !dropped) {
+  if (dragging() && !dropped) {
     heldRedraw = redraw;
     return;
   }
@@ -484,7 +484,10 @@ function put(redraw, dropped = false) {
   asking = new Map(using.map((node) => [loadsInto(node), node]));
   const how = { swapStyle: "morph:innerHTML", transition: false, settleDelay: htmx.config.defaultSettleDelay };
   const settled = () => using.forEach(askAgain);
+  const shown = graphLeft();
   htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body, afterSettleCallback: settled });
+  graphLeft(shown);
+  pinNames(document.getElementById("graph"));
   asking = new Map();
   landed += 1;
 }
@@ -629,23 +632,28 @@ function neighbours(item, key) {
 // A drop takes the redraw held through its drag (`put`), so the page always ends as a reload
 // draws it. Put back where it was, nothing is sent and the held redraw lands now. A move sent
 // answers with the page, newer than the held one. A move refused (a 403 from a page drawn
-// before the right was taken away) or failed puts the item back where it was picked up, and
-// then the held redraw lands after all, unless a newer one has landed since.
-function dropped(event, url, values) {
+// before the right was taken away) or failed puts the item back where it was picked up
+// (`putBack`: a list's item goes back to its place in the list; a graph's node brings its
+// own), and then the held redraw lands after all, unless a newer one has landed since.
+const backInList = ({ item, from, oldIndex }) => () => {
+  const others = [...from.children].filter((node) => node !== item);
+  from.insertBefore(item, others[oldIndex] || null);
+};
+
+function dropped(event, url, values, putBack = backInList(event)) {
   const held = heldRedraw;
   heldRedraw = null;
   if (event.from === event.to && event.oldIndex === event.newIndex) {
     if (held) put(held, true);
     return;
   }
-  const { item, from, to, oldIndex } = event;
+  const { to } = event;
   const since = landed;
   const answered = (answer) => {
     if (answer.detail.elt !== to) return;
     to.removeEventListener("htmx:afterRequest", answered);
     if (answer.detail.successful) return;
-    const others = [...from.children].filter((node) => node !== item);
-    from.insertBefore(item, others[oldIndex] || null);
+    putBack();
     if (held && landed === since) put(held);
   };
   to.addEventListener("htmx:afterRequest", answered);
@@ -710,10 +718,201 @@ function sortables(root) {
   });
 }
 
+// A project's graph (projects/graph.html) ------------------------------------------------------
+// The server draws every position; the page keeps only where the canvas is scrolled. It opens
+// on today (`data-today-x`), once per canvas: a redraw keeps the box, and with it the scroll.
+// A redraw can move the first day or change the scale, so the day at the canvas's left edge is
+// kept across it, not the pixel: `graphLeft()` reads it, in days from the epoch, and
+// `graphLeft(day)` scrolls the new drawing back to it.
+const DAY_MS = 86400000;
+
+function graphScale(svg) {
+  return { x0: Number(svg.dataset.x0), ppd: Number(svg.dataset.ppd), day0: Date.parse(svg.dataset.day0) / DAY_MS };
+}
+
+function graphLeft(day) {
+  const box = document.getElementById("graph");
+  const svg = box?.querySelector("svg");
+  if (!svg) return undefined;
+  const { x0, ppd, day0 } = graphScale(svg);
+  const left = box.getBoundingClientRect().left - svg.getBoundingClientRect().left;
+  if (day === undefined) return day0 + (left - x0) / ppd;
+  box.scrollLeft += x0 + (day - day0) * ppd - left;
+  return day;
+}
+
+// The graph opens at its left edge, tray and lane names in view, when today is in view there,
+// and otherwise with today a third of the way in. "In view" is the canvas's visible width: the
+// box less its padding, and less the pane where the pane lies over it. Lane names ride along
+// as it scrolls sideways (`--graph-left`, cairn.css), so a long plan keeps them in view; a
+// redraw's markup carries no style, so `put` and each load put them back where the scroll is.
+const GRAPH_TODAY_ROOM = 8;  // today counts as in view this far inside the visible width
+
+function pinNames(box) {
+  box?.style.setProperty("--graph-left", `${box.scrollLeft}px`);
+}
+
+function graphSeen(box) {
+  const style = getComputedStyle(box);
+  const frame = box.getBoundingClientRect();
+  const pane = document.getElementById("pane");
+  const over = pane?.childElementCount ? pane.getBoundingClientRect() : null;
+  const under = over && over.width && over.left < frame.right;
+  const right = under ? over.left : frame.right - (box.offsetWidth - box.clientWidth);
+  return right - frame.left - parseFloat(style.paddingLeft) - (under ? 0 : parseFloat(style.paddingRight));
+}
+
+function graphs(root) {
+  const box = root.id === "graph" ? root : root.querySelector("#graph");
+  if (!box) return;
+  if (!box.shownToday) {
+    box.shownToday = true;
+    const today = Number(box.dataset.todayX);
+    const seen = graphSeen(box);
+    box.scrollLeft = today + GRAPH_TODAY_ROOM <= seen ? 0 : today - seen / 3;
+    box.addEventListener("scroll", () => pinNames(box), { passive: true });
+  }
+  pinNames(box);
+}
+
+// Drag a node to another day. A mouse or a pen drags; a finger scrolls the graph, which sets no
+// `touch-action`. A press that moves less than a day's width (and never less than 4 px) is a
+// click, at every scale; past it the node moves by whole days, and the glyph picks the day, not
+// the pointer: the day under the glyph's centre (`data-cx`) moved by the pointer's travel, so a
+// node grabbed anywhere keeps its own day until the pointer has gone a day. Left of the axis's
+// first day is the tray, its lane's (`.graph__tray`, which names what a drop there sends: no
+// date); a node dropped there loses its date, and one dragged out of it takes the day it lands
+// on. A label above the node names the date it would take. The drop is the list's (`dropped`),
+// its target the canvas or the tray and its "index" the day (the tray's `null`): it posts to
+// the task as the pane's date field does, sends nothing where the node already was, and puts
+// the node back if refused. Escape puts it back too; the click a drag ends with is
+// swallowed, so only a still click opens the pane. While a node is dragged, redraws wait for
+// the drop (`dragging`), as they do for the list's. A node's arrows lift while it is hovered,
+// focused or dragged.
+const GRAPH_DRAG_PX = 4;  // the least a press moves to drag, where a day is narrower
+let pointerDrag = null;
+let clickSwallowed = false;
+const dragging = () => Boolean(Sortable.dragged || (pointerDrag?.moved && !pointerDrag.done));
+
+const isoDay = (day) => new Date(day * DAY_MS).toISOString().slice(0, 10);
+const shownDay = (day) => new Date(day * DAY_MS).toLocaleDateString(undefined,
+  { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+function lightArrows(node, on) {
+  const id = node.dataset.taskId;
+  node.ownerSVGElement?.querySelectorAll(`.graph__arrow[data-from="${id}"], .graph__arrow[data-to="${id}"]`)
+    .forEach((arrow) => arrow.classList.toggle("is-lit", on));
+}
+
+for (const [into, out] of [["pointerover", "pointerout"], ["focusin", "focusout"]]) {
+  document.addEventListener(into, (event) => {
+    const node = event.target.closest?.(".graph__node");
+    if (node && !node.contains(event.relatedTarget)) lightArrows(node, true);
+  });
+  document.addEventListener(out, (event) => {
+    const node = event.target.closest?.(".graph__node");
+    if (node && !node.contains(event.relatedTarget) && pointerDrag?.node !== node) lightArrows(node, false);
+  });
+}
+
+// The drag ends: dropped (`send`) or put back where it was picked up.
+function graphDropped(drag, send) {
+  drag.done = true;
+  drag.label.remove();
+  drag.node.classList.remove("is-dragging");
+  lightArrows(drag.node, drag.node.matches(":hover, :focus-within"));
+  const putBack = () => drag.node.setAttribute("transform", drag.at);
+  if (!send || drag.day === drag.from) putBack();
+  const { node, svg, from, day } = drag;
+  const lane = node.closest(".graph__nodes").dataset.lane;
+  const to = day === null ? svg.querySelector(`#band-${CSS.escape(lane)} .graph__tray`) : svg;
+  const event = { item: node, from: to, to, oldIndex: from, newIndex: send ? day : from };
+  const values = { ...JSON.parse(to.dataset.dropValues || "{}"), ...(day === null ? {} : { due_date: isoDay(day) }) };
+  dropped(event, `/t/${node.dataset.taskId}${to.dataset.dropPath}`, values, putBack);
+}
+
+// The day a node's glyph would land on, `dx` from where it was picked up; `null` in the tray.
+function graphDay(drag, dx) {
+  const { x0, ppd, day0 } = drag.scale;
+  const at = drag.cx + dx;
+  if (at < x0) return null;
+  return Math.min(day0 + Math.floor((at - x0) / ppd), day0 + Number(drag.svg.dataset.days) - 1);
+}
+
+document.addEventListener("pointerdown", (event) => {
+  const node = event.target.closest?.(".graph__node[data-drag]");
+  if (!node || event.button !== 0 || !["mouse", "pen"].includes(event.pointerType)) return;
+  const svg = node.ownerSVGElement;
+  const at = node.getAttribute("transform");
+  const [, x, y] = at.match(/translate\(([-\d.]+) ([-\d.]+)\)/);
+  const scale = graphScale(svg);
+  const cx = Number(node.dataset.cx);
+  pointerDrag = {
+    node, svg, scale, cx, at, x: Number(x), y, pointer: event.pointerId,
+    startX: event.clientX, startY: event.clientY, moved: false, done: false,
+  };
+  pointerDrag.from = pointerDrag.day = graphDay(pointerDrag, 0);
+});
+
+document.addEventListener("pointermove", (event) => {
+  const drag = pointerDrag;
+  if (!drag || drag.done || event.pointerId !== drag.pointer) return;
+  const dx = event.clientX - drag.startX;
+  if (!drag.moved) {
+    const still = Math.max(GRAPH_DRAG_PX, drag.scale.ppd);
+    if (Math.hypot(dx, event.clientY - drag.startY) < still) return;
+    drag.moved = true;
+    drag.node.setPointerCapture(drag.pointer);
+    drag.node.classList.add("is-dragging");
+    lightArrows(drag.node, true);
+    drag.label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    drag.label.setAttribute("class", "graph__when");
+    drag.label.setAttribute("y", "-2");
+    drag.node.append(drag.label);
+  }
+  event.preventDefault();
+  const { x0, ppd, day0 } = drag.scale;
+  const day = graphDay(drag, dx);
+  drag.day = day;
+  // In the tray the node follows the pointer; on the axis its glyph sits on its day's centre.
+  const x = day === null ? Math.max(0, drag.x + dx) : x0 + (day - day0 + 0.5) * ppd - (drag.cx - drag.x);
+  drag.node.setAttribute("transform", `translate(${x.toFixed(1)} ${drag.y})`);
+  drag.label.textContent = day === drag.from ? "" : day === null ? "No due date" : shownDay(day);
+});
+
+function graphLetGo(event, send) {
+  const drag = pointerDrag;
+  if (!drag || event.pointerId !== drag.pointer) return;
+  pointerDrag = null;
+  if (!drag.moved) return;
+  clickSwallowed = true;
+  setTimeout(() => { clickSwallowed = false; }, 0);
+  if (!drag.done) graphDropped(drag, send);
+}
+
+document.addEventListener("pointerup", (event) => graphLetGo(event, true));
+document.addEventListener("pointercancel", (event) => graphLetGo(event, false));
+
+document.addEventListener("click", (event) => {
+  if (!clickSwallowed) return;
+  clickSwallowed = false;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+
+document.addEventListener("keydown", (event) => {
+  const drag = pointerDrag;
+  if (event.key !== "Escape" || !drag?.moved || drag.done) return;
+  event.preventDefault();
+  event.stopPropagation();
+  graphDropped(drag, false);
+}, true);
+
 // htmx.onLoad runs for the first page and for every piece htmx swaps in.
 htmx.onLoad((root) => {
   if (!root.querySelectorAll) return;
   sortables(root);
+  graphs(root);
   markCurrent();
   markComment();
 });

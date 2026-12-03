@@ -157,8 +157,10 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
             ted = w.people["ted"].id
             views.set_own(conn, w.extra["rows"], ted, "layout", "board")
             views.set_own(conn, w.extra["rows"], ted, "group", f"field:{w.fields['stage']}")
+        if page == "graph":
+            views.set_own(conn, w.extra["rows"], w.people["ted"].id, "layout", "graph")
         for k in range(start, stop):
-            if page in ("project", "board"):
+            if page in ("project", "board", "graph"):
                 section = (w.extra["a"], w.extra["b"], None, w.extra["a"])[k % 4]
                 made = tasks.create(
                     conn,
@@ -172,6 +174,15 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
                 if k % 4 == 3:
                     fields.set_value(conn, made, fields.get(conn, w.fields["venue"]), f"Room {k}")
                 waits(conn, w, made, k)
+                if page == "graph":  # dated, and waiting on the row before: arrows grow too
+                    if k % 6 != 5:
+                        tasks.update(conn, made, {"due_date": f"2026-12-{1 + k * 7 % 28:02d}"})
+                    if previous := w.extra.get("previous"):
+                        conn.execute(
+                            "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+                            (made, previous),
+                        )
+                    w.extra["previous"] = made
                 continue
             floor = {"team_id": w.extra["floor"]}
             if page == "person":  # every row Oz's, so all of them are on his page
@@ -242,6 +253,7 @@ def counted(db, world):
 PAGES = {
     "project": ("ted", lambda w: f"/p/{w.extra['rows']}"),
     "board": ("ted", lambda w: f"/p/{w.extra['rows']}"),
+    "graph": ("ted", lambda w: f"/p/{w.extra['rows']}"),
     "team": ("asa", lambda w: f"/teams/{w.extra['floor']}"),
     "mine": ("oz", lambda w: "/"),
     "person": ("asa", lambda w: f"/people/{w.people['oz'].id}"),
@@ -263,6 +275,8 @@ def test_a_list_spends_the_same_statements_for_2_rows_and_40(
             response = browser.get(url(w), headers=HTMX)
         assert response.status_code == 200
         assert len(re.findall(r'id="task-[0-9]+"', response.text)) == rows
+        if page == "graph":
+            assert len(re.findall(r'id="dep-[0-9]+-[0-9]+"', response.text)) == rows - 1
         return sum(s.rights for s in seen), len(seen)
 
     more_rows(db, w, page, 0, 2)

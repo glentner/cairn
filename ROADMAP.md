@@ -426,6 +426,54 @@ time; drawing an arrow adds a dependency, and dragging a node moves its due date
 
 **Seed:** [`issues/graph-view.md`](issues/graph-view.md)
 
+### Draw a link on the graph to add a dependency
+
+*Waited on: the graph view (graph-view) · Appetite: small*
+
+The graph draws dependencies but adds none, so each is still added in a task's pane. Drawing a
+line from one node to another adds it, under the pane's rights and its refusal of a loop.
+
+**Seed:** [`issues/graph-link-draw.md`](issues/graph-link-draw.md)
+
+### Select several nodes on the graph and move them together
+
+*Waited on: the graph view (graph-view) · Appetite: big*
+
+When a stretch of work slips, each task's date is dragged in turn. Selecting several nodes and
+dragging them moves each by the same number of days, keeping their spacing.
+
+**Seed:** [`issues/graph-multi-select.md`](issues/graph-multi-select.md)
+
+### Drag a graph node by touch on a tablet
+
+*Waited on: the graph view (graph-view) · Appetite: small*
+
+The graph's drag answers a mouse or a pen, so a tablet changes dates in the pane. A short hold
+on a node starts the same drag, and a quick swipe still scrolls the canvas.
+
+**Seed:** [`issues/graph-touch-drag.md`](issues/graph-touch-drag.md)
+
+### Keep a far due date from stretching the graph
+
+*Waited on: the graph view (graph-view) · Appetite: small*
+
+Any ISO date is taken as a due date, so a mistyped year or a placeholder like 9999-12-31 makes
+the graph's canvas millions of pixels wide. The graph stays a bounded size whatever the dates,
+and a far date can be noticed and fixed.
+
+**Seed:** [`issues/graph-far-dates.md`](issues/graph-far-dates.md)
+
+### Cross-lane links on the graph that run short and left to right
+
+*Waited on: the graph view (graph-view) · Appetite: big*
+
+The graph places each lane's rows from that lane's own links. A link between lanes then has to
+reach through whatever rows lie between, so some take long detours right of their task and back,
+and one realistic plan crosses more than plain first-fit rows. Cross-lane links get a say in
+where their ends sit, without one lane's change reshuffling another.
+
+**Seed:** [`issues/graph-cross-lane-routing.md`](issues/graph-cross-lane-routing.md)
+
 ### A spike: `cairn-tui`, Cairn in the terminal
 
 *Appetite: big*

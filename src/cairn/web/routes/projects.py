@@ -14,6 +14,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Literal
 
 from litestar import Request, Response
@@ -37,10 +38,24 @@ from cairn.db import (
     visibility,
     widths,
 )
+from cairn.db.dependencies import Blockers
 from cairn.db.editing import Action
 from cairn.db.users import User
+from cairn.web import filters, timeline
 from cairn.web.filters import COLOURS
-from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, page, post, settle
+from cairn.web.http import (
+    DB,
+    Form,
+    FromPath,
+    FromQuery,
+    actor,
+    blockers,
+    fragment,
+    get,
+    page,
+    post,
+    settle,
+)
 
 NAME_MAX = 120
 ICON_MAX = 8
@@ -138,11 +153,12 @@ def list_context(
     sorting, which may sort and group by them. Each section is `(section, rows, lanes)`, its
     lanes None while the list isn't grouped.
 
-    The person's view is read once, for the sort, the grouping, the column widths, List or
-    Board (`board`), the folds and the open rows (`cairn.db.widths`: each column's, the
-    person's over the project's). The board draws these same rows as cards, and no subtask,
-    so it opens none; grouped, its columns are the whole list split once, with every value a
-    task may be moved to (`board_lanes`, `every`), in place of each section's lanes.
+    The person's view is read once, for the sort, the grouping, the column widths, how the
+    page is drawn (`drawn_as`, one of `views.LAYOUTS`), the folds and the open rows
+    (`cairn.db.widths`: each column's, the person's over the project's). The board draws these
+    same rows as cards, and no subtask, so it opens none; grouped, its columns are the whole
+    list split once, with every value a task may be moved to (`value_lanes`, `every`), in
+    place of each section's lanes.
     Subtasks under open rows come from one walk, whatever the depth; they are ordered in one
     call (in id order first) and grouped by parent, so each parent's keep the sort among
     themselves, and they never form or join a lane. `branches` is each top-level row's steps
@@ -153,9 +169,8 @@ def list_context(
     sort, own = ordering.current(conn, project["id"], me.id, columns, view=view)
     group, group_own = grouping.current(conn, project["id"], me.id, columns, view=view)
     drawn_widths, widths_own = widths.current(view, columns, fields.widths(conn, columns))
-    layout, layout_own = views.layout(view)
-    board = layout == "board"
-    opened = frozenset() if board else views.expanded(view)
+    drawn_as, layout_own = views.layout(view)
+    opened = frozenset() if drawn_as != "list" else views.expanded(view)
     homed: dict[int | None, list[sqlite3.Row]] = defaultdict(list)
     for row in tasks.for_project(conn, project["id"], completed=completed):
         homed[row["section_id"]].append(row)
@@ -193,10 +208,11 @@ def list_context(
         "branches": {row["id"]: branch_steps(row, kids, opened) for row in rows},
         "subtask_ids": [r["id"] for r in subs],
         "flat_rows": rows,
-        "board_lanes": splitter(rows, every=True) if board and splitter else None,
+        "value_lanes": splitter(rows, every=True) if drawn_as != "list" and splitter else None,
         "completed": completed,
         "is_empty": not rows and not parts,
-        "board": board,
+        "drawn_as": drawn_as,
+        "layouts": views.LAYOUTS,
         "layout_own": layout_own,
         "here": f"/p/{project['id']}",
         "attachment_count": attachments.count(conn, attachments.Target("project", project["id"])),
@@ -256,7 +272,64 @@ def project_page(
         project=[project["id"]],
         field=[field.id for field in context["columns"]],
     )
+    if context["drawn_as"] == "graph":
+        context["timeline"] = graph_of(request, context)
+        context["graph_rows"] = {row["id"]: row for row in context["flat_rows"]}
+        valued = context["value_lanes"] or []
+        context["graph_tags"] = {graph_lane(lane): lane.tag for lane in valued}
     return page(request, "projects/list.html", **{**context, **extra})
+
+
+def graph_lane(lane: grouping.Lane) -> str:
+    """A value lane's key, as the board names its column: `{group key}-{value id|none}`."""
+    return f"{lane.key.replace(':', '-')}-{lane.slot}"
+
+
+def graph_mark(row: Any, waits: Blockers) -> str | None:
+    """What a node shows after its title, as graph.html draws it: a milestone's count of its
+    blockers done, or an open task's blocked mark while one of them is open."""
+    if row["milestone"] and waits.total:
+        return "count"
+    if not row["milestone"] and waits.open and row["completed_at"] is None:
+        return "blocked"
+    return None
+
+
+def graph_of(request: Request, context: dict[str, Any]) -> timeline.Graph:
+    """Where the graph draws the list's top-level rows: a lane per section, after a "No
+    section" lane while one holds a task or the project has none, as the board's columns
+    run; grouped, a lane per value across every section instead, as the board's value columns
+    (`value_lanes`), "No value" last. Each row sits at its due date in its lane, or in the
+    tray; an arrow for each blocker drawn too. The arrows are the blockers the page has just
+    settled for the blocked marks, read through the template's own reader (it reads only the
+    request), so they cost no statement and no hidden task is ever an end."""
+    rows = context["flat_rows"]
+    valued = context["value_lanes"]
+    if valued is not None:
+        lanes = [timeline.Lane(graph_lane(v), v.label or "No value") for v in valued]
+        home = {row["id"]: graph_lane(v) for v in valued for row in v.rows}
+    else:
+        lanes = [timeline.Lane(f"s-{s['id']}", s["name"]) for s, _, _ in context["sections"]]
+        if context["loose"] or not lanes:
+            lanes.insert(0, timeline.Lane("s-none", "No section"))
+        home = {row["id"]: f"s-{row['section_id'] or 'none'}" for row in rows}
+    shown = {"request": request}  # the template global reads only this; `pass_context` tags it
+    waits = {row["id"]: blockers(shown, row["id"]) for row in rows}
+    items = [
+        timeline.Item(
+            id=row["id"],
+            lane=home[row["id"]],
+            due=date.fromisoformat(row["due_date"][:10]) if row["due_date"] else None,
+            time=row["due_time"],
+            title=row["title"],
+            milestone=bool(row["milestone"]),
+            done=row["completed_at"] is not None,
+            mark=graph_mark(row, waits[row["id"]]),
+        )
+        for row in rows
+    ]
+    edges = [(b, row["id"]) for row in rows for b in waits[row["id"]].ids]
+    return timeline.layout(lanes, items, edges, filters.today())
 
 
 @get("/p/{project_id:int}")

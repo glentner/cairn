@@ -313,8 +313,11 @@ def test_the_count_answers_every_task_asked(db, people, world, more):
     seen = dependencies.blockers(db.read, bo.id, asked)
     assert set(seen) == set(asked)
     assert (seen[w.owned].done, seen[w.owned].total, seen[w.owned].open) == (1, 3, 2)
+    # Which ones, too: the graph's arrows are drawn from the same read.
+    assert seen[w.owned].ids == frozenset({w.stray, more.third, done})
     for quiet in (w.stray, trashed, more.third):
         assert (seen[quiet].done, seen[quiet].total, seen[quiet].open) == (0, 0, 0), quiet
+        assert seen[quiet].ids == frozenset(), quiet
     # Ada sees the private blocker too.
     assert dependencies.blockers(db.read, ada.id, [w.owned])[w.owned].open == 3
     assert dependencies.blockers(db.read, bo.id, []) == {}

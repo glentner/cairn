@@ -507,6 +507,21 @@ def laid_out(person: str, **view: Any) -> Callable[[Any, SimpleNamespace], dict[
     return prepare
 
 
+def graphed(db, w: SimpleNamespace) -> dict[str, Any]:
+    """Tom's graph of the Conference: dated tasks and undated ones in the tray, the call
+    waiting on the hall due after it (a late arrow), and the program a milestone waiting on
+    the call and on the desk, which is undated."""
+    laid_out("tom", layout="graph")(db, w)
+    with db.write() as conn:
+        tasks.update(conn, w.tasks["parent"], {"milestone": True})
+        for blocker in ("owned", "top_t"):
+            conn.execute(
+                "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+                (w.tasks["parent"], w.tasks[blocker]),
+            )
+    return {}
+
+
 def waiting(db, w: SimpleNamespace) -> dict[str, Any]:
     """The Crew's call waits on the hall (as in every case), on the hidden money count (only
     Owen and Ada see it) and on the binned banner; the program waits on the call."""
@@ -655,6 +670,14 @@ CASES = (
         "project-board-stage.tom",
         htmx_get(conference),
         prepare=laid_out("tom", layout="board", group=lambda w: f"field:{w.fields['stage']}"),
+    ),
+    # Tom's graph: a lane per section, the tray, a late arrow, a milestone and its rule.
+    Case("project-graph.tom", htmx_get(conference), prepare=graphed),
+    # Tom's graph by Stage: a lane per option and "No value", each headed by a swatch.
+    Case(
+        "project-graph-stage.tom",
+        htmx_get(conference),
+        prepare=laid_out("tom", layout="graph", group=lambda w: f"field:{w.fields['stage']}"),
     ),
     Case(
         "complete-subtask-pane-open.tom",
