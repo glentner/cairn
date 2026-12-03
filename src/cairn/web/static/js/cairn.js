@@ -448,13 +448,15 @@ document.addEventListener("htmx:beforeRequest", (event) => {
 // it shows, and the other is redrawn alone. It lands here, at once, not by htmx's own swap,
 // which a view transition would put off past this check and which can't find <main> from a
 // control that has left the page since. One that arrives mid-drag waits for the drop
-// (`sortables`). An open dialog whose change this answers (a field added) is done.
+// (`sortables`). An open dialog whose change this answers (a field added) is done; one opened
+// while another change was on its way stays open.
 let entered = null;
 let kept = null;
 let heldRedraw = null;
 
-function land(xhr, html) {
-  document.getElementById("dialog")?.close();
+function land(xhr, html, from) {
+  const dialog = document.getElementById("dialog");
+  if (dialog?.contains(from)) dialog.close();
   const named = { view: xhr.getResponseHeader("Cairn-List"), pane: xhr.getResponseHeader("Cairn-Pane") };
   const target = xhr.getResponseHeader("HX-Retarget").slice(1);
   const parts = target === "main" ? ["view", "pane"] : [target];
@@ -485,7 +487,7 @@ const redrawn = (xhr) => xhr.status === 200 && xhr.getResponseHeader("Cairn-Pane
 document.addEventListener("htmx:beforeSwap", (event) => {
   if (!redrawn(event.detail.xhr)) return;
   event.detail.shouldSwap = false;
-  land(event.detail.xhr, event.detail.serverResponse);
+  land(event.detail.xhr, event.detail.serverResponse, event.detail.elt);
 });
 
 // A control can leave the page while its change is on its way (the person went elsewhere).
@@ -494,7 +496,7 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 const stillHere = (event) => {
   if (event.target.isConnected) return;
   event.preventDefault();
-  if (redrawn(event.detail.xhr)) land(event.detail.xhr, event.detail.xhr.responseText);
+  if (redrawn(event.detail.xhr)) land(event.detail.xhr, event.detail.xhr.responseText, event.target);
 };
 document.addEventListener("htmx:beforeRequest", (event) => {
   event.detail.elt.addEventListener("htmx:beforeOnLoad", stillHere);

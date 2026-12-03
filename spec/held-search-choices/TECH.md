@@ -3,10 +3,10 @@ slug: held-search-choices
 title: A redraw keeps a typed search's choices, not only its text
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/held-search-choices
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -25,7 +25,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.redraw --port 9082 && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
 - id: P2
   name: A redraw closes only the dialog its change came from
-  status: pending
+  status: done
   satisfies:
   - R6
   depends_on:
@@ -111,20 +111,32 @@ rule.
 **Goal:** the add-field dialog stays open, with what was typed, through a redraw answering a
 change sent from outside it; the field added from it still closes it. The full gate is green.
 
-- [ ] Merge `origin/main` first (signed) if it has moved, the Safari smoke cycle included.
-- [ ] Apply `research/red-tests-p2.patch` (`dialog_kept` on the desk); show `desk-dialog` red on
+- [x] Merge `origin/main` first (signed) if it has moved, the Safari smoke cycle included.
+- [x] Apply `research/red-tests-p2.patch` (`dialog_kept` on the desk); show `desk-dialog` red on
       the P1 tree for "the dialog open False" (the plan's run:
       `.local/held-search-choices/proto-p1.log`).
-- [ ] `cairn.js`: `land(xhr, html, from)` closes `#dialog` only when it contains `from`;
+- [x] `cairn.js`: `land(xhr, html, from)` closes `#dialog` only when it contains `from`;
       `htmx:beforeSwap` passes `event.detail.elt`, `stillHere` passes `event.target`; the
       comment above `land` says so.
-- [ ] `docs/architecture.md`: the same paragraph says a redraw closes the dialog only when its
+- [x] `docs/architecture.md`: the same paragraph says a redraw closes the dialog only when its
       change came from it.
-- [ ] Mutants `dialog-always` and `dialog-never` red against step 19 alone.
-- [ ] Look, in a throwaway at 1440 and 375 px: a typed search across a redraw, and a pick (the
+- [x] Mutants `dialog-always` and `dialog-never` red against step 19 alone.
+- [x] Look, in a throwaway at 1440 and 375 px: a typed search across a redraw, and a pick (the
       old choices linger one round trip, PLAN § 3). Write what was seen in this body.
-- [ ] Deferral ledger: walk P1 and P2's bodies and commit messages for deferral phrases; each
+- [x] Deferral ledger: walk P1 and P2's bodies and commit messages for deferral phrases; each
       has an `issues/` seed and ROADMAP entry, or there are none.
+- **Build (2026-12-03):** `origin/main` had moved (#36, #37), merged signed before the phase;
+      `redraw.py` and `cairn.js` came through untouched, the Safari cycle had not landed. Red on
+      the P1 tree as stated (`.local/held-search-choices/build/p2-red-on-p1.log`); the source is
+      the plan's prototype, byte for byte. Mutants `dialog-always` ("the dialog open False") and
+      `dialog-never` (the dialog never closes on its own field added) red
+      (`build/mutants-p2.log`).
+- **Looked (2026-12-03, `build/look.py`, screenshots beside it):** at 1440 and 375 px the typed
+      search, its text and its one choice show after the pane's Done redraws the page, as before
+      it. After a pick the field clears and the old choices go 12 to 16 ms later on a local
+      server, too short to see.
+- **Ledger (build, 2026-12-03):** no deferral phrase in either phase's body or in the branch's
+      commit messages; no seed filed.
 - **Verify:** the frontmatter `verify:` (the profile's full verify, the smoke alone under the
   shared lock), with the spec-id scan.
 - **Touches:** `src/cairn/web/static/js/cairn.js`, `docs/architecture.md`,

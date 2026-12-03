@@ -23,9 +23,10 @@ pane opened, a pane opened while an upload is held (changes wait for it, reads d
 typed link, a closed History and an open column menu's place across a redraw. At both widths, in
 a Picnic of its own: a typed "Blocked by" search keeps its choices through a redraw (asked again,
 never blank), a pick clears them for good, and a cleared search shows none; on the desk, an
-open multi select's picker stays open through its choice's redraw. The focus and sort checks
-run again without `Element.prototype.moveBefore` (the browsers that lack it). It prints how long
-the merge takes at the largest list.
+open multi select's picker stays open through its choice's redraw, and the add-field dialog
+stays open, its typing kept, across a redraw it doesn't answer, and closes on its own field
+added. The focus and sort checks run again without `Element.prototype.moveBefore` (the browsers
+that lack it). It prints how long the merge takes at the largest list.
 
 The pieces (`seed`, `redraw`) are importable, for the full smoke to run as its step 19.
 """
@@ -278,6 +279,7 @@ def redraw(browser: Browser, base: str, world: SimpleNamespace) -> None:
         held_search(Step(page, world), name)
         if name == "desk":
             picker_kept(Step(page, world))
+            dialog_kept(Step(page, world))
         context.close()
     context = desk(browser, base, viewport=DESK)
     context.add_init_script("delete Element.prototype.moveBefore")
@@ -872,6 +874,35 @@ def picker_kept(step: Step) -> None:
     assert not lost, f"desk: the picker's redraw lost {lost}"
     pop.evaluate("(p) => p.hidePopover()")
     ok("desk-picker", "an open multi select's picker stays open through its choice's redraw")
+
+
+def dialog_kept(step: Step) -> None:
+    """The add-field dialog, opened while a tick is on its way: the tick's answer redraws the
+    list behind it and leaves it open with what was typed; the field added from it closes it."""
+    page, world = step.page, step.world
+    step.go(f"/p/{world.picnic}")
+    held = Held(page, re.compile(r"/t/\d+/complete$"))
+    step.tick(PICNIC[4])
+    held.wait()
+    with page.expect_response(lambda r: f"/p/{world.picnic}/fields/new" in r.url):
+        page.locator(".list__add-field").click()
+    dialog, name = page.locator("#dialog"), page.locator("#field-name")
+    expect(name).to_be_visible()
+    name.fill("Weather")
+    with page.expect_response(lambda r: r.url.endswith("/complete")):
+        held.release()
+    expect(step.row(PICNIC[4])).to_have_count(0)  # the tick's redraw landed: its row left
+    quiet(page)
+    still = dialog.evaluate("(d) => d.open")
+    assert still and name.input_value() == "Weather", f"desk: the dialog open {still}"
+    ok("desk-dialog", "the add-field dialog and its typing kept across a redraw it doesn't answer")
+
+    with page.expect_response(lambda r: re.search(rf"/p/{world.picnic}/fields(\?|$)", r.url)):
+        dialog.get_by_role("button", name="Add field").click()
+    expect(page.locator("#dialog[open]")).to_have_count(0)
+    expect(page.locator("#view .list__head")).to_contain_text("Weather")
+    quiet(page)
+    ok("desk-dialog-added", "the field added from the dialog closes it")
 
 
 def sorted_focus(step: Step, name: str, poem: str) -> None:

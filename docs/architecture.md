@@ -122,7 +122,8 @@ person holds and hasn't sent (a changed field, a `<details>` opened or closed, a
 a column's width the page set: a variable on the list, held until a drawn list agrees or its save
 is answered). What a control in use loads for itself, an open picker's choices or a typed
 search's, stays as shown, and the control asks again, once the answer is handled, for what it
-holds then. A region that has moved on since the change was sent keeps what it shows. No route chooses what to draw from where the change came from, which page asked, who
+holds then. A region that has moved on since the change was sent keeps what it shows, and the
+app's dialog closes only when the change came from it. No route chooses what to draw from where the change came from, which page asked, who
 owns the task or "Show completed" (read from the list's URL alone), so what a person sees after
 a change is what a reload would show, every row. Beside a page with no list the pane comes back
 alone; with no pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits
