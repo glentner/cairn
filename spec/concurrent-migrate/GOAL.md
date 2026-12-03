@@ -73,15 +73,15 @@ one turn. Nothing changes for a single process.
   SHALL report the database up to date at the newest schema version, having applied nothing
   itself.
 - **R3** — WHEN two processes start together on a database that holds data and needs migrating,
-  `[NEEDS CLARIFICATION: Q2]` exactly one pre-migration backup (`<stamp>-pre-v{N}.db`) SHALL be
+  exactly one pre-migration backup (`<stamp>-pre-v{N}.db`) SHALL be
   written, holding the schema from before the migration; and WHEN they start together on a fresh
   data directory, none SHALL be written.
 - **R4** — WHILE a process waits for another's migration, it SHALL log one line saying it is
-  waiting for another process to finish migrating that database; `[NEEDS CLARIFICATION: Q3]`
-  how long it waits, and what it does if the wait ends without the lock.
+  waiting for another process to finish migrating that database, and it SHALL wait for as long
+  as that process's turn takes (Q3).
 - **R5** — The test suite SHALL hold a test that starts two real processes migrating one
   database together, fresh and at an older schema, and that fails on `abea868` and passes after
-  the fix.
+  the fix, deterministically (Q5).
 - **R6** — § Invariants 3 in `AGENTS.md` SHALL state the one rule that keeps two processes'
   migrations of one database apart; where that rule meets the backups' lock, § 5 SHALL say how
   the two are taken.
@@ -91,7 +91,8 @@ one turn. Nothing changes for a single process.
 - Two hosts, or a database on a network filesystem. `docs/deploy.md` already requires local
   disk; one host is the design.
 - Windows. `cairn.backup` already uses `fcntl.flock`, so Cairn runs only where that exists
-  (Linux in the image and the unit, macOS for development) `[NEEDS CLARIFICATION: Q4]`.
+  (Linux in the image and the unit, macOS for development), and the lock this fix adds is the
+  same kind (Q4).
 - Making `cairn restore` safe beside a running app. It replaces the database file and asks for
   the app stopped; its migrate gets whatever this fix gives every caller, nothing more.
 - Two processes *writing* at once after migrating (the app plus `cairn invite`): SQLite's
@@ -100,9 +101,9 @@ one turn. Nothing changes for a single process.
 
 ## Clarifications
 
-Open, for the foreman's ruling. Each lists its options; the shaper's recommendation is marked.
+Ruled by the foreman, 2026-12-03, each as recommended at shaping; the options stay as asked.
 
-- **Q1:** `[NEEDS CLARIFICATION: Q1]` What keeps two processes' migrations apart? The fix must
+- **Q1:** What keeps two processes' migrations apart? The fix must
   also cover `Database.open`'s switch to WAL on a fresh file, which fails before `migrate` runs.
   - (a) **Recommended.** One exclusive file lock (`fcntl.flock`) on a lock file of the
     database's own, held around the whole turn: the WAL switch, reading what is pending, the
@@ -116,13 +117,23 @@ Open, for the foreman's ruling. Each lists its options; the shaper's recommendat
   - (c) One `BEGIN IMMEDIATE` transaction for the whole migrate, backup included. The backup
     writes `backup_run` through `db.write()` (same connection, a non-reentrant lock), so it
     would need restructuring inside a human-gate file; same 5 s wait and open gap as (b).
-- **Q2:** `[NEEDS CLARIFICATION: Q2]` Does the pre-migration backup belong inside the turn?
+
+  **A:** (a). One exclusive `fcntl.flock` on one lock file per database, held around the WAL
+  switch, the pending read, the backup and the apply; this lock first, then `backups/.copy.lock`
+  inside it. Written in one place that opening and migrating go through, so no entry point can
+  migrate without it; the lock file has an obvious, documented name beside the database and is
+  never taken for data or a backup (backup listing, restore and retention ignore it)
+  (resolved 2026-12-03).
+- **Q2:** Does the pre-migration backup belong inside the turn?
   - (a) **Recommended.** Yes: a process that waited finds nothing pending and takes no backup,
     so one upgrade leaves exactly one `-pre-v{N}` (R3 as written).
   - (b) No: each process backs up before taking its turn. R3 becomes "each backup is good"
     (already `backup-same-second-race` R3), and the loser's `-pre-v{N}`, which retention keeps
     forever, may hold the schema from after the migration.
-- **Q3:** `[NEEDS CLARIFICATION: Q3]` What does a waiting process do, and for how long?
+
+  **A:** (a). The backup goes inside the turn; a process that waited takes none
+  (resolved 2026-12-03).
+- **Q3:** What does a waiting process do, and for how long?
   - (a) **Recommended.** Wait as long as the other's turn takes, with the one log line of R4.
     The turn is bounded by the backup plus the migrations, work the waiting process would
     otherwise do itself; a process that dies frees the lock. No new setting.
@@ -132,10 +143,24 @@ Open, for the foreman's ruling. Each lists its options; the shaper's recommendat
   - (c) Don't wait: exit at once with "another process is migrating; try again". Simplest, but
     an upgrade restart that collides with a command still leaves the app down until systemd
     restarts it, which is the failure R1 removes.
-- **Q4:** `[NEEDS CLARIFICATION: Q4]` Platforms: is POSIX-only (`fcntl`) acceptable here?
+
+  **A:** (a). Wait for the holder's turn with one log line and no new setting; the lock dies
+  with its holder (resolved 2026-12-03).
+- **Q4:** Platforms: is POSIX-only (`fcntl`) acceptable here?
   - (a) **Recommended.** Yes, as the Non-goal says: Cairn already needs `fcntl` for its backups,
     and every deployment it documents is Linux.
   - (b) No: add a Windows path (`msvcrt.locking`) for both locks, as its own scope.
+
+  **A:** (a). POSIX only, as `cairn.backup` already is; the Non-goals say so
+  (resolved 2026-12-03).
+- **Q5 (R5, from the ruling):** How is the test made reliable? **A:** The committed test is
+  deterministic, never a timing race: the test process holds the lock while real processes
+  (the app, `cairn init`, `invite`, `reset`) start, checks each says it is waiting and has
+  touched nothing, then releases it and checks each finishes cleanly with one correct
+  `-pre-v{N}` backup, on a fresh directory and an older schema. "Fails on `abea868`" is shown
+  by the timing repro in the build evidence, with its numbers. A test or a small gate also pins
+  that every entry point goes through the lock; the suite time it adds is reported
+  (resolved 2026-12-03).
 
 ## Related materials
 
