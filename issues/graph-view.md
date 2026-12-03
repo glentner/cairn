@@ -13,7 +13,7 @@ lane: public
 
 ## Problem
 
-Dependencies (`issues/task-dependencies.md`) and milestones (`issues/milestones.md`) give a
+Dependencies (`spec/task-dependencies/`, #27) and milestones (`spec/milestones/`, #28) give a
 project a shape in time, but a list shows it one task at a time. Wiring many links means opening
 each task's pane, and planning dates means editing each due date in turn.
 
@@ -43,5 +43,5 @@ work, and work past a milestone's date, stand out.
 
 - Open for shaping: the layout (a timeline with lanes, or a free graph); undated tasks; scale
   (hundreds of tasks); phone support, or wide screens only; the drawing library, or none.
-- Waits on: `issues/task-dependencies.md`, `issues/milestones.md`.
+- Waited on dependencies and milestones; both have landed (#27, #28), so this builds on them.
 - Found by: the maintainer, 2026-12-02.

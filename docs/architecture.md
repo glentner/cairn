@@ -6,6 +6,8 @@ each module's docstring says the rest.
 ```
 src/cairn/
 ├── config.py           settings: CAIRN_* env over cairn.toml over defaults
+├── ids.py              the one reader of an id from request text: digits within SQLite's
+│                       range; digits no row id can be read as an id no row has
 ├── db/                 plain SQL, one module per aggregate; no ORM
 │   ├── __init__.py     Database: one writer (BEGIN IMMEDIATE) + a read-only connection per thread
 │   ├── migrate.py      numbered .sql files, PRAGMA user_version, a backup before migrating data

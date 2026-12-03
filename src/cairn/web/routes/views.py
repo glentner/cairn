@@ -19,13 +19,13 @@ branch.
 
 from __future__ import annotations
 
-import re
 import sqlite3
 
 from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
+from cairn import ids
 from cairn.db import activity, editing, fields, grouping, ordering, tasks, views, widths
 from cairn.db.editing import Action
 from cairn.db.grouping import Group
@@ -129,9 +129,6 @@ def set_default_view(
     return redraw(request, db.read)
 
 
-_VALUE = re.compile(r"none|[0-9]+")  # a lane's value: `none`, or an id in ASCII digits
-
-
 @post("/p/{project_id:int}/view/fold")
 def fold_view(request: Request, db: DB, project_id: FromPath[int], data: Form) -> Response:
     """Fold or unfold a section, or one lane in one section, in your own view of a project.
@@ -142,11 +139,11 @@ def fold_view(request: Request, db: DB, project_id: FromPath[int], data: Form) -
     """
     project_or_404(db.read, request.user, project_id)
     section = data.get("section", "")
+    section_id = ids.read(section)
     if section and not (
-        section.isascii()
-        and section.isdigit()
+        section_id is not None
         and db.read.execute(
-            "SELECT 1 FROM section WHERE id = ? AND project_id = ?", (int(section), project_id)
+            "SELECT 1 FROM section WHERE id = ? AND project_id = ?", (section_id, project_id)
         ).fetchone()
     ):
         raise NotFoundException()
@@ -154,16 +151,18 @@ def fold_view(request: Request, db: DB, project_id: FromPath[int], data: Form) -
     lane = data.get("lane")
     if folded not in ("0", "1") or (lane is None and not section):
         return _refuse(tasks.Invalid("That isn't a fold of this list."))
-    key, entry = views.SECTION_FOLDS, int(section) if section else None
+    key, entry = views.SECTION_FOLDS, section_id
     if lane is not None:
         group_key, _, value = lane.rpartition("/")
         try:
             group = grouping.parse(group_key, fields.columns(db.read, project_id))
         except tasks.Invalid as error:
             return _refuse(error)
-        if not group.grouped or not _VALUE.fullmatch(value):
+        if value != grouping.NONE:
+            value_id = ids.read(value)
+            value = str(value_id) if value_id is not None and value_id >= 0 else None
+        if not group.grouped or value is None:
             return _refuse(tasks.Invalid(f"lane: \"{lane}\" isn't one of this list's lanes."))
-        value = value if value == grouping.NONE else str(int(value))
         key, entry = views.GROUP_FOLDS, f"{section or grouping.NONE}/{group}/{value}"
     with db.write() as conn:
         views.mark(

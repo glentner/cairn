@@ -34,6 +34,7 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
+from cairn import ids
 from cairn.db import activity, editing, fields, tasks, teams, users, visibility, widths
 from cairn.db.activity import Actor
 from cairn.db.editing import Action
@@ -43,10 +44,6 @@ from cairn.web.filters import COLOURS
 from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post
 from cairn.web.routes.projects import project_or_404
 from cairn.web.routes.tasks import VALUES, _refuse, redraw, task_or_404
-
-
-def _int(value: str | None) -> int | None:
-    return fields.parse_id((value or "").strip())
 
 
 def field_or_404(conn: sqlite3.Connection, me: User, field_id: int) -> Field:
@@ -106,7 +103,7 @@ def add_column(
     who = actor(request)
     try:
         if "field" in data:
-            existing = _int(data.get("field"))
+            existing = ids.read((data.get("field") or "").strip())
             if existing is None or not fields.usable(db.read, request.user.id, existing):
                 raise tasks.Invalid("Pick a field to add.")
             with db.write() as conn:

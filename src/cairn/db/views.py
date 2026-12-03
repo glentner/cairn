@@ -38,6 +38,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from cairn import ids
 from cairn.db import now, sections
 
 VIEW_KEYS = ("sort", "group", "widths")
@@ -178,7 +179,7 @@ def _section_of(entry: Any) -> int | None:
     if isinstance(entry, int):
         return entry
     head = str(entry).split("/", 1)[0]
-    return int(head) if head.isascii() and head.isdigit() else None
+    return ids.read(head)
 
 
 def live_sections(project_id: int) -> Prune:
