@@ -3,7 +3,7 @@ slug: safari-and-touch
 title: Run the smoke in WebKit, and check touch and the iPhone install
 kind: test
 appetite: small
-status: in_progress
+status: in_review
 branch: test/safari-and-touch
 base: main
 current_phase: R1
@@ -40,7 +40,7 @@ phases:
   verify: sh spec/safari-and-touch/verify/gate.sh p2
 - id: R1
   name: 'Remediation: Linux WebKit''s own console line, and a smoke CI can run past a failure'
-  status: in_progress
+  status: done
   satisfies:
   - R1
   - R2
@@ -49,7 +49,7 @@ phases:
   - P2
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   attempts: 4
   verify: sh spec/safari-and-touch/verify/gate.sh p2
 review:
@@ -179,9 +179,9 @@ ignores it), and steps 2–23 went unseen behind it.
 - [x] `step10.heard` asks `engine.logged` first; no broader console allowance.
 - [x] `smoke --keep-going` (CI's WebKit job passes it): a failure skips only the steps that build
   on it (`CHAIN`: 1–9, 11–13), so one run shows every failing step. The local default is unchanged.
-- [ ] Each further Linux-only difference CI shows, the same way: named in `DIFFER` with why; a
+- [x] Each further Linux-only difference CI shows, the same way: named in `DIFFER` with why; a
   product fault is reported, not declared. At most four CI rounds.
-- [ ] R8 on the green run: the WebKit job's time, the run's wall time, against 15 minutes; shard
+- [x] R8 on the green run: the WebKit job's time, the run's wall time, against 15 minutes; shard
   past 12.
 - [x] Each door waits for its autofocus before typing (round 1: Linux's WebKit focused the name
   field late, and the second password went into it).
@@ -205,7 +205,8 @@ ignores it), and steps 2–23 went unseen behind it.
   11–13 whole or not at all, `DIFFER` names each difference's steps so a half expects only its
   own, and CI runs `1-17` and `18-25` as a matrix. Touch is step 25 on 8803; board runs inside
   `engine.no_workers()`, as it routes requests.
-- [ ] Round 6: pull request #40's checks green; the halves' times against 15 minutes.
+- [x] Round 6 (run 47147533848, 2026-12-03): every check green. WebKit steps 1-17 took 6m19s,
+  steps 18-25 6m58s, Chromium's smoke 8m26s; the run 8m31s of wall time, inside 15 minutes.
 - **Verify:** `sh spec/safari-and-touch/verify/gate.sh p2`, then pull request #40's checks green.
 - **Touches:** `tests/browser/{engine,step10,smoke}.py`, `.github/workflows/ci.yml`.
 
