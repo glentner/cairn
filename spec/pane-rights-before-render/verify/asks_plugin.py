@@ -43,6 +43,13 @@ def _template() -> str:
     return "?"
 
 
+def served(request) -> bool:
+    """A signed-in request the app is serving: a test that calls a global by hand, with a
+    stand-in request (no route handler), asks on purpose and is not counted."""
+    scope = getattr(request, "scope", None) or {}
+    return scope.get("user") is not None and scope.get("route_handler") is not None
+
+
 def pytest_addoption(parser):
     parser.addoption("--asks-out", default=None)
 
@@ -53,16 +60,14 @@ def pytest_configure(config):
     @pass_context
     def can_edit(context, target, action):
         request = context.get("request")
-        user = request.scope.get("user") if request is not None else None
-        if user is not None and (action, target) not in request.scope.get("cairn.can_edit", {}):
+        if served(request) and (action, target) not in request.scope.get("cairn.can_edit", {}):
             SEEN[(_where(request), action, _template())] += 1
         return real(context, target, action)
 
     @pass_context
     def blockers(context, task_id):
         request = context.get("request")
-        user = request.scope.get("user") if request is not None else None
-        if user is not None and task_id not in request.scope.get(http.BLOCKERS, {}):
+        if served(request) and task_id not in request.scope.get(http.BLOCKERS, {}):
             SEEN[(_where(request), "blockers", _template())] += 1
         return real_blockers(context, task_id)
 

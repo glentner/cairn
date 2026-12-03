@@ -96,6 +96,7 @@ def pane_context(
     blocked_by, blocking = dependencies.of_task(conn, me.id, task["id"])
     subtasks = tasks.subtasks(conn, task["id"])
     said = comments.of_task(conn, task["id"])
+    # A subtask's homes are its parent's, so its pane draws no control for them.
     settle(
         request,
         task=[task["id"], *(sub["id"] for sub in subtasks)],
@@ -104,9 +105,7 @@ def pane_context(
         restore=[task["id"]],
         comment=[task["id"]],
         comment_edit=[c["id"] for c in said],
-        project=[]
-        if parent
-        else [home["id"] for home in homes],  # a subtask's homes are its parent's
+        project=[] if parent else [home["id"] for home in homes],
     )
     return {
         "detail": task,

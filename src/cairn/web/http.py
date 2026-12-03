@@ -174,25 +174,32 @@ def actor(request: Request) -> Actor:
     return Actor(request.user.id, via_api=request.url.path.startswith("/api/"))
 
 
+class Unsettled(LookupError):
+    """A template asked for an answer its handler didn't settle before rendering (`settle`):
+    a mistake in the handler, never in the data."""
+
+
 @pass_context
 def can_edit(context: Any, target: int, action: str) -> bool:
-    """`cairn.db.editing.can_edit` for templates, its arguments in the same order (the
-    connection and the user come from the request): `{% if can_edit(task.id, "task") %}`.
+    """`cairn.db.editing.can_edit` for templates, its arguments in the same order (the user
+    comes from the request): `{% if can_edit(task.id, "task") %}`.
 
     The interface offers an edit only when the route behind it will take it, so a field the
-    viewer can't change renders as plain text. Answers are kept for the request; a handler
-    that draws rows settles theirs before rendering (`settle`), and anything else is asked
-    here, as it renders.
+    viewer can't change renders as plain text. The answer is the one the handler settled
+    before rendering (`settle`); this reads it and never the database, and an answer nobody
+    settled raises `Unsettled`.
     """
     request = context.get("request")
     user = request.scope.get("user") if request is not None else None
     if user is None:
         return False
-    answers = request.scope.setdefault(ANSWERS, {})
-    key = (action, target)
-    if key not in answers:
-        answers[key] = editing.can_edit(request.app.state.db.read, user, target, action)
-    return answers[key]
+    try:
+        return request.scope.get(ANSWERS, {})[(action, target)]
+    except KeyError:
+        raise Unsettled(
+            f"can_edit({target!r}, {action!r}) was asked while rendering and never settled:"
+            f" settle it in the handler, http.settle(request, {action}=[...])"
+        ) from None
 
 
 def settle(
@@ -231,7 +238,7 @@ BLOCKERS = "cairn.blockers"
 
 
 def _settle_blockers(request: Request, user_id: int, task_ids: list[int]) -> None:
-    """Every row's blockers, in one statement, an answer for each id (none included)."""
+    """Every task's blockers, in one statement, an answer for each id (none included)."""
     if task_ids:
         found = dependencies.blockers(request.app.state.db.read, user_id, task_ids)
         request.scope.setdefault(BLOCKERS, {}).update(found)
@@ -241,14 +248,16 @@ def _settle_blockers(request: Request, user_id: int, task_ids: list[int]) -> Non
 def blockers(context: Any, task_id: int) -> Blockers:
     """A task's blockers as the viewer sees them (`cairn.db.dependencies.blockers`), for
     templates: `{% if blockers(task.id).open %}`. A row's blocked mark and a complete
-    control's question both read it. Answers are kept for the request: a handler that draws
-    rows settles theirs (`settle`), and anything else is asked here, one task at a time, as
-    it renders (the pane's button and subtask lines)."""
+    control's question both read it. The answer is the one the handler settled with the
+    task (`settle(request, task=[…])`); one nobody settled raises `Unsettled`."""
     request = context.get("request")
     user = request.scope.get("user") if request is not None else None
     if user is None:
         return Blockers(0, 0)
-    counts = request.scope.setdefault(BLOCKERS, {})
-    if task_id not in counts:
-        counts.update(dependencies.blockers(request.app.state.db.read, user.id, [task_id]))
-    return counts[task_id]
+    try:
+        return request.scope.get(BLOCKERS, {})[task_id]
+    except KeyError:
+        raise Unsettled(
+            f"blockers({task_id!r}) was asked while rendering and never settled:"
+            " settle the task in the handler, http.settle(request, task=[...])"
+        ) from None

@@ -3,10 +3,10 @@ slug: pane-rights-before-render
 title: Settle the pane's editing rights before rendering
 kind: refactor
 appetite: small
-status: in_progress
+status: in_review
 branch: refactor/pane-rights-before-render
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -26,7 +26,7 @@ phases:
   verify: sh spec/pane-rights-before-render/verify/gate.sh p1
 - id: P2
   name: The globals read settled answers only; the docs say so
-  status: pending
+  status: done
   satisfies:
   - R4
   - R7
@@ -36,6 +36,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: sh spec/pane-rights-before-render/verify/gate.sh p2
 review:
   last_reviewed_commit: ''
@@ -114,18 +115,28 @@ fallback until P2.
 one nobody settled; § Invariants 2 and the docstrings say every template reads settled
 answers.
 
-- [ ] Test first: `test_an_answer_nobody_settled_fails_and_reads_nothing` (red on P1: the
+- [x] Test first: `test_an_answer_nobody_settled_fails_and_reads_nothing` (red on P1: the
   global reaches for a database).
-- [ ] `can_edit` and `blockers` become lookups; `Unsettled(LookupError)` names the global, the
+- [x] `can_edit` and `blockers` become lookups; `Unsettled(LookupError)` names the global, the
   target, the action and `http.settle`; `ANSWERS` names the scope key.
-- [ ] Docs: `AGENTS.md` § Invariants 2 (every template reads answers its handler settled; an
+- [x] Docs: `AGENTS.md` § Invariants 2 (every template reads answers its handler settled; an
   unsettled one fails the render; the "other templates ask … as they render" sentence goes);
   `cairn.db.editing` module docstring, last paragraph (docstring only); the test docstrings
   in `tests/test_editing.py::watching` that describe templates asking.
-- [ ] Mutant: the strict global answering False on a miss instead of raising (see it fail).
-- [ ] Deferral ledger: walk P1 and P2 for deferral phrases ("left as", "follow-up", "known
+- [x] Mutant: the strict global answering False on a miss instead of raising (see it fail).
+- [x] Deferral ledger: walk P1 and P2 for deferral phrases ("left as", "follow-up", "known
   limitation", "not fixed here"); each needs an `issues/` seed and a ROADMAP entry. None are
   expected.
+- **Amendment (build, 2026-12-03):** the strict-global-answers-False mutant is killed by
+  `test_an_answer_nobody_settled_fails_and_reads_nothing` alone; PLAN § 4's "and by the
+  probe's HTML" doesn't hold, since every probed ask is settled and none misses. The ledger
+  walk found no deferral phrase in P1, P2 or the branch's commit bodies, so no seed was
+  filed. `docs/architecture.md` restated the rule R9 rewrites, so it changes with it, and
+  `pane_context`'s settle got its subtask note as a comment line (formatting only).
+  The gate's first run went red in the census plugin itself: the new unit test calls the
+  globals with a stand-in request, which the plugin's handler lookup didn't expect. The plugin
+  now counts only requests the app is serving (a route handler in scope); a mutant that drops
+  the notes' settle shows it still records real misses. Re-run from the start, green.
 - **Verify:** `sh spec/pane-rights-before-render/verify/gate.sh p2`: ruff, the full suite once
   with `verify/asks_plugin.py` on and its census checked empty (`ok census-empty`), the probe
   gate, then the browser smoke alone under the shared lock.

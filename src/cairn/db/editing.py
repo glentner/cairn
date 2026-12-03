@@ -33,9 +33,9 @@ pages show it in a toast and `/api/v1` answers `403 {"error": …}` with the sam
 many tasks, which `can_edit` shares, so the two can't disagree.
 
 Templates draw from the same rule, so the interface offers exactly the edits the routes will
-take. The list pages and the fragments that redraw a row read answers their handler settled
-before rendering (`cairn.web.http.settle`, from `can_edit_many`); the other templates ask
-through the `can_edit(id, action)` global in `cairn.web.http`.
+take. Every template reads answers its handler settled before rendering
+(`cairn.web.http.settle`, from `can_edit_many`), through the `can_edit(id, action)` global in
+`cairn.web.http`, which reads nothing else.
 """
 
 from __future__ import annotations

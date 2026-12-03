@@ -66,12 +66,13 @@ project and the private projects they own; a task is visible when one of its hom
 action)`), and it asks visibility first. Every write route, page, fragment or `/api/v1`, calls
 it (`editing.require`) before writing: a refusal is a 403 naming the rule, plain text for htmx
 (shown in the toast), `{"error": …}` for the API. Templates draw from the same rule, so a control
-appears only where the route will take it; anything else renders as plain text. A list page or
-a fragment that draws task rows settles their answers in its handler (`http.settle`, from
-`editing.can_edit_many`) before it renders, and with them each row's blocker counts
-(`dependencies.blockers`: the blocked mark and the complete controls' question); other
-templates ask the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s arguments in
-its own order. AGENTS.md § Invariants 2 says which is which.
+appears only where the route will take it; anything else renders as plain text. Every
+handler settles the answers its templates draw from before it renders (`http.settle`, from
+`editing.can_edit_many`), and with a task's answers its blocker counts
+(`dependencies.blockers`: the blocked mark and the complete controls' question). Templates read
+them through the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s arguments in
+its own order, which never read the database: an answer nobody settled raises
+`http.Unsettled`. AGENTS.md § Invariants 2 says more.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
 own view of a project's list (its sort, grouping, column widths, folds and open rows,
 `routes/views.py`) needs only visibility; a project's

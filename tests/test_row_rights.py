@@ -2,8 +2,9 @@
 
 A handler asks the editing rule, before it renders, for every answer its templates will read:
 a page that draws task rows asks once for all of them, the pane for its task, its subtasks,
-homes and comments, and each smaller fragment for what it draws, and the templates read
-those answers. These tests watch SQLite to show it:
+homes and comments, and each smaller fragment for what it draws. The template globals only
+read those answers, and an answer nobody settled fails the render. These tests watch SQLite
+to show it:
 a trace callback on every connection marks each statement as the rule's when a frame from
 `cairn/db/editing.py` is on the stack, and as the render's when a template's frame is.
 Handlers run on worker threads and templates render later on the event loop's thread, each
@@ -535,6 +536,26 @@ def test_a_pane_spends_the_same_statements_for_2_subtasks_and_20(
     twenty = measure(20)
     assert two[0] >= 1, "the rule was never asked"
     assert two == twenty
+
+
+# An answer nobody settled -----------------------------------------------------------------------
+
+
+def test_an_answer_nobody_settled_fails_and_reads_nothing(db, world):
+    """The globals read what the handler settled and nothing else. One nobody settled is a
+    mistake in the handler, and says so: the request carries no database here, so a global that
+    went to read one would fail some other way."""
+    request = SimpleNamespace(scope={"user": world.people["tom"], http.ANSWERS: {}})
+    context = {"request": request}
+    owned = world.tasks["owned"]
+    with pytest.raises(LookupError, match=rf"can_edit\({owned}, 'task'\).*settle"):
+        http.can_edit(context, owned, "task")
+    with pytest.raises(LookupError, match=rf"blockers\({owned}\).*settle"):
+        http.blockers(context, owned)
+    request.scope[http.ANSWERS][("task", owned)] = True
+    request.scope[http.BLOCKERS] = {owned: "settled"}
+    assert http.can_edit(context, owned, "task") is True
+    assert http.blockers(context, owned) == "settled"
 
 
 # The rule's set form --------------------------------------------------------------------------

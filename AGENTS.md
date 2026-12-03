@@ -211,13 +211,17 @@ never remove the old entry. Skills and templates cite this list and never copy i
   fails on one that doesn't ask; a new unsafe route joins its walk.
 - **Templates draw from the same rule,** so a control appears only where the route will take it;
   anything else renders as plain text with the view-only marks (design §3 → Editing → The
-  interface). Never a disabled control, never an error after the click. The list pages (a
-  project's list, a team's page, My Tasks) and every fragment that redraws a row read answers
-  their handler settled before rendering, with `http.settle(…)` from `editing.can_edit_many`, in
-  a number of statements that doesn't grow with rows: a page that draws more rows adds their ids
-  there, never a read in a template. The same call settles each row's blocker counts
-  (`dependencies.blockers`, read by the row's blocked mark and its tick's question). The other
-  templates ask the `can_edit(id, kind)` and `blockers(id)` globals as they render.
+  interface). Never a disabled control, never an error after the click. Every page and
+  fragment reads answers its handler settled before rendering, with
+  `http.settle(request, <action>=[ids], …)` from `editing.can_edit_many`: the list pages
+  (a project's list, a team's page, My Tasks) and every fragment that redraws a row, in a
+  number of statements that doesn't grow with rows (a page that draws more rows adds their ids
+  there, never a read in a template), and the pane in `pane_context`, for its task, subtasks,
+  homes and comments. `task=[…]` settles those tasks' blocker counts too
+  (`dependencies.blockers`, read by a blocked mark and a tick's question). The
+  `can_edit(id, action)` and `blockers(id)` template globals only read those answers: one
+  nobody settled raises `http.Unsettled`, in tests and in production alike, so a handler that
+  draws a new control settles it there.
 - **A person's own view of a project's list** (its sort, grouping and column widths, which
   sections and lanes they folded, and which tasks they opened to show their subtasks, kept in
   `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or
