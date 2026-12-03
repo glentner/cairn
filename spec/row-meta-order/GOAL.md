@@ -73,16 +73,16 @@ a person change it, starting from this default.
   line's first item SHALL start where a dated row's date starts, and every gap between two items
   on the line SHALL be the line's usual gap (Q2).
 - **R5** — The row goldens (`tests/golden/rows/`, § Invariants 9) SHALL change only by the due
-  date's place among a row's fields and the column names' order; what each item shows, and how
-  it edits, opens and taps, SHALL not change.
+  date's place among a row's fields, the column names' order, and an undated row's due date cell
+  holding nothing (Q2's sub-note); what each item shows, and how it edits, opens and taps, SHALL
+  not change.
 
 ## Non-goals (no-gos)
 
 - Changing a list's column order by hand, for a project or a person: `issues/column-order.md`.
-- A fixed slot on the phone's line that keeps an empty date's width (unless Q2 rules it in).
-- Leaving out the team pill when the list is grouped by a section of the same name. It is a
-  separate rule (what a grouping makes redundant), not this one (where a field sits); a seed
-  draft is in the shaping report.
+- A fixed slot on the phone's line that keeps an empty date's width (Q2).
+- Leaving out the team pill under a team's own heading. It is a separate rule (what a grouping
+  makes redundant), not this one (where a field sits): `issues/team-pill-under-team-section.md`.
 - The pane's order (`task_detail.html`: assignee, team, due and start), the sort and group menus'
   order, and what the due date shows (relative words, the time, the overdue colour).
 - How the phone's line wraps otherwise: a pill too long for the line still takes its own.
@@ -90,7 +90,12 @@ a person change it, starting from this default.
 ## Clarifications
 
 - **Q1:** Does the new order hold on a wide screen too, or only on the phone's line?
-  [NEEDS CLARIFICATION: one order for both layouts, or the phone only]
+  **A:** (a), the foreman's ruling, 2026-12-03: one order in both layouts, Due date, Assignee
+  (and team), then the fields, and both headers follow. The maintainer asked on 2026-12-02 for
+  this cycle to set the default order with the due date first (`issues/column-order.md`, "Why
+  it was deferred"). Set widths stay with their column (R2), since widths are kept by each
+  column's identity, never its place; tests that found a column by its place find it by its
+  identity instead, never by weakening them.
   - (a) **Recommended.** Both. One order, drawn once by the row and followed by both headers
     (a project's list and My Tasks): Due date, Assignee, then the fields. A reader learns one
     rule; the reading order matches the screen in both layouts; the seed's outcome asks for it,
@@ -101,7 +106,12 @@ a person change it, starting from this default.
     reordering visually only, a screen reader on a phone hears the assignee first.
 - **Q2:** On the phone's line, is "first when present" enough, or does an undated row keep an
   empty slot the width of a date, so what follows lines up too?
-  [NEEDS CLARIFICATION: first when present, or a fixed slot]
+  **A:** (a), the foreman's ruling, 2026-12-03: first when present; an undated row's line starts
+  with its next item, and the empty place's stray gap (R4) goes.
+  - Sub-note (shaper, 2026-12-03): today an undated row's due date cell is drawn holding a
+    space. On the phone's line it is still an item, with a gap beside it, and while it holds the
+    space no selector can tell it from a date. So R4 needs that cell to hold nothing, and the
+    goldens change there too; R5 names it. The readings agree.
   - (a) **Recommended.** First when present, as the seed suggests: an undated row's line starts
     with its next item (R4). The date's own width varies ("Today", "Sunday 14:00", "Mar 3, 2027"),
     so a fixed slot would not line up what follows either, and it spends phone width on

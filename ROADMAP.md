@@ -138,6 +138,16 @@ A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are
 - 2026-12-02: a field value's pills, in a list cell and in the pane, now end in an ellipsis; the
   row's owning-team pill in a wide view still clips.
 
+### Leave out a row's team pill under its team's own heading
+
+*Appetite: small*
+
+A list grouped by team puts each row under a lane headed by its team, and the row still draws
+the same team's pill. Under a team's own heading the pill says nothing new, and on a phone it
+takes the line.
+
+**Seed:** [`issues/team-pill-under-team-section.md`](issues/team-pill-under-team-section.md)
+
 ### Bring a focused cell out from under the pinned task column
 
 *Appetite: small*
