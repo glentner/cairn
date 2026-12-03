@@ -141,6 +141,19 @@ milestone's pane, at desktop and phone widths, light and dark.
   plan starts (Related materials says the plan stops). — **A:** the plan is written against their
   signed-off PLAN and TECH; this cycle's build starts only once both are on `main`, and rebases
   onto that `main` first. (resolved 2026-12-02, foreman's note at plan)
+- **Q4:** Does a milestone named in another task's Blocked by or Blocking list draw a diamond?
+  — **A:** no. Those lists name tasks without drawing their rows, which the non-goal covers.
+  (resolved 2026-12-02, foreman's ruling at plan sign-off, as recommended)
+- **Q5:** Does `task-dependencies` ship the count as done/total from the start? — **A:** yes,
+  recorded there as its Q8: `blockers(…) -> Blockers(done, total)` with `.open`. This plan's
+  rename and its deviation row fall away; P3 reads `blockers` as it lands. (resolved 2026-12-02,
+  foreman's ruling at plan sign-off, as recommended)
+- **Q6:** Does a milestone's line in its parent's pane show the count? — **A:** no, the diamond
+  only; R3 names its row and its pane. (resolved 2026-12-02, foreman's ruling at plan sign-off,
+  as recommended)
+- **Q7:** Marking moves `updated_at`, which `/api/v1` returns. — **A:** expected. R1's "change
+  nothing else" means no other property a person sets. (resolved 2026-12-02, foreman's ruling at
+  plan sign-off, as recommended)
 
 ## Related materials
 
