@@ -52,15 +52,14 @@ with the same reason (or none), so their names would start with the same stamp.
   backup of its own, copied to the bucket, as today.
 - **R3** — WHEN two backups taken before a migration to the same version are made at once, each
   SHALL end as a good backup of its own, each still marked as taken before that migration
-  (`cairn backups`, Admin → System) and kept by retention.
-  [NEEDS CLARIFICATION: Q2, whether the backup taken before a migration follows the same rule]
+  (`cairn backups`, Admin → System) and kept by retention (Q2).
 - **R4** — IF one of two runs at once fails for a reason of its own (its copy fails
   `quick_check`), THEN the other run SHALL still end with its good backup, and no file the other
   run wrote SHALL be removed.
 - **R5** — § Invariants 5 in `AGENTS.md` SHALL state the one rule that keeps two runs at once
   apart, for runs with and without a bucket, in place of "With no bucket, no lock is taken and no
-  lock file is made" where the rule makes that sentence false.
-  [NEEDS CLARIFICATION: Q1, which rule]
+  lock file is made": every run on a host, with a bucket or without, and the backup taken before
+  a migration among them, takes turns under one lock (Q1, Q2).
 
 ## Non-goals (no-gos)
 
@@ -74,30 +73,17 @@ with the same reason (or none), so their names would start with the same stamp.
 
 ## Clarifications
 
-- **Q1** [NEEDS CLARIFICATION: which rule keeps two runs at once apart?] — Options:
-  - **(a) One lock for every run (Recommended).** Every backup run on a host takes the exclusive
-    lock that bucket runs take today, bucket or not, so a second run waits for the first and then
-    names its file after it. One rule, already proven on the bucket path; `_new_name` stays as
-    it is. Cost: a host without a bucket gets a lock file in `backups/`, so § Invariants 5's
-    "no lock is taken and no lock file is made" is reversed, and the assertion that pins it
-    (`tests/test_bucket.py`, `test_no_bucket_no_connection`, "no bucket, no lock") changes with
-    it. A second run waits for the length of the first, as bucket runs already do.
-  - **(b) An exclusive create of the name, retried.** Each run claims its `.partial` with
-    `O_EXCL` and moves to the next `-<n>` when the claim fails. No lock without a bucket, and
-    runs without one overlap. Cost: two rules (the lock with a bucket, the claim for the name),
-    and the retry is the loop the seed asked to avoid.
-  - **(c) Both.** The lock for every run, and the exclusive claim as a second guard. Cost: two
-    mechanisms for one property; the claim never fires while the lock holds.
-- **Q2** [NEEDS CLARIFICATION: does the backup taken before a migration follow the same rule?]
-  — Under Q1 (a), options:
-  - **(a) Yes (Recommended).** The start-up backup takes the same lock. Nothing in the code
-    stands in its way: `migrate` runs in the app's lifespan before the scheduler starts, and in
-    the CLI before any backup the command makes, so no caller already holds the lock. Cost: a
-    start-up that needs a migration waits for a run already in progress on the host (a
-    `cairn backup` beside it).
-  - **(b) No.** Its name cannot collide with an ordinary run's, since `-pre-v{N}` differs, only
-    with another start-up's backup in the same second. R3 is dropped, and § Invariants 5 names
-    the exception.
+- **Q1:** Which rule keeps two runs at once apart? Options were (a) one lock for every run,
+  bucket or not; (b) an exclusive create of the name (`O_EXCL`), retried with the next `-<n>`;
+  (c) both. — **A:** (a), one lock for every run: the exclusive lock bucket runs already take on
+  `backups/.copy.lock`, bucket or not, so a second run waits for the first and then names its file
+  after it. § Invariants 5's "With no bucket, no lock is taken and no lock file is made" is
+  reversed, and the assertion that pinned it (`tests/test_bucket.py`,
+  `test_no_bucket_no_connection`) changes with it (resolved 2026-12-03).
+- **Q2:** Does the backup taken before a migration follow the same rule? Options were (a) yes;
+  (b) no, with § Invariants 5 naming the exception and R3 dropped. — **A:** (a), yes: the
+  start-up backup takes the same lock. A start-up that needs a migration waits for a run already
+  in progress on the host (resolved 2026-12-03).
 
 ## Related materials
 
