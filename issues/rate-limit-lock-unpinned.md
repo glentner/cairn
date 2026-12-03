@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: declined
 kind: test
 appetite: small
 lane: public
@@ -10,6 +10,13 @@ lane: public
 > **Candidate, not a contract.** `code cairn feature` promotes it into `spec/{slug}/GOAL.md`,
 > where appetite, non-goals and R-IDs are negotiated. Body sections mirror the GOAL template so
 > promotion is a move-and-fill.
+
+## Declined (2026-12-02)
+
+Test-only hardening against a fault built for the purpose. `allow()` checks and records each try
+under its lock, which is correct, and nothing in view takes that lock away. The maintainer agreed
+to decline it on 2026-12-02. Kept as the record that the question was asked; a change to how the
+limiter locks reopens it.
 
 ## Problem
 
@@ -44,6 +51,6 @@ The suite fails if `allow()`'s check and append stop being atomic per limiter.
 
 ## Notes
 
-- Related: `issues/mcp-limit-literal-coverage.md`; `spec/rate-limit-blocked-unused/REVIEW.md`
+- Related: `spec/mcp-limit-literal-coverage/`; `spec/rate-limit-blocked-unused/REVIEW.md`
   (cycle 1, observations).
 - Found by: `rate-limit-blocked-unused` review, cycle 1 (2026-12-01).
