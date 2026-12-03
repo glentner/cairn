@@ -3,7 +3,7 @@ slug: graph-view
 title: 'A graph view of a project: its tasks on a timeline, with their dependencies'
 kind: feature
 appetite: big
-status: in_progress
+status: done
 branch: feature/graph-view
 base: main
 current_phase: P4
