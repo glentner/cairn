@@ -24,10 +24,10 @@ phases:
   hill: crest
   verify: sh spec/row-meta-order/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_row_order.py tests/test_teams.py tests/test_column_widths.py tests/test_list_view.py tests/test_row_html.py && uv run python -I spec/row-meta-order/verify/goldens_reorder.py && uv run python -I spec/row-meta-order/verify/row_meta.py && uv run python -m tests.browser.widths --port 9115 && uv run python -m tests.browser.step10 --port 9112 && uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 566425f
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Put the due date first in a task's fields, so it sits in the same place on every row
