@@ -215,6 +215,15 @@ exactly one of them.
 
 **Seed:** [`issues/ci-test-shards.md`](issues/ci-test-shards.md)
 
+### Retry a stalled browser-dependency install in CI
+
+*Appetite: small*
+
+A slow apt mirror once took 12½ minutes to install the smoke's system packages and timed the
+smoke job out. The install step should have its own bound and one retry.
+
+**Seed:** [`issues/ci-apt-install-stall.md`](issues/ci-apt-install-stall.md)
+
 ## Part II: next
 
 Features a team will want soon, most of them small.
