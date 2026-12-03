@@ -36,7 +36,7 @@ TITLE_MAX = 500
 # `task_parent` index.
 _ROW_COLUMNS = """
 SELECT t.id, t.title, t.assignee_id, t.due_date, t.due_time, t.completed_at, t.parent_id,
-       t.start_date, t.created_at,
+       t.start_date, t.created_at, t.milestone,
        u.display_name AS assignee_name, u.colour AS assignee_colour,
        t.team_id, tm.name AS team_name, tm.colour AS team_colour,
        (SELECT count(*) FROM task s WHERE s.parent_id = t.id AND s.deleted_at IS NULL)
@@ -432,6 +432,14 @@ def clean(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, Any]:
         if value and not _TIME.match(value):
             raise Invalid("That time isn't HH:MM.")
         out["due_time"] = value or None
+    if "milestone" in changes:
+        # A bool from `/api/v1` and the MCP; "1" or "0" from the pane's two radios.
+        value = changes["milestone"]
+        if value in ("1", "0"):
+            value = value == "1"
+        if not isinstance(value, bool):
+            raise Invalid("A milestone is yes or no.")
+        out["milestone"] = value
     return out
 
 

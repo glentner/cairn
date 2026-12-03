@@ -62,8 +62,8 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `get_task(task_id)` | One task with subtasks, people, fields, comments, attachments, its visible homes, and what it waits on (`blocked_by`) and what waits on it (`blocking`). |
 | `list_teams()` | Teams, with their members' ids. |
 | `list_people()` | Active people; your own entry carries `"you": true`. |
-| `create_task(project_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?)` | Add a task to a project. |
-| `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, clear?, fields?)` | Change what you give; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `fields` sets custom-field values. |
+| `create_task(project_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?, milestone?)` | Add a task to a project; `milestone=true` makes it a milestone. |
+| `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, milestone?, clear?, fields?)` | Change what you give; `milestone` marks it a milestone or unmarks it; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `fields` sets custom-field values. |
 | `complete_task(task_id, completed=True)` | Complete a task, or reopen it with `completed=false`. |
 | `add_comment(task_id, body)` | Comment on a task. |
 | `list_attachments(task_id or project_id)` | A task's or a project's files and links. |
@@ -126,8 +126,8 @@ A key carries exactly its owner's rights (B19): every tool goes through the same
   exist.
 - **Changing:** a project's structure (its sections, its columns, creating tasks in it) is for
   its editors and admins; a task's content (title, notes, dates, custom-field values,
-  completing, what it waits on) for its assignee, its owning team's members, its projects'
-  editors and admins;
+  completing, what it waits on, whether it is a milestone) for its assignee, its owning
+  team's members, its projects' editors and admins;
   its assignee and team for its projects' editors and admins; comments for anyone who sees
   the task. A refusal is a tool error with the rule's sentence,
   the same one the web page shows ("Only the project's editors can change who this task is

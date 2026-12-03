@@ -44,7 +44,7 @@ public project is not editing it.
   *project editors*, who are its owner, the people and teams listed in its settings under
   Editors, and admins. Public or private is the owner's alone.
 - **A task's content** (title, notes, dates, custom-field values, completing, what it waits
-  on, comments aside): its assignee, the members of its owning team, the project editors of any
+  on, whether it is a milestone, comments aside): its assignee, the members of its owning team, the project editors of any
   of its projects, and admins. A subtask counts its parent's assignee and team too.
 - **A task's assignments** (assignee, team, the projects it lives in): project editors and
   admins only. An assignee can't hand a task off.
@@ -106,7 +106,7 @@ as made through the API.
 
 A task carries `id`, `title`, `notes` (Markdown), `parent_id`, `assignee` and `team` (each
 `{id, name}` or null), `start_date`, `due_date`, `due_time`, `completed`, `completed_at`,
-`homes` (`{project_id, project, section_id, section}`), and its custom fields as
+`milestone` (`true` for a task that marks the end of a stretch of work), `homes` (`{project_id, project, section_id, section}`), and its custom fields as
 `fields: {name: value}` with `field_ids: {name: id}`. In a project's list, `section_id` and
 `section` are its place there, and `fields` are that project's columns; elsewhere they are the
 columns of every home you can see. A select's value is `{id, label}` (a list for multi
@@ -118,7 +118,8 @@ with its new name.
 `blocked_by`, the tasks it waits on, and `blocking`, the tasks waiting on it, each
 `[{id, title, completed}]`. They hold only tasks you can see, never one in the trash; a
 dependency comes back when its task is restored. A task you can't see, at either end of
-`blocked-by`, is a 404, as a missing one is. A list's tasks don't carry them.
+`blocked-by`, is a 404, as a missing one is. A list's tasks don't carry them. A milestone's work
+is what it is blocked by, so its progress is how many of `blocked_by` are `completed`.
 
 A field carries `id`, `name`, `type` (`text`, `number`, `date`, `datetime`, `single_select`,
 `multi_select`, `person` or `team`), `precision` and `unit` (a number's decimal places and unit, null
@@ -301,9 +302,10 @@ curl -s -X PATCH https://cairn.example.org/api/v1/tasks/41 \
   -d '{"completed": true, "due_date": null}'
 ```
 
-`POST` takes `title` (required), `notes`, `section_id`, `assignee_id`, `team_id`, `start_date`
-and `due_date`. `PATCH` takes the same, all optional, plus `completed` and `fields`; a key left
-out is left alone and `null` clears it. `fields` sets custom-field values, each keyed by a
+`POST` takes `title` (required), `notes`, `section_id`, `assignee_id`, `team_id`, `start_date`,
+`due_date` and `milestone` (`true` or `false`, default `false`). `PATCH` takes the same, all
+optional, plus `completed` and `fields`; a key left out is left alone and `null` clears it,
+except `completed` and `milestone`, which are `true` or `false` and refuse `null`. `fields` sets custom-field values, each keyed by a
 field's id or its name exactly as the task's own `field_ids` shows it (`GET /tasks/{id}`, and
 this PATCH's answer, not a project's list, which shows only that project's fields): a second
 field of one name is `Name #<id>`, and digits that are one of the task's fields' ids name that

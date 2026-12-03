@@ -46,12 +46,15 @@ def test_fill_makes_a_whole_committee(db):
     assert conn.execute("SELECT count(*) FROM task_person").fetchone()[0] >= 2
     assert conn.execute("SELECT 1 FROM task_home GROUP BY task_id HAVING count(*) > 1").fetchone()
     assert conn.execute("SELECT count(*) FROM comment").fetchone()[0] >= 2
-    # Tasks that wait on others, one of them on two, so a list shows the blocked mark.
+    # Tasks that wait on others, one of them on two, so a list shows the blocked mark; that one
+    # is a milestone, so the list shows its count too.
     t = made.tasks
     assert conn.execute("SELECT count(*) FROM dependency").fetchone()[0] >= 3
     assert (
         dependencies.blockers(conn, made.people["wren"], [t["schedule"]])[t["schedule"]].open == 2
     )
+    milestones = conn.execute("SELECT id FROM task WHERE milestone = 1").fetchall()
+    assert [r["id"] for r in milestones] == [t["schedule"]]
     assert conn.execute("SELECT count(*) FROM activity").fetchone()[0] >= len(made.tasks) - 1
     # The private project stays private: a member can't see its tasks.
     tomas = made.people["tomas"]

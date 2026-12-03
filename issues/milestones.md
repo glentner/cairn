@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:milestones
 kind: feature
 appetite: big
 lane: public

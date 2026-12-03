@@ -106,7 +106,9 @@ def task_edits(
 ) -> None:
     """`tasks.update`'s answer (what it stored) against the task's row from before it."""
     for name, value in stored.items():
-        task(conn, who, before["id"], name, before[name], value, **extra)
+        # A yes/no column is stored as 0 or 1; its row reads false or true, as `completed`'s.
+        was = bool(before[name]) if isinstance(value, bool) else before[name]
+        task(conn, who, before["id"], name, was, value, **extra)
 
 
 def field(

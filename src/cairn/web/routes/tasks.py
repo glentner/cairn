@@ -396,7 +396,7 @@ def complete_task(
 
 TASKS = "its tasks"
 VALUES = "this task's fields"
-CONTENT = ("title", "notes", "start_date", "due_date", "due_time")
+CONTENT = ("title", "notes", "start_date", "due_date", "due_time", "milestone")
 ASSIGNMENTS = {"assignee_id": "who this task is assigned to", "team_id": "this task's team"}
 
 

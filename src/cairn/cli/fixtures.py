@@ -2,7 +2,8 @@
 
 Everyone in it is invented, with `example.org` addresses: four people (one an admin), two
 teams, public projects with sections and custom fields of every type, a private one, tasks
-with dates, assignees, teams and people, a few waiting on others, and a comment or two. Every
+with dates, assignees, teams and people, a few waiting on others (one a milestone), and a
+comment or two. Every
 person gets the same password, printed at the end. It refuses outside development mode, and on
 a database that already has people unless `--force`.
 """
@@ -38,9 +39,9 @@ HELP = f"""\
 {USAGE}
 
 Fill the database in CAIRN_DATA with a made-up committee: people, teams, public and
-private projects, tasks (a few waiting on others), custom fields of every type and a few
-comments. Development
-mode only (CAIRN_MODE=development). Prints who can sign in, and their password.
+private projects, tasks (a few waiting on others, one a milestone), custom fields of every
+type and a few comments. Development mode only (CAIRN_MODE=development). Prints who can
+sign in, and their password.
 
 options:
   --force          Add the fixtures even though the database already has people.
@@ -240,8 +241,9 @@ def fill(conn: sqlite3.Connection, password_hash: str, today: date | None = None
 
 def waits(conn: sqlite3.Connection, made: Made) -> None:
     """Have a few of the committee's tasks wait on others (the schedule on its reviewers and
-    its keynote, the coffee and the signs on the hall), in the caller's write. Apart from
-    `fill`, which also fills databases from before task dependencies."""
+    its keynote, the coffee and the signs on the hall), and make the schedule a milestone, in
+    the caller's write. Apart from `fill`, which also fills databases from before task
+    dependencies and milestones."""
     t, wren = made.tasks, activity.Actor(made.people["wren"])
     for waiting, blocker in (
         ("schedule", "reviewers"),
@@ -250,6 +252,8 @@ def waits(conn: sqlite3.Connection, made: Made) -> None:
         ("signs", "hall"),
     ):
         dependencies.add(conn, wren, t[waiting], t[blocker])
+    before = tasks.get(conn, t["schedule"])
+    activity.task_edits(conn, wren, before, tasks.update(conn, t["schedule"], {"milestone": True}))
 
 
 class Fixtures(Application):

@@ -972,6 +972,14 @@ input.task-row__title:focus { background: var(--surface); }
 .just-done.tick::after, .just-done > .tick::after { animation: bloom var(--slow) var(--ease) forwards; }
 .just-done.tick svg, .just-done > .tick svg { animation: tick var(--slow) var(--ease); }
 
+/* A milestone's tick is a diamond: a square turned by `rotate`, which composes with the
+   `transform` scales above, so it presses, fills and blooms as the circle does; its check is
+   turned back upright. Its drawn diagonal is about the circle's width. */
+.tick.tick--milestone { width: 15px; height: 15px; border-radius: 3px; rotate: 45deg; }
+.tick--milestone svg { width: 12px; height: 12px; rotate: -45deg; }
+.tick--milestone::after { border-radius: inherit; }
+:is(.done-btn, .subtask) .tick.tick--milestone { width: 13px; height: 13px; }
+
 @keyframes check-fill {
   from { background: transparent; transform: scale(0.82); }
   to { transform: scale(1); }
@@ -1835,6 +1843,9 @@ a.att__name:hover { color: var(--accent); }
 .task-row__clip { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--ink-3); }
 .task-row__blocked { flex: none; display: inline-flex; align-items: center; color: var(--ink-3); }
 .task-row__blocked svg { width: 12px; height: 12px; }
+/* A milestone's progress, where the hourglass would be: plainer than the subtask count's
+   hook and paler ink, so the two read apart on a parent milestone. */
+.task-row__progress { flex: none; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .task-row__clip svg { width: 12px; height: 12px; }
 .project__clip { gap: 4px; padding: 0 var(--s2); }
 .project__clip-count { font-variant-numeric: tabular-nums; }
