@@ -136,8 +136,9 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   not join, and a late arrow SHALL keep clear of any date it passes. A node's x SHALL stay its due
   date, lanes their order, and R2's no-overlap SHALL hold. A test SHALL count crossings, straight
   links and the share of well-dated arrows that never run leftward on fixed fixtures, a realistic
-  well-dated plan, random plans like it, and the R8 bench's workload, and the layout SHALL draw
-  no more crossings than first-fit rows under the same routing on any input.
+  well-dated plan, random plans like it, and the R8 bench's workload; summed over a seeded set of
+  such random plans, and on the realistic plan, the layout SHALL draw fewer crossings than
+  first-fit rows under the same routing.
 
 ## Non-goals (no-gos)
 
@@ -331,6 +332,14 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   wherever it crosses less. It draws taller (a realistic 34-task plan grows from 896 to 1456 px).
   R11 is amended to say so; its anchor, tray and bound wording change, and its test gains the
   realistic and random plans. (resolved 2026-12-03)
+- **No global guard (2026-12-03, foreman's ruling at review 3):** keeping first-fit for the
+  whole graph wherever it crossed less broke R11's own shape and locality: on about a quarter of
+  random plans first-fit was kept, so chains stepped up, a task waiting on several sat above them,
+  and one link added in one lane reshuffled another lane's rows; and its two exact counts were
+  80% of the layout's cost (30 ms against 6 at 300 tasks). Trackfall is drawn alone. The crossing
+  bound becomes an aggregate: fewer than first-fit summed over a seeded set of realistic random
+  plans, and on the realistic plan. R11 is amended to say so; this supersedes the guard in "The
+  wiring's construction". (resolved 2026-12-03)
 
 ## Related materials
 

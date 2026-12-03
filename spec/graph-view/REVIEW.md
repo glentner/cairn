@@ -281,3 +281,56 @@ not changed. Design sign-off's drop no longer runs on its rule (3 px aside).
 
 **Gate:** ruff check and format clean; pytest exit 0; step 26 alone in Chromium and in WebKit;
 full smoke alone under the lock, 26 of 26 (step 26 with 15 checks).
+
+## Cycle 5: blind, at 8a703a4 (2026-12-03)
+
+A fresh reviewer worked from the GOAL (R11 amended), the rubric, the mutation guide and the diff
+against c6c1d02, with the earlier reviews' harnesses. Gate: ruff; pytest exit 0 (1 skipped); the
+Chromium smoke alone under the lock, 26 of 26. It re-measured R11 on the fixtures, plan A, a new
+realistic plan of four lanes ("plan C"), 200 random plans of two shapes, 600 any-input plans and
+the bench; checked the sweep counter against its own pairwise count on 1,200 drawings (all
+agree); drove the pinned names and the opening scroll in Chromium and WebKit at 1440 and 1024;
+profiled the layout; and planted 28 mutants (25 killed). Evidence is in `.local/review3/`.
+
+| ID | Grade | Where | Finding |
+|---|---|---|---|
+| F1 | HIGH, CONFIRMED | `cairn.js` opening scroll | The new rule compares today with `clientWidth`, ignoring the box's left padding and the pane over its right 480 px: today opens off screen on 6 of 18 spans with the pane closed, and under the pane in every case with it open. |
+| F2 | HIGH, CONFIRMED, ruling | `timeline.py` guard | The global guard keeps first-fit on about a quarter of random plans (and on plan C), breaking R11's shape (links step up; a fan-in sits above its blockers) and its locality (123 of 1,500 one-link changes moved another lane's rows, up to 15 nodes). |
+| F3 | MEDIUM, CONFIRMED | `_off_rules` | Runs 1 px from a milestone's rule aren't moved (10 of 201 random plans, the bench); runs moved sit 3 px off and read as a doubled rule. The test covers seeds 0–9 only. |
+| F4 | MEDIUM, CONFIRMED | vertical runs | Vertical runs are never spread: detours and tray links stack on one x (plan A: two arrows share 500 px down the tray gutter; bench 454 stranger pairs). |
+| F5 | MEDIUM, coverage | tests | Survivors: B3 (the harness unpinned), R4 (runs down ignore lane names), G2 (a tie goes to first-fit), J3 (step 26's scroll check is hollow: Long Haul opens at its maximum scroll). K2 and K4 probably equivalent. |
+| F6 | CRITICAL (§ Invariants 9), process | 1eeec54, d2603aa | Goldens rewritten in the same commit as the code, a second time. |
+| F7 | LOW, CONFIRMED | `cairn.js` `put` | Chromium shows the lane names at x=0 for 1–3 frames after a redraw until `follow()` restores `--graph-left`. |
+| L1 | legibility | routing | Well-dated arrows detour left through the tray gutter: plan A 2, plan C 1, bench 37. |
+| L2 | legibility | routing | Overshoot and doubling back: plan A 8 and 8. |
+| L5 | legibility | layer order | When scrolled, wires pass over the pinned lane names (3 arrows on a 120-task plan). |
+
+Clean throughout: no loops, no arrow through a node, no node off its date, no overlap, on every
+plan. Bench (host under load): graph load p50 44.4 ms against the list's 44.1; layout alone
+30.5 ms, of which the guard's two counts are 22.1 and trackfall alone 6.3.
+
+## Foreman ruling (2026-12-03)
+
+Changes requested; one remediation, R3.
+
+- **F2, by construction:** the global guard goes. Trackfall is drawn alone, which keeps R11's
+  shape and lane locality on every input and returns the layout to about 6 ms. The crossing bound
+  becomes an aggregate (the GOAL's R11 and the Clarification "No global guard"): fewer than
+  first-fit summed over a seeded set of realistic random plans, and on plan A. The counter stays
+  as a test helper. G2 falls with the guard. The S-1 test runs over the seeded set, not plan A
+  alone.
+- **F1:** the opening scroll measures the visible width (less the padding and, when open, the
+  pane). Pinned in step 26 with a plan whose today sits near the right edge, pane closed and open.
+- **F3, by construction:** a milestone's rule is an occupied column to the router: no vertical run
+  within 6 px of it. The test runs over the seeded set.
+- **F4, by construction:** vertical runs are spread over tracks as channel runs are; runs share a
+  track only within a harness (a shared end).
+- **F5:** pin the harness (B3); vertical runs keep clear of lane names (R4); step 26's scroll check
+  scrolls from where it can move (J3).
+- **F6:** goldens in a commit of their own, by pathspec, in this round and every one after; the
+  branch is squash-merged, so earlier commits stand.
+- **F7:** set `--graph-left` in `put` as the redraw lands.
+- **L5:** lane names draw above the arrows and below the nodes.
+- **L1 and L2:** where a cross-lane link would detour left through the gutter, the router tries a
+  left-to-right path through the columns right of the blocker first. If it can't be done cleanly
+  in this round, they stand as named for the maintainer's check.
