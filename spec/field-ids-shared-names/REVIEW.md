@@ -49,3 +49,31 @@ a parsed `#<id>` suffix.**
   field named with its own id keeps its bare name) and M8 (archived fields stay out of reads).
 - The probe's base-vs-branch comparison re-run: report any redirect of a key base showed and
   wrote, each with the R-ID that sanctions it, or zero.
+
+## Cycle 2: blind, at ac66015 (2026-12-03)
+
+A fresh reviewer checked the fix (1d4f923..ac66015) against cycle 1's findings, the ruling and
+Q4. Gate green (pytest 5,243). It re-ran cycle 1's sweep (92 of 92), a pure property check of
+the key map and the write over 20,000 random adversarial field sets (no violation; the same check
+on de74cf1 finds 1,329), and visibility variants on both surfaces; classified every write that
+differs from base (13, all sanctioned by R1, R5 or Q4; cycle 1 had 47 redirects); argued the
+fixed point's termination and uniqueness; and planted 18 mutants: 16 killed, 2 equivalent.
+Evidence is in `.local/review2/`.
+
+- **F1, F2:** fixed on API and MCP, with the visibility variants, each red on de74cf1.
+- **LOW, CONFIRMED:** `update_task`'s description and `docs/mcp.md` still said a shared bare
+  name is refused without Q4's exception.
+- **Observation (sanctioned):** a key read earlier can name a different field after the task
+  gains a home, when R1 then forces another field to that key. No keying meets R1, R5 and Q4 and
+  avoids it.
+- **Observation:** `_field_for`'s branch for a unique literal name is unreachable (a unique
+  name not shown bare is caught by the id or the map); kept, since it states the ruled order.
+
+## Cycle 3: foreman, at 7393614 (2026-12-03)
+
+The description and `docs/mcp.md` now say a shared bare name is refused "unless `field_ids`
+shows it", and both docs add: "Keys can change when a task gains or loses a home, so read before
+you write." Words only. Ruff clean; `test_field_tools`, `test_mcp`, `test_api` and
+`test_field_reach` pass.
+
+**Verdict: approved.**
