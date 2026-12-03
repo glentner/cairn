@@ -77,10 +77,10 @@ phases:
   hill: uphill
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && grep -q 'WIDTHS_PORT = 8802' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: a43ca7f12c197d4cde9a70ab92fe2c8e7e52ac0a
+  last_reviewed_commit: 690a79c1d74e6aca65df96e856dffe766f7a7637
   verdict: changes-requested
   blocked_reason: ''
-  cycle: 1
+  cycle: 2
 ---
 
 # TECH.md — Drag a list column to the width you want, as a project default or for yourself

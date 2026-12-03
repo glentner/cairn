@@ -41,3 +41,44 @@ Changes requested.
   extra gap. Q4(d)'s outcome holds without them: a set width is exact, and rows fill the view.
   Step 22's `fills` check is to measure that.
 - **O1:** pin it. A save answered 400, or aborted, releases the held width.
+
+## Cycle 2: blind, at 690a79c (2026-12-03)
+
+A fresh reviewer checked the fix commit (0700897..690a79c) against cycle 1's findings and the
+ruling, reusing cycle 1's harnesses. Gate green (pytest 5,137); the smoke alone under the lock,
+22 of 22. It probed every column kind on touch at 1024 px for an editor and a viewer, at starting
+widths and at 80 px; swapped `cairn.js` by route to test the new catch against 400, 403, 500 and
+a dropped request; compared mouse layout with the previous tree; and planted 18 mutants: 12
+killed, 2 equivalent, 4 graded as coverage. Evidence is in `.local/review2/`.
+
+- **F1, F2, O1:** carried out, each by executed evidence. Cycle 1's failing touch case now hits
+  the handle and drags 92 → 140.
+- **The catch** hides nothing a person would see: toasts are the same with and without it; the
+  only difference is an uncaught rejection on a dropped request. The test's excusal covers only
+  htmx's `afterRequest` line and only while offline.
+
+| ID | Grade | Where | Finding |
+|---|---|---|---|
+| N1 | MEDIUM, CONFIRMED | `cairn.css` coarse-pointer block, the head's middle zone | On touch, an editor's chevron is 24 px wide at every column width, and the name gets the rest: at starting widths a number column's sort is 30 px and a select, date or person column's 42 px (main: 44 or more, by overlapping the edges). Under 126 px the ruling's geometry forces a target under 44; at 126 px and up the 24 px chevron is a choice. No check pins how the middle is split. |
+| O-a | observation | `cairn.js` the catch's comment | "a lost answer is told by its toast" is wrong for a 500 or a dropped request: neither shows a toast, here or on main. |
+| coverage | LOW | step 22 | The gap count in the list's minimum width is unpinned; off by one is cosmetic. |
+
+## Foreman ruling (2026-12-03, cycle 2)
+
+Changes requested, small.
+
+- **N1:** the fourth touch-target finding. The geometry is settled by cycle 1's ruling (the edges
+  belong to the handle), so what remains is one rule for the middle zone, written once: **the
+  name comes first.** Sorting is everyone's action; the column menu is an editor's second one.
+  The name's target is 44 px wide whenever the middle zone allows; the chevron's ring is 44 px
+  when there is room for both, and otherwise gives way first, down to its 24 px button; only then
+  does the name give way (18 px at the 80 px minimum, as accepted). Step 22's touch check pins
+  the split for an editor at three widths: 80 px, a starting width under 126 px, and one at or
+  over 126 px.
+- **O-a:** correct the comment to say what the catch does (it stops a dropped request's promise
+  rejecting unhandled), with no claim about toasts.
+- **Gap count:** declined; cosmetic, and `fills` already holds the outcome.
+- **Seed, for the maintainer's Friday check:** whether a touch head should have one target per
+  column (tap the name for a small menu: sort, and an editor's field actions) instead of two
+  side by side. That removes the trade-off rather than ruling it, but it changes how a tablet
+  sorts, so it is his call, not this cycle's.
