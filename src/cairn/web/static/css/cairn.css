@@ -2171,7 +2171,11 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 .graph__empty { margin: 0 0 var(--s3); }
 .graph__canvas { display: block; max-width: none; font-family: var(--font); }
 .graph__lane { fill: transparent; }
-.graph__band.is-alt .graph__lane { fill: var(--hover); }
+.graph__band.is-alt .graph__lane, .graph__label.is-alt .graph__lane { fill: var(--hover); }
+/* A lane's name rides along as the graph scrolls sideways (cairn.js sets --graph-left), on its
+   lane's own ground, so it stays in view on a long plan. */
+.graph__label { transform: translateX(var(--graph-left, 0px)); }
+.graph__label-bg { fill: var(--bg); }
 .graph__tray { fill: var(--hover); }
 .graph__lane-name { font-size: 13px; font-weight: 650; fill: var(--ink); }
 .graph__axis-bg { fill: var(--bg); }

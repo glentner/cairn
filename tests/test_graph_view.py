@@ -188,8 +188,9 @@ class _Reader(HTMLParser):
         if tag == "g":
             self.groups.append(a.get("data-lane"))
             if "graph__band" in classes:
-                self.band = a["id"].removeprefix("band-")
-                self.out.lanes.append(self.band)
+                self.out.lanes.append(a["id"].removeprefix("band-"))
+            if "graph__label" in classes:
+                self.band = a["data-lane"]
             if "graph__node" in classes:
                 self.node = int(a["id"].removeprefix("task-"))
                 lane = next(g for g in reversed(self.groups) if g)
@@ -424,6 +425,21 @@ def test_a_task_whose_blockers_are_all_done_shows_no_blocked_mark(db, people, bo
     page = page_of(browser, board.project)
     assert read_graph(page).nodes[i["Find chairs"]].name.endswith(", blocked by 1 open task")
     assert "graph__blocked" in drawn(page)
+
+
+def test_a_done_task_with_an_open_blocker_shows_no_blocked_mark(db, people, board, browser):
+    """Show completed on: a done task still waiting on an open one draws as done, with no
+    blocked mark after its title and no "blocked by" in its name."""
+    ada, _, _, _ = people
+    i = board.ids
+    with db.write() as conn:
+        dependencies.add(conn, Actor(ada.id), i["Find chairs"], i["Loose end"])
+        tasks.set_done(conn, i["Find chairs"], True)
+    page = on_graph(browser, board.project, "cy", "?completed=1")
+    named = read_graph(page).nodes[i["Find chairs"]].name
+    assert "blocked by" not in named and named.endswith(", done"), named
+    found = re.search(rf'<g [^>]*id="task-{i["Find chairs"]}".*?</g>', page, flags=re.S)
+    assert found and "is-done" in found[0] and "graph__blocked" not in found[0]
 
 
 def test_a_task_homed_here_and_elsewhere_draws_once_in_this_projects_lane(

@@ -127,20 +127,14 @@
 <g class="graph__band" id="band-s-none">
 <rect class="graph__lane" x="0" y="54" width="2056" height="88"/>
 <rect class="graph__tray" x="0" y="86" width="192" height="56" data-drop-path="" data-drop-values='{"due_date": ""}'/>
-<text class="graph__lane-name" x="12" y="75">
-<title>No section</title>No section</text>
 </g>
 <g class="graph__band is-alt" id="band-s-1">
 <rect class="graph__lane" x="0" y="142" width="2056" height="144"/>
 <rect class="graph__tray" x="0" y="174" width="192" height="112" data-drop-path="" data-drop-values='{"due_date": ""}'/>
-<text class="graph__lane-name" x="12" y="163">
-<title>Program</title>Program</text>
 </g>
 <g class="graph__band" id="band-s-2">
 <rect class="graph__lane" x="0" y="286" width="2056" height="88"/>
 <rect class="graph__tray" x="0" y="318" width="192" height="56" data-drop-path="" data-drop-values='{"due_date": ""}'/>
-<text class="graph__lane-name" x="12" y="307">
-<title>Later</title>Later</text>
 </g>
 <g class="graph__axis" aria-hidden="true">
 <rect class="graph__axis-bg" x="0" y="0" width="2056" height="54"/>
@@ -161,6 +155,26 @@
 <line class="graph__tick is-major" x1="1848.0" y1="26" x2="1848.0" y2="36"/>
 <text class="graph__tick-name is-major" x="1851.0" y="22">Jan 2027</text>
 </g>
+<g class="graph__labels">
+<g class="graph__label" data-lane="s-none">
+<rect class="graph__label-bg" x="0" y="54" width="170" height="32"/>
+<rect class="graph__lane" x="0" y="54" width="170" height="32"/>
+<text class="graph__lane-name" x="12" y="75">
+<title>No section</title>No section</text>
+</g>
+<g class="graph__label is-alt" data-lane="s-1">
+<rect class="graph__label-bg" x="0" y="142" width="170" height="32"/>
+<rect class="graph__lane" x="0" y="142" width="170" height="32"/>
+<text class="graph__lane-name" x="12" y="163">
+<title>Program</title>Program</text>
+</g>
+<g class="graph__label" data-lane="s-2">
+<rect class="graph__label-bg" x="0" y="286" width="170" height="32"/>
+<rect class="graph__lane" x="0" y="286" width="170" height="32"/>
+<text class="graph__lane-name" x="12" y="307">
+<title>Later</title>Later</text>
+</g>
+</g>
 <line class="graph__today" id="graph-today" x1="212.0" y1="0" x2="212.0" y2="374">
 <title>Today</title>
 </line>
@@ -170,10 +184,10 @@
 <text x="240.0" y="49">Plan the program</text>
 </g>
 <g class="graph__arrows">
-<path class="graph__arrow" id="dep-1-4" d="M333.0 258.0L336.0 258.0Q339.0 258.0 339.0 261.0L339.0 281.0Q339.0 286.0 334.0 286.0L225.0 286.0Q220.0 286.0 220.0 291.0L220.0 343.0Q220.0 346.0 223.0 346.0L226.0 346.0" data-from="1" data-to="4" marker-end="url(#graph-head)" role="img" aria-label="Draft the call blocks Plan the program">
+<path class="graph__arrow" id="dep-1-4" d="M204.0 209.0L204.0 222.0Q204.0 227.0 209.0 227.0L325.0 227.0Q330.0 227.0 330.0 232.0L330.0 313.0Q330.0 318.0 325.0 318.0L227.0 318.0Q222.0 318.0 222.0 323.0L222.0 344.0Q222.0 346.0 224.0 346.0L226.0 346.0" data-from="1" data-to="4" marker-end="url(#graph-head)" role="img" aria-label="Draft the call blocks Plan the program">
 <title>Draft the call blocks Plan the program</title>
 </path>
-<path class="graph__arrow is-late" id="dep-2-1" d="M322.0 202.0L325.0 202.0Q328.0 202.0 328.0 205.0L328.0 225.0Q328.0 230.0 323.0 230.0L193.0 230.0Q188.0 230.0 188.0 235.0L188.0 255.0Q188.0 258.0 191.0 258.0L194.0 258.0" data-from="2" data-to="1" marker-end="url(#graph-head-late)" role="img" aria-label="Book the hall is due after Draft the call, which waits on it">
+<path class="graph__arrow is-late" id="dep-2-1" d="M212.0 251.0L212.0 235.0Q212.0 230.0 207.0 230.0L190.0 230.0Q185.0 230.0 185.0 225.0L185.0 206.5Q185.0 202.0 189.5 202.0L194.0 202.0" data-from="2" data-to="1" marker-end="url(#graph-head-late)" role="img" aria-label="Book the hall is due after Draft the call, which waits on it">
 <title>Book the hall is due after Draft the call, which waits on it</title>
 </path>
 <path class="graph__arrow" id="dep-9-4" d="M131.0 346.0L226.0 346.0" data-from="9" data-to="4" marker-end="url(#graph-head)" role="img" aria-label="Run the desk blocks Plan the program">
@@ -201,7 +215,7 @@
 <text class="graph__title" x="22" y="26.5" clip-path="url(#graph-clip)">Hang lights</text>
 </a>
 </g>
-<g class="graph__node" id="task-1" data-task-id="1" data-drag data-due="2026-06-09" data-cx="204.0" transform="translate(196.0 236)">
+<g class="graph__node" id="task-1" data-task-id="1" data-drag data-due="2026-06-09" data-cx="204.0" transform="translate(196.0 180)">
 <a href="/t/1" hx-get="/t/1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1" aria-label="Draft the call, due Yesterday, overdue, unassigned, open, blocked by 1 open task">
 <title>Draft the call, due Yesterday, overdue, unassigned, open, blocked by 1 open task</title>
 <rect class="graph__hit" width="137.0" height="44"/>
@@ -212,7 +226,7 @@
 <path class="graph__blocked" transform="translate(119.0 16.0)" d="M3 1.5h6M3 10.5h6M3.5 1.5c0 2.5 2.5 3 2.5 4.5S3.5 8 3.5 10.5M8.5 1.5c0 2.5-2.5 3-2.5 4.5s2.5 2 2.5 4.5"/>
 </a>
 </g>
-<g class="graph__node" id="task-2" data-task-id="2" data-due="2026-06-10" data-cx="212.0" transform="translate(204.0 180)">
+<g class="graph__node" id="task-2" data-task-id="2" data-due="2026-06-10" data-cx="212.0" transform="translate(204.0 236)">
 <a href="/t/2" hx-get="/t/2" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/2" aria-label="Book the hall, due Today, unassigned, open">
 <title>Book the hall, due Today, unassigned, open</title>
 <rect class="graph__hit" width="118.0" height="44"/>

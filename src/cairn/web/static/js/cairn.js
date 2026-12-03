@@ -740,11 +740,20 @@ function graphLeft(day) {
   return day;
 }
 
+// The graph opens at its left edge, tray and lane names in view, when today is in view there,
+// and otherwise with today a third of the way in. Lane names ride along as it scrolls sideways
+// (`--graph-left`, cairn.css), so a long plan keeps them in view.
 function graphs(root) {
   const box = root.id === "graph" ? root : root.querySelector("#graph");
-  if (!box || box.shownToday) return;
-  box.shownToday = true;
-  box.scrollLeft = Math.max(0, Number(box.dataset.todayX) - box.clientWidth / 3);
+  if (!box) return;
+  const follow = () => box.style.setProperty("--graph-left", `${box.scrollLeft}px`);
+  if (!box.shownToday) {
+    box.shownToday = true;
+    const today = Number(box.dataset.todayX);
+    box.scrollLeft = today < box.clientWidth ? 0 : today - box.clientWidth / 3;
+    box.addEventListener("scroll", follow, { passive: true });
+  }
+  follow();  // a redraw's markup carries no style: put the names back where the scroll is
 }
 
 // Drag a node to another day. A mouse or a pen drags; a finger scrolls the graph, which sets no

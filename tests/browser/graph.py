@@ -80,6 +80,14 @@ LEFT_DAY = """(b) => {
   const left = b.getBoundingClientRect().left - svg.getBoundingClientRect().left;
   return [d.day0, Date.parse(d.day0) / 86400000 + (left - Number(d.x0)) / Number(d.ppd)];
 }"""
+# Whether every lane's name is wholly inside the graph's box, as shown.
+NAMES_SHOWN = """(b) => {
+  const frame = b.getBoundingClientRect();
+  return [...b.querySelectorAll('.graph__lane-name')].every((t) => {
+    const r = t.getBoundingClientRect();
+    return r.left >= frame.left && r.right <= frame.right;
+  });
+}"""
 LATE = "Book the piano tuner is due after Rehearse with the choir, which waits on it"
 
 
@@ -284,7 +292,14 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     )
     assert far > 0, "today is in view at the canvas's start: nothing is tested"
     assert ada.locator("#graph").evaluate(TODAY_SHOWN), "a long plan didn't open on today"
-    ok("opens-on-today", "a plan that starts long ago opens scrolled to today")
+    names = ada.locator("#graph").element_handle()
+    ada.wait_for_function(NAMES_SHOWN, arg=names, timeout=3000)
+    ada.locator("#graph").evaluate("(b) => { b.scrollLeft += 400; }")
+    ada.wait_for_function(NAMES_SHOWN, arg=names, timeout=3000)
+    ok(
+        "opens-on-today",
+        "a plan that starts long ago opens scrolled to today, its lane names in view",
+    )
 
     report = "Report back"
     floor = float(ada.locator("#graph svg").get_attribute("data-ppd"))
@@ -313,16 +328,28 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     landed = was + timedelta(days=6)
     assert f"due_date={landed}" in (sent.value.post_data or ""), (sent.value.post_data, landed)
     assert float(node(ada, report).get_attribute("data-cx")) == glyph + 3 * floor
+    ada.wait_for_function(NAMES_SHOWN, arg=ada.locator("#graph").element_handle(), timeout=3000)
     ada.goto(url)
     settle(ada)
     ok(
         "floor-scale",
         "at 8 px a day a 5 px wiggle opens and sends nothing; three days by the glyph or by"
-        " the title's end send the glyph's day plus three",
+        " the title's end send the glyph's day plus three; the redraw keeps lane names in view",
     )
 
     box = ada.locator("#graph")
     assert box.evaluate(TODAY_SHOWN), "the graph didn't open with today in view"
+    assert box.evaluate("(b) => b.scrollLeft") == 0, "today is in view at the left, yet it scrolled"
+    ada.set_viewport_size({"width": 1024, "height": 960})
+    ada.goto(url)
+    settle(ada)
+    today, wide = box.evaluate("(b) => [Number(b.dataset.todayX), b.clientWidth]")
+    assert wide / 3 < today < wide, f"today at {today} of {wide}: nothing is tested at 1024"
+    assert box.evaluate("(b) => b.scrollLeft") == 0, "at 1024 the graph opened scrolled"
+    assert box.evaluate(NAMES_SHOWN), "at 1024 a lane's name is cut"
+    ada.set_viewport_size(DESK)
+    ada.goto(url)
+    settle(ada)
     expect(ada.get_by_role("img", name=FORWARD)).to_have_count(1)
     late = ada.get_by_role("img", name=LATE)
     expect(late).to_have_count(1)
@@ -333,7 +360,11 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     assert milestone.get_attribute("aria-label").endswith("0 of 3 done")
     tray = node(ada, "Order chairs").get_attribute("data-cx")
     assert float(tray) < float(ada.locator("#graph svg").get_attribute("data-x0"))
-    ok("arrows", "an arrow found by its name, the late one dashed; the milestone's count; the tray")
+    ok(
+        "arrows",
+        "opens at its left edge with today in view there, at 1440 and 1024; an arrow found by"
+        " its name, the late one dashed; the milestone's count; the tray",
+    )
 
     step10.no_sideways(ada, "the graph at 1440")
     link = node(ada, "Draft the budget").locator("a")

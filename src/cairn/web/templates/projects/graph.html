@@ -4,7 +4,7 @@
    position, and nothing else decides one); `graph_rows` joins a node to its row for what the
    row shows. Time runs left to right with today marked; a lane per section, after "No
    section" while it holds a task, each headed by its name in SVG text, cut, the full name in
-   its <title>; grouped, a lane per value across every section instead, as the board's value
+   its <title>, drawn over the grid and kept in view as the graph scrolls sideways (cairn.js); grouped, a lane per value across every section instead, as the board's value
    columns ("No value" last), its name after a swatch of its colour (`graph_tags`); a node per task at its due date, or in the tray left of the axis while it has
    none; a milestone as a diamond, with a quiet rule down every lane at its date; an arrow from
    each blocker to the task that waits on it, dashed when late. Everything inside the <svg> is
@@ -14,7 +14,8 @@
    (`can_edit`, the right the pane's date field asks) a node drags to another day, into its
    lane's tray or out of it (`data-drag`, cairn.js), which posts the date, or none, to the task
    as that field does; the tray names what a drop on it sends (`data-drop-values`). It scrolls both ways in its own box (`#graph`,
-   whose id keeps its scroll through a redraw), opening on today (cairn.js). Below 720 px the
+   whose id keeps its scroll through a redraw), opening at its left edge when
+   today is in view there, else with today a third in (cairn.js). Below 720 px the
    box and the switch's Graph button hide and the note shows, with a way back to the list. #}
 {% set g = timeline %}
 {% set z = g.sizes %}
@@ -32,12 +33,6 @@
     <g class="graph__band{% if loop.index is even %} is-alt{% endif %}" id="band-{{ band.key }}">
       <rect class="graph__lane" x="0" y="{{ band.y }}" width="{{ g.width }}" height="{{ band.h }}"/>
       <rect class="graph__tray" x="0" y="{{ band.y + z.header_h }}" width="{{ sc.x0 }}" height="{{ band.h - z.header_h }}" data-drop-path="" data-drop-values='{"due_date": ""}'/>
-      {% if band.key in graph_tags %}{% set tag = graph_tags[band.key] %}
-      {% if not tag %}<rect class="graph__swatch is-none" x="12.5" y="{{ band.y + 10.5 }}" width="13" height="13" rx="3"/>
-      {% elif tag.kind == "person" %}<circle class="graph__swatch {{ tag.colour | colour }}" cx="19" cy="{{ band.y + 17 }}" r="7"/>
-      {% else %}<rect class="graph__swatch {{ tag.colour | colour }}" x="12" y="{{ band.y + 10 }}" width="14" height="14" rx="3"/>{% endif %}
-      {% endif %}
-      <text class="graph__lane-name" x="{{ 32 if band.key in graph_tags else 12 }}" y="{{ band.y + 21 }}"><title>{{ band.label }}</title>{{ band.name }}</text>
     </g>
     {% endfor %}
     <g class="graph__axis" aria-hidden="true">
@@ -47,6 +42,20 @@
       {% if tick.major %}<line class="graph__grid" x1="{{ '%.1f' % tick.x }}" y1="{{ g.axis_h }}" x2="{{ '%.1f' % tick.x }}" y2="{{ g.height }}"/>{% endif %}
       <line class="graph__tick{% if tick.major %} is-major{% endif %}" x1="{{ '%.1f' % tick.x }}" y1="26" x2="{{ '%.1f' % tick.x }}" y2="{{ z.axis_h }}"/>
       {% if tick.label %}<text class="graph__tick-name{% if tick.major %} is-major{% endif %}" x="{{ '%.1f' % (tick.x + 3) }}" y="22">{{ tick.label }}</text>{% endif %}
+      {% endfor %}
+    </g>
+    <g class="graph__labels">
+      {% for band in g.bands %}{% set at = 32 if band.key in graph_tags else 12 %}
+      <g class="graph__label{% if loop.index is even %} is-alt{% endif %}" data-lane="{{ band.key }}">
+        <rect class="graph__label-bg" x="0" y="{{ band.y }}" width="{{ at + z.name_w + 8 }}" height="{{ z.header_h }}"/>
+        <rect class="graph__lane" x="0" y="{{ band.y }}" width="{{ at + z.name_w + 8 }}" height="{{ z.header_h }}"/>
+        {% if band.key in graph_tags %}{% set tag = graph_tags[band.key] %}
+        {% if not tag %}<rect class="graph__swatch is-none" x="12.5" y="{{ band.y + 10.5 }}" width="13" height="13" rx="3"/>
+        {% elif tag.kind == "person" %}<circle class="graph__swatch {{ tag.colour | colour }}" cx="19" cy="{{ band.y + 17 }}" r="7"/>
+        {% else %}<rect class="graph__swatch {{ tag.colour | colour }}" x="12" y="{{ band.y + 10 }}" width="14" height="14" rx="3"/>{% endif %}
+        {% endif %}
+        <text class="graph__lane-name" x="{{ at }}" y="{{ band.y + 21 }}"><title>{{ band.label }}</title>{{ band.name }}</text>
+      </g>
       {% endfor %}
     </g>
     <line class="graph__today" id="graph-today" x1="{{ '%.1f' % g.today_x }}" y1="0" x2="{{ '%.1f' % g.today_x }}" y2="{{ g.height }}"><title>Today</title></line>
@@ -72,8 +81,8 @@
       {% set waits = blockers(task.id) %}
       {% set late = task.due_date | overdue and not task.completed_at %}
       {% set state = "done" if task.completed_at else "open" %}
-      {% if task.milestone and waits.total %}{% set waiting = ", %d of %d done" % (waits.done, waits.total) %}
-      {% elif not task.milestone and waits.open and not task.completed_at %}{% set waiting = ", blocked by %d open task%s" % (waits.open, "" if waits.open == 1 else "s") %}
+      {% if box.mark == "count" %}{% set waiting = ", %d of %d done" % (waits.done, waits.total) %}
+      {% elif box.mark == "blocked" %}{% set waiting = ", blocked by %d open task%s" % (waits.open, "" if waits.open == 1 else "s") %}
       {% else %}{% set waiting = "" %}{% endif %}
       {% set when = ("due " ~ (task.due_date | relative_date) ~ (", overdue" if late else "")) if task.due_date else "no due date" %}
       {% set named = "%s%s, %s, %s, %s%s" % ("Milestone: " if task.milestone else "", task.title, when, task.assignee_name or "unassigned", state, waiting) %}

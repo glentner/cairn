@@ -309,4 +309,4 @@ def test_the_module_imports_nothing_from_cairn():
         for alias in node.names
     } | {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     allowed = {"__future__", "bisect", "collections", "collections.abc", "dataclasses", "datetime"}
-    assert names <= allowed | {"math"}, names
+    assert names <= allowed | {"itertools", "math"}, names
