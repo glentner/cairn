@@ -172,8 +172,8 @@
 </section>
 <h3 class="detail__label">Subtasks</h3>
 <ul class="subtasks" id="subtasks-1">
-<li class="subtask" id="subtask-12">
-<button class="tick" type="button" role="checkbox" aria-checked="false" aria-label="Mark complete" hx-post="/t/12/complete" hx-vals='{"done": "1"}' hx-target="closest .subtask" hx-swap="outerHTML">
+<li class="subtask is-done" id="subtask-12">
+<button class="tick is-checked" type="button" role="checkbox" aria-checked="true" aria-label="Mark incomplete" hx-post="/t/12/complete" hx-vals='{"done": "0"}' hx-target="closest .subtask" hx-swap="outerHTML">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
@@ -185,7 +185,8 @@
 <span class="add-task__plus" aria-hidden="true">+</span>
 <input name="title" placeholder="Add subtask…" aria-label="New subtask" autocomplete="off" required>
 </form>
-<h3 class="detail__label">Blocked by</h3>
+<h3 class="detail__label">Blocked by <span class="faint" role="img" aria-label="1 of 2 done" title="1 of 2 done">· 1/2</span>
+</h3>
 <ul class="deps" id="blocked-by-1">
 <li class="subtask dep">
 <span class="tick tick--still" role="img" aria-label="Not completed">
@@ -195,6 +196,19 @@
 </span>
 <a class="subtask__title" href="/t/2" hx-get="/t/2" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/2">Book the hall</a>
 <button class="dep__remove" type="button" aria-label="No longer waits on Book the hall" title="Remove" hx-post="/t/1/blockers/2/remove" hx-target="#pane" hx-swap="innerHTML">
+<svg viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
+</button>
+</li>
+<li class="subtask dep is-done">
+<span class="tick tick--still is-checked" role="img" aria-label="Completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<a class="subtask__title" href="/t/12" hx-get="/t/12" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/12">Proofread the call</a>
+<button class="dep__remove" type="button" aria-label="No longer waits on Proofread the call" title="Remove" hx-post="/t/1/blockers/12/remove" hx-target="#pane" hx-swap="innerHTML">
 <svg viewBox="0 0 12 12" aria-hidden="true">
 <path d="M3.5 3.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
 </svg>

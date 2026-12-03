@@ -119,8 +119,8 @@
 </section>
 <h3 class="detail__label">Subtasks</h3>
 <ul class="subtasks" id="subtasks-1">
-<li class="subtask" id="subtask-12">
-<span class="tick tick--still" role="img" aria-label="Not completed">
+<li class="subtask is-done" id="subtask-12">
+<span class="tick tick--still is-checked" role="img" aria-label="Completed">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
 </svg>
@@ -128,7 +128,8 @@
 <a class="subtask__title" href="/t/12" hx-get="/t/12" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/12">Proofread the call</a>
 </li>
 </ul>
-<h3 class="detail__label">Blocked by</h3>
+<h3 class="detail__label">Blocked by <span class="faint" role="img" aria-label="1 of 2 done" title="1 of 2 done">· 1/2</span>
+</h3>
 <ul class="deps" id="blocked-by-1">
 <li class="subtask dep">
 <span class="tick tick--still" role="img" aria-label="Not completed">
@@ -137,6 +138,14 @@
 </svg>
 </span>
 <a class="subtask__title" href="/t/2" hx-get="/t/2" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/2">Book the hall</a>
+</li>
+<li class="subtask dep is-done">
+<span class="tick tick--still is-checked" role="img" aria-label="Completed">
+<svg viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
+</svg>
+</span>
+<a class="subtask__title" href="/t/12" hx-get="/t/12" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/12">Proofread the call</a>
 </li>
 </ul>
 <section class="comments" id="comments-1">
