@@ -303,7 +303,7 @@ function markCurrent() {
   }
   nameView();
   const open = document.querySelector("#pane [data-task-id]");
-  document.querySelectorAll(".task-row, .task-card").forEach((row) => {
+  document.querySelectorAll(".task-row, .task-card, .graph__node").forEach((row) => {
     row.classList.toggle("is-open", Boolean(open) && row.dataset.taskId === open.dataset.taskId);
   });
 }
@@ -483,7 +483,9 @@ function put(redraw, dropped = false) {
   asking = new Map(using.map((node) => [loadsInto(node), node]));
   const how = { swapStyle: "morph:innerHTML", transition: false, settleDelay: htmx.config.defaultSettleDelay };
   const settled = () => using.forEach(askAgain);
+  const shown = graphLeft();
   htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body, afterSettleCallback: settled });
+  graphLeft(shown);
   asking = new Map();
 }
 
@@ -707,10 +709,41 @@ function sortables(root) {
   });
 }
 
+// A project's graph (projects/graph.html) ------------------------------------------------------
+// The server draws every position; the page keeps only where the canvas is scrolled. It opens
+// on today (`data-today-x`), once per canvas: a redraw keeps the box, and with it the scroll.
+// A redraw can move the first day or change the scale, so the day at the canvas's left edge is
+// kept across it, not the pixel: `graphLeft()` reads it, in days from the epoch, and
+// `graphLeft(day)` scrolls the new drawing back to it.
+const DAY_MS = 86400000;
+
+function graphScale(svg) {
+  return { x0: Number(svg.dataset.x0), ppd: Number(svg.dataset.ppd), day0: Date.parse(svg.dataset.day0) / DAY_MS };
+}
+
+function graphLeft(day) {
+  const box = document.getElementById("graph");
+  const svg = box?.querySelector("svg");
+  if (!svg) return undefined;
+  const { x0, ppd, day0 } = graphScale(svg);
+  const left = box.getBoundingClientRect().left - svg.getBoundingClientRect().left;
+  if (day === undefined) return day0 + (left - x0) / ppd;
+  box.scrollLeft += x0 + (day - day0) * ppd - left;
+  return day;
+}
+
+function graphs(root) {
+  const box = root.id === "graph" ? root : root.querySelector("#graph");
+  if (!box || box.shownToday) return;
+  box.shownToday = true;
+  box.scrollLeft = Math.max(0, Number(box.dataset.todayX) - box.clientWidth / 3);
+}
+
 // htmx.onLoad runs for the first page and for every piece htmx swaps in.
 htmx.onLoad((root) => {
   if (!root.querySelectorAll) return;
   sortables(root);
+  graphs(root);
   markCurrent();
   markComment();
 });

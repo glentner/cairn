@@ -48,11 +48,11 @@ number, so goldens print without float noise.
 
 ```python
 first, last = min(dates + [today]), max(dates + [today])
-core = (last - first).days + 2                 # one day of margin on the left
-ppd  = clamp(TARGET // core, FLOOR, CEIL)      # TARGET 1100, FLOOR 8, CEIL 64
+core = (last - first).days + 2  # one day of margin on the left
+ppd = clamp(TARGET // core, FLOOR, CEIL)  # TARGET 1100, FLOOR 8, CEIL 64
 unit = "day" if ppd >= 30 else "week" if core <= 182 else "month"
-days = core + ceil(NODE_W / ppd)               # right pad: the last box fits
-width = x0 + days * ppd                        # x0 = tray width
+days = core + ceil(NODE_W / ppd)  # right pad: the last box fits
+width = x0 + days * ppd  # x0 = tray width
 ```
 
 Ticks: day unit, every day (label the day number, the month on the 1st and the first tick;
@@ -75,12 +75,14 @@ the title to its right. Per lane, dated items sort by `(due, list index)`; then 
 in order of left edge, which for intervals is optimal (rows = the deepest overlap):
 
 ```python
-def pack(lefts, width):          # lefts ascending
+def pack(lefts, width):  # lefts ascending
     ends, rows = [], []
     for left in lefts:
         r = next((r for r, end in enumerate(ends) if end <= left), len(ends))
-        if r == len(ends): ends.append(0)
-        ends[r] = left + width + GAP; rows.append(r)
+        if r == len(ends):
+            ends.append(0)
+        ends[r] = left + width + GAP
+        rows.append(r)
     return rows
 ```
 

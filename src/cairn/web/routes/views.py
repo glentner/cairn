@@ -60,7 +60,7 @@ def set_view(
     request: Request, db: DB, project_id: FromPath[int], data: Form
 ) -> Template | Response:
     """Pick, change or clear (`manual`, `none`) the sort or the grouping of your own view of a
-    project, or pick its list or its board (`layout`)."""
+    project, or pick its list, its board or its graph (`layout`)."""
     project_or_404(db.read, request.user, project_id)
     try:
         sort, group, layout = _settings(db.read, project_id, data)

@@ -2151,6 +2151,67 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .task-card:has(.task-card__grip) :is(.task-card__marks, .task-card__field) { padding-left: calc(16px + var(--s2)); }
 }
 
+/* A project's graph (projects/graph.html) ----------------------------------------------------
+   One SVG the server drew, in its own box (`#graph`) that reaches the view's edges and scrolls
+   both ways, no taller than the window below the header, so its sideways scrollbar is always
+   in view. The SVG keeps its drawn size (no rule may scale it: the drag's snap reads its
+   pixels). Colours come by class from the theme, in light and dark; geometry is in the
+   markup. Lanes alternate quietly, the tray is a shade apart, today is the accent, arrows are
+   thin and quiet, a late one dashed in the danger colour at full strength, and a node's own
+   arrows lift while it is hovered or focused (`is-lit`, cairn.js). Below 720 px the box and
+   the switch's Graph button go and the note shows; display: none takes the nodes out of the
+   tab order too. */
+.graph {
+  margin: 0 calc(-1 * var(--s6));
+  padding: 0 var(--s6) var(--s3);
+  max-height: calc(100dvh - 150px);
+  overflow: auto; overscroll-behavior: contain;
+}
+.graph__empty { margin: 0 0 var(--s3); }
+.graph__canvas { display: block; max-width: none; font-family: var(--font); }
+.graph__lane { fill: transparent; }
+.graph__band.is-alt .graph__lane { fill: var(--hover); }
+.graph__tray { fill: var(--hover); }
+.graph__lane-name { font-size: 13px; font-weight: 650; fill: var(--ink); }
+.graph__axis-bg { fill: var(--bg); }
+.graph__tray-name, .graph__tick-name { font-size: 11px; fill: var(--ink-3); }
+.graph__tick-name.is-major { fill: var(--ink-2); font-weight: 600; }
+.graph__tick { stroke: var(--hairline); }
+.graph__tick.is-major, .graph__grid { stroke: var(--hairline); stroke-width: 1; }
+.graph__today { stroke: var(--accent); stroke-width: 1.5; opacity: 0.7; }
+.graph__rule line { stroke: var(--stone-2); stroke-dasharray: 2 4; }
+.graph__rule text { font-size: 11px; font-weight: 600; fill: var(--ink-2); }
+.graph__arrow { fill: none; stroke: var(--ink-3); stroke-width: 1.2; opacity: 0.45; }
+.graph__arrow.is-late { stroke: var(--danger); stroke-dasharray: 5 3; opacity: 1; stroke-width: 1.5; }
+.graph__arrow.is-lit { opacity: 1; stroke: var(--accent); stroke-width: 2; }
+.graph__arrow.is-late.is-lit { stroke: var(--danger); }
+#graph-head path { fill: var(--ink-3); }
+#graph-head-late path { fill: var(--danger); }
+.graph__hit { fill: transparent; }
+.graph__ring { fill: none; stroke: none; }
+.graph__node a { cursor: pointer; outline: none; }
+.graph__node a:hover .graph__ring { fill: var(--hover); }
+.graph__node a:focus-visible .graph__ring { stroke: var(--focus); stroke-width: 3; }
+.graph__node.is-open .graph__ring { fill: var(--selected); }
+.graph__glyph { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1.5; }
+.graph__node.is-milestone .graph__glyph { stroke: var(--ink-2); }
+.graph__node.is-done .graph__glyph { fill: var(--tint-dot, var(--accent)); stroke: var(--tint-dot, var(--accent)); }
+.graph__check { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.graph__title { font-size: 13px; fill: var(--ink); }
+.graph__node.is-done .graph__title { fill: var(--ink-3); }
+.graph__due { font-size: 11px; fill: var(--ink-3); }
+.graph__due.is-overdue { fill: var(--danger); }
+.graph__count { font-size: 11px; font-weight: 600; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.graph__blocked { fill: none; stroke: var(--ink-3); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.graph-note { display: none; margin: 0; color: var(--ink-2); }
+@media (min-width: 1100px) {
+  .main:has(> .pane:not(:empty)) .graph { padding-right: var(--pane-now); }
+}
+@media (max-width: 719.98px) {
+  .graph, .layout-switch__graph { display: none; }
+  .graph-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+}
+
 /* Layout by width (B18) ---------------------------------------------------------------------
    One set of templates, no mobile site. Wide (1100 px and up): the three zones. Medium (720
    to 1100): a top bar names the view, its mark opens the sidebar as a drawer, and the pane is

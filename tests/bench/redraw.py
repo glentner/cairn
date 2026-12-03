@@ -4,13 +4,17 @@
     PYTHONPATH=<another tree>/src uv run python -m tests.bench.redraw   # that tree's app
 
 It builds, in a temporary directory, one person's project of 300 tasks in three sections, two
-field columns with a value on every row, two parents with their subtask rows open, and a task's
-pane open beside the list. Then it ticks one task from its row, done and undone in turn, through
+field columns with a value on every row, five in six rows due over twelve weeks from two weeks
+ago, about 150 dependencies among them (each from an earlier row, some due after the row that
+waits on them), a few milestones, two parents with their subtask rows open, and a task's pane
+open beside the list. Then it ticks one task from its row, done and undone in turn, through
 the app in process (routing, the session, the write, the drawing, the compression; not the
 network), twenty runs each, with and without `Accept-Encoding: gzip`. It prints p50 and p95 of
 the server time and the bytes of the answer as sent, and the same for loading the list and the
-pane beside it. Where the app sends a tick's answer uncompressed, the bench gzips the body at
-level 6 to say what compression would make of it.
+pane beside it. Then it draws the same project as a graph and sets a row's due date as a
+drag does (`POST /t/{id}` with `due_date`), and the same post on the list, beside them; a tree
+with no graph says so and draws the list. Where the app sends a tick's answer uncompressed,
+the bench gzips the body at level 6 to say what compression would make of it.
 
 With `--browser PORT` it then serves the same list on 127.0.0.1:PORT and ticks five rows from
 headless Chromium at 1440 px, printing the time from each answer arriving to its swap settled.
@@ -29,17 +33,19 @@ import statistics
 import sys
 import tempfile
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 from litestar.testing import TestClient
 
 import cairn
 from cairn.auth import passwords
-from cairn.db import fields, projects, sections, tasks, users
+from cairn.db import fields, projects, sections, tasks, users, views
 from cairn.web import create_app
 from tests.conftest import make_settings
 
 ROWS, SECTIONS, PARENTS, SUBTASKS = 300, 3, 2, 5
+DEPENDENCIES = 160
 RUNS = 20
 PASSWORD = "a long enough passphrase"
 ORIGIN = "http://127.0.0.1:8000"
@@ -71,6 +77,19 @@ def build(conn, ada: int) -> dict:
             option = fields.options(conn, shown[1].id)[n % 3]
             fields.set_value(conn, task, shown[1], str(option["id"]))
             rows.append(task)
+    start = date.today() - timedelta(days=14)
+    for k, task in enumerate(rows):
+        changes = {"milestone": k % 50 == 49}
+        if k % 6 != 5:
+            changes["due_date"] = (start + timedelta(days=k * 37 % 84)).isoformat()
+        tasks.update(conn, task, changes)
+    for k in range(DEPENDENCIES):  # earlier waits on later, so no loop
+        blocker, waiter = rows[k * 7 % ROWS], rows[(k * 7 + 1 + k % 13) % ROWS]
+        if blocker < waiter:
+            conn.execute(
+                "INSERT OR IGNORE INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+                (waiter, blocker),
+            )
     parents = rows[1 : 1 + PARENTS]
     for parent in parents:
         for n in range(SUBTASKS):
@@ -176,6 +195,30 @@ def server() -> None:
                 *measure(page, "list load", lambda p: page.send("GET", page.list, None, p)),
                 *measure(page, "pane load", lambda p: page.send("GET", page.pane, None, p)),
             ):
+                print(line)
+            days = [date.today().isoformat(), (date.today() + timedelta(days=3)).isoformat()]
+
+            def dated(packed: bool) -> tuple[float, int]:
+                days.reverse()
+                return page.send("POST", f"/t/{task}", {"due_date": days[0], "p": project}, packed)
+
+            with client.app.state.db.write() as conn:
+                arrows = conn.execute("SELECT count(*) FROM dependency").fetchone()[0]
+                views.set_own(conn, made["project"], made["ada"], "layout", "graph")
+            page.send("GET", page.list, None, False)
+            drawn = b'id="graph"' in page.last[0]
+            print(
+                f"  the graph, {arrows} dependencies:"
+                + ("" if drawn else " (no graph on this tree: drew the list)")
+            )
+            for line in (
+                *measure(page, "graph load", lambda p: page.send("GET", page.list, None, p)),
+                *measure(page, "drag (graph)", dated),
+            ):
+                print(line)
+            with client.app.state.db.write() as conn:
+                views.set_own(conn, made["project"], made["ada"], "layout", "list")
+            for line in measure(page, "date (list)", dated):
                 print(line)
 
 

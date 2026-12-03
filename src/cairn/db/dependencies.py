@@ -16,6 +16,10 @@ one; the walk runs on the writer, inside the add's own transaction, so two cross
 can't both pass. A refusal names only the two tasks the person chose, never the path between
 them, which can run through tasks they can't see.
 
+One read, `blockers`, answers what each drawn task waits on: its blocked mark and a
+milestone's count are counted from it, and the graph draws its arrows from the same ids, so
+the arrows cost no statement of their own.
+
 Each change writes one activity row, on the waiting task (`blocked_by`, `{"task": id}`
 before or after), in the same transaction, and only when a row changed: adding one that is
 there, or removing one that isn't, changes nothing.
@@ -47,14 +51,14 @@ SELECT 'blocking' AS side, t.id, t.title, t.completed_at
  ORDER BY side, id
 """
 
-# For each live task asked, how many blockers the viewer sees, and how many of them are done.
+# For each live task asked, every blocker the viewer sees, and whether it is done: one read
+# that answers both a task's counts and, for the graph, which tasks its arrows come from.
 _BLOCKERS = f"""
-SELECT d.task_id, count(*) AS total, count(t.completed_at) AS done
+SELECT d.task_id, d.blocker_id, t.completed_at IS NOT NULL AS done
   FROM dependency d
   JOIN task s ON s.id = d.task_id
   JOIN task t ON t.id = d.blocker_id
  WHERE d.task_id IN (SELECT value FROM json_each(:ids)) AND s.deleted_at IS NULL AND {_SHOWN}
- GROUP BY d.task_id
 """
 
 # Whether `:task` is among what `:blocker` already waits on, at any distance. `UNION`, never
@@ -75,10 +79,11 @@ _TITLE_SHOWN = 60
 
 @dataclass(frozen=True)
 class Blockers:
-    """A task's blockers as its viewer sees them: how many, and how many are done."""
+    """A task's blockers as its viewer sees them: how many, how many are done, and which."""
 
     done: int
     total: int
+    ids: frozenset[int] = frozenset()
 
     @property
     def open(self) -> int:
@@ -98,13 +103,19 @@ def of_task(
 
 def blockers(conn: sqlite3.Connection, user_id: int, task_ids: list[int]) -> dict[int, Blockers]:
     """Each task's blockers, in one statement however many tasks; every id asked is answered
-    (a task in the trash has none)."""
-    found = {task_id: Blockers(0, 0) for task_id in task_ids}
+    (a task in the trash has none). The read is one row per blocker, counted here."""
+    seen: dict[int, list[tuple[int, bool]]] = {task_id: [] for task_id in task_ids}
     if task_ids:
-        rows = conn.execute(_BLOCKERS, {"ids": json.dumps(task_ids), "me": user_id})
-        for row in rows:
-            found[row["task_id"]] = Blockers(done=row["done"], total=row["total"])
-    return found
+        for row in conn.execute(_BLOCKERS, {"ids": json.dumps(task_ids), "me": user_id}):
+            seen[row["task_id"]].append((row["blocker_id"], bool(row["done"])))
+    return {
+        task_id: Blockers(
+            done=sum(done for _, done in ends),
+            total=len(ends),
+            ids=frozenset(blocker for blocker, _ in ends),
+        )
+        for task_id, ends in seen.items()
+    }
 
 
 def _cut(title: str) -> str:

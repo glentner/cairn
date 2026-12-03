@@ -8,7 +8,7 @@ There are two kinds of key:
 
 - **View settings** (`VIEW_KEYS`: `sort`, `cairn.db.ordering`'s, `group`,
   `cairn.db.grouping`'s, `widths`, `cairn.db.widths`', and `layout`, whether the project's
-  page draws its list or its board, `layout` below) have a project default. Editors set
+  page draws its list, its board or its graph, `layout` below) have a project default. Editors set
   the default, with an activity row named after the key; a person overrides it with a row of
   their own; "Reset to the project's view" drops the person's rows for exactly these keys.
   `widths` is overridden column by column, not as a whole, so a person's read carries the
@@ -43,7 +43,7 @@ from cairn import ids
 from cairn.db import now, sections
 
 VIEW_KEYS = ("sort", "group", "widths", "layout")
-LAYOUTS = ("list", "board")  # the first is every project's until someone picks another
+LAYOUTS = ("list", "board", "graph")  # the first is every project's until someone picks another
 SECTION_FOLDS = "section_folds"
 GROUP_FOLDS = "group_folds"
 EXPANDED = "expanded"
@@ -92,7 +92,7 @@ def expanded(view: View) -> frozenset[int]:
 
 
 def layout(view: View) -> tuple[str, bool]:
-    """Whether a person sees a project's list or its board, and whether that is their own
+    """Whether a person sees a project's list, its board or its graph, and whether that is their own
     choice: theirs if it is one of `LAYOUTS`, else the project's default if it is, else the
     list, as `grouping.current` falls through. A value no layout names is ignored."""
     own = "layout" in view.own

@@ -38,7 +38,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from cairn.db import fields, tasks, views
+from cairn.db import fields, sections, tasks, views
 from cairn.web import filters
 from cairn.web.routes import mine as mine_routes
 from tests.test_projects import HTMX, sign_in
@@ -366,6 +366,8 @@ SETUPS = {
         pane="parent",
         view={"layout": "board", "group": "stage", "sort": "title:asc"},
     ),
+    # The graph: the Conference's tasks on a timeline by section, a pane open beside it.
+    "graph-sectioned": Setup(conference, row="badges", pane="stray", view={"layout": "graph"}),
     "mine": Setup(lambda w: "/", row="child_b", pane="lonely"),
     "mine-completed": Setup(lambda w: "/?completed=1", row="child_b"),
     "team": Setup(lambda w: f"/teams/{w.teams['stewards']}", row="lonely", pane="stray"),
@@ -389,7 +391,10 @@ def arrive(db, browser, w: SimpleNamespace, setup: Setup) -> Page:
     drawn = page.load()[1]
     page.list_url = re.search(r'data-list-url="([^"]*)"', drawn)[1]
     if setup.pane:
-        open_from(page, by_id(drawn, f"task-{w.tasks[setup.pane]}"))
+        opener = by_id(drawn, f"task-{w.tasks[setup.pane]}")
+        if "hx-get" not in opener.attrs:  # a graph's node opens by the link inside it
+            opener = inside(opener, lambda n: "hx-get" in n.attrs, "a node's link")
+        open_from(page, opener)
     return page
 
 
@@ -449,6 +454,11 @@ def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name)
     the page as fresh loads draw it, with no piece sent out of band; from two places, the same.
     A board's card changes nothing but its tick, so there the rest comes from the pane."""
     w, setup = teds, SETUPS[name]
+    graph = setup.view.get("layout") == "graph"
+    if graph:  # the walk's two tasks on the timeline, a week apart
+        with db.write() as conn:
+            tasks.update(conn, w.tasks[setup.row], {"due_date": "2026-12-08"})
+            tasks.update(conn, w.tasks[setup.pane], {"due_date": "2026-12-15"})
     page = arrive(db, browser, w, setup)
     walk = Walk(page, db, client)
     row = w.tasks[setup.row]
@@ -457,7 +467,10 @@ def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name)
     board = setup.view.get("layout") == "board"
 
     title = row_control(page, row, is_title)
-    if board:
+    if graph:
+        assert title is None and row_control(page, row, is_tick) is None, "a node with controls"
+        assert 'class="graph__canvas"' in page.load()[1], "no graph drawn"
+    elif board:
         assert title is None and row_control(page, row, is_tick), "the card isn't a card"
         rename(
             walk,
@@ -481,9 +494,9 @@ def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name)
             rename(walk, "rename again from its row", own, pane, named)
             walk.same("rename", "rename from the pane", "rename again from its row")
 
-    ticked = tick_and_untick(walk, "a row", lambda: row_control(page, row, is_tick), row)
+    ticked = graph or tick_and_untick(walk, "a row", lambda: row_control(page, row, is_tick), row)
     assert ticked, "the walk's row has no tick"
-    if "completed" not in page.list_url:
+    if "completed" not in page.list_url and not graph:
         node = row_control(page, row, is_tick)
         press(walk, "complete it again", node, row)
         assert f'id="task-{row}"' not in walk.last["complete it again"], "a ticked row stayed"
@@ -504,8 +517,10 @@ def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name)
             find = lambda: pane_control(page, f"subtask-{line}").find(is_tick)  # noqa: E731
             tick_and_untick(walk, "a subtask's line", find, line)
 
-    set_values(walk, w, row, pane, board=board)
+    set_values(walk, w, row, pane, board=board or graph)
     add_tasks(walk, w, pane)
+    if graph:
+        change_the_graph(walk, row, pane)
     if pane is not None:
         change_the_pane(walk, w, pane)
     assert not walk.failures, "\n\n".join(walk.failures)
@@ -515,7 +530,11 @@ def test_every_change_answers_what_a_load_draws(client, browser, db, teds, name)
 def wanted(db, w: SimpleNamespace, setup: Setup) -> set[str]:
     """The changes a setup's page offers, each of which the walk must have made."""
     want = {"rename from a row", "complete from a row"}
-    if setup.view.get("layout") == "board":
+    if setup.view.get("layout") == "graph":
+        want = {"set the date in the pane", "set another date in the pane"}
+        want |= {f"{what} a blocker in the pane" for what in ("add", "remove", "add back")}
+        want |= {"trash a blocker", "restore a blocker"}
+    elif setup.view.get("layout") == "board":
         want = {"rename from the pane, beside the board", "complete from a row"}
         want |= {"move where the list drags", "drop in another column"}
     elif "/p/" in setup.url(w):
@@ -648,6 +667,30 @@ def dropped_on(walk: Walk, what: str, item: Node, target: Node, above: Node | No
 def items(rows: Node) -> list[Node]:
     """A sortable list's items: its rows and branches, as Sortable sees them."""
     return [n for n in rows.children if "data-task-id" in n.attrs]
+
+
+def change_the_graph(walk: Walk, row: int, pane: int) -> None:
+    """What moves a graph's nodes and arrows, from the pane beside it: the task's due date set
+    twice from its date field, the row made one of its blockers, taken away and made one again,
+    and that blocker trashed and restored, its arrow going and coming back."""
+    page = walk.page
+    for label, day in (("set the date", "2026-12-20"), ("set another date", "2026-12-02")):
+        field = pane_control(page, f"due-{pane}")
+        assert field is not None and field.attrs.get("name") == "due_date", "no date field"
+        body = {**field.vals(), "due_date": day}
+        walk.change(f"{label} in the pane", field.attrs["hx-post"], body, pane)
+    arrow = f'id="dep-{row}-{pane}"'
+    walk.change("add a blocker in the pane", f"/t/{pane}/blockers", {"blocker": str(row)}, pane)
+    assert arrow in page.load()[1], "no arrow for the blocker added"
+    walk.change("remove a blocker in the pane", f"/t/{pane}/blockers/{row}/remove", {}, pane)
+    assert arrow not in page.load()[1], "the arrow stayed"
+    walk.change(
+        "add back a blocker in the pane", f"/t/{pane}/blockers", {"blocker": str(row)}, pane
+    )
+    walk.change("trash a blocker", f"/t/{row}/trash", {}, row)
+    assert arrow not in page.load()[1], "an arrow from the trash"
+    walk.change("restore a blocker", f"/t/{row}/restore", {}, row)
+    assert arrow in page.load()[1], "the arrow didn't come back"
 
 
 def change_the_pane(walk: Walk, w: SimpleNamespace, pane: int) -> None:
@@ -819,7 +862,14 @@ def test_a_list_url_no_page_draws_is_an_error(client, browser, db, teds):
 # The redraw's cost --------------------------------------------------------------------------------
 
 # Who ticks on each page: one who can, of the rows `more_rows` makes there.
-TICKERS = {"project": "ted", "board": "ted", "team": "asa", "mine": "oz", "person": "oz"}
+TICKERS = {
+    "project": "ted",
+    "board": "ted",
+    "graph": "ted",
+    "team": "asa",
+    "mine": "oz",
+    "person": "oz",
+}
 
 
 def grow(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
@@ -828,6 +878,23 @@ def grow(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
     board draws the parents alone), and lanes (it is grouped by Venue, which `more_rows` sets
     per row)."""
     more_rows(db, w, page, start, stop)
+    if page == "graph":  # and a lane, a dated row in it and an arrow into it, per ten rows
+        with db.write() as conn:
+            for k in range(start, stop, 10):
+                lane = sections.create(conn, w.extra["rows"], f"Lane {k}")
+                made = tasks.create(
+                    conn,
+                    title=f"Laned {k}",
+                    created_by=w.people["owen"].id,
+                    project_id=w.extra["rows"],
+                    section_id=lane,
+                )
+                tasks.update(conn, made, {"due_date": "2026-11-20", "team_id": w.teams["crew"]})
+                conn.execute(
+                    "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+                    (made, w.extra["previous"]),
+                )  # late: the row it waits on is due after it
+        return
     if page not in ("project", "board"):
         return
     owen, ted = w.people["owen"].id, w.people["ted"].id
@@ -858,26 +925,38 @@ def test_a_redraw_spends_the_same_statements_for_20_rows_and_200(
 ):
     """A tick's answer, its list and an open pane, costs the same statements, and the same
     statements of the rule, at 20 rows as at 200: one read of the view, one walk of subtask
-    rows, one settled answer for every row. The number of projects is held."""
+    rows, one settled answer for every row. The number of projects is held. On the graph,
+    whose nodes draw no tick, the change is a due date set from the pane, and its rows are
+    dated and linked, late links and lanes growing with them."""
     w = counted
     viewer = TICKERS[page]
     url = PAGES[page][1](w) if page != "person" else f"/people/{w.people['oz'].id}"
     sign_in(browser, viewer)
     grow(db, w, page, 0, 20)
-    ticked = [
-        int(i)
-        for i in re.findall(r'hx-post="/t/(\d+)/complete"', browser.get(url, headers=HTMX).text)
-    ]
+    drawn = browser.get(url, headers=HTMX).text
+    pattern = (
+        r'class="graph__node[^"]*" id="task-(\d+)"'
+        if page == "graph"
+        else (r'hx-post="/t/(\d+)/complete"')
+    )
+    ticked = [int(i) for i in re.findall(pattern, drawn)]
     assert len(ticked) >= 2, "nothing to tick"
     tick, pane = ticked[0], ticked[1]
     headers = {"cairn-pane": f"/t/{pane}", "cairn-list": url}
+    if page == "graph":
+        act, undo = (f"/t/{tick}", {"due_date": "2026-12-30"}), {"due_date": "2026-12-29"}
+    else:
+        act, undo = (f"/t/{tick}/complete", {"done": "1"}), {"done": "0"}
 
     def measure(rows: int) -> tuple[int, int]:
         with statements(db, monkeypatch) as seen:
-            answer = browser.post(f"/t/{tick}/complete", {"done": "1"}, htmx=True, headers=headers)
+            answer = browser.post(*act, htmx=True, headers=headers)
         assert answer.status_code == 200 and answer.headers["hx-retarget"] == "#main"
         assert len(re.findall(r'id="task-[0-9]+"', answer.text)) >= rows - 1
-        browser.post(f"/t/{tick}/complete", {"done": "0"}, htmx=True, headers=headers)
+        if page == "graph":
+            assert answer.text.count('class="graph__band') >= rows // 10
+            assert 'class="graph__arrow is-late"' in answer.text
+        browser.post(act[0], undo, htmx=True, headers=headers)
         return sum(s.rights for s in seen), len(seen)
 
     measure(20)  # once unmeasured: every reader opened

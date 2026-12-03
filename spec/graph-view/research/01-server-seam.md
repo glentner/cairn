@@ -50,6 +50,8 @@ SELECT d.blocker_id, d.task_id FROM dependency d
  WHERE d.task_id    IN (SELECT value FROM json_each(:ids))
    AND d.blocker_id IN (SELECT value FROM json_each(:ids))
 """
+
+
 def between(conn, task_ids: Collection[int]) -> list[tuple[int, int]]:
     """(blocker, waiting) for every dependency with both ends among `task_ids`, which the
     caller drew from a visible, live read (the module's rule holds by that precondition)."""

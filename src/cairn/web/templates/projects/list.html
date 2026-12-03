@@ -22,7 +22,8 @@
    chevron's answer draws the completed subtasks too: the page's URL can't, once a pane has
    pushed /t/<id>.
    While the person's view says Board (`drawn_as`), the same context is drawn as columns of cards
-   (projects/board.html) in place of the list, under the same header. #}
+   (projects/board.html) in place of the list, under the same header; while it says Graph, as
+   a timeline (projects/graph.html). #}
 {% macro col_var(key) %}--w-{{ key | replace(":", "-") }}{% endmacro %}
 {% macro handle(key, name) -%}
 {% set low, high = width_bounds[key] %}
@@ -81,6 +82,8 @@
 
   {% if drawn_as == "board" %}
   {% include "projects/board.html" %}
+  {% elif drawn_as == "graph" %}
+  {% include "projects/graph.html" %}
   {% else %}
   <div class="list" hx-vals='{"p": "{{ project.id }}"{% if completed %}, "completed": "1"{% endif %}}'{% if list_sorted %} data-sorted{% endif %}
        {%- if widths %} style="{% for key, px in widths.items() %}{{ col_var(key) }}: {{ px }}px; {% endfor %}

@@ -14,6 +14,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Literal
 
 from litestar import Request, Response
@@ -39,8 +40,21 @@ from cairn.db import (
 )
 from cairn.db.editing import Action
 from cairn.db.users import User
+from cairn.web import filters, timeline
 from cairn.web.filters import COLOURS
-from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, page, post, settle
+from cairn.web.http import (
+    DB,
+    Form,
+    FromPath,
+    FromQuery,
+    actor,
+    blockers,
+    fragment,
+    get,
+    page,
+    post,
+    settle,
+)
 
 NAME_MAX = 120
 ICON_MAX = 8
@@ -197,6 +211,7 @@ def list_context(
         "completed": completed,
         "is_empty": not rows and not parts,
         "drawn_as": drawn_as,
+        "layouts": views.LAYOUTS,
         "layout_own": layout_own,
         "here": f"/p/{project['id']}",
         "attachment_count": attachments.count(conn, attachments.Target("project", project["id"])),
@@ -256,7 +271,38 @@ def project_page(
         project=[project["id"]],
         field=[field.id for field in context["columns"]],
     )
+    if context["drawn_as"] == "graph":
+        context["timeline"] = graph_of(request, context)
+        context["graph_rows"] = {row["id"]: row for row in context["flat_rows"]}
     return page(request, "projects/list.html", **{**context, **extra})
+
+
+def graph_of(request: Request, context: dict[str, Any]) -> timeline.Graph:
+    """Where the graph draws the list's top-level rows: a lane per section, after a "No
+    section" lane while one holds a task or the project has none, as the board's columns
+    run; each row at its due date in its lane, or in the tray; an arrow for each blocker
+    drawn too. The arrows are the blockers the page has just settled for the blocked marks,
+    read through the template's own reader (it reads only the request), so they cost no
+    statement and no hidden task is ever an end."""
+    rows = context["flat_rows"]
+    lanes = [timeline.Lane(f"s-{s['id']}", s["name"]) for s, _, _ in context["sections"]]
+    if context["loose"] or not lanes:
+        lanes.insert(0, timeline.Lane("s-none", "No section"))
+    items = [
+        timeline.Item(
+            id=row["id"],
+            lane=f"s-{row['section_id'] or 'none'}",
+            due=date.fromisoformat(row["due_date"][:10]) if row["due_date"] else None,
+            time=row["due_time"],
+            title=row["title"],
+            milestone=bool(row["milestone"]),
+            done=row["completed_at"] is not None,
+        )
+        for row in rows
+    ]
+    shown = {"request": request}  # the template global reads only this; `pass_context` tags it
+    edges = [(b, row["id"]) for row in rows for b in blockers(shown, row["id"]).ids]
+    return timeline.layout(lanes, items, edges, filters.today())
 
 
 @get("/p/{project_id:int}")

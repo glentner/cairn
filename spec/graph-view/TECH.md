@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/graph-view
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: The Graph switch and a read-only timeline of section lanes
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -144,31 +144,31 @@ draws the sections as lanes on a timeline, each top-level task at its due date o
 each visible dependency between two of them as an arrow, late ones dashed, milestones as diamonds
 with their rules; a node opens in the pane; a phone gets the note. No drag yet. Shippable alone.
 
-- [ ] Rename the board's context key `board` to `drawn_as` (the value of `views.layout(view)`)
+- [x] Rename the board's context key `board` to `drawn_as` (the value of `views.layout(view)`)
       and `board_lanes` to `value_lanes`, in `list_context`, `view_control.html`, `list.html`,
       `board.html` and the board's tests; a commit of its own, behaviour unchanged (the board's
       tests pass as they are but for the names).
-- [ ] `src/cairn/db/views.py`: `LAYOUTS` gains `"graph"`. `routes/views.py` needs nothing more
+- [x] `src/cairn/db/views.py`: `LAYOUTS` gains `"graph"`. `routes/views.py` needs nothing more
       if `_settings` validates against `LAYOUTS` (check).
-- [ ] `src/cairn/db/dependencies.py`: `_BLOCKERS` ungrouped, `(task_id, blocker_id, done)`;
+- [x] `src/cairn/db/dependencies.py`: `_BLOCKERS` ungrouped, `(task_id, blocker_id, done)`;
       `blockers()` counts in Python; `Blockers.ids: frozenset[int] = frozenset()`; the module's
       docstring says the one read answers counts and ends. As the prototype
       (`research/prototype.patch`).
-- [ ] `src/cairn/web/timeline.py` (new, pure): as PLAN § 2 "The geometry" and the prototype,
+- [x] `src/cairn/web/timeline.py` (new, pure): as PLAN § 2 "The geometry" and the prototype,
       with the review's changes the prototype lacks: `Item.time` and same-day lateness; ordinal
       arithmetic clamped at `date.min`/`date.max`; `:.1f` coordinates; tray arrows entering at
       a tray node's right end and control points clamped inside the canvas; boxes in lane, then
       date order; milestone labels cut and capped at three rows. Imports only `dataclasses`,
       `datetime`, `math` and `collections.abc`; a test asserts it imports nothing from
       `cairn`.
-- [ ] `routes/projects.py`: the subtask walk skipped unless `drawn_as == "list"`; `project_page`,
+- [x] `routes/projects.py`: the subtask walk skipped unless `drawn_as == "list"`; `project_page`,
       after `settle`, when `drawn_as == "graph"`, builds `Lane`s (`loose` while it holds a row,
       then `sections`; keys `s-none`, `s-{sid}`), `Item`s from `flat_rows` in order, and edges
       from `http.blockers({"request": request}, id).ids` (the existing global, with a one-line
       comment; `http.py` is not edited), and adds `timeline=timeline.layout(…,
       filters.today())`, `filters.today()` called through its module.
       In this phase a grouped view draws section lanes on the graph; P3 brings value lanes.
-- [ ] `templates/projects/graph.html` (new): as PLAN § 2 "The template": `#graph` with
+- [x] `templates/projects/graph.html` (new): as PLAN § 2 "The template": `#graph` with
       `data-today-x`, one `<svg>` with `data-x0`, `data-ppd`, `data-day0`, `data-drop-path=""`;
       `<defs>`; axis, grid lines, today, milestone rules; bands with SVG `<text>` headers (the
       name cut by the titles' budget, the full name in `<title>`, an option's or team's colour
@@ -181,15 +181,15 @@ with their rules; a node opens in the pane; a phone gets the note. No drag yet. 
       HTML element anywhere inside the `<svg>`; no `data-drag` yet;
       the empty state; the note ("This project's view is Graph…") with its List button.
       `list.html`'s `elif`.
-- [ ] `components/view_control.html`: the switch loops over `LAYOUTS`; Graph carries
+- [x] `components/view_control.html`: the switch loops over `LAYOUTS`; Graph carries
       `view-switch__graph`; the default button sends `drawn_as`.
-- [ ] `cairn.js`: `markCurrent` reads `.graph__node` too; on the first sight of `#graph`, scroll
+- [x] `cairn.js`: `markCurrent` reads `.graph__node` too; on the first sight of `#graph`, scroll
       `data-today-x` into view; around a swap of a page holding `#graph`, keep the date at the
       canvas's left edge and restore its x on the new scale (PLAN § 2, finding 6). `cairn.css`:
       the graph's section (PLAN § 2, Phone and the page: the wrapper capped at the viewport's
       height and scrolling both ways, `max-width: none` on the `<svg>`), the media query at
       720 px.
-- [ ] Tests:
+- [x] Tests:
       - `tests/test_timeline.py`: PLAN § 6's list: the prototype's property tests, every path
         inside the canvas, same-day lateness by time, lane-then-date box order, an empty
         project, every task undated, one dated task, a milestone with no date (tray, no rule),
@@ -216,23 +216,45 @@ with their rules; a node opens in the pane; a phone gets the note. No drag yet. 
       - Parity: `tests/test_redraw.py`'s walk with `graph-sectioned` (manual, a pane open), its
         guard skipping row-only changes; changes: the pane's date, add and remove a blocker in
         the pane, tick and untick in the pane, trash and restore a blocker.
-- [ ] Goldens: `project-graph.tom` (fixture with dated, undated, a late arrow, a milestone);
+- [x] Goldens: `project-graph.tom` (fixture with dated, undated, a late arrow, a milestone);
       rewrite in a commit of its own; existing goldens change by the switch's Graph button alone.
-- [ ] Bench `tests/bench/redraw.py`: `build()` dates and dependencies on both trees; a graph
+- [x] Bench `tests/bench/redraw.py`: `build()` dates and dependencies on both trees; a graph
       section (load p50, p95, bytes) beside the list's, saying so on a tree without the graph.
       Run it on the base and on this phase's tree, and put both runs' lines in the phase's
       commit body.
-- [ ] Browser `tests/browser/graph.py`, step 25, `GRAPH_PORT = 8805` (the gate greps for that
+- [x] Browser `tests/browser/graph.py`, step 25, `GRAPH_PORT = 8805` (the gate greps for that
       literal) with its registry line: seed dated and undated tasks, a late dependency, a
       milestone, a view-only person; switch to Graph, reload, it holds; an arrow by its name, the
       late one carrying `is-late`; Enter on a node opens `#pane .detail`; back to List; at 375 px
       the note, no Graph button, `step10.no_sideways`; `--shots` light and dark;
       `step10.taken()` empty. `AGENTS.md` § Commands: the step and the port range.
-- [ ] Docs, same commit: `docs/architecture.md` (`web/timeline.py`, the graph), § Invariants 2
+- [x] Docs, same commit: `docs/architecture.md` (`web/timeline.py`, the graph), § Invariants 2
       ("List, Board or Graph"), the docs page for the list's view if one describes it.
-- [ ] Human check: the shots read at a glance, light and dark, on the fixtures and on the
+- [x] Human check: the shots read at a glance, light and dark, on the fixtures and on the
       bench's 300 tasks (lane headers, labels, arrow density, the tray, the height).
 - **Verify:** the phase's `verify:`.
+- **Amendments (build, 2026-12-03):**
+  - The rename is its own commit (`[feature] Build graph-view P1: name the drawn layout`);
+    the board's tests pass unchanged but for the switch's third button and the default
+    button's title ("List, Board or Graph").
+  - The board landed its switch as `layout-switch`, so Graph's class is `layout-switch__graph`,
+    not `view-switch__graph`; the switch loops over `layouts` (`views.LAYOUTS`, in the
+    context), each named by its value.
+  - The template reads three things the prototype's `Graph` lacked: `Graph.sizes` (the sizes a
+    node and a lane are drawn at), `Band.name` (the lane's name cut by the titles' budget) and
+    `Box.lane` (to print nodes lane by lane). `graph_rows` joins a box to its row for what the
+    row shows; it is the one other context key the graph adds.
+  - Ruff 0.17 formats Python blocks inside Markdown, and two of the research briefs'
+    sketches were unformatted, so `ruff format --check .` was red on the plan's own commit;
+    those two files are formatted here, the sketches' text unchanged.
+  - The 20/200 test grows the graph's lanes as sections (a section per ten rows), since its
+    lanes are sections until P3; the grouped statements test checks the graph's total equals
+    the list's, and its "lanes multiplied" check waits for P3's value lanes.
+  - The redraw keeps the day at the canvas's left edge only while that day is still drawn: a
+    day before the new first day scrolls to the canvas's start. The browser step scrolls to a
+    day past today to test it, and opens a second, long plan to see the graph open on today.
+  - Human check: the shots are in `.local/graph-view/shots/` for the foreman and the
+    maintainer; the bench's 300 tasks draw 321 KB raw, 25 KB gzipped.
 - **Touches:** `src/cairn/db/{views,dependencies}.py`, `src/cairn/web/timeline.py`,
   `src/cairn/web/routes/projects.py`,
   `src/cairn/web/templates/projects/{list,board,graph}.html`,
