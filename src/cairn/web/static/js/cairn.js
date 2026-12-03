@@ -403,12 +403,13 @@ document.addEventListener("htmx:beforeOnLoad", (event) => {
 // was drawn (`held`, the page's value kept until one drawn agrees with it), a column's width
 // the page set (`keepWidths`), a section opened or closed (`<details>`), an open menu where it
 // was placed, and what a control in use loads for itself (`inUse`: an open picker's choices, a
-// typed search's): that stays as shown, and once the change's answer is handled the control
-// asks again for what it holds then, as opening or typing does. So a multi select's picker
-// stays open, and a search whose pick has cleared it asks for nothing; the newest ask is the
-// one that shows. A form the page now draws as something else (the notes editor, read back as
-// notes) stays while it holds something, and is not drawn twice. A menu drawn with the page
-// (the view's, a column's) closes on its choice, as a single select's picker does, and is
+// typed search's). That stays as shown, and once the redraw has settled the control asks
+// again by its own trigger (`again`), as opening or typing does, so a newer ask wins as it
+// would over any other (the search's `hx-sync`). What is in use is read after the answer's
+// own handlers (`land`): a pick has cleared its search by then, so the search is drawn empty
+// and asks for nothing. A form the page now draws as something else (the notes editor, read
+// back as notes) stays while it holds something, and is not drawn twice. A menu drawn with the
+// page (the view's, a column's) closes on its choice, as a single select's picker does, and is
 // redrawn like the rest.
 const held = (node) => {
   if (!node?.matches?.("input, textarea, select")) return false;
@@ -424,7 +425,7 @@ const loadsInto = (node) => {
   const target = node.getAttribute("hx-target");
   return target && target !== "this" ? document.querySelector(target) : node;
 };
-const askAgain = (node) => node.isConnected && htmx.ajax("GET", node.getAttribute("hx-get"), { source: node });
+const askAgain = (node) => node.isConnected && htmx.trigger(node, "again");
 let asking = new Map();  // while a redraw merges: what each control in use loads into → the control
 
 Idiomorph.defaults.callbacks.beforeAttributeUpdated = (name, node) =>
@@ -449,23 +450,27 @@ document.addEventListener("htmx:beforeRequest", (event) => {
 // which a view transition would put off past this check and which can't find <main> from a
 // control that has left the page since. One that arrives mid-drag waits for the drop
 // (`sortables`). An open dialog whose change this answers (a field added) is done; one opened
-// while another change was on its way stays open.
+// while another change was on its way stays open. It lands once the answer's own handlers have
+// run (a pick's clear, a form's reset), in the microtask after them, so what the person holds
+// is read as they left it.
 let entered = null;
 let kept = null;
 let heldRedraw = null;
 
 function land(xhr, html, from) {
-  const dialog = document.getElementById("dialog");
-  if (dialog?.contains(from)) dialog.close();
-  const named = { view: xhr.getResponseHeader("Cairn-List"), pane: xhr.getResponseHeader("Cairn-Pane") };
-  const target = xhr.getResponseHeader("HX-Retarget").slice(1);
-  const parts = target === "main" ? ["view", "pane"] : [target];
-  const still = parts.filter((part) => named[part] === shows[part]());
-  if (still.length === parts.length) put({ target, html });
-  else if (still.length) {
-    const drawn = new DOMParser().parseFromString(html, "text/html");
-    put({ target: still[0], html: drawn.getElementById(still[0]).innerHTML });
-  }
+  queueMicrotask(() => {
+    const dialog = document.getElementById("dialog");
+    if (dialog?.contains(from)) dialog.close();
+    const named = { view: xhr.getResponseHeader("Cairn-List"), pane: xhr.getResponseHeader("Cairn-Pane") };
+    const target = xhr.getResponseHeader("HX-Retarget").slice(1);
+    const parts = target === "main" ? ["view", "pane"] : [target];
+    const still = parts.filter((part) => named[part] === shows[part]());
+    if (still.length === parts.length) put({ target, html });
+    else if (still.length) {
+      const drawn = new DOMParser().parseFromString(html, "text/html");
+      put({ target: still[0], html: drawn.getElementById(still[0]).innerHTML });
+    }
+  });
 }
 
 function put(redraw, dropped = false) {
@@ -477,9 +482,9 @@ function put(redraw, dropped = false) {
   const using = [...document.getElementById(redraw.target).querySelectorAll("[hx-get]")].filter(inUse);
   asking = new Map(using.map((node) => [loadsInto(node), node]));
   const how = { swapStyle: "morph:innerHTML", transition: false, settleDelay: htmx.config.defaultSettleDelay };
-  htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body });
+  const settled = () => using.forEach(askAgain);
+  htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body, afterSettleCallback: settled });
   asking = new Map();
-  queueMicrotask(() => using.forEach(askAgain));  // after the answer's own handlers (a pick's clear)
 }
 
 const redrawn = (xhr) => xhr.status === 200 && xhr.getResponseHeader("Cairn-Pane") !== null;

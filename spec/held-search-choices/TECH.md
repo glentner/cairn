@@ -34,6 +34,20 @@ phases:
   hammerable: false
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
+- id: R1
+  name: 'Review 1 remediation: in use read after the answer''s handlers, asked again by the control''s own trigger'
+  status: done
+  satisfies:
+  - R1
+  - R2
+  - R3
+  - R5
+  depends_on:
+  - P2
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
 review:
   last_reviewed_commit: 1ad1a86
   verdict: changes-requested
@@ -140,6 +154,75 @@ change sent from outside it; the field added from it still closes it. The full g
 - **Verify:** the frontmatter `verify:` (the profile's full verify, the smoke alone under the
   shared lock), with the spec-id scan.
 - **Touches:** `src/cairn/web/static/js/cairn.js`, `docs/architecture.md`,
+  `tests/browser/redraw.py`.
+
+## Phase R1 — Review 1 remediation: in use read after the answer's handlers, asked again by the control's own trigger
+**Satisfies:** R1, R2, R3, R5 · **Depends on:** P2
+**Goal:** review 1's F1 to F3, one class (REVIEW.md → Foreman ruling, 2026-12-03): the
+follow-up ask was a second request path beside the control's own, decided and sent before the
+answer's own handlers and htmx's settle had run. Fixed by construction, not by timing.
+
+- [x] Merge `origin/main` (signed) first: the pane-rights cycle (#38) had landed.
+- [x] Red first: step 19's new search checks on the reviewed code (`cairn.js` as of P2,
+      served in place of the fix) fail for F2's reason, and the reviewer's probes show F1, F2
+      and F3 on it.
+- [x] `cairn.js`: `land` merges in the microtask after the answer's own handlers (a pick's
+      clear, a form's reset), so `inUse` reads what the person holds as they left it: a
+      cleared search is not in use, is drawn empty as on the base, and asks for nothing. No
+      case for the pick.
+- [x] `cairn.js`: the ask again is the control's own request: once the redraw has settled
+      (`htmx.swap`'s `afterSettleCallback`), `askAgain` sends the control its own trigger,
+      `again`, which the search (`components/task_dependencies.html`) and the picker
+      (`components/field_cell.html`) list beside typing and opening. So its `hx-sync` governs
+      it, an older answer is dropped, and htmx handles a failure; no `htmx.ajax`, no promise,
+      no counter. The comment above `held` and the one above `land` say so; the dependencies
+      template's comment no longer says the pick's button has left the page when the clear
+      runs.
+- [x] `docs/architecture.md`: the merge paragraph says when in use is read and that the ask is
+      the control's own, after the redraw settles.
+- [x] Step 19 (`tests/browser/redraw.py` → `held_search`, both widths): the redraw's ask held
+      and typed over, answered newest first (`search-race`, R1); the same with the field
+      cleared (`search-race-cleared`, R3); that ask failed on the network (`search-failed`,
+      text and choices stay, nothing uncaught); the pick's redraw read the moment it settles,
+      any ask held: field empty, no choices, nothing asked (`search-pick`, R2). The reviewer's
+      `probe_search.py` S1 and `probe_race.py` R2/R3 are folded in there.
+- [x] Mutants against the new checks, each red.
+- [x] The goldens (`tests/golden/rows/`, 16 files) rewritten with `CAIRN_GOLDEN=write` for the
+      `again` trigger alone (44 picker lines, 7 search lines, nothing else), in a commit of
+      their own right after this phase's, as `tests/test_row_html.py` asks; the gate ran on
+      the two together.
+- **Build (2026-12-03):** `origin/main` merged signed (`839cf84`), clean. Red first, on the
+      reviewed `cairn.js` served in place of the fix (`.local/r1/red-prefix.log`): step 19's
+      `desk-search-race` fails, "'pack' shows ['Pick up ice', 'Pick a park', 'Pick the first
+      book']" (F2). The reviewer's probes against it and against the fix
+      (`.local/r1/probe_*.{prefix,fixed}.log`, `probe_race.prefix-all.log`): F1, the pick's
+      redraw settled with an ask held showed the three old choices under the empty field, and
+      a click on one posted again (200); fixed: no ask, no choices. F2, a redraw's ask then
+      typed "pickxq" or cleared, older answered last: "pickxq" showed pick's three choices, the
+      cleared field two; fixed: the redraw's ask is aborted by `hx-sync` (`sendAbort`), "No
+      task by that name." and nothing. F3, the redraw's ask aborted by the network logged
+      "UNHANDLED rejection" and "uncaught"; fixed: htmx's own `sendError` only, as for a typed
+      ask. The single select's pick no longer asks its closed picker again (1 then 0).
+- **Mutants (`.local/r1/mutants.py`, step 19's search, picker and dialog checks at both
+      widths, `.local/r1/mutants.out`), 11 of 11 red:** `land-sync` (in use read before the
+      answer's handlers) on `desk-search-pick`, the old choices and "1 ask(s) for the cleared
+      search"; `ask-before-settle` (the ask in the merge's microtask) on `desk-search-race`,
+      pick's choices under "pack"; `ask-ajax-promise` (`htmx.ajax` at settle) by the console,
+      "uncaught: undefined", 6 times; `no-ask` on "not asked for again"; `no-skip` on "blank
+      for a moment"; `search-out` on all three of `desk-search`'s; `picker-out` on the
+      picker's three; `search-no-again` (template) on "not asked for again";
+      `picker-no-again` (template) on "the choice taken"; `search-no-sync` (template): the
+      typed ask queues behind the held one (htmx's default), "no request held"; `pick-no-clear`
+      (template) on `desk-search-pick`. Templates restored by copy, checked with `cmp`.
+- **Gate:** ruff check and format clean; `pytest` exit 0, junit `tests="5299"`, 0 failures, 1
+      skip (`test_deploy_unit.py`, no `systemd-analyze` here; CI's Linux runner runs it),
+      249 s (`.local/r1/gate.log`); the smoke alone under the shared lock: all 22 steps passed, step 19 with 51 checks (was 45)
+      (`.local/r1/smoke.log`); the spec-id scan empty.
+- **Verify:** the frontmatter `verify:` (ruff, the full pytest, the smoke alone under the
+  shared lock, the spec-id scan).
+- **Touches:** `src/cairn/web/static/js/cairn.js`,
+  `src/cairn/web/templates/components/task_dependencies.html`,
+  `src/cairn/web/templates/components/field_cell.html`, `docs/architecture.md`,
   `tests/browser/redraw.py`.
 
 ---

@@ -123,8 +123,10 @@ back. idiomorph merges it into `<main>`, which keeps focus, scroll, the pane and
 person holds and hasn't sent (a changed field, a `<details>` opened or closed, an open menu, and
 a column's width the page set: a variable on the list, held until a drawn list agrees or its save
 is answered). What a control in use loads for itself, an open picker's choices or a typed
-search's, stays as shown, and the control asks again, once the answer is handled, for what it
-holds then. A region that has moved on since the change was sent keeps what it shows, and the
+search's, stays as shown, and once the redraw has settled the control asks again by its own
+request, as opening or typing does (the search's `hx-sync` lets the newest ask show). What is
+in use is read after the answer's own handlers have run, so a search a pick has cleared is
+drawn empty and asks for nothing. A region that has moved on since the change was sent keeps what it shows, and the
 app's dialog closes only when the change came from it. No route chooses what to draw from where the change came from, which page asked, who
 owns the task or "Show completed" (read from the list's URL alone), so what a person sees after
 a change is what a reload would show, every row. Beside a page with no list the pane comes back
