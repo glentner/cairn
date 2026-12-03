@@ -3,7 +3,7 @@ slug: test-app-logging-capsys
 title: A test that starts the app or runs cairn leaves no trace on the tests after it
 kind: test
 appetite: small
-status: in_review
+status: done
 branch: test/test-app-logging-capsys
 base: main
 current_phase: done
