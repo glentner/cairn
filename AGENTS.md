@@ -216,9 +216,12 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `http.settle(request, <action>=[ids], …)` from `editing.can_edit_many`: the list pages
   (a project's list, a team's page, My Tasks) and every fragment that redraws a row, in a
   number of statements that doesn't grow with rows (a page that draws more rows adds their ids
-  there, never a read in a template), and the pane in `pane_context`, for its task, subtasks,
-  homes and comments. `task=[…]` settles those tasks' blocker counts too
-  (`dependencies.blockers`, read by a blocked mark and a tick's question). The
+  there, never a read in a template), and the pane's, gathered in `pane_context` for its task,
+  subtasks, homes and comments, settled with the list's when a page draws both. One keyword per
+  question a template asks: `blockers=[…]` settles the blocker counts
+  (`dependencies.blockers`) of the tasks whose blocked mark or tick's question is drawn, and
+  `task=[…]` only the task answers. A request asks each question once: what it has already
+  settled is never asked again (`tests/test_rights_spent.py` holds surfaces to it). The
   `can_edit(id, action)` and `blockers(id)` template globals only read those answers: one
   nobody settled raises `http.Unsettled`, in tests and in production alike, so a handler that
   draws a new control settles it there.

@@ -38,7 +38,7 @@ from litestar.testing import TestClient
 
 import cairn.db
 from cairn.config import DEFAULTS, Settings
-from cairn.db import comments, fields, projects, tasks, teams, users
+from cairn.db import comments, fields, projects, tasks, teams, users, views
 from cairn.db.activity import Actor
 from cairn.db.attachments import Target, add_link
 
@@ -88,7 +88,10 @@ def seed(db, subtasks: int, n_comments: int) -> dict:
     """Owen owns Probe (public) and Other (public), Pat is listed as Probe's editor, Asa is
     assigned the task, Tom is on the Crew (the owning team), Vic only sees, Ada is an admin.
     Task `big` is in both projects, has `subtasks` subtasks (alternately Asa's and the Crew's),
-    `n_comments` comments (by Asa, Vic and Owen in turn), two links, and the Stage column."""
+    `n_comments` comments (by Asa, Vic and Owen in turn), two links, and the Stage column.
+    Probe also lists `lone`, Asa's, with no subtasks, and `kin`, Asa's and the Crew's, with
+    two subtasks Asa has expanded, so they are on her list: a pane whose task (and subtasks)
+    the list around it settles too."""
     with db.write() as conn:
         ids = {
             name: users.create(
@@ -128,6 +131,14 @@ def seed(db, subtasks: int, n_comments: int) -> dict:
             for k in range(2)
         ]
         plink = add_link(conn, who, Target("project", probe), "https://example.org/p", "Plan")
+        lone = tasks.create(conn, title="Lone task", created_by=ids["owen"], project_id=probe)
+        tasks.update(conn, lone, {"assignee_id": ids["asa"]})
+        kin = tasks.create(conn, title="Kin task", created_by=ids["owen"], project_id=probe)
+        tasks.update(conn, kin, {"assignee_id": ids["asa"], "team_id": crew})
+        for k in range(2):
+            tasks.create(conn, title=f"Kin step {k}", created_by=ids["owen"], parent_id=kin)
+        prune = views.live_tasks(probe)
+        views.mark(conn, probe, ids["asa"], views.EXPANDED, kin, True, prune=prune)
     return {
         "probe": probe,
         "other": other,
@@ -136,6 +147,8 @@ def seed(db, subtasks: int, n_comments: int) -> dict:
         "comments": made,
         "links": links,
         "plink": plink,
+        "lone": lone,
+        "kin": kin,
     }
 
 
@@ -189,8 +202,9 @@ def normalise(html: str) -> str:
 
 
 def surfaces(w: dict) -> list[tuple[str, str, str, str, dict | None, bool]]:
-    """(name, viewer, method, url, form, htmx)."""
-    big, probe = w["big"], w["probe"]
+    """(name, viewer, method, url, form, htmx). A write is sent with Probe's list and the
+    pane of the task it names open (`run`)."""
+    big, probe, lone, kin = w["big"], w["probe"], w["lone"], w["kin"]
     first, second = w["comments"][0], w["comments"][1]
     out = []
     for viewer in ("asa", "vic", "owen", "pat", "tom", "ada"):
@@ -243,6 +257,15 @@ def surfaces(w: dict) -> list[tuple[str, str, str, str, dict | None, bool]]:
             True,
         ),
     ]
+    for viewer in ("asa", "vic"):  # the pane in a page whose list settles its task too
+        out += [
+            (f"pane-page-lone.{viewer}", viewer, "GET", f"/t/{lone}?p={probe}", None, False),
+            (f"pane-page-kin.{viewer}", viewer, "GET", f"/t/{kin}?p={probe}", None, False),
+        ]
+    out += [
+        ("redraw-lone.asa", "asa", "POST", f"/t/{lone}", {"title": "Lone task"}, True),
+        ("redraw-kin.asa", "asa", "POST", f"/t/{kin}", {"title": "Kin task"}, True),
+    ]
     return out
 
 
@@ -268,6 +291,8 @@ def run(subtasks: int, n_comments: int, out: Path | None) -> dict:
                     browser.sign_in(viewer)
                     signed = viewer
                     browser.get(f"/t/{w['big']}", True)  # unmeasured: every reader opened
+                task = re.match(r"/t/(\d+)", url)
+                browser.shows["cairn-pane"] = f"/t/{task[1] if task else w['big']}"
                 with traced(db) as seen:
                     get = method == "GET"
                     r = browser.get(url, htmx) if get else browser.post(url, form, htmx)

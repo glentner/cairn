@@ -234,9 +234,12 @@ def project_page(
 ) -> Template:
     context = list_context(conn, project, request.user, completed=extra.pop("completed", False))
     rows = [*context["loose"], *(row for _, part, _ in context["sections"] for row in part)]
+    drawn = [*(row["id"] for row in rows), *context["subtask_ids"]]
     settle(
         request,
-        task=[*(row["id"] for row in rows), *context["subtask_ids"]],
+        extra.pop("asks", {}),  # an open pane's, settled with the list's
+        task=drawn,
+        blockers=drawn,
         project=[project["id"]],
         field=[field.id for field in context["columns"]],
     )

@@ -475,6 +475,18 @@ SURFACES = (
 
 # A comment's editor is a box and its buttons: it draws no control the rule decides.
 ASKS_NOTHING = {"comment-editor.tom"}
+# What draws no task row, tick or complete control, and so no task's blockers.
+COUNTS_NOTHING = (
+    "comment-",
+    "notes",
+    "people-",
+    "attachments-",
+    "viewer-",
+    "link-project.",
+    "rename.",
+    "project-form",
+    "picker.",
+)
 
 
 @pytest.mark.parametrize("case", SURFACES, ids=lambda case: case.name)
@@ -497,6 +509,8 @@ def test_every_surface_reads_answers_settled_before_rendering(
     rendering = [s for s in seen if (s.rights or s.counts) and s.templates]
     assert not rendering, [(shown(s.templates), s.sql[:60]) for s in rendering]
     assert used or case.name in ASKS_NOTHING, "no template asked the rule"
+    if case.name.startswith(COUNTS_NOTHING):
+        assert not [s for s in seen if s.counts], "counted blockers nothing draws"
     assert_the_rules(db, used, "")
 
 
@@ -556,6 +570,32 @@ def test_an_answer_nobody_settled_fails_and_reads_nothing(db, world):
     request.scope[http.BLOCKERS] = {owned: "settled"}
     assert http.can_edit(context, owned, "task") is True
     assert http.blockers(context, owned) == "settled"
+
+
+def test_a_request_asks_each_question_once(client, db, world, monkeypatch):
+    """Settling what a request already has asks nothing, and a pane's asks settled with the
+    list around it cost what the new ones alone cost: the rule and the count each run once for
+    a question, however many parts of the page draw it."""
+    owned, stray = world.tasks["owned"], world.tasks["stray"]
+
+    def request() -> SimpleNamespace:
+        return SimpleNamespace(scope={"user": world.people["tom"]}, app=client.app)
+
+    def spent(asking: SimpleNamespace, *drawn: dict, **asked: list) -> tuple[int, int]:
+        with statements(db, monkeypatch) as seen:
+            http.settle(asking, *drawn, **asked)
+        return sum(s.rights for s in seen), sum(s.counts for s in seen)
+
+    alone = request()
+    new = spent(alone, task=[stray], blockers=[stray], assign=[stray])
+    assert new[0] >= 1 and new[1] == 1
+    both = request()
+    spent(both, task=[owned], blockers=[owned])
+    pane = {"task": [stray, owned], "blockers": [stray, owned], "assign": [stray]}
+    assert spent(both, pane, task=[stray, None, owned], blockers=[stray], assign=[stray]) == new
+    assert spent(both, pane, task=[owned, stray], blockers=[owned]) == (0, 0)
+    assert both.scope[http.ANSWERS][("task", stray)] == alone.scope[http.ANSWERS][("task", stray)]
+    assert both.scope[http.BLOCKERS][stray] == alone.scope[http.BLOCKERS][stray]
 
 
 # The rule's set form --------------------------------------------------------------------------

@@ -71,7 +71,8 @@ def mine_page(
     request: Request, conn: sqlite3.Connection, *, completed: bool = False, **extra: Any
 ) -> Template:
     context = mine_context(conn, request.user, completed=completed)
-    settle(request, task=[row["id"] for _, _, rows in context["groups"] for row in rows])
+    drawn = [row["id"] for _, _, rows in context["groups"] for row in rows]
+    settle(request, extra.pop("asks", {}), task=drawn, blockers=drawn)  # with an open pane's
     return page(request, "mine/list.html", **{**context, **extra})
 
 

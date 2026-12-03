@@ -38,6 +38,18 @@ phases:
   hill: uphill
   attempts: 1
   verify: sh spec/pane-rights-before-render/verify/gate.sh p2
+- id: R1
+  name: 'Review 1: settle asks each question once; blockers on their own keyword; R3 pinned'
+  status: done
+  satisfies:
+  - R3
+  - R4
+  depends_on:
+  - P2
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: sh spec/pane-rights-before-render/verify/gate.sh p2
 review:
   last_reviewed_commit: 51bb9d0e70ffa92007607acf2918a510a424a7b4
   verdict: changes-requested
@@ -143,6 +155,46 @@ answers.
 - **Touches:** `src/cairn/web/http.py`, `src/cairn/db/editing.py` (docstring),
   `AGENTS.md`, `docs/architecture.md`, `tests/test_row_rights.py`, `tests/test_editing.py`
   (docstring).
+
+## Phase R1 — Review 1: settle asks each question once; blockers on their own keyword; R3 pinned
+**Satisfies:** R3, R4 · **Depends on:** P2
+**Goal:** REVIEW.md cycle 1, F1–F3, one class (a settle that asks for more than the request's
+templates read), fixed by construction per the foreman's ruling of 2026-12-03.
+
+- [x] Base: `origin/main` 1ebb682 merged (signed); the spec probe and the reviewer's
+  `probe_surfaces.py` re-run on it. Every base number equals 53e6290's.
+- [x] Gate first (F1's world): `pane_probe.py` gains `lone` (no subtasks) and `kin` (two
+  subtasks Asa has expanded, so on her list), loaded in a page as Asa and Vic and redrawn as
+  Asa. Red on the reviewed code merged onto 1ebb682: `rights-no-more` fails on 5 of the 6 new
+  surfaces (+2 each).
+- [x] `settle` is idempotent per request: a key in the request's answers is never asked again,
+  a blocker count already taken never taken again, ids deduplicated. It takes the asks of a
+  part drawn inside another as mappings of its keywords (`*drawn`), merged with its own, so a
+  list and the pane inside it settle in one statement per question.
+- [x] `pane_context` settles nothing: it returns its asks (`asks`); the pane alone settles
+  them (`task_view`, `redraw`), and the four list pages settle them with their own
+  (`extra.pop("asks", {})`).
+- [x] `blockers=[…]` is its own keyword; `task=[…]` no longer implies it. Settled by the list
+  pages, the branch fragment and the pane (its task and subtask lines); not by notes, people,
+  attachments or the viewer. The `blockers` global's `Unsettled` message names
+  `blockers=[...]`.
+- [x] R3 pinned in the suite: `tests/test_rights_spent.py`, eight cases (the pane in a page and
+  a redraw, for a task with no subtasks and one whose subtask is on the list; a subtask's
+  pane; the comment editor; the person and team pickers), each held to the rights statements
+  base spent on it, measured by running the same module on a 1ebb682 tree (build evidence).
+  `test_a_request_asks_each_question_once` pins idempotency and the merge directly;
+  `COUNTS_NOTHING` pins no blocker count on surfaces that draw none.
+- [x] Mutants: the reviewer's three survivors, re-asking a settled key (rule and count), the
+  pane settled apart from its list, and `task=` implying blockers again; each killed.
+- [x] Docs: `AGENTS.md` § Invariants 2 and `docs/architecture.md` (one keyword per question,
+  each asked once per request); `settle`'s and `blockers`' docstrings.
+- **Verify:** `sh spec/pane-rights-before-render/verify/gate.sh p2`, which runs the profile's
+  four steps (ruff check, ruff format, the full suite with the census plugin on, the smoke
+  alone under the shared lock) and the probe gate.
+- **Touches:** `src/cairn/web/http.py`,
+  `src/cairn/web/routes/{tasks,projects,mine,teams,people,views}.py`, `AGENTS.md`,
+  `docs/architecture.md`, `tests/test_row_rights.py`, `tests/test_rights_spent.py`,
+  `spec/pane-rights-before-render/verify/pane_probe.py`.
 
 ---
 

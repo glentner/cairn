@@ -81,8 +81,10 @@ def pane_context(
     *,
     mine: bool = False,
 ) -> dict[str, Any]:
-    """Everything the pane shows, its editing answers settled. `back` is the project the list
-    shows, if the task is in it.
+    """Everything the pane shows, and under `asks` what its templates ask (`settle`'s
+    keywords): the handler settles them, alone or with the list's when a page draws one
+    around the pane, so each is asked once. `back` is the project the list shows, if the task
+    is in it.
 
     Only the homes the viewer can see become chips, and only projects they can see are
     offered as new homes, so a private project's name never reaches a public view.
@@ -96,18 +98,20 @@ def pane_context(
     blocked_by, blocking = dependencies.of_task(conn, me.id, task["id"])
     subtasks = tasks.subtasks(conn, task["id"])
     said = comments.of_task(conn, task["id"])
-    # A subtask's homes are its parent's, so its pane draws no control for them.
-    settle(
-        request,
-        task=[task["id"], *(sub["id"] for sub in subtasks)],
-        assign=[task["id"]],
-        trash=[task["id"]],
-        restore=[task["id"]],
-        comment=[task["id"]],
-        comment_edit=[c["id"] for c in said],
-        project=[] if parent else [home["id"] for home in homes],
-    )
+    drawn = [task["id"], *(sub["id"] for sub in subtasks)]
+    asks = {
+        "task": drawn,
+        "blockers": drawn,
+        "assign": [task["id"]],
+        "trash": [task["id"]],
+        "restore": [task["id"]],
+        "comment": [task["id"]],
+        "comment_edit": [c["id"] for c in said],
+        # A subtask's homes are its parent's, so its pane draws no control for them.
+        "project": [] if parent else [home["id"] for home in homes],
+    }
     return {
+        "asks": asks,
         "detail": task,
         "homes": homes,
         "back": here,
@@ -242,6 +246,7 @@ def redraw(request: Request, conn: sqlite3.Connection, **marks: Any) -> Template
         answer.context["layout"] = "layouts/redraw.html"
         answer.headers.update({"HX-Retarget": "#main", "Cairn-List": listed.geturl()})
     elif pane:
+        settle(request, pane.pop("asks"))
         answer = fragment("components/task_detail.html", **pane, **marks)
         answer.headers["HX-Retarget"] = "#pane"
     else:
@@ -298,7 +303,9 @@ def task_view(
     task = task_or_404(conn, request.user, task_id)
     context = pane_context(request, conn, task, back=p, mine=mine)
     if is_htmx(request):
+        settle(request, context.pop("asks"))
         return fragment("components/task_detail.html", **context)
+    # The list page settles the pane's asks with its own.
     if mine:
         return mine_page(
             request, conn, completed=bool(task["completed_at"]), open_id=task_id, **context

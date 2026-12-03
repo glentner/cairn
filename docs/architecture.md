@@ -70,8 +70,9 @@ it (`editing.require`) before writing: a refusal is a 403 naming the rule, plain
 (shown in the toast), `{"error": …}` for the API. Templates draw from the same rule, so a control
 appears only where the route will take it; anything else renders as plain text. Every
 handler settles the answers its templates draw from before it renders (`http.settle`, from
-`editing.can_edit_many`), and with a task's answers its blocker counts
-(`dependencies.blockers`: the blocked mark and the complete controls' question). Templates read
+`editing.can_edit_many`, each question once per request), and the blocker counts of the tasks
+whose blocked mark or complete control it draws (`settle(…, blockers=[…])`, from
+`dependencies.blockers`). Templates read
 them through the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s arguments in
 its own order, which never read the database: an answer nobody settled raises
 `http.Unsettled`. AGENTS.md § Invariants 2 says more.
