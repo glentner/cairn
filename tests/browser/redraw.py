@@ -763,8 +763,10 @@ def sorted_focus(step: Step, name: str, poem: str) -> None:
     if step.phone:
         ok(f"{name}-sorted", f"the row renamed in the sheet moved from {before + 1} to last")
         return
-    focused = page.evaluate("document.activeElement.closest('.task-row')?.id")
-    assert focused == f"task-{task}", f"{name}: focus is on {focused}"
+    expect(
+        page.locator(f".task-row#task-{task}:focus-within"),
+        f"{name}: focus didn't follow the renamed row",
+    ).to_have_count(1)
     ok(f"{name}-sorted-focus", f"the renamed row moved from {before + 1} to last, focus with it")
 
 

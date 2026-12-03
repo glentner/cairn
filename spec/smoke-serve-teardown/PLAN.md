@@ -53,7 +53,7 @@ named and its failure message (a message is added where there was none):
 | `palette.py:1014` | `expect(page.locator("#palette-box"), "the box isn't focused after All results").to_be_focused()` |
 | `step10.py:344` | `expect(page.locator("#sidebar:focus-within"), "focus left the open drawer").to_have_count(1)` |
 | `step10.py:474` | `expect(page.locator(".add-task input[name=title]:focus"), "quick-add didn't focus an add-task field").to_have_count(1)` |
-| `step10.py:557` | `expect(page.locator(".topbar__menu:focus"), "focus not back on the menu button").to_have_count(1)` |
+| `step10.py:557` | `expect(menu, "focus not back on the menu button").to_be_focused()`, `menu` being the step's `page.locator(".topbar__menu")`, the page's one menu button (build amendment, P2) |
 | `redraw.py:766` | `expect(page.locator(f".task-row#task-{task}:focus-within"), f"{name}: focus didn't follow the renamed row").to_have_count(1)` |
 
 Two forms, one rule: `to_be_focused()` where the check names one element; a `:focus` or

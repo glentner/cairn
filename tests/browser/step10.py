@@ -360,7 +360,7 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     sidebar = page.locator("#sidebar")
     expect(sidebar).to_be_visible()
     assert page.evaluate("document.querySelector('.app > .main').inert"), "main isn't inert"
-    assert page.evaluate("document.activeElement.closest('#sidebar') !== null"), "focus left"
+    expect(page.locator("#sidebar:focus-within"), "focus left the open drawer").to_have_count(1)
     page.wait_for_timeout(350)  # let the spring settle for the picture
     no_sideways(page, "the open drawer")
     shoot(page, shots, "phone-drawer-light")
@@ -490,8 +490,10 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     assert fab_box["x"] + fab_box["width"] <= PHONE["width"], fab_box
     assert fab_box["y"] + fab_box["height"] <= PHONE["height"], fab_box
     fab.tap()
-    focused = page.evaluate("document.activeElement.matches('.add-task input[name=title]')")
-    assert focused, "quick-add didn't focus an add-task field"
+    expect(
+        page.locator(".add-task input[name=title]:focus"),
+        "quick-add didn't focus an add-task field",
+    ).to_have_count(1)
     page.keyboard.type("Order name badges")
     with page.expect_response(lambda r: r.url.endswith(f"/p/{world.workshop}/tasks")) as answer:
         page.keyboard.press("Enter")
@@ -573,7 +575,7 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     expect(page.locator("#sidebar")).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.locator("#sidebar")).to_be_hidden()
-    assert page.evaluate("document.activeElement.matches('.topbar__menu')"), "focus not back"
+    expect(menu, "focus not back on the menu button").to_be_focused()
     page.evaluate(
         "Promise.all(document.getElementById('pane').getAnimations().map((a) => a.finished))"
     )
