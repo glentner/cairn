@@ -1,0 +1,150 @@
+diff --git a/src/cairn/web/static/css/cairn.css b/src/cairn/web/static/css/cairn.css
+index 17e246a..12c0c9d 100644
+--- a/src/cairn/web/static/css/cairn.css
++++ b/src/cairn/web/static/css/cairn.css
+@@ -640,7 +640,7 @@ input.code {
+   /* My Tasks' grid, and every list's on a phone. Every grid names the line after the title,
+      `task-end`, where the pinned task column stops. The list fills its view: no cap, on any
+      width. */
+-  --cols: 16px 28px minmax(0, 1fr) [task-end] 156px 112px var(--field-cols,) 28px;
++  --cols: 16px 28px minmax(0, 1fr) [task-end] 112px 156px var(--field-cols,) 28px;
+   --row-pad: var(--s2);
+ }
+ /* A project's list from 720 px: one grid, read from the widths projects/list.html sets on the
+@@ -663,7 +663,7 @@ input.code {
+   .list:not(.list--mine) :is(.list__head, .task-row) {
+     --title: calc(var(--task-set) - var(--task-chrome) - var(--indent, 0px));
+     --cols: 16px var(--lead-track,) 28px var(--title, minmax(0, 1fr)) [task-end]
+-      var(--w-assignee, var(--assignee-w)) var(--w-due, var(--due-w)) var(--field-cols,) 28px;
++      var(--w-due, var(--due-w)) var(--w-assignee, var(--assignee-w)) var(--field-cols,) 28px;
+   }
+ }
+ 
+@@ -1759,7 +1759,7 @@ input.option-row__label:hover { background: var(--hover); }
+ .view:has(.list--mine) { container: view / inline-size; }
+ @container view (max-width: 720px) {
+   /* Beside the pane: narrower assignee and due columns, so the title keeps the room. */
+-  .list--mine { --cols: 0 28px minmax(0, 1fr) [task-end] 104px 84px 28px; }
++  .list--mine { --cols: 0 28px minmax(0, 1fr) [task-end] 84px 104px 28px; }
+   .list--mine .task-row__team { display: inline-block; max-width: 72px; }  /* block, to ellipsize */
+ }
+ .list--mine .task-row__name { container-type: inline-size; }
+@@ -2036,7 +2036,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
+ 
+ /* Only narrower screens have these. */
+ .topbar, .scrim, .sidebar__close, .detail__back, .detail__search, .fab { display: none; }
+-/* A row's assignee, due date and cells are its own columns on a wide screen. */
++/* A row's due date, assignee and cells are its own columns on a wide screen. */
+ .task-row__meta { display: contents; }
+ .soft-table__actions { text-align: right; justify-content: flex-end; }
+ .offline { width: min(420px, 100%); }
+@@ -2192,9 +2192,10 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
+   .fields__pair input { flex: 1 1 8em; }
+   .fields__pair input[type="time"] { width: auto; flex: 1 1 6em; }
+ 
+-  /* Rows: the checkbox, the title, and one compact line under it (assignee, team, due, and
+-     the custom fields that hold a value, as pills). A tap anywhere but the checkbox opens
+-     the sheet, where all of it edits; the grip sits at the right for the project's editors. */
++  /* Rows: the checkbox, the title, and one compact line under it (due, assignee, team, and
++     the custom fields that hold a value, as pills; an empty item takes no place, so the date
++     leads whenever there is one). A tap anywhere but the checkbox opens the sheet, where all
++     of it edits; the grip sits at the right for the project's editors. */
+   .list__head { display: none; }
+   .task-row {
+     grid-template-columns: 28px minmax(0, 1fr) auto;
+@@ -2213,7 +2214,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
+     font-size: 12px; color: var(--ink-2);
+   }
+   .task-row__meta .avatar { width: 20px; height: 20px; font-size: 9px; }
+-  .task-row__assignee:not(:has(*)) { display: none; }
++  .task-row__meta > :empty { display: none; }
+   .task-row__meta .task-row__team { max-width: 100%; }
+   .task-row__due { font-size: 12px; }
+   .task-row__open { display: none; }
+diff --git a/src/cairn/web/templates/components/task_row.html b/src/cairn/web/templates/components/task_row.html
+index dff6a5f..c4e7534 100644
+--- a/src/cairn/web/templates/components/task_row.html
++++ b/src/cairn/web/templates/components/task_row.html
+@@ -3,7 +3,7 @@
+    In My Tasks (`mine`) there is no dragging, a subtask names its parent, the project chips the
+    viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1. When the
+    row is narrow the chips fold to dots, then to the first dot and "+N" (cairn.css).
+-   In a project's list, its field `columns` follow the due date, filled from `values`, and
++   In a project's list, its field `columns` follow the assignee, filled from `values`, and
+    every row's second element is its lead cell: for a task with live subtasks, the chevron that
+    opens or closes them in the viewer's own view (its branch, components/task_branch.html,
+    comes back from the expand route), open when `is_open` (set by the branch); otherwise an
+@@ -18,9 +18,11 @@
+    controls only for someone who may change the task's content, and plain text otherwise.
+    `.list__task` holds the grip, lead cell, checkbox and name: the task column, which stays
+    pinned at the view's left while the list scrolls sideways (cairn.css).
+-   `.task-row__meta` holds the assignee, due date and field cells: columns on a wide screen
+-   (it is `display: contents` there), and on a phone (B18) one compact line under the title,
+-   where the cells read as pills and a tap opens the sheet to edit them. #}
++   `.task-row__meta` holds the due date, assignee and field cells, in that order everywhere:
++   columns on a wide screen (it is `display: contents` there), whose names follow it, and on a
++   phone (B18) one compact line under the title, where the cells read as pills and a tap opens
++   the sheet to edit them. The due date's and the assignee's cells hold nothing when there is
++   nothing to show, so the phone's line leaves them out (`:empty`) and starts with what follows. #}
+ {% set may_task = can_edit(task.id, "task") %}
+ {% set in_project = not mine and project is defined and project %}
+ {% set may_move = not task.parent_id and in_project and can_edit(project.id, "project") and not list_sorted %}
+@@ -89,12 +91,12 @@
+   </span>
+   </span>
+   <span class="task-row__meta">
+-  <span class="task-row__assignee">
+-    {% if task.assignee_id %}<span class="avatar {{ task.assignee_colour | colour }}" title="{{ task.assignee_name }}">{{ task.assignee_name | initials }}</span>{% endif %}
+-    {% if task.team_id %}<span class="pill task-row__team {{ task.team_colour | colour }}" title="Team: {{ task.team_name }}">{{ task.team_name }}</span>{% endif %}
+-  </span>
+   <span class="task-row__due{% if task.due_date | overdue and not task.completed_at %} is-overdue{% endif %}">
+-    {{ task.due_date | relative_date }}{% if task.due_time %} <span class="faint">{{ task.due_time }}</span>{% endif %}
++    {{- task.due_date | relative_date }}{% if task.due_time %} <span class="faint">{{ task.due_time }}</span>{% endif -%}
++  </span>
++  <span class="task-row__assignee">
++    {%- if task.assignee_id %}<span class="avatar {{ task.assignee_colour | colour }}" title="{{ task.assignee_name }}">{{ task.assignee_name | initials }}</span>{% endif %}
++    {%- if task.team_id %}<span class="pill task-row__team {{ task.team_colour | colour }}" title="Team: {{ task.team_name }}">{{ task.team_name }}</span>{% endif -%}
+   </span>
+   {% for field in columns or [] %}
+   {% with task_id=task.id, value=values.get(task.id, {}).get(field.id), where="row" %}{% include "components/field_cell.html" %}{% endwith %}
+diff --git a/src/cairn/web/templates/mine/list.html b/src/cairn/web/templates/mine/list.html
+index 3a19f9c..61658d5 100644
+--- a/src/cairn/web/templates/mine/list.html
++++ b/src/cairn/web/templates/mine/list.html
+@@ -30,7 +30,7 @@
+ 
+   <div class="list list--mine">
+     <div class="list__head" aria-hidden="true">
+-      <span></span><span></span><span>Task name</span><span>Assignee</span><span>Due date</span><span></span>
++      <span></span><span></span><span>Task name</span><span>Due date</span><span>Assignee</span><span></span>
+     </div>
+     {% if not groups %}
+     {{ empty("Nothing on your plate", "Tasks assigned to you, or to a team you're on, gather here.") }}
+diff --git a/src/cairn/web/templates/projects/list.html b/src/cairn/web/templates/projects/list.html
+index 5dc68cb..c7c7c4a 100644
+--- a/src/cairn/web/templates/projects/list.html
++++ b/src/cairn/web/templates/projects/list.html
+@@ -1,10 +1,10 @@
+ {# A project's list view: header, the sticky column names, the loose tasks above the first
+    section, the sections in order, and an add-section row. The pane opens beside it.
+-   The project's custom fields (`columns`) follow the due date, each name a small menu, and
++   The project's custom fields (`columns`) follow Assignee, each name a small menu, and
+    the "+" at the end adds one. Each column's width (`widths`, by its identity, from
+    `cairn.db.widths`: the viewer's, else the project's, else a field's starting width) is a
+-   variable on the list (`col_var`), and the grid reads them: the task column, Assignee and
+-   Due date only once one is set, every field always (`--field-cols`, and `--fields-w` for the
++   variable on the list (`col_var`), and the grid reads them: the task column, Due date and
++   Assignee only once one is set, every field always (`--field-cols`, and `--fields-w` for the
+    list's floor). Each named column's head cell ends in a handle (`handle`), for every viewer
+    from 720 px: it drags, takes the arrow keys and puts its column back on a double-click, each
+    saved to the viewer's own view (cairn.js); its bounds come from `width_bounds`.
+@@ -84,8 +84,8 @@
+     <div class="list__head">
+       <span class="list__task"><span></span><span class="list__lead"></span><span></span>
+       <span class="list__col">{{ sort_button("title", "Task name") }}</span>{{ handle("title", "Task name") }}</span>
+-      <span class="list__col">{{ sort_button("assignee", "Assignee") }}{{ handle("assignee", "Assignee") }}</span>
+       <span class="list__col">{{ sort_button("due", "Due date") }}{{ handle("due", "Due date") }}</span>
++      <span class="list__col">{{ sort_button("assignee", "Assignee") }}{{ handle("assignee", "Assignee") }}</span>
+       {% for field in columns %}
+       <span class="list__col list__col--{{ field.type }}">
+         {% call sort_button("field:%d" % field.id, field.name, "%s · %s" % (field.name, field.type_label)) %}<span class="list__col-name">{{ field.name }}</span>{% endcall %}

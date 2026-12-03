@@ -30,6 +30,6 @@
 {% endmacro %}
 {% macro due(task) %}
 <span class="task-row__due{% if task.due_date | overdue and not task.completed_at %} is-overdue{% endif %}">
-  {{ task.due_date | relative_date }}{% if task.due_time %} <span class="faint">{{ task.due_time }}</span>{% endif %}
-  </span>
-{% endmacro %}
+  {{- task.due_date | relative_date }}{% if task.due_time %} <span class="faint">{{ task.due_time }}</span>{% endif -%}
+</span>
+{%- endmacro %}
