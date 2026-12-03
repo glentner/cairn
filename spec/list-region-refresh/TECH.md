@@ -3,10 +3,10 @@ slug: list-region-refresh
 title: Answer an edit by redrawing the list and morphing it in, not by routing rows by hand
 kind: refactor
 appetite: big
-status: in_progress
+status: in_review
 branch: refactor/list-region-refresh
 base: main
-current_phase: P4
+current_phase: done
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -52,7 +52,7 @@ phases:
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''REDRAW_PORT = 8799'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.redraw && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P4
   name: Compressed answers, the redraw measured, and the ledger
-  status: pending
+  status: done
   satisfies:
   - R6
   - R7
@@ -331,33 +331,41 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
 **Goal:** the app gzips its answers (GOAL Q5); R7's size and server time stated for base and
 head, raw and compressed; the cycle's deferrals recorded.
 
-- [ ] `src/cairn/web/__init__.py` (high-blast-radius; this change alone signed off by the
+- [x] `src/cairn/web/__init__.py` (high-blast-radius; this change alone signed off by the
       maintainer, GOAL Q5): `compression_config=CompressionConfig(backend="gzip",
       gzip_compress_level=6, exclude=[r"^/a/\d+/file$", r"^/api/v1/attachments/\d+/file$",
       "^/mcp"])` on `Litestar(…)`, and the module docstring says so. Nothing else in the file
       changes. `docs/deploy.md` says the app compresses its pages itself (behind a proxy that
       compresses too, nothing changes). Research: `research/05-compression.md`.
-- [ ] `tests/test_compression.py` (~30 lines): an htmx GET of a project's list with
+- [x] `tests/test_compression.py` (~30 lines): an htmx GET of a project's list with
       `Accept-Encoding: gzip` answers `Content-Encoding: gzip` and `Vary: Accept-Encoding`, and
       its decoded body equals the answer without `Accept-Encoding`; `GET /a/<id>/file` of an
       uploaded attachment and a keyed request to `/mcp` carry no `Content-Encoding`.
 
-- [ ] `tests/bench/redraw.py` (on `tests/bench/search.py`'s model): a project of 300 rows in 3
+- [x] `tests/bench/redraw.py` (on `tests/bench/search.py`'s model): a project of 300 rows in 3
       sections, two field columns, 2 parents' subtask rows open, a pane open; tick one task from
       its row, alternating done and undone; print p50, p95 and bytes of the answer with and
       without `Accept-Encoding: gzip` (on the head the server compresses; on the base, the bench
       gzips the raw body at level 6 for comparison), and the list and pane loads beside it. It sends both the base's form values and the head's
       `Cairn-List`, so one file runs on either tree.
-- [ ] Run it on the head and on the base (a `git worktree` of `$(git merge-base HEAD
+- [x] Run it on the head and on the base (a `git worktree` of `$(git merge-base HEAD
       origin/main)` under `$TMPDIR`, `PYTHONPATH` at it), and write both tables (raw and
       compressed size per tick at 300 rows, server time with and without compression), the host
       class, and step 19's merge time to `spec/list-region-refresh/MEASURED.md` for the PR to
       quote. It
       is an artifact R7 is graded on, so the orchestrator grades it, not the blind reviewer.
-- [ ] Deferral ledger: walk every earlier phase's body and commit bodies since the plan's last
+- [x] Deferral ledger: walk every earlier phase's body and commit bodies since the plan's last
       commit for "do not fix here", "known limitation", "follow-up", "deferred"; each has an
       `issues/{slug}.md` (from the ISSUE template, `status: unshaped`, `lane: public`) and a
       `ROADMAP.md` entry. Headings and the factory's own amendment lines are not entries.
+- **Amended in build (2026-12-02):**
+  - The MCP's exclusion is `mcp.EXCLUDE` (`^/mcp/?$`), the pattern CSRF already leaves it out
+    by, not a second spelling of it.
+  - The bench also takes `--browser PORT` (the foreman's ask at the build): it serves the same
+    list and times, in headless Chromium, a tick's answer from arriving to settled, on both
+    trees. `MEASURED.md` carries it beside the server's numbers.
+  - The deferral ledger is empty: no phase body or commit body since the plan names a
+    deferral, so no issue is seeded.
 - **Verify:** the frontmatter's `verify:` (the bench file and `MEASURED.md` exist; the
   compression test; the R6 gates; the full profile verify).
 - **Touches:** `src/cairn/web/__init__.py`, `docs/deploy.md`, `tests/test_compression.py`,
