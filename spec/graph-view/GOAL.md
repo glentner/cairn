@@ -126,6 +126,14 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
 - **R10** — The browser smoke SHALL switch a project to Graph and back, see an arrow for a
   dependency, drag a node to another day and see the date hold after a reload with a line in the
   task's history, open a node in the pane, and see the note at 375 px, with no console error.
+- **R11** — Each lane's rows SHALL be chosen so the dependency arrows read cleanly, as the
+  Clarification "Clean wiring" settles: a chain of tasks whose dates allow SHALL sit on one row;
+  rows SHALL be ordered to reduce arrow crossings; an arrow SHALL leave a node at its title's end,
+  enter the waiting node at its glyph, and pass through no node it does not join; a late arrow
+  SHALL keep clear of any date it passes. A node's x SHALL stay its due date, lanes their order,
+  and R2's no-overlap SHALL hold. A test SHALL count crossings and straight chain links on fixed
+  fixtures and on the R8 bench's workload, and the layout SHALL draw no more crossings than
+  first-fit by date on any of them.
 
 ## Non-goals (no-gos)
 
@@ -301,6 +309,13 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   `foreignObject` risk. R2 is amended to say the header names what the board's column header
   names, drawn in SVG. Checked at the ruling: nothing the headers show needs HTML. (resolved
   2026-12-03)
+- **Clean wiring (the maintainer, 2026-12-03, after the first build's screens):** the graph's
+  worth is seeing the whole project and its dependencies at once, so the arrows must lay out
+  neatly, not at random: for tasks that feed left to right into the one that waits on them, the
+  vertical stacking pairs with the dates so the wires don't cross, "like good cable management".
+  Rows packed first-fit by date alone don't do that. R11 states it, and review 1's legibility
+  findings (L1, L2, L3, L5) are fixed under it. Drawing a link by hand is not in this cycle and
+  not hurried: `issues/graph-link-draw.md` stays a later, unscheduled seed. (resolved 2026-12-03)
 
 ## Related materials
 

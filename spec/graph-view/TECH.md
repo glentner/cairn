@@ -66,10 +66,10 @@ phases:
   hill: uphill
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && test -f issues/graph-link-draw.md && test -f issues/graph-multi-select.md && test -f issues/graph-touch-drag.md && grep -q ''issues/graph-link-draw.md'' ROADMAP.md && grep -q ''issues/graph-multi-select.md'' ROADMAP.md && grep -q ''issues/graph-touch-drag.md'' ROADMAP.md && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_graph_view.py tests/test_redraw.py && uv run pytest && uv run python -m tests.browser.smoke'
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 6dc298e
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — A graph view of a project: its tasks on a timeline, with their dependencies
