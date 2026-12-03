@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:list-header-scrolls-off
 kind: fix
 appetite: small
 lane: public
