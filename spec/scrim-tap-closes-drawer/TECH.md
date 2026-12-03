@@ -3,15 +3,15 @@ slug: scrim-tap-closes-drawer
 title: Close the drawer on a tap on its scrim, in WebKit on touch too
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/scrim-tap-closes-drawer
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: The scrim is a button, and the suite holds every click hook to a control
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -20,7 +20,7 @@ phases:
   depends_on: []
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: sh spec/scrim-tap-closes-drawer/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_click_targets.py tests/test_row_html.py && uv run python -I spec/scrim-tap-closes-drawer/verify/goldens_scrim.py && uv run python -I spec/scrim-tap-closes-drawer/verify/scrim.py --port 9253 && uv run python -m tests.browser.step10 --port 9254 && uv run pytest && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: ''
@@ -95,34 +95,35 @@ code+state commit.
 scrim looks and reads as before; a plain element carrying a document click listener's hook
 fails the suite.
 
-- [ ] Apply `research/red-tests.patch` and run it on the unchanged `src/`, keeping the logs
+- [x] Apply `research/red-tests.patch` and run it on the unchanged `src/`, keeping the logs
       under `.local/scrim-tap-closes-drawer/logs/`: `tests/test_click_targets.py` red 1 of 2
       (`<div data-close-drawer> in layouts/app.html:27`), `verify/scrim.py` red at its first
       row (a `div`), `verify/goldens_scrim.py` red (the goldens aren't rewritten yet).
-- [ ] `src/cairn/web/templates/layouts/app.html`: the scrim as `<button class="scrim"
+- [x] `src/cairn/web/templates/layouts/app.html`: the scrim as `<button class="scrim"
       type="button" tabindex="-1" aria-hidden="true" data-close-drawer></button>` (PLAN § 2,
       change 1).
-- [ ] `src/cairn/web/static/css/cairn.css`, `.scrim`: the comment line and the reset line
+- [x] `src/cairn/web/static/css/cairn.css`, `.scrim`: the comment line and the reset line
       (`margin: 0; padding: 0; border: 0; appearance: none; -webkit-tap-highlight-color:
       transparent`) (change 2). No other rule in the file changes.
-- [ ] `tests/test_click_targets.py` as in the patch (change 3).
-- [ ] `AGENTS.md` § Invariants 8, the B18 bullet: one sentence that an element a document-level
+- [x] `tests/test_click_targets.py` as in the patch (change 3).
+- [x] `AGENTS.md` § Invariants 8, the B18 bullet: one sentence that an element a document-level
       click listener reaches through a `data-*` hook is a `<button>` or an `<a href>`, pointing
       at `tests/test_click_targets.py` (change 4), in the phase's commit.
-- [ ] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, committed on their own
+- [x] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, committed on their own
       after the phase's commit (§ Invariants 9), subject `[fix] Build scrim-tap-closes-drawer
       P1: regenerate the row goldens`. The gate runs on the tree with both.
-- [ ] No spec ids in `src/` or `tests/` (`verify/no-spec-ids.sh`).
-- [ ] Mutants (PLAN § 6), each confirmed to land and seen red, then restored with `cmp`: the
+- [x] No spec ids in `src/` or `tests/` (`verify/no-spec-ids.sh`).
+- [x] Mutants (PLAN § 6), each confirmed to land and seen red, then restored with `cmp`: the
       scrim back to a `div`; a `<span data-collapse>` in a template; an `<a data-copy>` without
       `href`; the reader cut to the listener's first line; `palette.js` dropped from the scripts
       read; `border: 0` and `padding: 0` dropped; `tabindex` dropped. Harness and logs in
       `.local/scrim-tap-closes-drawer/`.
-- [ ] Docs: none on `main` names the scrim (PLAN § 2); `docs/iphone.md` isn't on `main` (GOAL
+- [x] Docs: none on `main` names the scrim (PLAN § 2); `docs/iphone.md` isn't on `main` (GOAL
       Q2), so its line is the hand-back's note.
-- [ ] Deferral ledger (last phase): walk this phase's body and the build commits' bodies for
+- [x] Deferral ledger (last phase): walk this phase's body and the build commits' bodies for
       "do not fix here", "known limitation", "left as a follow-up" and like phrases, and confirm
       each has an `issues/{slug}.md` seed and a `ROADMAP.md` entry. None is expected.
+      Walked 2026-12-03: none found.
 - [ ] **Human check (no gate sees it), open for the maintainer:** the tap on the scrim in Linux's
       WebKit (pull request #40's WebKit job, once that branch merges `main`) and on an iPhone;
       on the iPhone, no grey flash over the page on the tap.
