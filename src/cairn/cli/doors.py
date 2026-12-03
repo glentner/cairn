@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from contextlib import closing
+
 from cmdkit.app import Application
 from cmdkit.cli import Interface
 
 from cairn.auth import doors
 from cairn.config import settings
 from cairn.db import Database
-from cairn.db.migrate import migrate
+from cairn.db.migrate import open_and_migrate
 
 INVITE_USAGE = "usage: cairn invite [-h] --email ADDR [--admin] [--note TEXT]"
 INVITE_HELP = f"""\
@@ -63,8 +65,8 @@ class Reset(Application):
 
 def make_door(purpose: str, email: str, **options) -> doors.NewDoor:
     config = settings()
-    with Database(config.database) as db:
-        migrate(db, config.backups)
+    with closing(Database(config.database)) as db:
+        open_and_migrate(db, config.backups)
         return doors.make(db, config, purpose=purpose, email=email, **options)
 
 

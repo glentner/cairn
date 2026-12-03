@@ -23,7 +23,7 @@ and the backup scheduler all assume exactly one worker on one host.
 ```sh
 uv sync --locked                                        # setup
 uv run ruff check . && uv run ruff format --check .     # lint
-uv run pytest                                           # the suite (~30 s)
+uv run pytest                                           # the suite (~3½ min)
 CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py # rewrite the goldens (§ Invariants 9)
 uv run playwright install --only-shell chromium         # once, for the smoke
 uv run python -m tests.browser.smoke [--shots DIR]      # every step in headless Chromium
@@ -249,6 +249,16 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `sqlite_schema` under `PRAGMA writable_schema`, guarded so the migration fails unless the edit
   landed, and followed in the same file by DDL that re-parses the schema and bumps its cookie:
   `007_team_field.sql` is the example, and says why.
+- **One process migrates at a time.** The app and every command that migrates (`init`,
+  `invite`, `reset`, `restore`, `fixtures`) open the database through
+  `cairn.db.migrate.open_and_migrate`, which holds an exclusive `flock` on `cairn.db.lock`
+  beside the database from before it opens the file until its last migration commits; it
+  refuses a database already open, since the open is part of the turn. Whoever starts first
+  migrates, taking the backup before migrating; any other logs once that it is waiting, waits as
+  long as that turn takes, then finds nothing pending. The lock file is opened read-only, so one
+  another user left behind still works. Nothing else in `src/` imports `migrate`, the function
+  or its module, under any name (`tests/test_migrate_together.py`). POSIX only, like the
+  backups' lock.
 - **The search index is kept by triggers** (`009_search.sql`), in the write's own transaction,
   never from Python. Nothing may write the indexed tables around them: never `INSERT OR REPLACE`
   (or `REPLACE`) into `task`, `project`, `user`, `team` or `comment` (`recursive_triggers` is off,
@@ -304,7 +314,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   `backups/.copy.lock`, bucket or not, the backup `migrate.py` takes before migrating included.
   That is what makes a second run in the same second name its file after the first's is on disk;
   with a bucket, it also keeps a file two runs both lack from being put twice, and a run from
-  pruning another's backup before it is copied.
+  pruning another's backup before it is copied. The backup before a migration runs inside that
+  migration's turn (§ 3), so `cairn.db.lock` is always taken first and `.copy.lock` inside it;
+  nothing takes them the other way.
 
 ### 6. Attachments (`src/cairn/files.py`, `src/cairn/web/routes/attachments.py`, `src/cairn/web/api/attachments.py`) — read before touching [human gate]
 

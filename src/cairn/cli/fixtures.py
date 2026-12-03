@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import secrets
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -32,7 +33,7 @@ from cairn.db import (
     teams,
     users,
 )
-from cairn.db.migrate import migrate
+from cairn.db.migrate import open_and_migrate
 
 USAGE = "usage: cairn fixtures [-h] [--force] [--password TEXT]"
 HELP = f"""\
@@ -273,8 +274,8 @@ class Fixtures(Application):
         if len(password) < passwords.MIN_LENGTH:
             raise ConfigError(f"a password needs at least {passwords.MIN_LENGTH} characters")
         hashed = passwords.hash_password(password)  # slow, so outside the write
-        with Database(config.database) as db:
-            migrate(db, config.backups)
+        with closing(Database(config.database)) as db:
+            open_and_migrate(db, config.backups)
             if users.count(db.read) and not self.force:
                 raise FixtureError(
                     f"{config.database} already has people; --force adds the fixtures anyway"
