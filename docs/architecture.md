@@ -13,8 +13,9 @@ src/cairn/
 │   ├── activity.py     the activity log: one row per field changed
 │   ├── dependencies.py what a task waits on: one relation read from both ends, the rule
 │   │                   that both tasks are seen and live, and the check that no loop forms
-│   ├── views.py        view settings, per project and person; ordering.py, a list's sort
-│   │                   and grouping.py, its lanes inside each section
+│   ├── views.py        view settings, per project and person; ordering.py, a list's sort,
+│   │                   grouping.py, its lanes inside each section, and widths.py, each
+│   │                   column's width (the person's, the project's, or its starting width)
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
 │   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts,
 │   │                   and the palette's marks
@@ -70,7 +71,8 @@ a fragment that draws task rows settles their answers in its handler (`http.sett
 templates ask the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s arguments in
 its own order. AGENTS.md § Invariants 2 says which is which.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
-own view of a project's list (its sort, grouping, folds and open rows, `routes/views.py`) needs only visibility; a project's
+own view of a project's list (its sort, grouping, column widths, folds and open rows,
+`routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,

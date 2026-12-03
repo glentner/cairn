@@ -6,12 +6,12 @@ appetite: big
 status: in_progress
 branch: feature/list-column-widths
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Widths kept in the view store and drawn into one grid
-  status: pending
+  status: done
   satisfies:
   - R2
   - R3
@@ -24,6 +24,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_column_widths.py tests/test_editing.py tests/test_list_widths.py tests/test_list_sort.py tests/test_group_view.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P2
   name: A handle on each column name, held through a redraw
@@ -147,32 +148,32 @@ by an editor, reset with the view, follows its field and is dropped with it, and
 it at 720 px and up through one grid whose slack goes to an empty trailing track once the task
 column is set. No handles yet: the tests post.
 
-- [ ] `src/cairn/db/views.py`: `VIEW_KEYS` gains `"widths"`; `_EFFECTIVE` returns the person's
+- [x] `src/cairn/db/views.py`: `VIEW_KEYS` gains `"widths"`; `_EFFECTIVE` returns the person's
       rows and every default row of the project (one statement, `own` flag, default rows
       first: `ORDER BY own`, F11); `View` gains `defaults`; `values`, built in row order, stays
       own over default. The module docstring names the new key and
       its module.
-- [ ] `src/cairn/db/ordering.py`, `src/cairn/db/grouping.py`: `current` falls back to
+- [x] `src/cairn/db/ordering.py`, `src/cairn/db/grouping.py`: `current` falls back to
       `view.defaults.get(…)`, not `views.default(conn, …)`; when `view` is None they still read
       `effective` once.
-- [ ] New `src/cairn/db/widths.py` (PLAN § 2.1): `KEY`, `BOUNDS`, `clamp`, `keys`, `current`,
+- [x] New `src/cairn/db/widths.py` (PLAN § 2.1): `KEY`, `BOUNDS`, `clamp`, `keys`, `current`,
       `parse`, `set_own`, `made_default`, `forget`. Docstring: what a width is (a column's whole
       width, the task column's from grip to `task-end`), the person → project → start order,
       and why the map is per column (R4's fallback).
-- [ ] `src/cairn/web/routes/views.py`: `set_width` (`POST /p/{project_id:int}/view/width`,
+- [x] `src/cairn/web/routes/views.py`: `set_width` (`POST /p/{project_id:int}/view/width`,
       `column`, `width`, `""` clears; visibility only; answers `redraw`); `set_default_view`
       stores `made_default` with one `widths` activity row and drops the editor's own;
       docstrings say widths. `ROUTES` lists it.
-- [ ] `src/cairn/web/routes/fields.py` `remove_column`: `widths.forget` in its write, and a
+- [x] `src/cairn/web/routes/fields.py` `remove_column`: `widths.forget` in its write, and a
       `widths` activity row when the default held the column.
-- [ ] `src/cairn/web/routes/projects.py` `list_context`: `widths` from `widths.current`,
+- [x] `src/cairn/web/routes/projects.py` `list_context`: `widths` from `widths.current`,
       `widths_own`, `width_bounds`.
-- [ ] `src/cairn/web/templates/projects/list.html`: the `style` of PLAN § 2.3 (one macro names a
+- [x] `src/cairn/web/templates/projects/list.html`: the `style` of PLAN § 2.3 (one macro names a
       column's variable); the template's `fields_w` sum goes. Its header comment says widths.
-- [ ] `src/cairn/web/templates/components/view_control.html`: reset while `sort_own or
+- [x] `src/cairn/web/templates/components/view_control.html`: reset while `sort_own or
       group_own or widths_own`; the make-default title says "view"; the header comment says
       widths.
-- [ ] `src/cairn/web/static/css/cairn.css`: `--title` and the one project `--cols` declared on
+- [x] `src/cairn/web/static/css/cairn.css`: `--title` and the one project `--cols` declared on
       the lines, `.list:not(.list--mine) :is(.list__head, .task-row)`, with the line's indent
       subtracted (`- var(--indent, 0px)`, F1); the variables they read on `.list`
       (`--lead-track`, `--task-chrome`, `--title-floor`, `--assignee-w`, `--due-w`), `--task-w`
@@ -180,7 +181,7 @@ column is set. No handles yet: the tests post.
       `--due-w`, `--title-floor` (F4); delete the chevrons' and both 640 px project `--cols`;
       My Tasks' grids untouched; comments say why (the slack, the indent, the floor, the
       phone).
-- [ ] `tests/test_column_widths.py` (PLAN § 6's pytest list, every R-ID of this phase): own
+- [x] `tests/test_column_widths.py` (PLAN § 6's pytest list, every R-ID of this phase): own
       widths kept, clamped, refused (400 unknown column or junk; 404 a project you can't see),
       no activity; R4's order own → default → starting; reset drops widths, keeps folds; the
       default from merged widths, one activity row, 403 for a viewer, the editor's own dropped;
@@ -190,12 +191,17 @@ column is set. No handles yet: the tests post.
       project's for a key both hold (F11); exactly one statement on
       `view_personal`/`view_default` per list draw and per tick's redraw, with own widths,
       default widths and an own sort on a removed field all present.
-- [ ] `tests/test_editing.py`: `("POST", "/p/{project_id:int}/view/width")` in `ALLOWED`, with
+- [x] `tests/test_editing.py`: `("POST", "/p/{project_id:int}/view/width")` in `ALLOWED`, with
       its reason. `tests/test_list_widths.py`: the `[task-end]` test reads three grids.
-- [ ] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in a commit of its own.
-- [ ] Same commit: `AGENTS.md` § Invariants 2 (a person's own view includes widths; five
+- [x] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in a commit of its own.
+- [x] Same commit: `AGENTS.md` § Invariants 2 (a person's own view includes widths; five
       routes in the allow-list); `docs/architecture.md` (the `widths.py` line beside
       `views.py`; § Editing's own-view list).
+- **Amendments (build):** `tests/test_list_widths.py`'s grid-from-widths test reads the new
+      style too (variables, then `--field-cols` and `--fields-w` composed from them); smoke
+      step 14's head probe (`tests/browser/sorting.py`) drops a project list's last track, the
+      empty filler, which holds no head cell (the first smoke run went red on it; attempt
+      recorded, whole gate re-run).
 - **What no gate sees:** that nothing at desktop, tablet or phone moved for a project with no
   widths set (step 18 stays the net; look at its screenshots once, `--shots`). Subtask
   alignment under a set width is P2's browser check (the grid needs a browser).

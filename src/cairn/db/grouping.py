@@ -224,7 +224,7 @@ def current(
     own = "group" in view.own
     group = resolve(view.values.get("group"), columns)
     if group is None and own:
-        group = resolve(views.default(conn, project_id, "group"), columns)
+        group = resolve(view.defaults.get("group"), columns)
     return group or Group.NONE, own
 
 

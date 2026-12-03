@@ -251,6 +251,9 @@ _HEAD = """() => {
     x = track[1] + gap;
     return track;
   });
+  // A project's list ends in an empty track that takes the slack once the task column has a
+  // width (cairn.css): it holds no cell.
+  if (!head.closest('.list--mine')) tracks.pop();
   // A cell drawn as nothing (the chevrons' column, in a list with no subtasks) holds no track.
   // The task column's cells sit in its wrapper, a subgrid on the head's own tracks.
   const items = [...head.children]

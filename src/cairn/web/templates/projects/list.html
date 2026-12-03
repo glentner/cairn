@@ -1,8 +1,11 @@
 {# A project's list view: header, the sticky column names, the loose tasks above the first
    section, the sections in order, and an add-section row. The pane opens beside it.
    The project's custom fields (`columns`) follow the due date, each name a small menu, and
-   the "+" at the end adds one; their widths (`widths`, from `fields.widths`) set the grid
-   (`--field-cols`).
+   the "+" at the end adds one. Each column's width (`widths`, by its identity, from
+   `cairn.db.widths`: the viewer's, else the project's, else a field's starting width) is a
+   variable on the list (`col_var`), and the grid reads them: the task column, Assignee and
+   Due date only once one is set, every field always (`--field-cols`, and `--fields-w` for the
+   list's floor).
    Only the project's editors (B19, `can_edit(…, "project")`) get the structure's controls:
    settings, the column menus and "+", section names and menus, add-section, add-task and
    dragging. Everyone else reads the same list as plain text.
@@ -16,6 +19,7 @@
    has one (cairn.css). While "Show completed" is on, the list's `hx-vals` say so, so a
    chevron's answer draws the completed subtasks too: the page's URL can't, once a pane has
    pushed /t/<id>. #}
+{% macro col_var(key) %}--w-{{ key | replace(":", "-") }}{% endmacro %}
 {% macro sort_button(key, name, title=None) -%}
 {% set on = sort.key == key %}
 {% set posts = key ~ (":desc" if on and sort.direction == "asc" else ":asc") %}
@@ -66,9 +70,10 @@
   </div>
   {% endif %}
 
-  {% set fields_w = widths.values() | sum + 8 * columns | length %}
   <div class="list" hx-vals='{"p": "{{ project.id }}"{% if completed %}, "completed": "1"{% endif %}}'{% if list_sorted %} data-sorted{% endif %}
-       {%- if columns %} style="--field-cols: {% for field in columns %}{{ widths[field.id] }}px{{ ' ' if not loop.last }}{% endfor %}; --fields-w: {{ fields_w }}px"{% endif %}>
+       {%- if widths %} style="{% for key, px in widths.items() %}{{ col_var(key) }}: {{ px }}px; {% endfor %}
+       {%- if columns %}--field-cols: {% for field in columns %}var({{ col_var('field:%d' % field.id) }}){{ ' ' if not loop.last }}{% endfor %};
+       {%- for field in columns %}{{ ' --fields-w: calc(' if loop.first else ' + ' }}var({{ col_var('field:%d' % field.id) }}){% endfor %} + {{ 8 * columns | length }}px){% endif %}"{% endif %}>
     <div class="list__head">
       <span class="list__task"><span></span><span class="list__lead"></span><span></span>
       <span class="list__col">{{ sort_button("title", "Task name") }}</span></span>

@@ -637,12 +637,32 @@ input.code {
 /* The list: sticky column names, sections, rows. No grid lines, only hairlines. ---------- */
 
 .list {
-  /* The project's field columns (B11) slot in after the due date: --field-cols is set on the
-     list by projects/list.html from each column's width (`fields.widths`). Every grid names
-     the line after the title, `task-end`, where the pinned task column stops. The list fills
-     its view: no cap, on any width. */
+  /* My Tasks' grid, and every list's on a phone. Every grid names the line after the title,
+     `task-end`, where the pinned task column stops. The list fills its view: no cap, on any
+     width. */
   --cols: 16px 28px minmax(0, 1fr) [task-end] 156px 112px var(--field-cols,) 28px;
   --row-pad: var(--s2);
+}
+/* A project's list from 720 px: one grid, read from the widths projects/list.html sets on the
+   list (`--w-title`, `--w-assignee`, `--w-due` once set; `--w-field-<id>` for every field,
+   composed into `--field-cols`). It is declared on each line, so a subtask's `--indent` comes
+   off its own title and every column right of it stays under its name. While the task column
+   has no width, `--title` is invalid, the title takes `1fr` and the empty `auto` track at the
+   end takes none; once it has one, the title is exact and that track takes the slack, so every
+   line still fills the view. The variables the grid reads are on the list: the chevrons' rule
+   sets the lead track and the task column's chrome (grip, lead, checkbox and their gaps), the
+   narrow view's rule Assignee and Due date. */
+.list:not(.list--mine) {
+  --task-chrome: calc(16px + 28px + 2 * var(--s2));
+  --assignee-w: 156px; --due-w: 112px; --title-floor: 200px;
+  --task-w: var(--w-title, calc(var(--task-chrome) + var(--title-floor)));
+}
+@media (min-width: 720px) {
+  .list:not(.list--mine) :is(.list__head, .task-row) {
+    --title: calc(var(--w-title) - var(--task-chrome) - var(--indent, 0px));
+    --cols: 16px var(--lead-track,) 28px var(--title, minmax(0, 1fr)) [task-end]
+      var(--w-assignee, var(--assignee-w)) var(--w-due, var(--due-w)) var(--field-cols,) 28px auto;
+  }
 }
 
 /* A row's tint (hover, open, dragged), which the row and its pinned task column both paint;
@@ -670,11 +690,16 @@ input.code {
     background: linear-gradient(var(--row-bg), var(--row-bg)), var(--bg);
     box-shadow: inset -1px 0 0 var(--hairline);
   }
-  /* A project's list keeps a floor for its titles, so a list with many columns grows past its
-     view and scrolls sideways. Its full-width lines (section and lane heads, add rows) stick at
-     the view's left edge too, moving as far as the task column does before they pin, and are
-     no wider than the view, less the room an open pane adds past the list (`--pane-room`). */
-  .list:not(.list--mine) { min-width: calc(580px + var(--fields-w, 0px)); }
+  /* A project's list keeps a floor for its titles (or the task column's set width, `--task-w`),
+     so a list with many columns grows past its view and scrolls sideways; the four gaps are
+     the title's, Assignee's, Due date's and the trailing track's. Its full-width lines
+     (section and lane heads, add rows) stick at the view's left edge too, moving as far as
+     the task column does before they pin, and are no wider than the view, less the room an
+     open pane adds past the list (`--pane-room`). */
+  .list:not(.list--mine) {
+    min-width: calc(var(--task-w) + var(--w-assignee, var(--assignee-w))
+      + var(--w-due, var(--due-w)) + var(--fields-w, 0px) + 28px + 4 * var(--s2));
+  }
   .list:not(.list--mine) :is(.section__head, .lane__head, .add-task, .add-section) {
     position: sticky; left: calc(-4px - var(--s6));
     max-width: calc(100cqi + 2 * var(--s2) - var(--pane-room, 0px));
@@ -828,9 +853,9 @@ input.task-row__title:focus { background: var(--surface); }
    it (components/task_branch.html). Its column (`--lead-w`) is laid out only while the list
    has a chevron, so a list without subtasks keeps today's grid; with it, every row keeps its
    checkbox in one column, an empty lead cell standing in. Each level of `.task-kids` sets
-   `--indent`, one step deeper up to a cap; a row there pads its left by it, which the title's
-   `1fr` absorbs, so only the grip, chevron, checkbox and title move and every column to the
-   right stays under its name. */
+   `--indent`, one step deeper up to a cap; a row there pads its left by it, which the title
+   gives up (its `1fr`, or its set width less the indent), so only the grip, chevron, checkbox
+   and title move and every column to the right stays under its name. */
 .list:not(.list--mine) { --lead-w: 20px; --indent-step: 28px; --indent-cap: 112px; }
 .task-row__lead, .list__lead { display: none; }
 .task-row__chev {
@@ -845,15 +870,13 @@ input.task-row__title:focus { background: var(--surface); }
 .task-row__chev[aria-expanded="true"] svg { transform: rotate(90deg); }
 @media (min-width: 720px) {
   .list:not(.list--mine):has(.task-row__chev) {
-    --cols: 16px var(--lead-w) 28px minmax(0, 1fr) [task-end] 156px 112px var(--field-cols,) 28px;
+    --lead-track: var(--lead-w);
+    --task-chrome: calc(16px + var(--lead-w) + 28px + 3 * var(--s2));
   }
   .list:not(.list--mine):has(.task-row__chev) :is(.task-row__lead, .list__lead) { display: block; }
   .list:not(.list--mine):has(.task-row__chev) .task-row__chev { display: inline-grid; }
   .list:not(.list--mine):has(.task-row__chev) :is(.section__body, .lane__body) > .add-task {
     padding-left: calc(var(--s2) + 16px + var(--s2) + var(--lead-w) + var(--s2));
-  }
-  .list:not(.list--mine):has(.task-row__chev) {
-    min-width: calc(580px + var(--fields-w, 0px) + var(--lead-w) + var(--s2));
   }
 }
 .task-kids { --indent: min(var(--indent-step), var(--indent-cap)); }
@@ -1947,18 +1970,16 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .is-resizing, .is-resizing * { cursor: col-resize !important; user-select: none; -webkit-user-select: none; }
   .is-resizing .pane { animation: none; }
 }
-/* A project's list in a narrow view: narrower assignee and due columns and less padding, so
-   the title keeps its room; and its full-width lines are no wider than the view (`cqi`). Only
+/* A project's list in a narrow view: narrower assignee and due columns unless a width is set
+   for them, and a higher title floor, so the title keeps its room; and its full-width lines
+   are no wider than the view (`cqi`). Only
    from 720 px, where nothing in the view is position: fixed (a container would hold the
    phone's quick-add button). */
 @media (min-width: 720px) {
   .view:has(.list:not(.list--mine)) { container: view / inline-size; }
 }
 @container view (max-width: 640px) {
-  .list:not(.list--mine) { --cols: 16px 28px minmax(0, 1fr) [task-end] 104px 84px var(--field-cols,) 28px; }
-  .list:not(.list--mine):has(.task-row__chev) {
-    --cols: 16px var(--lead-w) 28px minmax(0, 1fr) [task-end] 104px 84px var(--field-cols,) 28px;
-  }
+  .list:not(.list--mine) { --assignee-w: 104px; --due-w: 84px; --title-floor: 280px; }
   .list:not(.list--mine) .task-row__team { display: inline-block; max-width: 72px; }
   .project__header { flex-wrap: wrap; row-gap: var(--s2); }
 }
