@@ -77,6 +77,10 @@ class Database:
                 self._writer.close()
                 self._writer = None
 
+    @property
+    def is_open(self) -> bool:
+        return self._writer is not None
+
     def __enter__(self) -> Database:
         return self.open()
 

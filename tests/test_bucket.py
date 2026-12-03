@@ -16,7 +16,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from cmdkit.app import Application
 from cmdkit.config import Configuration, Namespace
 from litestar.testing import TestClient
 
@@ -604,10 +603,6 @@ def cairn(monkeypatch, *args: str) -> int:
     from cairn.config import settings as cached
 
     monkeypatch.setattr(sys, "argv", ["cairn", *args])
-    # Its root handler would outlive the test, writing to a stream pytest has closed; and the
-    # errors it maps to one line stay mapped only for this test.
-    monkeypatch.setattr(logging, "basicConfig", lambda **_: None)
-    monkeypatch.setattr(Application, "exceptions", dict(Application.exceptions))
     cached.cache_clear()
     try:
         return cli.main()
@@ -690,8 +685,6 @@ def test_restore_the_drill_brings_a_site_back_whole(
     tmp_path: Path,
     monkeypatch,
 ):
-    # No capsys here: the app sets up logging on the streams it finds, and capsys's close with
-    # the test, which would leave later tests logging into a closed stream.
     from cairn.web import create_app
     from tests import samples
     from tests.test_attachments import upload
@@ -842,8 +835,6 @@ def test_secret_appears_nowhere_after_failed_copies(tmp_path: Path, fake, caplog
     site = make_settings(tmp_path / "data", bucket=fake.bucket())
     seen: list[str] = [repr(site), repr(site.bucket)]
     with signed_in_admin(site) as browser:
-        # The app sets up logging as it starts, which drops caplog's handler from the root.
-        logging.getLogger("cairn").addHandler(caplog.handler)
         caplog.set_level(logging.DEBUG)
         for fault in ("refuse", "cut_after"):
             setattr(fake, fault, True if fault == "refuse" else 10)
@@ -855,7 +846,6 @@ def test_secret_appears_nowhere_after_failed_copies(tmp_path: Path, fake, caplog
             setattr(fake, fault, False if fault == "refuse" else None)
         db = browser.client.app.state.db
         errors = [row[0] for row in db.read.execute("SELECT copy_error FROM backup_run")]
-        logging.getLogger("cairn").removeHandler(caplog.handler)
     assert len(errors) == 2 and all(errors)
     seen += [*errors, caplog.text]
     assert all(SECRET not in text for text in seen)

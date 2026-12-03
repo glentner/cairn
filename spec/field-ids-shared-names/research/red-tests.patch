@@ -1,0 +1,254 @@
+diff --git a/tests/test_field_tools.py b/tests/test_field_tools.py
+index ddda767..561b993 100644
+--- a/tests/test_field_tools.py
++++ b/tests/test_field_tools.py
+@@ -14,7 +14,6 @@ MCP's tools, and asserts the same things of both; only the status code is the AP
+ from __future__ import annotations
+ 
+ import json
+-import re
+ from dataclasses import dataclass
+ from pathlib import Path
+ from types import SimpleNamespace
+@@ -81,6 +80,15 @@ class Api:
+     def update_task(self, task_id: int, **changes: Any) -> Answer:
+         return self._answer(self.call("PATCH", f"/tasks/{task_id}", changes))
+ 
++    def get_task(self, task_id: int) -> Answer:
++        return self._answer(self.call("GET", f"/tasks/{task_id}"))
++
++    def list_tasks(self, project_id: int) -> Answer:
++        return self._answer(self.call("GET", f"/projects/{project_id}/tasks"))
++
++    def my_tasks(self) -> Answer:
++        return self._answer(self.call("GET", "/my-tasks"))
++
+     def list_fields(self, project_id: int | None = None) -> Answer:
+         url = "/fields" if project_id is None else f"/projects/{project_id}/fields"
+         return self._answer(self.call("GET", url))
+@@ -133,6 +141,15 @@ class Mcp:
+     def update_task(self, task_id: int, **changes: Any) -> Answer:
+         return self._answer("update_task", task_id=task_id, **changes)
+ 
++    def get_task(self, task_id: int) -> Answer:
++        return self._answer("get_task", task_id=task_id)
++
++    def list_tasks(self, project_id: int) -> Answer:
++        return self._answer("list_tasks", project_id=project_id)
++
++    def my_tasks(self) -> Answer:
++        return self._answer("my_tasks")
++
+     def list_fields(self, project_id: int | None = None) -> Answer:
+         if project_id is None:
+             return self._answer("list_fields")
+@@ -360,8 +377,8 @@ def test_ids_keep_working_as_before(client, browser, db, fields_world):
+ 
+ def test_a_key_of_digits_is_an_id_first(db, people, fields_world, surface):
+     """A key of digits that is one of the task's fields' ids is that field, even when another
+-    field is named with those digits; that one is reached by its own id. A select's label of
+-    digits that is none of its options' ids is a label."""
++    field is named with those digits; that one is shown, and reached, as `Name #<id>`, or by its
++    own id. A select's label of digits that is none of its options' ids is a label."""
+     ada_user, *_ = people
+     w = fields_world
+     with db.write() as conn:
+@@ -374,13 +391,18 @@ def test_a_key_of_digits_is_an_id_first(db, people, fields_world, surface):
+     venue = ada.update_task(w.owned, fields={str(w.venue): "Hall C"})
+     assert venue.ok, venue.error
+     assert venue.data["fields"]["Venue"] == "Hall C"
+-    assert venue.data["field_ids"][str(w.venue)] == digits
+-    assert venue.data["fields"][str(w.venue)] is None
++    keyed = f"{w.venue} #{digits}"  # its bare name would be Venue's id
++    assert venue.data["field_ids"][keyed] == digits
++    assert str(w.venue) not in venue.data["field_ids"]
++    assert venue.data["fields"][keyed] is None
+ 
+-    own = ada.update_task(w.owned, fields={str(digits): "By its own id"})
++    own = ada.update_task(w.owned, fields={keyed: "By its key"})
+     assert own.ok, own.error
+-    assert own.data["fields"][str(w.venue)] == "By its own id"
++    assert own.data["fields"][keyed] == "By its key"
+     assert own.data["fields"]["Venue"] == "Hall C"
++    by_id = ada.update_task(w.owned, fields={str(digits): "By its own id"})
++    assert by_id.ok, by_id.error
++    assert by_id.data["fields"][keyed] == "By its own id"
+ 
+     label = ada.update_task(w.owned, fields={"Stage": "2026"})
+     assert label.ok, label.error
+@@ -443,51 +465,107 @@ def test_a_field_in_a_home_you_cant_see_has_no_key(db, fields_world, surface):
+     assert activity_count(db) == logged
+ 
+ 
+-def test_every_field_ids_key_reaches_its_field(client, browser, db, people, fields_world, surface):
+-    """Conference shows Stage, a text field named exactly "Stage #<Stage's id>", a text field
+-    named "Stage #<the second Stage's id>", then a second Stage, whose `field_ids` key is that
+-    same text. Every key the task's `field_ids` shows reaches the field it shows, the
+-    alias-like names included; only the bare "Stage", which two fields have, is refused, and
+-    every key that refusal suggests reaches the field it is for."""
++def test_every_key_a_read_shows_writes_its_field(
++    client, browser, db, people, fields_world, surface
++):
++    """The task is in Conference and Beta. Conference shows Stage, a text field named exactly
++    "Stage #<Stage's id>", and one named with Venue's id; Beta shows a second Stage and a text
++    field named "Stage #<the second Stage's id>". Every read of the task (itself, each home's
++    list, My Tasks) shows each field it shows once, by one key wherever it is read, never the
++    bare shared "Stage"; and every key, written back, changes exactly the field it was shown
++    for."""
+     ada_user, bo, *_ = people
+     w = fields_world
+-    alias = f"Stage #{w.stage}"
++    beta = make_project(db, ada_user, "Beta")
+     with db.write() as conn:
+-        literal = fields.create(conn, name=alias, type="text", created_by=ada_user.id)
++        literal = fields.create(conn, name=f"Stage #{w.stage}", type="text", created_by=ada_user.id)
++        digits = fields.create(conn, name=str(w.venue), type="text", created_by=ada_user.id)
+         second = fields.create(conn, name="Stage", type="text", created_by=ada_user.id)
+         shadow = fields.create(conn, name=f"Stage #{second}", type="text", created_by=ada_user.id)
+-        for fld in (literal, shadow, second):
++        for fld in (literal, digits):
+             fields.add_column(conn, w.conference, fld)
+-    shown = api_for(client, browser, "ada")("GET", f"/tasks/{w.owned}").json()["field_ids"]
+-    assert shown[alias] == literal and shown["Stage"] == w.stage
+-    assert shown[f"Stage #{second}"] == second  # the key the second Stage is shown by
++        for fld in (shadow, second):  # the lookalike first, as a list's order may have it
++            fields.add_column(conn, beta, fld)
++        tasks.add_home(conn, w.owned, beta)
++        tasks.update(conn, w.owned, {"assignee_id": ada_user.id})
+     kinds = {f.id: f.type for f in fields.of_task(db.read, ada_user.id, w.owned)}
+-    value = {
+-        "text": "Written",
+-        "number": 3,
+-        "date": "2026-12-15",
+-        "person": bo.id,
+-        "single_select": "Review",
+-        "multi_select": ["AV"],
++    # Two values of each type, taken in turn, so every write changes its field.
++    values = {
++        "number": (3, 4),
++        "date": ("2026-12-15", "2026-12-16"),
++        "person": (bo.id, ada_user.id),
++        "single_select": ("Review", "Final"),
++        "multi_select": (["AV"], ["Catering"]),
+     }
++    turns: dict[int, int] = {}
+     ada = surface("ada")
+ 
+-    for key, field_id in shown.items():
+-        if key == "Stage":
+-            continue
+-        answer = ada.update_task(w.owned, fields={key: value[kinds[field_id]]})
+-        assert answer.ok, (key, answer.error)
+-        assert field_rows(db, w.owned)[-1][0] == f"field:{field_id}", key
++    def row(answer: Answer) -> dict[str, Any]:
++        assert answer.ok, answer.error
++        data = answer.data
++        return data if isinstance(data, dict) else next(t for t in data if t["id"] == w.owned)
+ 
+-    bare = ada.update_task(w.owned, fields={"Stage": "Draft"})
+-    assert not bare.ok
+-    suggested = re.findall(r'"([^"]+)"', bare.error.split(" as ", 1)[1])
+-    assert suggested == [str(w.stage), f"Stage #{second}"]  # Stage's own alias is taken
+-    value.update(text="Written again", single_select="Final")  # a change, so a row
+-    for key, field_id in zip(suggested, (w.stage, second), strict=True):
+-        answer = ada.update_task(w.owned, fields={key: value[kinds[field_id]]})
+-        assert answer.ok, (key, answer.error)
+-        assert field_rows(db, w.owned)[-1][0] == f"field:{field_id}", key
++    reads = {
++        "task": lambda: row(ada.get_task(w.owned)),
++        "Conference": lambda: row(ada.list_tasks(w.conference)),
++        "Beta": lambda: row(ada.list_tasks(beta)),
++        "mine": lambda: row(ada.my_tasks()),
++    }
++    shown = {name: read()["field_ids"] for name, read in reads.items()}
++    everything = shown["task"]
++    assert sorted(everything.values()) == sorted(kinds)  # each field once
++    assert "Stage" not in everything
++    assert everything[f"Stage #{w.stage}"] == w.stage
++    assert everything[f"Stage #{second}"] == second
++    assert shown["mine"] == everything
++    for home, project in (("Conference", w.conference), ("Beta", beta)):
++        assert sorted(shown[home].values()) == sorted(columns(db, project))
++        assert shown[home] == {k: i for k, i in everything.items() if i in columns(db, project)}
++
++    for name, keys in shown.items():
++        for key, field_id in keys.items():
++            turn = turns[field_id] = turns.get(field_id, -1) + 1
++            kind = kinds[field_id]
++            sent = f"{name}: {key}" if kind == "text" else values[kind][turn % 2]
++            before = len(field_rows(db, w.owned))
++            answer = ada.update_task(w.owned, fields={key: sent})
++            assert answer.ok, (name, key, answer.error)
++            assert answer.data["field_ids"] == everything, (name, key)
++            written = [r[0] for r in field_rows(db, w.owned)[before:]]
++            assert written == [f"field:{field_id}"], (name, key)
++
++
++def test_a_field_you_cant_see_changes_no_key(db, people, fields_world, surface):
++    """Ada's private Sketches shows a second Venue. Ada, who sees both, reads each as
++    `Venue #<id>`. Bo, who can't see Sketches, reads Conference's as "Venue" on the task, on
++    Conference's list and on My Tasks (the task is his team's), and writes it by that name, or
++    by `Venue #<id>`, which still reaches a field whose name is its own."""
++    ada_user, *_ = people
++    w = fields_world
++    with db.write() as conn:
++        hidden = fields.create(conn, name="Venue", type="text", created_by=ada_user.id)
++        fields.add_column(conn, w.sketches, hidden)
++        tasks.add_home(conn, w.owned, w.sketches)
++    ada, bo = surface("ada"), surface("bo")
++
++    ada_keys = ada.get_task(w.owned).data["field_ids"]
++    assert ada_keys[f"Venue #{w.venue}"] == w.venue and ada_keys[f"Venue #{hidden}"] == hidden
++    assert "Venue" not in ada_keys
++    reads = [
++        bo.get_task(w.owned).data,
++        next(t for t in bo.list_tasks(w.conference).data if t["id"] == w.owned),
++        next(t for t in bo.my_tasks().data if t["id"] == w.owned),
++    ]
++    for read in reads:
++        assert read["field_ids"]["Venue"] == w.venue
++        assert not any(key.startswith("Venue #") for key in read["field_ids"])
++    for key in ("Venue", f"Venue #{w.venue}"):
++        written = bo.update_task(w.owned, fields={key: f"By {key}"})
++        assert written.ok, (key, written.error)
++    assert field_rows(db, w.owned) == [
++        (f"field:{w.venue}", True, "By Venue"),
++        (f"field:{w.venue}", True, f"By Venue #{w.venue}"),
++    ]
+ 
+ 
+ def test_a_hash_key_names_its_own_field_only(db, fields_world, surface):
+@@ -592,10 +670,9 @@ def test_fields_is_taken_as_sent(db, fields_world, surface):
+ 
+ 
+ def test_a_name_two_fields_share_is_refused(client, browser, db, people, fields_world, surface):
+-    """A task in two projects, each showing a text field named Note: the second project's list
+-    keys its own Note by the bare name, so a bare name could write the other one. It is
+-    refused, naming the keys that say which, and changes nothing; the id or `Note #<id>`
+-    reaches either field."""
++    """A task in two projects, each showing a text field named Note: every read keys each as
++    `Note #<id>`, Beta's list included, though Beta shows only one. The bare name is refused,
++    naming those keys, and changes nothing; the id or `Note #<id>` reaches either field."""
+     ada_user, *_ = people
+     w = fields_world
+     beta = make_project(db, ada_user, "Beta")
+@@ -607,7 +684,7 @@ def test_a_name_two_fields_share_is_refused(client, browser, db, people, fields_
+         tasks.add_home(conn, w.owned, beta)
+     listed = api_for(client, browser, "ada")("GET", f"/projects/{beta}/tasks").json()
+     (in_beta,) = [t for t in listed if t["id"] == w.owned]
+-    assert in_beta["field_ids"]["Note"] == note_b
++    assert in_beta["field_ids"] == {f"Note #{note_b}": note_b}  # as the task keys it
+     ada = surface("ada")
+     before, logged = unchanged(db), activity_count(db)
+ 
+@@ -1605,7 +1682,9 @@ def test_create_field_describes_itself(client, browser, people):
+     assert arguments["options"]["type"] == "array"
+     item = arguments["options"]["items"]
+     option = next(choice for choice in item["anyOf"] if choice.get("type") == "object")
+-    assert option["properties"]["colour"]["enum"] == COLOURS
++    colour = option["properties"]["colour"]
++    assert colour["enum"] == [*COLOURS, None]  # null takes the next colour, as left out does
++    assert advertises_null(colour)
+ 
+     async def served(client) -> str | None:  # what a connecting client is told
+         return client.instructions
