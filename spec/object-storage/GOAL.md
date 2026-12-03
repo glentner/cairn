@@ -134,6 +134,14 @@ Gate rulings by the maintainer (2026-12-02), at GOAL sign-off:
   upload of up to the retention count. The non-goal "Copying local backups taken before the
   bucket was set" means it isn't promised, not that it's refused. (resolved 2026-12-02,
   foreman's ruling at build)
+- **Q (review):** Does the catch-up of older backups stand (Q (plan), Q (build))? — **A:** no;
+  superseded. Review cycle 1 found it caused two defects: one backup naming a since-swept file
+  stopped every later copy, and two runs at once recorded a false failure. Each good run sends
+  the files its own backup names that the bucket lacks, then that backup. A backup whose copy
+  failed is superseded by the next good one, so R4's "whatever the bucket still lacks" means the
+  files the newest good backup needs. A run whose backup is already in the bucket skips it.
+  Backups taken before the bucket was set are not sent, as the non-goal says. (resolved
+  2026-12-02, foreman's ruling at review)
 
 Shaping calls (2026-12-02), upheld at sign-off:
 
