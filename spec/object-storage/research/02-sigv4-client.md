@@ -100,7 +100,7 @@ sent must use too.
 
 ## Lab signer (39 lines, 32 non-blank; core shown)
 
-```python
+```text
 def sign(method, path, query, headers, payload_hash, amz_date, region, key_id, secret, service="s3"):
     canon_query = "&".join(f"{k}={v}" for k, v in sorted((quote(k, safe=""), quote(v, safe="")) for k, v in query.items()))
     hdrs = sorted((k.lower(), " ".join(v.split())) for k, v in headers.items())
