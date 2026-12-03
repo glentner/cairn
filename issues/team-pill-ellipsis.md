@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:team-pill-ellipsis
 kind: fix
 appetite: small
 lane: public

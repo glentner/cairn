@@ -37,6 +37,7 @@ uv run python -m tests.browser.redraw                   # step 19 alone, a chang
 uv run python -m tests.browser.dependencies [--shots DIR]  # step 20 alone, what a task waits on
 uv run python -m tests.browser.milestones [--shots DIR]    # step 21 alone, milestones
 uv run python -m tests.browser.widths [--shots DIR]     # step 22 alone, a list's column widths
+uv run python -m tests.browser.pills [--shots DIR]      # step 23 alone, long names in pills
 uv run python -m tests.browser.board [--shots DIR]      # step 24 alone, a project's board
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
@@ -45,7 +46,7 @@ uv run bin/site-icons.py                                # redraw icons/<colour>/
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8802 and 8804. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8806. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory

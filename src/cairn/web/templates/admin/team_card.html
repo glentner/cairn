@@ -24,7 +24,7 @@
   {% else %}
   <div class="spread">
     <div class="row team-card__name">
-      <span class="pill">{{ team.name }}</span>
+      <span class="pill" title="{{ team.name }}">{{ team.name }}</span>
       <span class="faint small">@{{ team.slug }}</span>
     </div>
     <button class="btn btn--small btn--quiet" type="button" hx-get="/admin/teams/{{ team.id }}?edit=1" hx-target="#team-{{ team.id }}">Edit</button>
