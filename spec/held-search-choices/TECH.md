@@ -35,10 +35,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 1ad1a86
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — A redraw keeps a typed search's choices, not only its text
