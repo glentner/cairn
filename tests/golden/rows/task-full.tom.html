@@ -133,7 +133,7 @@
 </nav>
 <div class="scrim" data-close-drawer aria-hidden="true">
 </div>
-<main class="main" id="main" hx-sync="#main:queue all">
+<main class="main" id="main">
 <section class="view" id="view">
 <div class="project c-sky" data-nav-here="/p/9" data-project-id="9" data-list-url="/p/9">
 <header class="view__header project__header">
@@ -772,7 +772,7 @@
 <svg viewBox="0 0 20 20" aria-hidden="true">
 <path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.8-2.8a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0l-2.8 2.8a3 3 0 0 0 4.2 4.2l1-1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
 </svg> Add link </summary>
-<form class="att-link__form" hx-post="/t/1/links" hx-target="#attachments-task-1" hx-swap="outerHTML" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+<form class="att-link__form" hx-post="/t/1/links" hx-target="#attachments-task-1" hx-swap="outerHTML" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) { this.reset(); this.closest('details').open = false; }">
 <input name="url" type="url" inputmode="url" placeholder="https://…" aria-label="Link" autocomplete="off" required>
 <input name="name" type="text" placeholder="Name (optional)" aria-label="Name (optional)" autocomplete="off" maxlength="255">
 <button class="btn btn--small btn--primary" type="submit">Add</button>
