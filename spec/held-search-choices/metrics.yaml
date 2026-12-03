@@ -1,0 +1,31 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: held-search-choices
+escaped_from: task-dependencies
+planned: null
+landed:
+  date: '2026-12-03'
+  phases: 3
+  failed_verifies: 0
+  lines:
+    base: 37280ac46547
+    production: [47, 28]
+    tests: [323, 55]
+    spec_docs: [986, 5]
+open: null
+runs:
+- {step: plan, start: '2026-12-03T05:51:26-05:00', stop: '2026-12-03T06:37:21-05:00', seconds: 2755, end: done, agent: null}
+- {step: review, start: '2026-12-03T06:37:21-05:00', stop: '2026-12-03T07:06:13-05:00', seconds: 1732, end: gate, agent: null}
+- {step: 'build:R1', start: '2026-12-03T07:07:01-05:00', stop: '2026-12-03T07:38:55-05:00', seconds: 1914, end: gate, agent: null}
+- {step: review, start: '2026-12-03T07:39:20-05:00', stop: '2026-12-03T07:39:21-05:00', seconds: 1, end: gate, agent: null}
+- {step: publish, start: '2026-12-03T07:39:22-05:00', stop: '2026-12-03T07:39:22-05:00', seconds: 0, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 1, medium: 1, low: 1}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

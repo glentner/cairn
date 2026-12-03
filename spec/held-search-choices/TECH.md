@@ -3,7 +3,7 @@ slug: held-search-choices
 title: A redraw keeps a typed search's choices, not only its text
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/held-search-choices
 base: main
 current_phase: done
