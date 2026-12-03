@@ -26,10 +26,10 @@ phases:
   hill: uphill
   verify: sh spec/list-header-scrolls-off/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && PYTHONPATH=. uv run python spec/list-header-scrolls-off/verify/each_check.py --port 9078 --expect fixed && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: b799a8b
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Keep the project header in view when the list scrolls sideways
