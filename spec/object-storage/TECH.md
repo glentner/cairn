@@ -11,13 +11,14 @@ last_updated: '2026-12-02'
 phases:
 - id: P1
   name: The bucket client, its settings, and the fake that tests it
-  status: pending
+  status: in_progress
   satisfies:
   - R2
   depends_on: []
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_bucket_vectors.py && uv run pytest -q tests/test_bucket.py -k "test_client_ or test_settings_" && uv run pytest -q && sh spec/object-storage/verify/gate.sh hygiene
 - id: P2
   name: Copy each good backup and the files it names to the bucket
