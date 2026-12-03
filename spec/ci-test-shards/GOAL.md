@@ -157,6 +157,17 @@ N is the number of shards (Q2). "The collection" is the set of node ids `uv run 
     `pytest-xdist` is ruled out (Non-goals); each shard keeps `timeout-minutes: 10`; the
     `ci.yml` edit stays inside the `check` job, for PR #40; the expected wall time of the whole
     run is reported against 15 minutes. (resolved 2026-12-03)
+  - *Sub-note, plan, 2026-12-03:* R6's "the same node ids as on base" meets a code fact the
+    rulings didn't foresee: the rule's own tests (`tests/test_shards.py`) are new node ids. The
+    readings agree: without `--shard`, every node id base collects is still collected and run,
+    none is changed, and the only ids added are this cycle's tests of the split. PLAN § 3 records
+    it as a deviation row.
+  - *Sub-note, plan, 2026-12-03:* the shaping measurement's per-file seconds came from junit,
+    which under pytest 9.2 adds each subtest's time to its test's on top of the test's own call.
+    So `tests/test_field_reach.py` (3,976 subtests) read 33.1 s and the suite 264 s, above its
+    251 s wall time; the Problem's and Q2's figures overstate the heaviest files and shards, never
+    understate them, so Q2's choice of four stands. The record the split uses is measured without
+    the double count (PLAN § 4), and R7's 75 s bound reads against that record.
 
 ## Related materials
 
