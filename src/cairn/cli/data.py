@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 from pathlib import Path
 
 from cmdkit.app import Application
@@ -11,7 +12,7 @@ from cairn import backup
 from cairn.bucket import BucketError
 from cairn.config import settings
 from cairn.db import Database, attachments
-from cairn.db.migrate import migrate
+from cairn.db.migrate import open_and_migrate
 from cairn.files import Store
 from cairn.web.filters import filesize
 
@@ -28,8 +29,8 @@ class Init(Application):
 
     def run(self) -> None:
         config = settings()
-        with Database(config.database) as db:
-            applied = migrate(db, config.backups)
+        with closing(Database(config.database)) as db:
+            applied = open_and_migrate(db, config.backups)
             print(
                 f"{config.database}: schema version {db.version}"
                 + (f" ({len(applied)} migration(s) applied)" if applied else " (up to date)")
@@ -142,8 +143,8 @@ class Restore(Application):
         set_aside = backup.restore(source, config.database)
         if set_aside:
             print(f"set aside the previous database as {set_aside}")
-        with Database(config.database) as db:
-            migrate(db, config.backups)
+        with closing(Database(config.database)) as db:
+            open_and_migrate(db, config.backups)
             counts = ", ".join(
                 f"{db.read.execute(f'SELECT count(*) FROM {table}').fetchone()[0]} {label}"
                 for table, label in (("user", "people"), ("project", "projects"), ("task", "tasks"))
