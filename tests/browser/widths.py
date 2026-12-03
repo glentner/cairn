@@ -95,17 +95,21 @@ _DRAWN = """() => {
   return out;
 }"""
 
-# A line's cells, from the view's left edge: where its pinned task column ends, its Assignee
-# cell's left, its first field cell's and that cell's width, and the line's right edge.
+# A line's cells, from the view's left edge: where its pinned task column ends, its Due date
+# and Assignee cells' lefts (a head cell found by its handle's column), its first field cell's
+# left and width, and the line's right edge.
 _LINE = """(line) => {
   const v = document.querySelector('.view').getBoundingClientRect().left;
   const head = line.classList.contains('list__head');
   const box = (sel) => line.querySelector(sel).getBoundingClientRect();
-  const assignee = box(head ? ':scope > .list__col' : '.task-row__assignee');
+  const named = (col) => `:scope > .list__col:has(> .list__handle[data-col="${col}"])`;
+  const due = box(head ? named('due') : '.task-row__due');
+  const assignee = box(head ? named('assignee') : '.task-row__assignee');
   const field = box(
     head ? ':scope > .list__col[class*="list__col--"]' : '.task-row__meta > .fcell');
   return {
-    pin: Math.round(box('.list__task').right - v), assignee: Math.round(assignee.left - v),
+    pin: Math.round(box('.list__task').right - v), due: Math.round(due.left - v),
+    assignee: Math.round(assignee.left - v),
     field: Math.round(field.left - v), fieldW: Math.round(field.width),
     right: Math.round(line.getBoundingClientRect().right - v),
   };
@@ -416,11 +420,13 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     top = line(ada, f"#task-{m[PARENT]}")
     assert title == 400, title
     assert deep["pin"] == head["pin"] == top["pin"], (head, top, deep)
-    assert deep["assignee"] == head["assignee"] and deep["field"] == head["field"], (head, deep)
+    for cell in ("due", "assignee", "field"):
+        assert deep[cell] == head[cell], (cell, head, deep)
     ok(
         "subtasks",
-        f"task column 400 px: pinned edge {head['pin']}, Assignee {head['assignee']} and first"
-        f" field {head['field']} in the head and on the depth-2 subtask alike",
+        f"task column 400 px: pinned edge {head['pin']}, Due date {head['due']}, Assignee"
+        f" {head['assignee']} and first field {head['field']} in the head and on the depth-2"
+        " subtask alike",
     )
 
     # A list whose columns need less than the view, its task column at its narrowest: every

@@ -149,7 +149,7 @@ def test_spike_steps_2_3_5_and_6(client, settings, browser: Browser):
     assert browser.get(f"/p/{private}").status_code == 404
     # The task is in Bo's My Tasks through the team, with the public chip only.
     assert "Draft the call" in home.text
-    row = home.text.split(f'id="task-{task}"')[1].split('class="task-row__due')[0]
+    row = home.text.split(f'id="task-{task}"')[1].split('class="task-row__open"')[0]
     assert "Conference" in row and "Chairs only" not in row and "Program committee" in row
 
     # 6. The admin takes Bo off the team: the task leaves his My Tasks, no task row changes.
