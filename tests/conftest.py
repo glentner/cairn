@@ -4,6 +4,8 @@ Every test that made a database through `db` or `client` ends by checking the se
 agrees with what it indexes (`assert_index_in_step`), so a write that slips past the index's
 triggers fails whichever test made it.
 
+`--shard I/N` runs one of CI's shards of the suite: whole test files, split by `tests/shards.py`.
+
 Starting the app or running `cairn` sets process-wide state a process sets once, as it starts: its
 logging, and cmdkit's error map. Two fixtures keep that from carrying from one test to the next.
 """
@@ -25,6 +27,25 @@ from litestar.testing import TestClient
 from cairn.config import DEFAULTS, Settings
 from cairn.db import Database
 from cairn.db.migrate import available, migrate
+from tests import shards
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--shard",
+        metavar="I/N",
+        type=shards.option,
+        help="run only shard I of N of the whole suite, as CI does (tests/shards.py)",
+    )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Under `--shard`, the tests of other shards are deselected, as `-k` deselects."""
+    if config.getoption("shard") is None:
+        return
+    keep = shards.select([item.nodeid for item in items], *config.getoption("shard"))
+    config.hook.pytest_deselected(items=[item for item in items if item.nodeid not in keep])
+    items[:] = [item for item in items if item.nodeid in keep]
 
 
 def make_settings(data: Path, **overrides) -> Settings:

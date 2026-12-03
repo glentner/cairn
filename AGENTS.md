@@ -24,6 +24,8 @@ and the backup scheduler all assume exactly one worker on one host.
 uv sync --locked                                        # setup
 uv run ruff check . && uv run ruff format --check .     # lint
 uv run pytest                                           # the suite (~3½ min)
+uv run pytest --shard 2/4                               # one of CI's four shards of it
+uv run python -m tests.shards                           # check CI's shards run every test once
 CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py # rewrite the goldens (§ Invariants 9)
 uv run playwright install --only-shell chromium         # once, for the smoke
 uv run python -m tests.browser.smoke [--shots DIR]      # every step in headless Chromium
@@ -66,7 +68,7 @@ The method and the skills live in the operator's KB (`method/agentic-engineering
 | commit categories | `[feature]`, `[fix]`, `[perf]`, `[refactor]`, `[docs]`, `[test]`, `[ci]`, `[design]`, `[deps]`, `[release]`, and new lowercase categories where one fits. Branch commits take the GOAL's `kind` verbatim (an open set); landing subjects use these categories |
 | branch commits | `[{kind}] Build {slug} P<n>`, a body that says why; signed; no `Co-Authored-By` or other trailers |
 | landing | `squash-pr`: one PR per cycle into `main`, squashed on merge, subject `[category] Imperative summary` |
-| ci | `gh pr checks` must be green before landing: the `CI` workflow's *Lint and tests*, *Browser smoke (§5)* and *Container image* jobs |
+| ci | `gh pr checks` must be green before landing: the `CI` workflow's *Lint*, *Tests (1/4)* to *Tests (4/4)*, *Browser smoke (§5)* and *Container image* jobs |
 | setup | `uv sync --locked` |
 | verify | `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke`. Red is a non-zero exit from any of the four; ruff findings are red, pytest warnings are not. No baseline file |
 | throwaway environment | `bin/throwaway.sh <cmd…>` (contract below) |
@@ -105,6 +107,7 @@ release:
     - uv run ruff check .
     - uv run ruff format --check .
     - uv run pytest
+    - uv run python -m tests.shards
     - uv run python -m tests.browser.smoke
     - uv build
   tag:
@@ -374,6 +377,11 @@ never remove the old entry. Skills and templates cite this list and never copy i
   which also resets the rate limits); the smoke makes fresh ones under a temporary directory;
   `bin/throwaway.sh` does the same for anything else.
 - The smoke and every server a test starts bind 127.0.0.1 only, and nothing follows a link off it.
+- **CI runs every test exactly once,** in four parallel shards of whole test files
+  (`uv run pytest --shard I/4`, one job each); lint and the check that the shards partition the
+  suite run in a job of their own. The split is a rule, not a list, so a new test file needs no
+  edit: `tests/shards.py` says how files are weighed, and how to rewrite `tests/shard-times.json`
+  when the suite's shape drifts. Locally, `uv run pytest` runs everything.
 - **Made-up people only:** fixtures, tests and docs use invented names at `example.org`.
 - **Goldens:** `tests/golden/rows/` holds the lists' HTML and the editing rule's answers that
   `tests/test_row_html.py` compares against. A change that alters them on purpose rewrites them
