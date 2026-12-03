@@ -50,7 +50,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: sh spec/list-column-widths/verify/no-spec-ids.sh && grep -q scroll-margin-inline-start src/cairn/web/static/css/cairn.css && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
+  verify: sh spec/list-column-widths/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
 - id: P4
   name: Smoke step 22, the docs, and the ledger
   status: pending
@@ -83,11 +83,11 @@ atomic code+state commit.
 - **Authoritative design:** [`PLAN.md`](PLAN.md).
 - **Backing research:** [`research/00-digest.md`](research/00-digest.md) + briefs.
 
-**Before P1: the base.** `task-dependencies` lands on `main` first. Once it has, merge `main`
-into `feature/list-column-widths` before P1 (the plan's commits carry only `spec/`, so the merge
-is clean). Its files this cycle shares are listed in PLAN § 5; the project-list goldens are
-regenerated after the merge (§ Invariants 9), never merged by hand. If `milestones` has landed
-too, its step 21 is in `smoke.py`; either way this cycle's step is 22 on 8802.
+**The base.** `task-dependencies` landed on `main` (`e00d7ed`, #27) and is merged into this
+branch (`08240a7`), before P1. The files both cycles change are listed in PLAN § 5; the
+project-list goldens are rewritten by this cycle's phases (§ Invariants 9), never by hand. If
+`main` moves again before P1, merge it first. If `milestones` has landed, its step 21 is in
+`smoke.py`; either way this cycle's step is 22 on 8802.
 
 ## Frontmatter field reference
 
@@ -131,9 +131,11 @@ too, its step 21 is in `smoke.py`; either way this cycle's step is 22 on 8802.
 - Ports: a probe server a build step starts by hand binds 127.0.0.1:8961–8969; the smoke owns
   8791–8800 (and 8801, `milestones`); this cycle's browser step binds 8802. The suite takes about
   170 s and the smoke about 4 min; the foreman runs the smoke under its shared lock.
-- Bounds and names used throughout (PLAN § 2.1): the task column (`title`) 200–800 px, every
-  other column 72–480 px; column identities `title`, `assignee`, `due`, `field:<id>`; one
-  variable per column, `--w-<identity with ":" as "-">`.
+- Bounds and names used throughout (PLAN § 2.1): the task column (`title`) 288–1200 px, every
+  other column 80–480 px; widths are integers; column identities `title`, `assignee`, `due`,
+  `field:<id>`; one variable per column, `--w-<identity with ":" as "-">`.
+- The adversarial review's findings (PLAN § 7) are folded into the items below; an item that
+  answers one names it (F1…F11).
 
 ---
 
@@ -146,8 +148,9 @@ it at 720 px and up through one grid whose slack goes to an empty trailing track
 column is set. No handles yet: the tests post.
 
 - [ ] `src/cairn/db/views.py`: `VIEW_KEYS` gains `"widths"`; `_EFFECTIVE` returns the person's
-      rows and every default row of the project (one statement, `own` flag); `View` gains
-      `defaults`; `values` stays own over default. The module docstring names the new key and
+      rows and every default row of the project (one statement, `own` flag, default rows
+      first: `ORDER BY own`, F11); `View` gains `defaults`; `values`, built in row order, stays
+      own over default. The module docstring names the new key and
       its module.
 - [ ] `src/cairn/db/ordering.py`, `src/cairn/db/grouping.py`: `current` falls back to
       `view.defaults.get(…)`, not `views.default(conn, …)`; when `view` is None they still read
@@ -169,19 +172,24 @@ column is set. No handles yet: the tests post.
 - [ ] `src/cairn/web/templates/components/view_control.html`: reset while `sort_own or
       group_own or widths_own`; the make-default title says "view"; the header comment says
       widths.
-- [ ] `src/cairn/web/static/css/cairn.css`: one project `--cols` and the variables of PLAN § 2.3
-      (`--lead-track`, `--task-chrome`, `--title`, `--title-floor`, `--assignee-w`, `--due-w`,
-      `--task-w`), the `min-width` from them; delete the chevrons' and both 640 px project
-      `--cols`; My Tasks' grids untouched; comments say why (the slack, the floor, the phone).
+- [ ] `src/cairn/web/static/css/cairn.css`: `--title` and the one project `--cols` declared on
+      the lines, `.list:not(.list--mine) :is(.list__head, .task-row)`, with the line's indent
+      subtracted (`- var(--indent, 0px)`, F1); the variables they read on `.list`
+      (`--lead-track`, `--task-chrome`, `--title-floor`, `--assignee-w`, `--due-w`), `--task-w`
+      and the `min-width` from them; the 640 px container rule sets only `--assignee-w`,
+      `--due-w`, `--title-floor` (F4); delete the chevrons' and both 640 px project `--cols`;
+      My Tasks' grids untouched; comments say why (the slack, the indent, the floor, the
+      phone).
 - [ ] `tests/test_column_widths.py` (PLAN § 6's pytest list, every R-ID of this phase): own
       widths kept, clamped, refused (400 unknown column or junk; 404 a project you can't see),
       no activity; R4's order own → default → starting; reset drops widths, keeps folds; the
       default from merged widths, one activity row, 403 for a viewer, the editor's own dropped;
       Move left/right keeps a width; removal strips personal and default rows (+ the default's
       activity row) and a re-added field starts fresh; junk stored values ignored; the drawn
-      `style` and `--field-cols` order; exactly one statement on `view_personal`/`view_default`
-      per list draw and per tick's redraw, with own widths, default widths and an own sort on
-      a removed field all present.
+      `style` and `--field-cols` order; `views.effective` gives the person's value over the
+      project's for a key both hold (F11); exactly one statement on
+      `view_personal`/`view_default` per list draw and per tick's redraw, with own widths,
+      default widths and an own sort on a removed field all present.
 - [ ] `tests/test_editing.py`: `("POST", "/p/{project_id:int}/view/width")` in `ALLOWED`, with
       its reason. `tests/test_list_widths.py`: the `[task-end]` test reads three grids.
 - [ ] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in a commit of its own.
@@ -189,7 +197,8 @@ column is set. No handles yet: the tests post.
       routes in the allow-list); `docs/architecture.md` (the `widths.py` line beside
       `views.py`; § Editing's own-view list).
 - **What no gate sees:** that nothing at desktop, tablet or phone moved for a project with no
-  widths set (step 18 stays the net; look at its screenshots once, `--shots`).
+  widths set (step 18 stays the net; look at its screenshots once, `--shots`). Subtask
+  alignment under a set width is P2's browser check (the grid needs a browser).
 - **Verify:** the frontmatter's `verify:` (spec-id scan, ruff, the phase's tests, the suite, the
   whole smoke — step 18 guards the grid's restructure).
 - **Touches:** `src/cairn/db/views.py`, `ordering.py`, `grouping.py`, `widths.py`,
@@ -207,60 +216,86 @@ and up; the width is saved once and never snaps back under a redraw.
 - [ ] `list.html`: a `.list__handle` (PLAN § 2.4: `role="separator"`, `aria-orientation`,
       `tabindex="0"`, `aria-label="Resize the … column"`, `aria-valuemin`/`-max` from
       `width_bounds`, `data-col`, `data-var` from the P1 macro) at the end of the task column's
-      head cell, Assignee's, Due date's and each field's; not the "+".
-- [ ] `cairn.css`: the handle at the cell's right edge over the gap, its hover and focus line,
-      `col-resize`, `touch-action: none`; the cells it sits in positioned; a 44 px ring on
-      `pointer: coarse` above the names' rings (amend the coarse block's comment, which says
-      no ring reaches the next column); nothing below 720 px.
-- [ ] `cairn.js`, beside the pane's handle: drag, keys (Left/Right ±16, Shift ±64; save on
-      `keyup`), double-click (`width=""`), save through `htmx.ajax` with the list as source,
-      clamped by the handle's own bounds; the description after settle, resize and move. A
-      click without movement saves nothing; `pointercancel` restores.
-- [ ] `cairn.js` held widths: per list, the widths the page set; `beforeNodeMorphed` writes
-      them onto a drawn `.list` that disagrees and retires those it agrees with; a save's
-      settlement retires its entry if it still holds that save's value. The morph's comment
-      ("never undoes what the person holds…") lists widths. `put`'s Sortable hold is unchanged.
+      head cell, Assignee's, Due date's and each field's; not the "+". Not a range input (PLAN
+      § 2.4, F8).
+- [ ] `cairn.css`: the handle at the cell's right edge, centred in the gap, its hover and focus
+      line, `col-resize`, `touch-action: none`; the cells it sits in positioned. On
+      `pointer: coarse` a 44 px ring reaching 18 px into each cell, stacked under a field's
+      menu-chevron ring and over the sort ring (F5); amend the coarse block's comment, which
+      says no ring reaches the next column. Nothing below 720 px.
+- [ ] `cairn.js`, beside the pane's handle: drag (key, variable, start width and bounds cached
+      at `pointerdown`, F8), keys (Left/Right ±16, Shift ±64; saved on `keyup`, and on `blur`
+      while a width is held unsaved), double-click (`width=""`), save through `htmx.ajax` with
+      the list as source; widths rounded to integers and clamped by the handle's own bounds;
+      the description after settle, resize and move. A click without movement saves nothing;
+      `pointercancel` restores and drops the entry.
+- [ ] `cairn.js` held widths, a sibling of the held-field rule (PLAN § 2.4): per list, the
+      widths the page set; `beforeNodeMorphed` writes them onto a drawn `.list` that disagrees
+      and retires those it agrees with; a save's settlement retires its entry if it still holds
+      that save's value. The morph's comment names the rule beside the held-field one. `put`'s
+      Sortable hold is unchanged.
 - [ ] New `tests/browser/widths.py` on `tests/browser/columns.py`'s model (`seed`, a step
-      function, `main`, `--shots`, `--port`, default 8802): a project with a parent opened, more
-      field columns than a 1280 px view holds, two people (Ada an editor, another a viewer).
-      Checks (each prints its measurements and its precondition, PLAN § 4.1): drag a field's
-      handle and the task column's, read from the head cell's and a row cell's boxes; past each
-      bound stops at it; one POST per drag, none per click; the width after a reload, in a
-      second context as Ada, and the viewer's tracks unchanged; double-click back to the
-      project default (Ada makes it) and, after reset, to the starting width; ArrowRight ×3 and
-      Shift+ArrowLeft move by 48 and −64 and post once each; a tick's answer delayed past a
-      drag's start and past its drop lands (the row changed) and the width holds; with a narrow
-      task width the rows still reach the view's right edge; at 375 px no handle shows and a
-      person with widths draws the same cell boxes as one without; the console is clean.
+      function, `main`, `--shots`, `--port`, default 8802): a project with a parent opened two
+      levels deep (the chevrons' column, a depth-2 subtask), more field columns than a 1280 px
+      view holds, two people (Ada an editor, Oz a viewer). Checks, each printing its
+      measurements and its precondition, in this order:
+      - drag a field's handle and the task column's; widths read from the head cell's and a
+        row cell's boxes, not the `style`; past each bound stops at it;
+      - with a set task width, a depth-2 subtask's Assignee and first field cells start where
+        the head's do (F1), and the rows still reach the view's right edge;
+      - one POST to `/view/width` per drag, none per click, one per arrow key;
+      - Oz's resolved tracks, measured before Ada's first width and again after it, are equal
+        (F11: before the make-default below);
+      - the width after a reload, and in a second browser context signed in afresh as Ada
+        (F11);
+      - ArrowRight ×3 and Shift+ArrowLeft move by +48 and −64;
+      - held widths (F3): with a tick's answer delayed (`page.route`) past a drag's start and
+        past its drop, and separately with the width save's own answer delayed behind a later
+        tick's, the column's width recorded *at the morph* (an `htmx:afterSwap` listener the
+        step installs, before any later `pointermove`) equals the dragged width, and the
+        delayed answers landed (the ticked row changed);
+      - the narrowed view (F4): a test-only style caps `.view` at 680 px at a 1280 px viewport;
+        an unset Due measures 84 px (the rule is live), a set Assignee of 200 px measures 200,
+        Due stays 84;
+      - Ada makes her widths the project's view; double-click (F7): before each, an own width
+        is set that differs from both fallbacks; one double-click goes back to the project's
+        default, and on a column without a default to its starting width; each asserts before ≠
+        after and after = the expected fallback, and one POST with `width=""`;
+      - at 375 px no handle shows, and Ada (with widths) draws the same cell boxes as Oz;
+      - the console is clean.
 - [ ] `README.md`: the lists' sentence names widths (dragged per person, a project default by
       its editors). `docs/architecture.md`: the morph keeps widths the page set.
 - [ ] Goldens rewritten in their own commit (the head's handles).
 - **Fail-once (code-build Step 4):** deleting the held-width write in `beforeNodeMorphed` turns
-  the delayed-answer check red.
+  the held-width checks red.
 - **Verify:** the frontmatter's `verify:` (step file alone, then the suite and the smoke).
 - **Touches:** `list.html`, `cairn.css`, `cairn.js`, `tests/browser/widths.py`,
   `tests/golden/rows/`, `README.md`, `docs/architecture.md`.
 
 ## Phase P3 — Focus kept clear of the pinned task column
 **Satisfies:** R9 · **Depends on:** P2
-**Goal:** keyboard focus on a field cell or a field handle of a list scrolled sideways lies
-wholly right of the pinned column, at its default width and at a set one.
+**Goal:** keyboard focus on a field cell or a handle of a list scrolled sideways lies wholly
+right of the pinned column: at its default width and at a set one, with the pane open, in a
+subtask row, and in the head.
 
-- [ ] `cairn.css` (720 px and up): `scroll-margin-inline-start: calc(var(--task-w) +
-      var(--s2))` on every descendant of a `.task-row`'s or `.list__head`'s children other than
-      `.list__task` (PLAN § 2.5); a comment says why the margin is on the cells, not padding on
-      `.view` (the view can't read the list's variable).
-- [ ] `tests/browser/widths.py`: R9 at 1280 px and at 768 px (the narrowed container), at the
-      default task width and at a set one, with the chevrons' column showing: scroll to the
-      right end, Shift+Tab back to the first field cell; its left ≥ the pinned cell's right
-      and `elementFromPoint` at its centre lands in it; the same for the first field's handle
-      in the head. Each prints the precondition (the cell starts under the pin or off view).
+- [ ] `cairn.js`: one `focusin` listener on `#view`, at 720 px and up (PLAN § 2.5, F2): for a
+      focused element in a `.list__head` or `.task-row` and outside its `.list__task`, compare
+      its left with the same line's pinned `.list__task` right edge plus the gap, and scroll
+      the view left by the shortfall. A comment says why it measures (the pin is layout: with
+      the pane open it is wider than the list's floor) and why not `scroll-margin` (Chromium
+      ignores it inside the scrollport). `docs/architecture.md` names it.
+- [ ] `tests/browser/widths.py`, the R9 checks: scroll to the right end, Shift+Tab back onto the
+      target; its left ≥ its line's pinned cell's right and `elementFromPoint` at its centre
+      lands in it. Targets: the first field cell (default task width and a set one, the
+      chevrons' column showing); the same with the pane open; a depth-2 subtask row's first
+      field cell; the Assignee handle and the first field's handle in the head. Each prints its
+      precondition (its left minus the pin's right before the Shift+Tab, negative).
 - [ ] `issues/list-wide-columns-focus-under-pin.md`: unchanged (`adopted:list-column-widths`);
-      its fix lands here.
-- **Fail-once:** deleting the rule turns the R9 checks red (they are red on `main`).
-- **Verify:** the frontmatter's `verify:` (the rule is present, the step file, the suite, the
-  smoke).
-- **Touches:** `cairn.css`, `tests/browser/widths.py`.
+      its fix lands here, by a listener rather than its Notes' `scroll-padding` (PLAN § 2.5).
+- **Fail-once:** deleting the listener turns the R9 checks red (they are red on `main`).
+- **Verify:** the frontmatter's `verify:` (the step file, whose R9 checks are this phase's own;
+  the suite; the smoke).
+- **Touches:** `cairn.js`, `tests/browser/widths.py`, `docs/architecture.md`.
 
 ## Phase P4 — Smoke step 22, the docs, and the ledger
 **Satisfies:** R11 · **Depends on:** P3

@@ -253,6 +253,17 @@ person may keep their own, as with sort and grouping.
 
 **Seed:** [`issues/column-order.md`](issues/column-order.md)
 
+### Put one column of a project's default view back to its starting width
+
+*Appetite: small*
+
+Once an editor makes their column widths the project's view, a column can't go back to the width
+Cairn computes from what it holds: a double-click falls back to the project's width, and making
+the view again stores it. An editor should be able to take one column out of the project's
+default.
+
+**Seed:** [`issues/project-default-width-clear.md`](issues/project-default-width-clear.md)
+
 ## Part III: later
 
 ### Search time that doesn't grow with hidden matches

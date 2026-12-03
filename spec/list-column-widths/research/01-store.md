@@ -29,7 +29,10 @@ The list therefore needs both maps. Reading `views.default(conn, …, "widths")`
 statement breaks R10 ("no view-store read beyond the one it has"). Instead `_EFFECTIVE` returns
 the person's rows and **all** of the project's default rows (`UNION ALL`, an `own` flag), still
 one statement on the two primary keys. `View` gains `defaults: dict[str, Any]`; `values` keeps
-its meaning (own over default), so every existing reader is unchanged.
+its meaning (own over default), so every existing reader is unchanged. Since the query now
+returns a key twice when both rows exist, `values` is built from the default rows first and the
+person's after them (`ORDER BY own`), so the person's row wins (F11): one ordering rule in the
+statement, not a branch in Python.
 
 A by-product: `ordering.current` and `grouping.current` each fall back to a second store read,
 `views.default(conn, …)`, when a person's own setting no longer resolves. With `view.defaults`
@@ -44,10 +47,22 @@ same names. A field's identity is its id, so Move left/right (R7) changes nothin
 The stored value is the column's whole width in px: for the task column, grip to `task-end`
 (grip, chevron lead, checkbox and title), the width a person drags.
 
-Bounds (R1, "the plan sets"): the task column 200–800 px (its title keeps at least 112 px, 84 px
-with the chevrons' column); every other column 72–480 px (72 keeps a 44 px sort ring and half a
-handle's ring on touch; 480 makes a notes column three times its starting width). Values are
-clamped on write and on draw, so a bound changed later never makes a stored width an error.
+Bounds (R1, "the plan sets"; revised after the adversarial review, F1, F5, F9): the task
+column 288–1200 px, every other column 80–480 px.
+
+- 288 = the chevrons' task chrome (16 + 20 + 28 + 3·8 = 88) + the deepest subtask indent (112,
+  `--indent-cap`) + a title of 88 px, so the deepest subtask row keeps a readable title at the
+  minimum (brief 02, F1). Without chevrons and indent the title gets 228 px.
+- 1200 is above the width an unset task column takes (its `1fr`) on any screen up to about
+  1840 px wide with no field columns (at 1920 px: 1920 − 248 sidebar − 64 padding − 156 − 112 −
+  28 − 4·8 = 1280), so its handle's first move starts where the column is drawn instead of
+  jumping to a cap (F9). Wider than that, the first move clamps to 1200 (PLAN § 5).
+- 80 = a 44 px sort target + 18 px on each side for the handles' touch rings (a 44 px ring
+  centred in the 8 px gap reaches 22 − 4 = 18 px into each cell; brief 03, F5).
+- 480 makes a notes column three times its starting width.
+
+Values are clamped on write and on draw, and only integers are stored or drawn, so a bound
+changed later never makes a stored width an error.
 
 ## Writes
 
