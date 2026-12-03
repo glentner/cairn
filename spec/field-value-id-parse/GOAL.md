@@ -44,7 +44,7 @@ list, re-read; ✔ = driven through the test client on 1e0a50d, all three inputs
 Ids the frameworks parse fail the same way at 2**63 and above ✔: a URL path id
 (`/t/9223372036854775808` on the web, `/api/v1/tasks/9223372036854775808`) answers 500, and an
 MCP tool's typed integer id (`get_task` with `task_id` 2**63, as a number or as digits) answers
-"Error calling tool 'get_task'". These are outside the seed; see Q1.
+"Error calling tool 'get_task'". These were outside the seed; Q1 brings them in.
 
 **Drift from the seed.** `cairn.web.routes.fields._list`'s `_PANE_URL` (the task id in
 `HX-Current-URL`) is gone: #25 (547abf6) removed it, so it is no longer a site.
@@ -85,13 +85,13 @@ route that takes an id gets it right by using the same reader, not by rememberin
 - **R4** — WHEN an MCP tool that takes an id through `path_id` is given odd id text, or a number
   at or above 2**63, it SHALL refuse it as it refuses an id that names no object, never with
   the generic "Error calling tool …".
-- **R5** — `[NEEDS CLARIFICATION: Q1 — are framework-parsed ids in scope?]` WHEN a URL path id
+- **R5** — WHEN a URL path id
   on the web or `/api/v1` is 2**63 or more, Cairn SHALL answer as it answers a path id that
   names no row (404); and WHEN any MCP tool's integer id argument is 2**63 or more, the tool
   SHALL refuse it as it refuses an id that names no object, never with the generic error.
 - **R6** — A well-formed id, ASCII digits within range (leading zeros included, wherever they
   are taken today), SHALL keep answering at every site exactly as it does on `main` today.
-- **R7** — `[NEEDS CLARIFICATION: Q2 — is "one reader" part of the contract?]` Every site in
+- **R7** — Every site in
   the Sites table SHALL read its id through one shared reader, so `git grep -n 'isdigit' src/`
   shows no `isdigit()`-gated `int()` on request text outside that reader.
 
@@ -108,24 +108,15 @@ route that takes an id gets it right by using the same reader, not by rememberin
 
 ## Clarifications
 
-- **Q1 — open.** `[NEEDS CLARIFICATION: are ids the frameworks parse, which fail the same way at
-  2**63 and above (a URL path id on the web and `/api/v1`, answering 500; an MCP tool's typed
-  integer id, answering "Error calling tool …"), in this cycle's scope?]`
-  - **A** — **Recommended.** In scope, as R5. It is the same input class with the same
-    observable failure, confirmed on 1e0a50d; a review grading "never a server error" against
-    R1 would find it at once, and fixing half a class is the second-finding loop this cycle
-    exists to close. It is bounded: one range rule, applied where the frameworks hand Cairn an
-    id, which the plan locates.
-  - **B** — Out of scope: drop R5 and file a seed (`path-id-range`) for the framework-parsed
-    family, keeping this cycle to the text sites the seed named.
-- **Q2 — open.** `[NEEDS CLARIFICATION: does the contract require one shared reader (R7), or
-  only the observable answers (R1–R6), leaving the shape to the plan?]`
-  - **A** — **Recommended.** Keep R7. The code supports it: `fields.parse_id` already reads an
-    id this way, and `routes.fields._int` already wraps it; every site in the table can call one
-    reader and keep its own "no such X" sentence. R7 is graded by `git grep`, and it is what
-    closes the family by construction. Where the reader lives (it now sits in
-    `cairn.db.fields`, which tasks, teams and projects don't otherwise need) is the plan's call.
-  - **B** — Drop R7 and move "one reader" to Outcome as intent; the plan may still choose it.
+- **Q1:** Are ids the frameworks parse, which fail the same way at 2**63 and above (a URL path
+  id on the web and `/api/v1`, answering 500; an MCP tool's typed integer id, answering "Error
+  calling tool …"), in this cycle's scope? — **A:** Yes, R5 stands as written: they are the same
+  class, and answer 404 or the not-found refusal (foreman's ruling, option A, resolved
+  2026-12-03).
+- **Q2:** Does the contract require one shared reader (R7), or only the observable answers? —
+  **A:** R7 stands: one reader. It lives in a neutral module every layer may import (such as
+  `cairn/ids.py`), not in `cairn.db.fields`; `fields.parse_id` and `routes.fields._int` become
+  thin uses of it or go away (foreman's ruling, option A, resolved 2026-12-03).
 
 ## Related materials
 
