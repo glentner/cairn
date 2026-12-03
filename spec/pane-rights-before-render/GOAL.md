@@ -67,14 +67,15 @@ Measured with the probe's world and surfaces (Problem), and the suite.
   every surface it records.
 - **R2** — WHEN the pane renders a task with 20 subtasks, the SQLite statements spent deciding
   editing rights SHALL be the same in number as for the same task with 2 subtasks, for every
-  viewer the probe signs in as. [NEEDS CLARIFICATION: Q3 — and the same for 20 comments as for 2?]
+  viewer the probe signs in as. (Comments are settled one at a time, as the rule answers them:
+  Q3.)
 - **R3** — For every surface the probe records, the SQLite statements spent deciding editing
   rights SHALL be no more than on the base the branch lands on.
-- **R4** — The `can_edit` template global SHALL answer only from the answers the request's
-  handler settled, and SHALL run no statement. IF a template asks it for an answer its handler
-  didn't settle, THEN the render SHALL fail with an error naming the action and the target.
-  [NEEDS CLARIFICATION: Q1 — under the suite only, or in production too?]
-  [NEEDS CLARIFICATION: Q2 — does the same hold for the `blockers` global?]
+- **R4** — The `can_edit` and `blockers` template globals SHALL answer only from the answers the
+  request's handler settled, and SHALL run no statement. IF a template asks either for an answer
+  its handler didn't settle, THEN the render SHALL fail, in the suite and in production alike,
+  with an error that names the global, the action (for `can_edit`) and the target, and says to
+  settle it in the handler (Q1, Q2).
 - **R5** — For every person, target and action the surfaces of R1 draw from, the answer a
   template reads SHALL equal `cairn.db.editing.can_edit`'s for the same person, target and
   action: the assignee, the owning team, a subtask's inherited assignee and team, the owner, a
@@ -113,11 +114,19 @@ Measured with the probe's world and surfaces (Problem), and the suite.
 
 ## Clarifications
 
+- **Base (2026-12-03, foreman):** list-column-widths landed; the branch merged `origin/main` at
+  `53e6290`, and R3's and R6's base is that commit or whatever the branch lands on after it. The
+  probe's counts on `53e6290` equal `bf6a7e8`'s on every surface; the HTML of the two surfaces
+  that draw a list (the pane in a page, `redraw`) differs, from that cycle.
 - **Appetite:** small, from the seed and the foreman's brief (2026-12-03). The scope is every
   template, by construction of R4, but the settle sites are few: `redraw` and `task_view` draw
   the pane for 18 of the 32 handlers, and the other 14 go through about nine handlers or helpers in
   `routes/tasks.py`, `routes/attachments.py`, `routes/fields.py` and `routes/projects.py`.
-- **Q1 — R4: what an unsettled ask does outside the suite.** [NEEDS CLARIFICATION: Q1]
+- **Q1 — R4: what an unsettled ask does outside the suite.** **Ruled A (2026-12-03, foreman):
+  fail everywhere.** One behaviour: an unsettled ask is a programming error, and the error names
+  the action and target and says to settle it in the handler. R8 renders every probed surface in
+  the suite, `GET /c/<id>` included, so no reachable surface is left that the suite doesn't draw.
+  The census (`asks_plugin.py`) rerun at the end lists zero unsettled asks.
   - **A. Fail everywhere.** One behaviour: the global raises, in the suite and in production;
     a missed settle is a programming error, like an undefined name, and a 500 in production
     names it. R8 makes the suite render every probed surface, `GET /c/<id>` included.
@@ -131,7 +140,8 @@ Measured with the probe's world and surfaces (Problem), and the suite.
   - **D. No global.** Handlers put the answers in the template's context by name and templates
     read those. No ask can be unsettled, but it is a new way of passing rights beside the list
     pages', and every template's call sites change.
-- **Q2 — R4: the `blockers` global.** [NEEDS CLARIFICATION: Q2] The pane's tick questions
+- **Q2 — R4: the `blockers` global.** **Ruled A (2026-12-03, foreman): `blockers` follows the
+  same rule.** The pane's tick questions
   (`blocked_confirm.html`, from the done button and each subtask line) and its milestone count
   (`task_dependencies.html`) ask `blockers(id)` as they render, one count per subtask line.
   - **A. The same rule:** `blockers` reads settled answers only, and fails as Q1 rules on an
@@ -140,8 +150,9 @@ Measured with the probe's world and surfaces (Problem), and the suite.
     same way, and the pane's per-subtask count goes with the per-subtask right.
   - **B. Rights only,** as the seed says; `blockers` keeps asking as it renders, and a seed is
     filed for it.
-- **Q3 — R2: comments.** [NEEDS CLARIFICATION: Q3] The rule answers a comment's edit control
-  (`comment_edit`) one comment at a time, two statements each; `can_edit_many` does the same. A
+- **Q3 — R2: comments.** **Ruled A (2026-12-03, foreman): settle `comment_edit` in the handler
+  as it is; `cairn.db.editing` changes by docstring only (R9).** The rule answers a comment's edit
+  control (`comment_edit`) one comment at a time, two statements each; `can_edit_many` does the same. A
   subtask's right (`task`) already has a set form, so R2 holds for subtasks once they are settled.
   - **A. Settle them in the handler as they are:** off the render, still two statements per
     comment. No change to `cairn.db.editing` (high-blast-radius). **Recommended:** a task's
