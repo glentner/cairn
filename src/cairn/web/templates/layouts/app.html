@@ -8,7 +8,8 @@
    The search palette (#palette, static/js/palette.js) opens on Cmd+K or Ctrl+K, or from a
    Search control: the sidebar's, the top bar's, and a phone task sheet's.
    Changes take turns (cairn.js), so each answer, the page redrawn into <main>
-   (layouts/redraw.html), lands in order; a read (a pane, another view) never waits for them. #}
+   (layouts/redraw.html), lands in order; a read (a pane, another view) never waits for them,
+   and the latest read wins. #}
 {% from "components/cairn_motion.html" import cairn %}
 {% extends "base.html" %}
 {% block body %}

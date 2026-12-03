@@ -593,8 +593,8 @@ def phone_drag(step: Step, stalls: list[str]) -> None:
 def regions(step: Step, stalls: list[str]) -> None:
     """A change and a read under way together: each region shows what was asked of it last.
     The reviewer's case first (a tick while a pane is opening or closing), then a tick's late
-    answer after another pane opened (it redraws the list, and leaves the pane alone), and a
-    held upload, which reads don't wait for and changes do."""
+    answer after another pane opened (it redraws the list, and leaves the pane alone), a held
+    upload, which reads don't wait for and changes do, and two reads, of which the later wins."""
     page, world, made = step.page, step.world, step.world.made
     fair = f"/p/{world.fair}"
 
@@ -667,6 +667,36 @@ def regions(step: Step, stalls: list[str]) -> None:
     step.held_up("after the upload")
     assert shown() == str(made[stalls[17]]), f"the upload's answer drew the pane {shown()}"
     ok("desk-upload", "with an upload under way a pane opens at once; a tick waits its turn")
+
+    # Two reads: the later one shows, and the earlier never lands over it, with or without a
+    # tick under way across both (its answer redraws the list and leaves the pane alone).
+    def latest(earlier: str, later: str, ticked: str | None, where: str) -> None:
+        first, second = made[earlier], made[later]
+        writing = Held(page, re.compile(r"/t/\d+/complete$")) if ticked else None
+        if writing:
+            step.tick(ticked)
+            writing.wait()
+        reading = Held(page, re.compile(rf"/t/{first}(\?.*)?$"), method="GET")
+        step.row(earlier).locator(".task-row__open").click()
+        reading.wait()
+        opens(later)
+        reading.release()
+        if writing:
+            with page.expect_response(lambda r: r.url.endswith("/complete")):
+                writing.release()
+        page.wait_for_timeout(300)
+        settle(page)
+        assert shown() == str(second) and page.url.endswith(f"/t/{second}"), (
+            f"{where}: asked for {second} last, shows {shown()} at {page.url}"
+        )
+        if ticked:
+            assert step.row(ticked).count() == 0, f"{where}: the tick wasn't drawn"
+        step.held_up(where)
+
+    latest(stalls[15], LONG, None, "two reads")
+    ok("desk-latest", "a pane asked for, then another: the later shows, and the URL names it")
+    latest(stalls[17], stalls[15], stalls[9], "two reads beside a tick")
+    ok("desk-latest-tick", "the same with a tick under way: list redrawn, the later pane kept")
 
 
 def held_state(step: Step, stalls: list[str]) -> None:

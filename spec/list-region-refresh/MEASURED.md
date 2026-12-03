@@ -51,7 +51,16 @@ ticks of different rows, in headless Chromium at 1440 px, with 310 rows drawn an
 |---|---:|---:|---:|
 | base: the row swapped in | 46 ms | 48 ms | 53 ms |
 | head: the page morphed in | 109 ms | 107 ms | 110 ms |
+| head after review 1: morphed in, no view transition | 84 ms | 84 ms | 83 ms |
 
 Single ticks on the head ranged from 101 to 121 ms; on the base, from 45 to 55 ms. Step 19 of the
 smoke times its largest list, 28 rows, from the swap starting (`htmx:beforeSwap`) to settled:
 a median of 62 ms (59 to 71 ms).
+
+After review 1 (2026-12-02), a redraw lands through `land()` in `cairn.js`: at once, without a
+view transition, and only in the regions that still show what the change was sent from. The
+browser time fell to a median of 83 to 84 ms; single ticks ranged from 79 to 94 ms. On the
+server, a tick is unchanged (p50 31.5 to 31.8 ms raw, 34.9 to 35.1 ms gzipped), and its answer
+is 42 bytes larger (746,714 B raw, 31,294 B gzipped). Step 19 now times its
+merge from the answer arriving (`htmx:beforeOnLoad`), since the swap starts inside `cairn.js`'s
+own `htmx:beforeSwap` listener: a median of 40 ms at 21 rows.

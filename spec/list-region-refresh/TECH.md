@@ -375,6 +375,23 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
     link is sent. The form closes its own `<details>` where it already resets itself
     (its own `after-request`), so it behaves as before. The whole smoke's step 12 caught
     it.
+- **Review cycle 1, the foreman's addition (R1b, 2026-12-02).** R1 left reads unordered:
+  pane A's late answer could overwrite B's. The ruling: changes take turns, a read never
+  waits, and a newer read of a region supersedes an earlier one still on its way.
+  - [x] Reads: the latest wins. Every read into `#main`, `#view` or `#pane` draws the pane and
+    the address (a view's answer carries the pane out of band). So one slot in `cairn.js`
+    holds the latest such read, and an earlier one's answer is dropped at
+    `htmx:beforeOnLoad`. Pickers, the palette and other lazy loads target their own elements
+    and are untouched.
+  - [x] Step 19 holds pane A's answer, opens B, and releases A: B shows and the URL names it.
+    It does the same again with a tick held across both opens: the list is redrawn, and the
+    tick's answer leaves B's pane alone. On R1's `cairn.js` the first case is red
+    ("asked for 58 last, shows 23").
+  - [x] MEASURED.md has the browser tick after review 1 beside P4's.
+  - The ruling said to abort the earlier read. An aborted xhr goes through htmx's error path,
+    which logs `htmx:sendAbort` and `htmx:afterRequest` as console errors on every superseded
+    read, and the smoke's watcher fails on them. Dropping the answer gives the same page with
+    no errors; the earlier read still costs the server one answer.
 - **Verify:** the frontmatter's `verify:` (step 19 alone, the suite, the whole smoke with the
   watcher).
 - **Touches:** `tests/browser/{step10,smoke,redraw,sorting,grouping,subtasks,palette,columns}.py`,

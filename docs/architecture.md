@@ -111,7 +111,8 @@ picker); a region that has moved on since the change was sent keeps what it show
 chooses what to draw from where the change came from, which page asked, who owns the task or
 "Show completed" (read from the list's URL alone), so what a person sees after a change is what
 a reload would show, every row. Beside a page with no list the pane comes back alone; with no
-pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits for them.
+pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits for them, and
+of two reads of `<main>`'s regions under way, the later wins (the earlier's answer is dropped).
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their

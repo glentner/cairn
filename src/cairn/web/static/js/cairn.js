@@ -348,7 +348,8 @@ document.addEventListener("htmx:configRequest", (event) => {
 
 // Changes take turns: each is sent once the one before has its answer, so they land in the
 // order made (a fold, then a redraw that has it). A read (opening or closing the pane, moving
-// to another view) never waits behind them. A question (`hx-confirm`) is asked first.
+// to another view) never waits behind them, and the latest wins (`reading`). A question
+// (`hx-confirm`) is asked first.
 const turns = [];
 let turn = null;
 
@@ -382,6 +383,19 @@ document.addEventListener("htmx:beforeRequest", (event) => {
   if (turn !== true) return;
   turn = event.detail.xhr;
   turn.addEventListener("loadend", nextTurn);
+});
+
+// A read of <main>'s regions draws the pane and the address with it (a view's answer carries
+// the pane out of band), so a newer one supersedes one still on its way: that one's answer is
+// dropped, and the last asked for shows. Dropped, not aborted: htmx logs an abort as an error.
+const regionRead = ({ target, requestConfig }) =>
+  requestConfig.verb === "get" && target?.matches?.("#main, #view, #pane");
+let reading = null;
+document.addEventListener("htmx:beforeRequest", (event) => {
+  if (regionRead(event.detail)) reading = event.detail.xhr;
+});
+document.addEventListener("htmx:beforeOnLoad", (event) => {
+  if (regionRead(event.detail) && event.detail.xhr !== reading) event.preventDefault();
 });
 
 // A redraw is morphed into <main>, which keeps focus, caret, scroll, the pane and a drag. It
