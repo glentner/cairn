@@ -3,7 +3,7 @@ slug: field-ids-shared-names
 title: Every key a task's fields are read by writes back to that field
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: fix/field-ids-shared-names
 base: main
 current_phase: done
