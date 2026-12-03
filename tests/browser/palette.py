@@ -32,7 +32,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 from cairn.db import Database, comments, connect, projects, tasks, users
 from cairn.web.api.search import GROUPS, search_for
 from cairn.web.routes.palette import HEADINGS, PAGE
-from tests.browser import step10
+from tests.browser import engine, step10
 from tests.browser.sorting import desk, settle
 
 PORT = 8797
@@ -762,17 +762,23 @@ def results_on_the_phone(page: Page, ada: Page, world: SimpleNamespace, ok, shot
     ok("targets 44px @phone", f"{len(heights)} options, the close button and the box")
     listbox = page.locator("#palette-results")
     assert listbox.evaluate("(l) => l.scrollHeight > l.clientHeight")
-    behind = (
-        "() => [document.getElementById('view').scrollTop,"
-        " document.getElementById('pane').scrollTop, scrollY]"
-    )
-    still = page.evaluate(behind)
-    middle = listbox.bounding_box()
-    page.mouse.move(middle["x"] + middle["width"] / 2, middle["y"] + middle["height"] / 2)
-    page.mouse.wheel(0, 600)
-    page.wait_for_function("document.getElementById('palette-results').scrollTop > 0")
-    assert page.evaluate(behind) == still
-    ok("results scroll inside @phone", "the results scroll; the page behind doesn't")
+    if engine.only(
+        "chromium",
+        "results scroll inside @phone",
+        "Playwright's mobile WebKit has no mouse wheel, and a scroll made in the page can't show"
+        " the page behind holding still",
+    ):
+        behind = (
+            "() => [document.getElementById('view').scrollTop,"
+            " document.getElementById('pane').scrollTop, scrollY]"
+        )
+        still = page.evaluate(behind)
+        middle = listbox.bounding_box()
+        page.mouse.move(middle["x"] + middle["width"] / 2, middle["y"] + middle["height"] / 2)
+        page.mouse.wheel(0, 600)
+        page.wait_for_function("document.getElementById('palette-results').scrollTop > 0")
+        assert page.evaluate(behind) == still
+        ok("results scroll inside @phone", "the results scroll; the page behind doesn't")
 
     search(page, "wayfinding")
     step10.no_sideways(page, "a 200-character title")
@@ -1082,7 +1088,11 @@ def one_kind_on_the_phone(page: Page, world: SimpleNamespace, ok, shots) -> None
     for _ in range(30):
         if len(links(page)) > len(want[0]):
             break
-        page.mouse.wheel(0, 1500)
+        if engine.webkit():
+            engine.instead("pages by scroll @phone", "one scroll event at the end: no wheel")
+            to_end(page)
+        else:
+            page.mouse.wheel(0, 1500)
         page.wait_for_timeout(100)
     expect(page.locator("#palette-results a[role=option]")).to_have_count(sum(map(len, want)))
     assert links(page) == [url for each in want for url in each]
@@ -1101,13 +1111,14 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
             step10.watch(browser)
             try:
                 print(
                     f"the palette at {WIDE['width']} and {step10.PHONE['width']} px against {base}"
                 )
-                palette(browser, base, world, args.shots)
+                with engine.no_workers():
+                    palette(browser, base, world, args.shots)
             finally:
                 browser.close()
     if logged := step10.taken():

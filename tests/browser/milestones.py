@@ -31,7 +31,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 from cairn.db import Database, projects, sections, tasks
 from cairn.db import dependencies as waits
 from cairn.db.activity import Actor
-from tests.browser import step10
+from tests.browser import engine, step10
 from tests.browser.dependencies import ring
 from tests.browser.sorting import phone, settle
 
@@ -355,7 +355,7 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
             step10.watch(browser)
             try:
                 print(f"step 21 at {DESK['width']} and 375 px against {base}")

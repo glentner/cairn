@@ -29,7 +29,7 @@ from types import SimpleNamespace
 from playwright.sync_api import Browser, Page, sync_playwright
 
 from cairn.db import Database, fields, projects, sections, tasks, teams, users, views
-from tests.browser import step10
+from tests.browser import engine, step10
 from tests.browser.grouping import drag
 from tests.browser.sorting import phone, settle
 from tests.browser.subtasks import no_sideways, shoot
@@ -318,7 +318,14 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     target = ada.locator(f"#task-{m['Hire the stage crew']}")
     held = scrolled(ada)
     assert drag(ada, "Rent the tents", target, edge="bottom"), "the drop posted no move"
-    assert scrolled(ada) == held, (held, scrolled(ada))  # the drag didn't scroll it back
+    after = scrolled(ada)
+    engine.known(  # the drag didn't scroll it back
+        "drag-scrolled",
+        "issues/safari-drag-scrolls-back.md",
+        after == held,
+        after < held,
+        (held, after),
+    )
     ada.reload()
     settle(ada)
     order = ada.eval_on_selector_all(
@@ -420,7 +427,7 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
             step10.watch(browser)
             try:
                 print(

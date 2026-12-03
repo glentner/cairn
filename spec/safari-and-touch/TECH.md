@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: test/safari-and-touch
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: The engine in one place, a smoke green in WebKit, and touch
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -23,7 +23,8 @@ phases:
   depends_on: []
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
+  attempts: 1
   verify: sh spec/safari-and-touch/verify/gate.sh p1
 - id: P2
   name: The WebKit CI job, the iPhone check, and the docs
@@ -88,26 +89,26 @@ its step's PASS line.
 One phase, not two: the engine switch, the WebKit fixes and step 23 share `smoke.py` and
 `step10.py`, and step 23's WebKit half can't run before the switch exists (PLAN § 4).
 
-- [ ] Red first: on the base, `sh spec/safari-and-touch/verify/gate.sh smoke webkit 23` is red (the
+- [x] Red first: on the base, `sh spec/safari-and-touch/verify/gate.sh smoke webkit 23` is red (the
   smoke has no `--engine`), and the probe's WebKit run fails steps 10, 16, 17, 18, 19 and 22 for
   the reasons in GOAL → Measured; the evidence is under `.local/safari-and-touch/`.
-- [ ] `tests/browser/engine.py` as PLAN § 2 says: `name`, `use`, `launch`, `no_workers`, `only`,
+- [x] `tests/browser/engine.py` as PLAN § 2 says: `name`, `use`, `launch`, `no_workers`, `only`,
   `instead`, `known` (with the failure's shape), `notes`, `unexpected`, and `DIFFER`.
-- [ ] Every `playwright.chromium.launch(…)` in `tests/browser/` becomes `engine.launch(…)`; the smoke
+- [x] Every `playwright.chromium.launch(…)` in `tests/browser/` becomes `engine.launch(…)`; the smoke
   takes `--engine`, prints `engine: <name> <version>` first, appends `engine.notes()` to each
   PASS line, and fails the run when `engine.unexpected()` says anything.
-- [ ] Steps 17, 19 and 22 (and their modules run alone) run inside `engine.no_workers()`.
-- [ ] Step 10: the worker's readiness waits at most 20 s and fails naming the worker; the
+- [x] Steps 17, 19 and 22 (and their modules run alone) run inside `engine.no_workers()`.
+- [x] Step 10: the worker's readiness waits at most 20 s and fails naming the worker; the
   offline page's stylesheet is checked; in WebKit only, the offline page's failed manifest load
   (`<base>/manifest.webmanifest`, matched with the URL the console names) is let pass; the
   `apple-touch-icon` loads through the page as a 180 by 180 PNG.
-- [ ] Subtasks' `toggle`, palette's paging scroll: WebKit's way, through `engine.instead`.
+- [x] Subtasks' `toggle`, palette's paging scroll: WebKit's way, through `engine.instead`.
   Palette's phone wheel check and widths' CDP touch drag: through `engine.only("chromium", …)`.
-- [ ] Columns: `drag-scrolled` through `engine.known(…, after == held, after < held, …)`.
-- [ ] `tests/browser/touch.py`, step 23 on 8803: `swipe` (both engines; the scroll part Chromium
+- [x] Columns: `drag-scrolled` through `engine.known(…, after == held, after < held, …)`.
+- [x] `tests/browser/touch.py`, step 23 on 8803: `swipe` (both engines; the scroll part Chromium
   only) and `touch-drag` (both; CDP touches or made-in-page pointer events, after checking a
   finger at the grip's middle touches that grip).
-- [ ] Teeth, each in a throwaway worktree, red then reverted: (a) the worker's registration
+- [x] Teeth, each in a throwaway worktree, red then reverted: (a) the worker's registration
   removed from `cairn.js`: step 10 fails within ~25 s naming the worker, both engines (R9);
   (b) `scroll: false` added to `DRAG`: WebKit's step 18 fails "now passes in WebKit"; (c) the
   `onEnd` POST removed: `touch-drag` fails, both engines; (d) the rows' `handle` option removed:

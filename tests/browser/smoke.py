@@ -1,15 +1,16 @@
 """The acceptance smoke: §5 steps 1 to 13, then sorting a list as step 14, grouping one as
 step 15, opening subtasks in one as step 16, the search palette as step 17, scrolling a list
 wider than its view as step 18, a change morphed into the page as step 19, what a task
-waits on as step 20, milestones as step 21 and a list's column widths as step 22, in order, in a
-real headless browser.
+waits on as step 20, milestones as step 21, a list's column widths as step 22 and a row dragged
+by touch as step 23, in order, in a real headless browser: Chromium, or WebKit (Safari's engine).
 
     uv run python -m tests.browser.smoke                  # PASS or FAIL per step
     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
+    uv run python -m tests.browser.smoke --engine webkit  # in WebKit (or CAIRN_SMOKE_ENGINE=webkit)
 
 It starts from nothing: a fresh data directory, `cairn init`, and the first admin through a
 door made by the real `cairn invite --admin`. From there everything a person does happens in
-Chromium (clicks and typing), the API parts through HTTP with a key minted in the browser,
+the browser (clicks and typing), the API parts through HTTP with a key minted in the browser,
 and `cairn restore` through the real command into a second fresh data directory, which it then
 serves. Step 10 is `tests/browser/step10.py`'s phone flow, on its own seeded data. Step 12
 uploads sample files made here from invented content (`tests/samples.py`). Step 13 connects
@@ -20,12 +21,13 @@ FastMCP's own client to the server's `/mcp` over HTTP, with a key minted in the 
 step 17 `tests/browser/palette.py`, the search palette at wide and phone widths, step 18
 `tests/browser/columns.py`, a list wider than its view, step 19 `tests/browser/redraw.py`, a
 change's answer morphed into the page, step 20 `tests/browser/dependencies.py`, what a
-task waits on, step 21 `tests/browser/milestones.py`, milestones, and step 22
-`tests/browser/widths.py`, dragging a list's columns to the widths you want, each on its own
-seeded data. Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one,
+task waits on, step 21 `tests/browser/milestones.py`, milestones, step 22
+`tests/browser/widths.py`, dragging a list's columns to the widths you want, and step 23
+`tests/browser/touch.py`, a row dragged with a finger and a list swiped on a phone, each on its
+own seeded data. Cairn runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one,
 8793 for the phone, 8794 for sorting, 8795 for grouping, 8796 for subtasks, 8797 for the
 palette, 8798 for step 18, 8799 for step 19, 8800 for step 20, 8801 for step 21, 8802 for step
-22.
+22, 8803 for step 23.
 Links are only ever read, never followed: nothing leaves 127.0.0.1.
 
 The database is only ever read here: for ids, and to confirm what the screens can't show (a
@@ -36,6 +38,10 @@ Each step prints one PASS or FAIL line with its reason; the first failure skips 
 (they build on each other) and the exit status is non-zero. A step fails too on any console
 error or uncaught error in any of its pages, but the refusals it causes on purpose
 (`step10.watch`, `step10.expect_refusal`), and on a `#main` left without its `#view`.
+
+`tests/browser/engine.py` chooses the engine, for every step. The run's first line names it and
+its version; a check that only one engine can make says on its step's PASS line that the other
+skipped it, and why, and a check WebKit fails for a reason a seed records says `known`.
 """
 
 from __future__ import annotations
@@ -67,6 +73,7 @@ from tests import samples
 from tests.browser import (
     columns,
     dependencies,
+    engine,
     grouping,
     milestones,
     palette,
@@ -74,6 +81,7 @@ from tests.browser import (
     sorting,
     step10,
     subtasks,
+    touch,
     widths,
 )
 
@@ -85,6 +93,7 @@ REDRAW_PORT = 8799
 DEPENDENCIES_PORT = 8800
 MILESTONES_PORT = 8801
 WIDTHS_PORT = 8802
+TOUCH_PORT = 8803
 DESK = {"width": 1440, "height": 960}
 
 ADMIN = {"email": "mara@example.org", "username": "mara", "name": "Mara Quill"}
@@ -790,7 +799,7 @@ class Smoke:
         size = f"{step10.PHONE['width']}x{step10.PHONE['height']}"
         return (
             f"{len(checks)} phone checks at {size}: sign in, drawer, switch projects, sheet "
-            "and back, complete, quick-add, manifest, icons, worker, offline"
+            "and back, complete, quick-add, manifest, icons, home-screen icon, worker, offline"
         )
 
     # Step 14 -------------------------------------------------------------------------------
@@ -863,7 +872,11 @@ class Smoke:
         world = palette.seed(data)
         said = io.StringIO()
         try:
-            with step10.serve(data, PALETTE_PORT) as base, redirect_stdout(said):
+            with (
+                step10.serve(data, PALETTE_PORT) as base,
+                redirect_stdout(said),
+                engine.no_workers(),
+            ):
                 palette.palette(self.browser, base, world, self.shots)
         except Exception as error:
             done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
@@ -905,7 +918,11 @@ class Smoke:
         world = redraw.seed(data)
         said = io.StringIO()
         try:
-            with step10.serve(data, REDRAW_PORT) as base, redirect_stdout(said):
+            with (
+                step10.serve(data, REDRAW_PORT) as base,
+                redirect_stdout(said),
+                engine.no_workers(),
+            ):
                 redraw.redraw(self.browser, base, world)
         except Exception as error:
             done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
@@ -968,7 +985,11 @@ class Smoke:
         world = widths.seed(data)
         said = io.StringIO()
         try:
-            with step10.serve(data, WIDTHS_PORT) as base, redirect_stdout(said):
+            with (
+                step10.serve(data, WIDTHS_PORT) as base,
+                redirect_stdout(said),
+                engine.no_workers(),
+            ):
                 widths.widths(self.browser, base, world, self.shots)
         except Exception as error:
             done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
@@ -981,6 +1002,28 @@ class Smoke:
             if line.strip().startswith("ok")
         ]
         return f"{len(checks)} column-width checks at 1280, 1024 and 375 px: {', '.join(checks)}"
+
+    # Step 23 -------------------------------------------------------------------------------
+
+    def step23(self) -> str:
+        data = self.scratch / "touch"
+        world = touch.seed(data)
+        said = io.StringIO()
+        try:
+            with step10.serve(data, TOUCH_PORT) as base, redirect_stdout(said):
+                touch.touch(self.browser, base, world, self.shots)
+        except Exception as error:
+            done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
+            raise StepFailed(
+                f"after {len(done)} checks ({done[-1] if done else 'none'}): {error}"
+            ) from error
+        checks = [
+            line.strip().removeprefix("ok").split(":")[0].strip()
+            for line in said.getvalue().splitlines()
+            if line.strip().startswith("ok")
+        ]
+        size = f"{step10.PHONE['width']}x{step10.PHONE['height']}"
+        return f"{len(checks)} touch checks at {size}: {', '.join(checks)}"
 
     # Step 11 -------------------------------------------------------------------------------
 
@@ -1661,7 +1704,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--shots", type=Path, default=None, help="save screenshots here")
     parser.add_argument("--headed", action="store_true", help="show the browser")
+    parser.add_argument(
+        "--engine",
+        choices=engine.ENGINES,
+        default=None,
+        help="the browser engine (default: $CAIRN_SMOKE_ENGINE, else chromium)",
+    )
     args = parser.parse_args()
+    if args.engine:
+        engine.use(args.engine)
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)
     os.environ.update(
@@ -1677,7 +1728,8 @@ def main() -> int:
         data = scratch / "data"
         data.mkdir()
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
+            print(f"engine: {engine.name()} {browser.version}", flush=True)
             step10.watch(browser)
             smoke = Smoke(browser, scratch, args.shots)
             admin_door: tuple[str, str] | None = None
@@ -1712,6 +1764,7 @@ def main() -> int:
                 (20, smoke.step20),
                 (21, smoke.step21),
                 (22, smoke.step22),
+                (23, smoke.step23),
             ]
             try:
                 init_and_invite()
@@ -1721,6 +1774,7 @@ def main() -> int:
                             print(f"SKIP {number:>2}  (an earlier step failed)")
                             continue
                         began = time.monotonic()
+                        engine.notes()
                         try:
                             reason = run()
                             if logged := step10.taken():
@@ -1736,13 +1790,17 @@ def main() -> int:
                                     smoke.shoot(page, f"{number:02d}-FAILED-{name}")
                         else:
                             took = time.monotonic() - began
-                            print(f"PASS {number:>2}  {reason} ({took:.1f}s)")
+                            noted = "".join(f"; {line}" for line in engine.notes())
+                            print(f"PASS {number:>2}  {reason}{noted} ({took:.1f}s)")
                         sys.stdout.flush()
             except StepFailed as error:
                 failed = True
                 print(f"FAIL  1  {error}")
             finally:
                 browser.close()
+    if not failed and (differed := engine.unexpected()):
+        failed = True
+        print(f"FAIL     {engine.name()} made checks differently than listed: {differed}")
     print("smoke: FAILED" if failed else f"smoke: all {len(steps)} steps passed")
     return 1 if failed else 0
 

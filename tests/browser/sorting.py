@@ -42,7 +42,7 @@ from urllib.parse import parse_qs
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
 from cairn.db import Database, fields, projects, sections, tasks, users
-from tests.browser import step10
+from tests.browser import engine, step10
 
 PORT = 8794
 DESK = {"width": 1440, "height": 960}
@@ -797,7 +797,7 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
             step10.watch(browser)
             try:
                 print(f"step 14 at {SIZES} px against {base}")

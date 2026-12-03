@@ -32,7 +32,7 @@ from types import SimpleNamespace
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from cairn.db import Database, fields, projects, sections, tasks, views
-from tests.browser import step10
+from tests.browser import engine, step10
 from tests.browser.sorting import phone, settle
 
 PORT = 8796
@@ -143,8 +143,20 @@ def chevron(page: Page, task_id: int):
 
 def toggle(page: Page, task_id: int, tap: bool = False) -> None:
     """Open or close a task by its chevron, and wait for its branch to come back."""
+    keys = not tap and engine.webkit()
+    if keys:
+        # Safari doesn't focus a button it clicks, as Chromium does (its mousedown even takes
+        # the focus away), and the checks after a click are that the redraw keeps the focus
+        # where a click puts it: so the chevron is focused and pressed, as a keyboard opens it.
+        engine.instead("chevron focus", "focused and pressed: Safari doesn't focus a click")
     with page.expect_response(lambda r: f"/view/expanded/{task_id}" in r.url) as got:
-        chevron(page, task_id).tap() if tap else chevron(page, task_id).click()
+        if tap:
+            chevron(page, task_id).tap()
+        elif keys:
+            chevron(page, task_id).focus()
+            chevron(page, task_id).press("Enter")
+        else:
+            chevron(page, task_id).click()
     assert got.value.ok, got.value.status
     settle(page)
 
@@ -437,7 +449,7 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
             step10.watch(browser)
             try:
                 print(f"step 16 at {DESK['width']} and {PHONE['width']} px against {base}")

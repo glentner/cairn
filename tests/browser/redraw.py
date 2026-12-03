@@ -40,7 +40,7 @@ from types import SimpleNamespace
 from playwright.sync_api import Browser, Page, Request, Route, expect, sync_playwright
 
 from cairn.db import Database, fields, projects, sections, tasks, views
-from tests.browser import step10
+from tests.browser import engine, step10
 from tests.browser.sorting import desk, phone, settle
 
 PORT = 8799
@@ -805,11 +805,12 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
             step10.watch(browser)
             try:
                 print(f"step 19 at {DESK['width']} and {PHONE['width']} px against {base}")
-                redraw(browser, base, world)
+                with engine.no_workers():
+                    redraw(browser, base, world)
             finally:
                 browser.close()
     if logged := step10.taken():
