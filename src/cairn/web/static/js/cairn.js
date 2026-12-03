@@ -368,7 +368,7 @@ document.addEventListener("htmx:confirm", (event) => {
   const send = read ? () => issueRequest(true) : () => {
     turns.push(() => {
       turn = true;  // the change's own beforeRequest takes it, synchronously, if it goes out
-      issueRequest(true);
+      issueRequest(true)?.catch(() => {});  // a lost answer is told by its toast
       if (turn === true) turn = null;
     });
     if (!turn) nextTurn();

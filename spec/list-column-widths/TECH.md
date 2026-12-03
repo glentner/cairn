@@ -64,6 +64,18 @@ phases:
   hammerable: false
   hill: uphill
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && grep -q 'WIDTHS_PORT = 8802' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
+- id: R1
+  name: 'Review 1 remediation: touch zones by construction, no filler track, a failed save releases its width'
+  status: done
+  satisfies:
+  - R1
+  - R10
+  depends_on:
+  - P4
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: sh spec/list-column-widths/verify/no-spec-ids.sh && grep -q 'WIDTHS_PORT = 8802' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: a43ca7f12c197d4cde9a70ab92fe2c8e7e52ac0a
   verdict: changes-requested
@@ -363,6 +375,50 @@ is recorded.
   whole smoke).
 - **Touches:** `tests/browser/smoke.py`, `tests/browser/widths.py`, `AGENTS.md`, `README.md`,
   `issues/`, `ROADMAP.md`.
+
+
+## Phase R1 — Review 1 remediation: touch zones by construction, no filler track, a failed save releases its width
+**Satisfies:** R1, R10 · **Depends on:** P4 · **From:** `REVIEW.md` cycle 1, F1, F2, O1, and the
+foreman's ruling of 2026-12-03.
+**Goal:** on touch, each edge of a column name's cell is its handle's alone; the grid has no
+filler track; a save that fails lets its held width go.
+
+- [x] F1, `cairn.css`'s coarse-pointer block, one layout rule written once there: a column
+      name's cell is three zones. Each edge's 18 px belongs to the handle alone (its 44 px ring,
+      centred in the gap, reaches exactly that far), and no other control's box or ring enters
+      it. The sort button and an editor's menu chevron share the middle zone side by side, each
+      ring as wide as its button and 44 px tall; the sort button fills what the chevron (24 px)
+      leaves and draws no side padding. This supersedes P2's rule (the chevron stacked over the
+      handle, `z-index: 3`), which is gone. Sort targets at the 80 px minimum: 44 px for a viewer
+      and for Assignee and Due date, 18 px for an editor's field beside its chevron (the human
+      check in P4 now reads 18, not 25).
+- [x] F1, step 22's "touch" check at 1024 px with touch, Ada (editor) and Oz (viewer), for every
+      kind of column at 80 px (Assignee, Due date, a text field, a number field; the Long Table
+      gains a number column, `Count`): a scan across the cell at three heights finds only the
+      handle in each 18 px edge and no button's box there, and only the column's own sort button
+      or chevron in the middle; a touch drag (CDP touch events) from the handle's line widens the
+      column by 48 px and opens no menu; a tap on an editor's chevron opens its menu.
+- [x] F1, step 14 (`tests/browser/sorting.py`): with touch, a number column's last button ends
+      where the handle's 18 px zone begins, not at the track's end.
+- [x] F2: the trailing `auto` track, the `tracks.pop()` in step 14's head probe and the fourth gap
+      in the list's `min-width` are gone. GOAL Q4 carries the foreman's implementation note.
+      Step 22's "fills" check measures Q4(d): with a set task width, each row, hovered 6 px inside
+      the view's right edge, takes the pointer and its tint, and its hairline ends at that edge.
+- [x] O1: step 22's "released" check: a width save answered 400, then one aborted by the
+      network (`page.route`), each followed by a tick's redraw: the column shows the dragged
+      width, then the stored one; nothing stays held.
+- **Amendments (build):**
+  - A change the turns queue sends that loses its answer (a network drop) left htmx's promise
+    rejected and unhandled, a page error; the queue now catches it (the toast already says
+    why). `step10.expect_refusal(offline=True)` also excuses the `htmx:afterRequest` line htmx
+    logs beside `sendError`.
+  - Merged `origin/main` (#29, #30, #31) before this phase's commit.
+- **Fail-once:** chevron margin deleted (its box enters the right edge) turns "touch" red; the
+  retire line on `afterRequest` deleted (`no-retire-on-answer`) turns "released" red; rows drawn
+  `width: max-content` turn "fills" red (`.local/` logs).
+- **Verify:** the frontmatter's `verify:` (as P4's).
+- **Touches:** `cairn.css`, `cairn.js`, `tests/browser/widths.py`, `tests/browser/sorting.py`,
+  `tests/browser/step10.py`, `spec/list-column-widths/GOAL.md`.
 
 ---
 

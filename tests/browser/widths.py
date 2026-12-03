@@ -4,10 +4,11 @@
     uv run python -m tests.browser.widths --shots DIR     # and the PR's screenshots into DIR
 
 It seeds a fresh data directory like step 10 (`step10.seed`), adds Oz (who only sees) and a Long
-Table with ten text columns, more than a 1280 px view holds, a parent opened two levels deep in
-Ada's and Oz's views (the chevrons' column, a subtask of a subtask) and three more tasks; Ada
-owns it. It serves Cairn on 127.0.0.1 (port 8802 unless --port) and drives Chromium at 1280 by
-900 and 1024 by 800, in a view capped at 680 px, and at 375 by 812 with touch.
+Table with ten text columns and a number column, more than a 1280 px view holds, a parent opened
+two levels deep in Ada's and Oz's views (the chevrons' column, a subtask of a subtask) and three
+more tasks; Ada owns it. It serves Cairn on 127.0.0.1 (port 8802 unless --port) and drives
+Chromium at 1280 by 900, at 1024 by 800 (with a mouse, then with touch), in a view capped at
+680 px, and at 375 by 812 with touch.
 
 Every width is read from the boxes the browser drew (a head cell's, a row cell's), never from
 the list's `style`; each check prints its measurements.
@@ -40,6 +41,7 @@ PORT = 8802
 DESK = {"width": 1280, "height": 900}
 NARROW = {"width": 1024, "height": 800}
 COLUMNS = [f"Column {c}" for c in "ABCDEFGHIJ"]
+NUMBER = "Count"  # a number column, its name drawn at its end
 PARENT, CHILD, GRANDCHILD = "Set the table", "Fold the napkins", "Press the linen"
 OTHERS = ("Light the candles", "Pour the water", "Seat the guests")
 TASK_MIN, TASK_MAX, MIN, MAX = 288, 1200, 80, 480
@@ -63,8 +65,8 @@ def seed(data: Path) -> SimpleNamespace:
             conn, name="Long Table", owner_id=ada, visibility="public", colour="sky"
         )
         made: dict[str, int] = {}
-        for name in COLUMNS:
-            made[name] = fields.create(conn, name=name, type="text", created_by=ada)
+        for name, kind in [*((c, "text") for c in COLUMNS), (NUMBER, "number")]:
+            made[name] = fields.create(conn, name=name, type=kind, created_by=ada)
             fields.add_column(conn, table, made[name])
         made[PARENT] = tasks.create(conn, title=PARENT, created_by=ada, project_id=table)
         made[CHILD] = tasks.create(conn, title=CHILD, created_by=ada, parent_id=made[PARENT])
@@ -166,6 +168,54 @@ def handle(page: Page, col: str):
     return page.locator(f'.list__head .list__handle[data-col="{col}"]')
 
 
+# A head cell's three zones, with touch: what a tap reaches at each point across it, at three
+# heights. Each edge's 18 px must reach a handle and nothing else, and hold no button's box; the
+# middle, its own sort button or menu chevron (or the 2 px between them), never a handle.
+_ZONES = """(cell) => {
+  const b = cell.getBoundingClientRect(), edge = [], middle = [];
+  for (const dy of [-6, 0, 6]) {
+    const y = b.top + b.height / 2 + dy;
+    for (let x = Math.ceil(b.left) + 1; x < b.right - 1; x++) {
+      const hit = document.elementFromPoint(x, y), at = x - b.left;
+      const own = hit && cell.contains(hit) ? hit.closest('.list__sort, .list__col-btn') : null;
+      const kind = hit?.closest('.list__handle') ? 'handle'
+        : own ? (own.matches('.list__sort') ? 'sort' : 'menu')
+        : hit === cell ? 'between' : 'other ' + (hit?.className || hit?.tagName);
+      if ((at < 18 || at > b.width - 18) && kind !== 'handle') edge.push(`${kind} at ${at | 0}`);
+      if (at > 19 && at < b.width - 19 && !['sort', 'menu', 'between'].includes(kind))
+        middle.push(`${kind} at ${at | 0}`);
+    }
+  }
+  for (const button of cell.querySelectorAll(':scope > button')) {  // and no box enters an edge
+    const r = button.getBoundingClientRect();
+    if (r.left < b.left + 17.5 || r.right > b.right - 17.5)
+      edge.push(`${button.className} box ${(r.left - b.left) | 0}-${(r.right - b.left) | 0}`);
+  }
+  const sort = cell.querySelector('.list__sort').getBoundingClientRect().width;
+  return {edge, middle, width: Math.round(b.width), sort: Math.round(sort)};
+}"""
+
+# Scroll the view so a head cell shows whole, clear of the pinned task column.
+_SHOW = """(cell) => {
+  const v = document.querySelector('.view');
+  v.scrollLeft = 0;
+  const past = cell.getBoundingClientRect().right - v.getBoundingClientRect().right;
+  v.scrollLeft = Math.max(0, past + 24);
+}"""
+
+
+def touch_drag(page: Page, at: tuple[float, float], dx: float) -> None:
+    """A finger put down at `at`, moved `dx` px sideways in eight steps, and lifted."""
+    cdp = page.context.new_cdp_session(page)
+    x, y = at
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    for k in range(1, 9):
+        point_ = {"x": x + dx * k / 8, "y": y}
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [point_]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    cdp.detach()
+
+
 def point(locator) -> tuple[float, float]:
     box = locator.bounding_box()
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -254,7 +304,8 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     ada = open_as(browser.new_context(base_url=base, viewport=DESK), "ada")
     ada.on("request", lambda r: posts.append(r) if _WIDTH.search(r.url) else None)
     start = drawn(ada)
-    assert set(start) == {"title", "assignee", "due", *(f"field:{m[c]}" for c in COLUMNS)}, start
+    named = {"title", "assignee", "due", *(f"field:{m[c]}" for c in [*COLUMNS, NUMBER])}
+    assert set(start) == named, start
     assert start == oz_before, (start, oz_before)
     wide, room = ada.evaluate(
         "() => { const v = document.querySelector('.view');"
@@ -338,7 +389,8 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     )
 
     # A list whose columns need less than the view, its task column at its narrowest: every
-    # line still reaches the view's right edge (the empty track at its end takes the slack).
+    # row still fills the view. A finger's width inside the view's right edge, each row takes
+    # the pointer, its tint shows there, and its hairline runs to it.
     ada.goto(f"/p/{world.reading}")
     settle(ada)
     narrow = set_to(ada, "title", TASK_MIN)
@@ -346,15 +398,30 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         "() => { const v = document.querySelector('.view'), s = getComputedStyle(v);"
         " return v.getBoundingClientRect().right - parseFloat(s.paddingRight); }"
     )
-    rights = ada.locator(".list__head, .list .task-row").evaluate_all(
-        "(ls) => ls.map((l) => l.getBoundingClientRect().right"
-        " + parseFloat(getComputedStyle(l).marginRight))"
-    )
-    assert narrow == TASK_MIN and len(rights) >= 2, (narrow, rights)
-    assert all(abs(r - edge) < 1 for r in rights), (edge, rights)
+    rows = ada.locator(".list .task-row")
+    tinted = []
+    for i in range(rows.count()):
+        row = rows.nth(i)
+        box = row.bounding_box()
+        ada.mouse.move(edge - 6, box["y"] + box["height"] / 2)
+        ada.wait_for_function(
+            "(r) => r.matches(':hover')"
+            " && getComputedStyle(r).backgroundColor !== 'rgba(0, 0, 0, 0)'",
+            arg=row.element_handle(),
+        )
+        tinted.append(
+            row.evaluate(
+                "(r) => { const s = getComputedStyle(r), b = r.getBoundingClientRect();"
+                " return [b.right - parseFloat(s.paddingRight),"
+                " s.backgroundImage.includes('gradient')]; }"
+            )
+        )
+    assert narrow == TASK_MIN and len(tinted) >= 2, (narrow, tinted)
+    assert all(abs(right - edge) < 1 and line for right, line in tinted), (edge, tinted)
     ok(
         "fills",
-        f"a {narrow} px task column; {len(rights)} lines end at the view's edge ({edge:.0f})",
+        f"a {narrow} px task column; {len(tinted)} rows tinted under the pointer 6 px inside the"
+        f" view's edge ({edge:.0f}), their hairlines running to it",
     )
     ada.goto(url)
     settle(ada)
@@ -484,6 +551,36 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         " tick landed",
     )
 
+    # A save that fails lets its width go: answered with a refusal, then lost on the way (the
+    # network drops it). The column keeps the dragged width until the next redraw, which draws
+    # the stored one: nothing stays held.
+    failed = []
+    for how, title in (("refused", GRANDCHILD), ("dropped", CHILD)):
+        stored = drawn(ada)[first]
+
+        def fail(route, how=how) -> None:
+            if how == "refused":
+                route.fulfill(status=400, body="width: refused on purpose.")
+            else:
+                route.abort()
+
+        ada.route(_WIDTH, fail)
+        with step10.expect_refusal(400, offline=True):
+            drag(ada, first, 40)
+            dragged = drawn(ada)[first]
+            ada.unroute(_WIDTH, fail)
+            ada.locator(f"#task-{m[title]} .tick").click()
+            settle(ada)
+        after = drawn(ada)[first]
+        assert dragged == stored + 40 and after == stored and ticked(title), (
+            how,
+            stored,
+            dragged,
+            after,
+        )
+        failed.append(f"{how}: {stored} → {dragged} → {after}")
+    ok("released", "a failed save, then the next redraw: " + "; ".join(failed) + " px")
+
     # The narrow view's rule yields to a set width: forced on (the view capped at 680 px), an
     # unset Due date measures 84 px, a set Assignee 200, and Due stays 84.
     cap = ada.add_style_tag(content=".view { max-width: 680px; }")
@@ -527,6 +624,57 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         assert len(bodies) == 1 and re.search(r"(^|&)width=(&|$)", bodies[0]), bodies
         resets.append(f"{col} {own} → {back}")
     ok("reset-one", "; ".join(resets) + " (the project's, then the starting width)")
+
+    # With touch, at 1024 px, every kind of column at its narrowest (Assignee, Due date, a text
+    # field, a number field), for an editor and for a viewer: each edge's 18 px reaches the
+    # column's handle and nothing else, the middle its sort button and an editor's menu chevron;
+    # a finger dragged from the handle's line widens the column and opens no menu; a tap on an
+    # editor's chevron opens its menu.
+    kinds = {
+        "Assignee": "assignee",
+        "Due date": "due",
+        "text": first,
+        "number": f"field:{m[NUMBER]}",
+    }
+    for page in (ada, oz):
+        for col in kinds.values():
+            assert set_to(page, col, MIN) == MIN, (col, drawn(page)[col])
+    zones, drags = [], []
+    for who, desk_page in (("ada", ada), ("oz", oz)):
+        page = open_as(browser.new_context(base_url=base, viewport=NARROW, has_touch=True), who)
+        assert page.evaluate("matchMedia('(pointer: coarse)').matches")
+        editor = page.locator(".list__head .list__col-btn").count() > 0
+        assert editor == (who == "ada"), (who, editor)
+        for kind, col in kinds.items():
+            cell = handle(page, col).locator("xpath=..")
+            cell.evaluate(_SHOW)
+            got = cell.evaluate(_ZONES)
+            assert got["width"] == MIN and not got["edge"] and not got["middle"], (who, kind, got)
+            zones.append(f"{who} {kind} {got['sort']}")
+            chevron = cell.locator(":scope > .list__col-btn")
+            if chevron.count():
+                page.touchscreen.tap(*point(chevron))
+                page.locator(".pop:popover-open").wait_for()
+                page.keyboard.press("Escape")
+                page.locator(".pop:popover-open").wait_for(state="detached")
+            n = len(posts)
+            touch_drag(page, point(handle(page, col)), 48)
+            settle(page)
+            widened = drawn(page)[col]
+            assert widened == MIN + 48 and page.locator(".pop:popover-open").count() == 0, (
+                who,
+                kind,
+                widened,
+            )
+            drags.append(widened)
+        page.context.close()
+        assert drawn(desk_page) != {}  # the desk page still draws its handles
+    ok(
+        "touch",
+        f"at {MIN} px, each edge's 18 px a handle's alone; sort targets {', '.join(zones)} px;"
+        f" {len(drags)} touch drags from the handle's line each widened to {MIN + 48} px; the"
+        " editor's chevrons open their menus by a tap",
+    )
 
     # On a phone: no handles, and Ada's list, with widths of her own, draws Oz's boxes.
     handle(ada, first).focus()

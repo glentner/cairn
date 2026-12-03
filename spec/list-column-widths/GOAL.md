@@ -153,6 +153,7 @@ settings beside them without moving them.
     fills the view. `list-wide-columns` R4 holds unchanged; a drag always shows its effect; a list
     scrolled sideways has a task column of exactly its set width (R9). While no width is set for
     the task column, it takes the slack as today. The filler holds no content and takes no focus.
+  - Implementation note (foreman, 2026-12-03, review 1): rows are blocks, so the slack needs no track.
 - **Q5:** How does this relate to the two seeds that rework the same header, now on the roadmap?
   **A:** `issues/row-meta-order.md` (Part I) puts the due date first in a row's fields, and
   `issues/column-order.md` (Part II) lets an editor set a column order as the project's default and

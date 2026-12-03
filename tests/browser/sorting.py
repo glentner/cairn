@@ -251,9 +251,6 @@ _HEAD = """() => {
     x = track[1] + gap;
     return track;
   });
-  // A project's list ends in an empty track that takes the slack once the task column has a
-  // width (cairn.css): it holds no cell.
-  if (!head.closest('.list--mine')) tracks.pop();
   // A cell drawn as nothing (the chevrons' column, in a list with no subtasks) holds no track,
   // and nor does the task column's resize handle, placed on its edge.
   // The task column's cells sit in its wrapper, a subgrid on the head's own tracks.
@@ -378,14 +375,16 @@ _NUMBERS = """() => {
 def numbers_end_at_their_column_end(page: Page) -> None:
     """A number column's name is drawn at its column's end, over its values, with a mouse or
     with touch: it ends where its sort button's content ends, and the column's last button (the
-    chevron for an editor, else the sort button) ends at its track's end."""
+    chevron for an editor, else the sort button) ends at its track's end; with touch, where the
+    handle's 18 px zone at that end begins (cairn.css)."""
     numbers = page.evaluate(_NUMBERS)
     assert numbers, "no number column in the head"
+    reach = 18 if page.evaluate("matchMedia('(pointer: coarse)').matches") else 0
     off = [
         f"{n['name']}: {n['slack']:.1f} px short of its button's end, its column "
         f"{n['short']:.1f} px short of the track's end"
         for n in numbers
-        if n["slack"] > 1 or abs(n["short"]) > 1
+        if n["slack"] > 1 or abs(n["short"] - reach) > 1
     ]
     assert not off, off
 
