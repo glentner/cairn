@@ -750,10 +750,9 @@ ANYONE_WHO_SEES = {
 
 @contextmanager
 def watching(monkeypatch):
-    """Record every `can_edit` asked from a handler's worker thread. Settling a page's rows
-    (`http.settle`) goes through `can_edit_many`, which this doesn't watch, so it never counts
-    as a route's ask; templates that still ask do so from the event loop, after the handler
-    has answered."""
+    """Record every `can_edit` asked from a handler's worker thread. Settling what a page
+    draws (`http.settle`) goes through `can_edit_many`, which this doesn't watch, so it never
+    counts as a route's ask; templates only read what was settled."""
     asked: list[str] = []
     real = editing.can_edit
 

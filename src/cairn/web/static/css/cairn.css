@@ -694,17 +694,27 @@ input.code {
   }
   /* A project's list keeps a floor for its titles (or the task column's set width, `--task-w`),
      so a list with many columns grows past its view and scrolls sideways; the three gaps are
-     the title's, Assignee's and Due date's. Its full-width lines
-     (section and lane heads, add rows) stick at the view's left edge too, moving as far as
-     the task column does before they pin, and are no wider than the view, less the room an
-     open pane adds past the list (`--pane-room`). */
+     the title's, Assignee's and Due date's. Every other line of the project's view (its
+     header and archived notice; the list's section and lane heads, add rows and empty state)
+     sticks at the view's left edge too, moving as far as the task column does before it pins,
+     with what it draws 4 px inside the edge, and is no wider than the view. The project's own
+     box takes no room (`display: contents`), so its header and notice are lines of the view
+     itself: as wide as the view, and free to stick over the whole of its sideways scroll. The
+     list's lines, as wide as the list, are held to the view's width (`cqi`), reach out over its
+     gutter (`--s2` each side) and stop short of an open pane (`--pane-room`); the header and
+     notice lie under an open pane, as they do unscrolled. */
   .list:not(.list--mine) {
     min-width: calc(var(--task-w) + var(--w-assignee, var(--assignee-w))
       + var(--w-due, var(--due-w)) + var(--fields-w, 0px) + 28px + 3 * var(--s2));
   }
-  .list:not(.list--mine) :is(.section__head, .lane__head, .add-task, .add-section) {
-    position: sticky; left: calc(-4px - var(--s6));
+  .list:not(.list--mine) > .empty { margin: 0 calc(-1 * var(--s2)); }
+  .list:not(.list--mine) :is(.section__head, .lane__head, .add-task, .add-section, .empty) {
+    position: sticky; left: calc(4px - var(--s6) - var(--s2));
     max-width: calc(100cqi + 2 * var(--s2) - var(--pane-room, 0px));
+  }
+  .project { display: contents; }
+  .project > :is(.project__header, .project__archived) {
+    position: sticky; left: calc(4px - var(--s6));
   }
 }
 

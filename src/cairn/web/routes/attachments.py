@@ -69,6 +69,7 @@ from cairn.web.http import (
     is_htmx,
     page,
     post,
+    settle,
 )
 from cairn.web.routes.projects import project_or_404
 from cairn.web.routes.tasks import redraw, task_or_404
@@ -118,13 +119,20 @@ def store_of(request: Request) -> Store:
     return Store(request.app.state.config.files)
 
 
+def _section(request: Request, conn: sqlite3.Connection, target: Target) -> dict[str, Any]:
+    """What the attachments list shows for a task or a project, its rights settled: a task's
+    content or a project's structure, as `require_attach` asks."""
+    settle(request, **{target.kind: [target.id]})
+    return section_context(conn, target)
+
+
 def _answer(request: Request, conn: sqlite3.Connection, target: Target) -> Template | Response:
     """After a change: a task's is a change to the task, answered with the page redrawn (its
     row's paperclip count, its pane's list and history); a project's, the list it came from and
     its header's paperclip out of band."""
     if target.kind == "task":
         return redraw(request, conn)
-    context = section_context(conn, target)
+    context = _section(request, conn, target)
     return fragment("attachments/changed.html", **context, oob_clip=attachments.count(conn, target))
 
 
@@ -338,7 +346,7 @@ def link_on_project(
 def task_list(request: Request, db: DB, task_id: FromPath[int]) -> Template:
     target = Target("task", task_id)
     target_or_404(db.read, request.user, target)
-    return fragment("components/attachments.html", **section_context(db.read, target))
+    return fragment("components/attachments.html", **_section(request, db.read, target))
 
 
 @get("/p/{project_id:int}/attachments")
@@ -347,7 +355,7 @@ def project_sheet(request: Request, db: DB, project_id: FromPath[int]) -> Templa
     target = Target("project", project_id)
     project = target_or_404(db.read, request.user, target)
     return fragment(
-        "projects/attachments.html", project=project, **section_context(db.read, target)
+        "projects/attachments.html", project=project, **_section(request, db.read, target)
     )
 
 
@@ -379,7 +387,7 @@ def rename(request: Request, db: DB, attachment_id: FromPath[int], data: Form) -
     require_attach(db.read, request.user, target)
     with db.write() as conn:
         attachments.rename(conn, actor(request), row, data.get("name", ""))
-    return fragment("attachments/renamed.html", **section_context(db.read, target))
+    return fragment("attachments/renamed.html", **_section(request, db.read, target))
 
 
 # Viewing ----------------------------------------------------------------------------------------
@@ -467,6 +475,7 @@ def view(request: Request, db: DB, attachment_id: FromPath[int]) -> Template:
     it = item(row)
     # A link opens where it lives; its viewer only names it.
     context = {"item": it} if it.kind == "link" else viewer_context(store_of(request), it, row)
+    settle(request, **{it.target.kind: [it.target.id]})
     if is_htmx(request):
         return fragment("attachments/viewer.html", **context)
     return page(request, "attachments/page.html", **context)
