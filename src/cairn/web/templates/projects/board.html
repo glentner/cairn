@@ -1,0 +1,60 @@
+{# A project's board: the list drawn a second way, from the same context (`list_context`), so
+   it holds the same tasks in the same order, and a change redraws it as it redraws the list.
+   A column per section, in order, after a "No section" column while tasks have no section or
+   the project has none (the list draws those above its first section); each column's header
+   names it and counts its cards, and its cards (components/task_card.html) run in the view's
+   order, the section's own under the manual order. No subtask is a card: the board opens none.
+   It scrolls sideways in its own box (`#board`), under the project's header. Every column and
+   its card list has an id from what it shows, so a redraw keeps each one's place and scroll
+   as columns come and go. There is no add row: tasks are added in the list. A card opens its
+   pane as a row does, naming the project and "Show completed" (`hx-vals`), as the list's do.
+   Someone who may reorder the project's tasks (`may_change`) drags a card by its grip into
+   another column, or within its own under the manual order; each column names where a drop
+   posts and what it sends (`data-drop-path`, `data-drop-values`) as the list's rows do, the
+   list's own move, and while sorted keeps no order of its own (`data-no-reorder`): a card
+   dropped there goes last in the column's dragged order.
+   While the view is grouped the columns are its values instead, across every section
+   (`board_lanes`: each live option of a single select and "No value" even when empty, an
+   archived option, a person or a team only while a card holds it), headed as a lane is and
+   counted; each keeps the view's order and takes no reordering (`data-no-reorder`). On a
+   board by a field (`by_field`, which the cards then leave out) a card's grip is there for
+   whoever may change the task (`grouping.action`), and a drop sets the field to the column's value through the
+   route the pane's edit posts to (`/t/{id}/fields/{field}`, `value`, empty for "No value"); a
+   column whose value can't be given now (an archived option, a disabled person) takes no
+   drop. A board by assignee or owning team only shows: no grip, no drop. #}
+{% set by_field = grouping.field.id if grouping.field else none %}
+{% set drags = namespace(any=may_change if grouping.action == "project" else false) %}
+{% if grouping.action == "task" %}{% for task in flat_rows if not drags.any and can_edit(task.id, "task") %}{% set drags.any = true %}{% endfor %}{% endif %}
+<div class="board" id="board" hx-vals='{"p": "{{ project.id }}"{% if completed %}, "completed": "1"{% endif %}}'>
+  {% if is_empty %}
+  <p class="board__empty muted">Nothing here yet. Tasks added in List show here as cards.</p>
+  {% else %}
+  {% set shown = board_lanes if board_lanes is not none else ([(none, loose, none)] if loose or not sections else []) + sections %}
+  {% for column in shown %}
+  {% if board_lanes is not none %}
+  {% set lane, cards = column, column.rows %}
+  {% set col = "board-%s-%s" % (lane.key | replace(":", "-"), lane.slot) %}
+  {% else %}
+  {% set section, cards = column[0], column[1] %}
+  {% set col = "board-s-%s" % (section.id if section else "none") %}
+  {% endif %}
+  <section class="board__col" id="{{ col }}" aria-labelledby="{{ col }}-name">
+    <header class="board__head">
+      {% if board_lanes is not none %}
+      <h2 class="board__name" id="{{ col }}-name"><span class="lane__value">{% include "components/lane_value.html" %}</span></h2>
+      {% else %}
+      <h2 class="board__name" id="{{ col }}-name">{{ section.name if section else "No section" }}</h2>
+      {% endif %}
+      <span class="board__count">{{ cards | length }}</span>
+    </header>
+    {% if board_lanes is none %}
+    <div class="board__cards" id="{{ col }}-cards"{% if drags.any %} data-sortable-tasks{% endif %} data-drop-path="/move" data-drop-values='{"project": "{{ project.id }}", "section": "{{ section.id if section else "" }}"}'{% if list_sorted %} data-no-reorder{% endif %}>
+    {% else %}
+    <div class="board__cards" id="{{ col }}-cards"{% if drags.any %} data-sortable-tasks{% endif %}{% if grouping.action == "task" and lane.settable %} data-drop-path="/fields/{{ by_field }}" data-drop-values='{"value": "{{ lane.value_id or "" }}"}'{% endif %} data-no-reorder>
+    {% endif %}
+      {% for task in cards %}{% include "components/task_card.html" %}{% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  {% endif %}
+</div>

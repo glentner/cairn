@@ -7,7 +7,8 @@ on its own and a setting with no row of the person's follows the project's. Valu
 There are two kinds of key:
 
 - **View settings** (`VIEW_KEYS`: `sort`, `cairn.db.ordering`'s, `group`,
-  `cairn.db.grouping`'s, and `widths`, `cairn.db.widths`') have a project default. Editors set
+  `cairn.db.grouping`'s, `widths`, `cairn.db.widths`', and `layout`, whether the project's
+  page draws its list or its board, `layout` below) have a project default. Editors set
   the default, with an activity row named after the key; a person overrides it with a row of
   their own; "Reset to the project's view" drops the person's rows for exactly these keys.
   `widths` is overridden column by column, not as a whole, so a person's read carries the
@@ -41,7 +42,8 @@ from typing import Any
 from cairn import ids
 from cairn.db import now, sections
 
-VIEW_KEYS = ("sort", "group", "widths")
+VIEW_KEYS = ("sort", "group", "widths", "layout")
+LAYOUTS = ("list", "board")  # the first is every project's until someone picks another
 SECTION_FOLDS = "section_folds"
 GROUP_FOLDS = "group_folds"
 EXPANDED = "expanded"
@@ -87,6 +89,17 @@ def expanded(view: View) -> frozenset[int]:
     if not isinstance(stored, list):
         return frozenset()
     return frozenset(e for e in stored if isinstance(e, int) and not isinstance(e, bool))
+
+
+def layout(view: View) -> tuple[str, bool]:
+    """Whether a person sees a project's list or its board, and whether that is their own
+    choice: theirs if it is one of `LAYOUTS`, else the project's default if it is, else the
+    list, as `grouping.current` falls through. A value no layout names is ignored."""
+    own = "layout" in view.own
+    for stored in (view.values.get("layout"), view.defaults.get("layout")):
+        if stored in LAYOUTS:
+            return stored, own
+    return LAYOUTS[0], own
 
 
 def set_own(conn: sqlite3.Connection, project_id: int, user_id: int, key: str, value: Any) -> None:

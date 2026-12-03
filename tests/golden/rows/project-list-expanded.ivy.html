@@ -11,6 +11,10 @@
 <rect x="2.5" y="5.25" width="7" height="5" rx="1.4" fill="currentColor"/>
 <path d="M4.2 5.25V3.9a1.8 1.8 0 0 1 3.6 0v1.35" fill="none" stroke="currentColor" stroke-width="1.2"/>
 </svg>View only</span>
+<div class="layout-switch" role="group" aria-label="Show as">
+<button class="layout-switch__btn" type="button" aria-pressed="true" hx-post="/p/9/view" hx-vals='{"layout": "list"}' hx-target="#view" hx-swap="innerHTML">List</button>
+<button class="layout-switch__btn" type="button" aria-pressed="false" hx-post="/p/9/view" hx-vals='{"layout": "board"}' hx-target="#view" hx-swap="innerHTML">Board</button>
+</div>
 <button class="btn btn--small btn--quiet view-sort" type="button" popovertarget="view-9" title="In manual order">
 <svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M5 3v10M2.5 10.5L5 13l2.5-2.5M11 13V3M8.5 5.5L11 3l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -147,7 +151,7 @@
 </div>
 <section class="section section--loose">
 <div class="section__body" id="body-loose">
-<div class="rows" id="rows-loose" data-section="">
+<div class="rows" id="rows-loose" data-drop-path="/move" data-drop-values='{"project": "9", "section": ""}'>
 <div class="task-branch" id="branch-3" data-task-id="3">
 <div class="task-row" id="task-3" data-task-id="3" hx-get="/t/3" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/3" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">
@@ -202,7 +206,7 @@
 <h2 class="section__title">Program</h2>
 </header>
 <div class="section__body" id="body-1">
-<div class="rows" id="rows-1" data-section="1">
+<div class="rows" id="rows-1" data-drop-path="/move" data-drop-values='{"project": "9", "section": "1"}'>
 <div class="task-branch" id="branch-1" data-task-id="1">
 <div class="task-row" id="task-1" data-task-id="1" hx-get="/t/1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">
@@ -392,7 +396,7 @@
 <h2 class="section__title">Later</h2>
 </header>
 <div class="section__body" id="body-2">
-<div class="rows" id="rows-2" data-section="2">
+<div class="rows" id="rows-2" data-drop-path="/move" data-drop-values='{"project": "9", "section": "2"}'>
 <div class="task-branch" id="branch-4" data-task-id="4">
 <div class="task-row" id="task-4" data-task-id="4" hx-get="/t/4" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/4" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">

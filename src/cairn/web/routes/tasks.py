@@ -499,7 +499,8 @@ def restore_task(request: Request, db: DB, task_id: FromPath[int]) -> Template |
 
 @post("/t/{task_id:int}/move")
 def move_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Template | Response:
-    """A drop in the list: into a section of the project, between two of its tasks."""
+    """A drop in the list or on the board: into a section of the project, between two of its
+    tasks, or, naming neither (a sorted board's column keeps no order), last in the section."""
     conn = db.read
     task_or_404(conn, request.user, task_id)
     project_id = ids.read(data.get("project"))
@@ -515,16 +516,20 @@ def move_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> T
         ).fetchone()
     ):
         raise NotFoundException()
+    above, below = ids.read(data.get("above")), ids.read(data.get("below"))
     with db.write() as write:
         before = place(write, task_id, project_id)
-        tasks.move(
-            write,
-            task_id,
-            project_id=project_id,
-            section_id=section_id,
-            above=ids.read(data.get("above")),
-            below=ids.read(data.get("below")),
-        )
+        if above is None and below is None:
+            tasks.move_to_end(write, task_id, project_id=project_id, section_id=section_id)
+        else:
+            tasks.move(
+                write,
+                task_id,
+                project_id=project_id,
+                section_id=section_id,
+                above=above,
+                below=below,
+            )
         moved(write, actor(request), task_id, project_id, before)
     return redraw(request, db.read)
 
