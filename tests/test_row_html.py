@@ -506,6 +506,24 @@ def waiting(db, w: SimpleNamespace) -> dict[str, Any]:
     return {}
 
 
+def milestones(db, w: SimpleNamespace) -> dict[str, Any]:
+    """The Crew's call (which waits on the hall), Asa's signs and Ivy's invitation (the
+    program's subtask) are milestones; the call also waits on its own proofreading, done (so
+    its row carries both counts), on the hidden money count and on the binned banner, and Ivy
+    opened the program in the Conference's list."""
+    with db.write() as conn:
+        for name in ("owned", "top_a", "child"):
+            tasks.update(conn, w.tasks[name], {"milestone": True})
+        tasks.set_done(conn, w.tasks["owned_sub"], True)
+        for blocker in ("owned_sub", "hidden", "binned"):
+            conn.execute(
+                "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
+                (w.tasks["owned"], w.tasks[blocker]),
+            )
+        set_own(conn, w.projects["conference"], w.people["ivy"].id, "expanded", [w.tasks["parent"]])
+    return {}
+
+
 def conference(w: SimpleNamespace, *_: Any) -> str:
     return f"/p/{w.projects['conference']}"
 
@@ -589,6 +607,26 @@ CASES = (
             lambda w: in_list(w, title="Book the caterer"),
         ),
         prepare=opened_by("asa", "parent"),
+    ),
+    # Milestones: their rows (a control for Tom, the Crew's, and still for Oz), a subtask row
+    # under its opened parent, My Tasks, a person's page, their panes, a parent's pane with a
+    # milestone's line, and marking one from its pane.
+    *(
+        Case(f"milestone-list.{who}", htmx_get(conference), prepare=milestones)
+        for who in ("tom", "ivy", "oz")
+    ),
+    Case("milestone-mine.asa", htmx_get(lambda w: "/"), prepare=milestones),
+    Case("milestone-person.oz", htmx_get(asa), prepare=milestones),
+    *(
+        Case(f"milestone-task.{who}", htmx_get(task_url("owned")), prepare=milestones)
+        for who in ("tom", "oz")
+    ),
+    Case("milestone-parent.ivy", htmx_get(task_url("parent")), prepare=milestones),
+    Case(
+        "mark-milestone.tom",
+        htmx_post(
+            task_url("owned_sub"), lambda w: in_list(w, milestone="1"), pane_open="owned_sub"
+        ),
     ),
     Case(
         "complete-subtask-pane-open.tom",

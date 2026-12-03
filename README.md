@@ -16,7 +16,8 @@ and split into lanes inside each section, by owning team, assignee or a single-s
 team field, folding away any section or lane, and opening a task to show its subtasks beneath it
 as rows of their own, to any depth (all remembered for each person across devices, with a default
 view the project's editors set), tasks that wait on other tasks (what blocks a task and what it
-blocks, in its pane), scoped editing with
+blocks, in its pane), milestones (a task marked as the end of a stretch of work, drawn with a
+diamond for its checkbox and how much of the work it waits on is done), scoped editing with
 an activity log,
 attachments and links, a search palette (Cmd/Ctrl+K, or the Search control) that finds tasks,
 projects, people, teams and comments as you type, a page for each person with their teams and
@@ -89,8 +90,8 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 **Smoke:** `uv run python -m tests.browser.smoke [--shots DIR]` runs the design's acceptance path
 (§5, steps 1–13), sorting a list (step 14), grouping one (step 15), opening subtasks in one
 (step 16), the search palette (step 17), scrolling a list wider than its view (step 18), a
-change morphed into the page (step 19) and what a task waits on (step 20) in headless Chromium
-on 127.0.0.1:8791–8800 and prints PASS or FAIL per step
+change morphed into the page (step 19), what a task waits on (step 20) and milestones (step 21)
+in headless Chromium on 127.0.0.1:8791–8801 and prints PASS or FAIL per step
 (`uv run playwright install --only-shell chromium` once). The palette's step runs alone as
 `uv run python -m tests.browser.palette [--shots DIR]`.
 

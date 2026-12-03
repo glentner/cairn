@@ -86,6 +86,8 @@ The model:
 - A task can wait on other tasks: get_task's blocked_by (what must finish first) and
   blocking (what waits on it). add_dependency and remove_dependency change what a task
   waits on; a change that would make a task wait on itself, at any distance, is refused.
+- A task can be a milestone, the end of a stretch of work: its work is what it is blocked
+  by, and its progress is get_task's blocked_by, how many of those are completed.
 
 Seeing: you see every public project and your own private ones, and a task when you can see
 one of its projects. Anything else answers "not found", exactly like something that doesn't
@@ -95,7 +97,8 @@ Changing (a refused change says who may make it, and changes nothing):
 - A project's structure (sections, creating tasks in it): its editors, and admins.
 - A project's columns (creating a field there, adding one): its editors, and admins.
 - A task's content (title, notes, dates, custom-field values, completing it, what it waits
-  on): its assignee, its owning team's members, the editors of its projects, and admins.
+  on, whether it is a milestone): its assignee, its owning team's members, the editors of
+  its projects, and admins.
 - A task's assignee and team: the editors of its projects, and admins.
 - Comments: anyone who can see the task.
 
@@ -264,6 +267,9 @@ def plain(value: Any) -> Any:
 TaskId = Annotated[int, Field(description="The task's id.")]
 ProjectId = Annotated[int, Field(description="The project's id (from list_projects).")]
 Completed = Annotated[bool, Field(description="Include completed tasks too.")]
+Milestone = Annotated[
+    bool | None, Field(description="Whether it is a milestone, the end of a stretch of work.")
+]
 Day = Annotated[str | None, Field(description="A date, YYYY-MM-DD.")]
 Clearable = Literal["section_id", "assignee_id", "team_id", "due_date", "start_date"]
 # A type or a colour is a string whose schema lists the choices; Cairn checks it, as the API
@@ -311,8 +317,9 @@ def my_tasks(include_completed: Completed = False) -> list[dict[str, Any]]:
     open ones first, soonest due first (undated last).
 
     Each task has id, title, notes (Markdown), parent_id, assignee and team ({id, name} or
-    null), start_date and due_date (YYYY-MM-DD or null), completed, homes (the projects it is
-    in that you can see, with its section in each) and its custom fields ({name: value})."""
+    null), start_date and due_date (YYYY-MM-DD or null), completed, milestone, homes (the
+    projects it is in that you can see, with its section in each) and its custom fields
+    ({name: value})."""
     c = caller()
     return plain(read.tasks_of_mine(c.db.read, c.user, completed=include_completed))
 
@@ -505,6 +512,7 @@ def create_task(
     team_id: Annotated[int | None, Field(description="The owning team's id.")] = None,
     due_date: Day = None,
     start_date: Day = None,
+    milestone: Milestone = None,
 ) -> dict[str, Any]:
     """Add a task to a project (its editors only), at the end of a section or of the tasks in
     none. Returns the new task as get_task does."""
@@ -518,6 +526,7 @@ def create_task(
             team_id=team_id,
             due_date=due_date,
             start_date=start_date,
+            milestone=milestone,
         ),
         schemas.NewTask,
     )
@@ -543,6 +552,7 @@ def update_task(
     due_date: Day = None,
     start_date: Day = None,
     completed: Annotated[bool | None, Field(description="Complete it, or reopen it.")] = None,
+    milestone: Milestone = None,
     clear: Annotated[
         list[Clearable] | None,
         Field(description='Fields to empty (set to none), e.g. ["due_date", "assignee_id"].'),
@@ -571,8 +581,9 @@ def update_task(
     """Change a task: only the arguments you give change; to empty a field, name it in clear.
     Its custom-field values are set through fields, by the names get_task's field_ids shows,
     the labels a select's options have and the names teams have, or by ids. Its content
-    (title, notes, dates, custom-field values, completing) is for its assignee, its team's
-    members and its projects' editors; its assignee and team for its projects' editors only.
+    (title, notes, dates, custom-field values, completing, being a milestone) is for its
+    assignee, its team's members and its projects' editors; its assignee and team for its
+    projects' editors only.
     If any part is refused, nothing changes, and the refusal names the field it refused.
     Returns the task as get_task does."""
     c = caller()
@@ -586,6 +597,7 @@ def update_task(
         due_date=due_date,
         start_date=start_date,
         completed=completed,
+        milestone=milestone,
     )
     if given(fields):
         changes["fields"] = fields

@@ -1,10 +1,13 @@
 {# The pane's complete button: a pill that fills in the project's colour once done. Someone who
    can't change the task (B19) sees its state as a plain label instead. Completing a task still
-   blocked asks first (components/blocked_confirm.html). #}
+   blocked asks first (components/blocked_confirm.html). A milestone's tick is a diamond, and
+   its name says so, out of sight, so the bar keeps its width on a phone. #}
+{% set diamond = " tick--milestone" if detail.milestone else "" %}
+{% set said = '<span class="sr-only"> (milestone)</span>' | safe if detail.milestone else "" %}
 {% if not can_edit(detail.id, "task") %}
 <span class="done-btn done-btn--still{% if detail.completed_at %} is-checked{% endif %}" id="detail-done-{{ detail.id }}">
-  <span class="tick" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg></span>
-  {{ "Completed" if detail.completed_at else "Not done yet" }}
+  <span class="tick{{ diamond }}" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg></span>
+  {{ "Completed" if detail.completed_at else "Not done yet" }}{{ said }}
 </span>
 {% else %}
 <button class="done-btn{% if detail.completed_at %} is-checked{% endif %}{% if detail.completed_at and just_done == detail.id %} just-done{% endif %}"
@@ -12,7 +15,7 @@
         aria-pressed="{{ 'true' if detail.completed_at else 'false' }}"
         hx-post="/t/{{ detail.id }}/complete" hx-vals='{"done": "{{ 0 if detail.completed_at else 1 }}"}' hx-target="this" hx-swap="outerHTML"
         {%- if not detail.completed_at %}{% with id=detail.id %}{% include "components/blocked_confirm.html" %}{% endwith %}{% endif %}>
-  <span class="tick" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg></span>
-  {{ "Completed" if detail.completed_at else "Mark complete" }}
+  <span class="tick{{ diamond }}" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg></span>
+  {{ "Completed" if detail.completed_at else "Mark complete" }}{{ said }}
 </button>
 {% endif %}

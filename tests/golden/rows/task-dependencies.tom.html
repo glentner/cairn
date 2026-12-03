@@ -64,6 +64,19 @@
 <dd>
 <input id="start-1" type="date" name="start_date" value="" hx-post="/t/1" hx-trigger="change" hx-swap="none">
 </dd>
+<dt id="milestone-label-1">Milestone</dt>
+<dd>
+<div class="segmented" role="radiogroup" aria-labelledby="milestone-label-1">
+<label>
+<input type="radio" name="milestone" value="0" checked hx-post="/t/1" hx-trigger="change" hx-swap="none">
+<span>No</span>
+</label>
+<label>
+<input type="radio" name="milestone" value="1" hx-post="/t/1" hx-trigger="change" hx-swap="none">
+<span>Yes</span>
+</label>
+</div>
+</dd>
 <dt class="fields__top">
 <span class="locked" title="Only project editors change this">Projects <svg class="lock" viewBox="0 0 12 12" aria-hidden="true">
 <rect x="2.5" y="5.25" width="7" height="5" rx="1.4" fill="currentColor"/>

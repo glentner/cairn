@@ -106,6 +106,18 @@
       {% else %}<span class="faint" id="start-{{ detail.id }}">No date</span>{% endif %}
     </dd>
 
+    <dt id="milestone-label-{{ detail.id }}">Milestone</dt>
+    <dd>
+      {% if may_task %}
+      <div class="segmented" role="radiogroup" aria-labelledby="milestone-label-{{ detail.id }}">
+        {% for value, label in (("0", "No"), ("1", "Yes")) %}
+        <label><input type="radio" name="milestone" value="{{ value }}"{% if value == ("1" if detail.milestone else "0") %} checked{% endif %}
+                      hx-post="/t/{{ detail.id }}" hx-trigger="change" hx-swap="none"><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+      {% else %}<span id="milestone-{{ detail.id }}">{{ "Yes" if detail.milestone else "No" }}</span>{% endif %}
+    </dd>
+
     <dt class="fields__top">{% if assign_lock %}<span class="locked" title="Only project editors change this">Projects {% include "components/lock.html" %}</span>{% else %}Projects{% endif %}</dt>
     <dd>{% include "components/task_homes.html" %}</dd>
   </dl>

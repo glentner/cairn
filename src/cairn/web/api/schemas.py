@@ -27,6 +27,7 @@ class NewTask(Struct, forbid_unknown_fields=True):
     team_id: int | None = None
     due_date: date | None = None
     start_date: date | None = None
+    milestone: bool = False
 
 
 class TaskChanges(Struct, forbid_unknown_fields=True):
@@ -41,6 +42,7 @@ class TaskChanges(Struct, forbid_unknown_fields=True):
     due_date: date | UnsetType | None = UNSET
     start_date: date | UnsetType | None = UNSET
     completed: bool | UnsetType = UNSET
+    milestone: bool | UnsetType = UNSET
     # Custom-field values, typed as a task's `fields` reads them; `null` clears. A key is a
     # field's id or its name as the task's `field_ids` shows it, and a select's value an
     # option's id or its label. Keys are strings, as JSON's are, so a name can be one.
@@ -183,6 +185,7 @@ class Task(Struct):
     due_time: str | None
     completed: bool
     completed_at: str | None
+    milestone: bool
     created_at: str
     updated_at: str
     homes: list[Home]

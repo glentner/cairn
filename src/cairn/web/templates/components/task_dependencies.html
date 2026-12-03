@@ -7,10 +7,15 @@
    redrawn. A pick taken has sent what was typed, so the add control clears it then (a
    refused one keeps it): its one POST, the search being a GET; the pick's own button has
    left the page by then, so htmx tells the control. "Blocking" is set from the waiting task alone, so it is never a control here.
-   A direction with no entries draws nothing but the add control; a task in the trash, neither. #}
+   A direction with no entries draws nothing but the add control; a task in the trash, neither.
+   A milestone's "Blocked by" says how many of them are done, from the count its row and its
+   done button read (`blockers`). #}
 {% if not detail.deleted_at %}
 {% if blocked_by or may_task %}
-<h3 class="detail__label">Blocked by</h3>
+{% set waits = blockers(detail.id) if detail.milestone else none %}
+<h3 class="detail__label">Blocked by
+  {%- if waits and waits.total %}{% set done_of = "%d of %d done" % (waits.done, waits.total) %} <span class="faint" role="img" aria-label="{{ done_of }}" title="{{ done_of }}">· {{ waits.done }}/{{ waits.total }}</span>{% endif -%}
+</h3>
 {% if blocked_by %}
 <ul class="deps" id="blocked-by-{{ detail.id }}">
   {% for dep in blocked_by %}{% with removable=may_task %}{% include "components/dependency.html" %}{% endwith %}{% endfor %}

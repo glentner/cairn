@@ -215,16 +215,20 @@ def more_rows(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
 
 def waits(conn, w: SimpleNamespace, task_id: int, k: int) -> None:
     """Row `k` waits on one of four blockers in turn: an open one, a done one, one in the
-    trash and one only Owen and Ada see; every fifth row waits on one more open one."""
+    trash and one only Owen and Ada see; every fifth row waits on one more open one, and is a
+    milestone that also waits on the one only Owen and Ada see, so its count has a blocker
+    its viewer sees and one they don't. A read per milestone would grow with the rows."""
     blockers = (w.tasks["stray"], w.extra["done"], w.tasks["binned"], w.tasks["hidden"])
     conn.execute(
         "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)", (task_id, blockers[k % 4])
     )
     if k % 5 == 0:
-        conn.execute(
-            "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?)",
-            (task_id, w.tasks["badges"]),
-        )
+        for blocker in (w.tasks["badges"], w.tasks["hidden"]):
+            conn.execute(
+                "INSERT INTO dependency (task_id, blocker_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                (task_id, blocker),
+            )
+        tasks.update(conn, task_id, {"milestone": True})
 
 
 @pytest.fixture

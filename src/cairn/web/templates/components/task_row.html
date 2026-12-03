@@ -10,7 +10,8 @@
    empty span. Every viewer gets the chevron: opening a row changes no one else's list.
    The task just added (`added`) plays the arrival motion (`is-fresh`). An open task that waits
    on open tasks the viewer sees carries a quiet hourglass after its title (`blockers`, settled
-   with the rights), its count in its name only.
+   with the rights), its count in its name only. A milestone carries how many of the blockers
+   the viewer sees are done instead ("3/5", done or not), never the hourglass.
    B19: the grip shows only to the `project`'s editors, only on a top-level task (a subtask
    moves with its parent), and only while the viewer's list is in its manual order
    (`list_sorted` false: a sorted list doesn't drag); the title, checkbox and cells are
@@ -44,7 +45,7 @@
   <span class="task-row__lead" aria-hidden="true"></span>
   {% endif %}
   {% endif %}
-  {% with id=task.id, done=task.completed_at, target="closest .task-row" %}{% include "components/check.html" %}{% endwith %}
+  {% with id=task.id, done=task.completed_at, milestone=task.milestone, target="closest .task-row" %}{% include "components/check.html" %}{% endwith %}
   <span class="task-row__name">
     {% if may_task %}
     <input class="task-row__title" name="title" value="{{ task.title }}" aria-label="Task title" autocomplete="off"
@@ -52,9 +53,14 @@
     {% else %}
     <span class="task-row__title task-row__title--text">{{ task.title }}</span>
     {% endif %}
-    {% set waits = 0 if task.completed_at else blockers(task.id).open %}
-    {% if waits %}
-    {% set blocked = "Blocked by %d open task%s" % (waits, "" if waits == 1 else "s") %}
+    {% set waits = blockers(task.id) %}
+    {% if task.milestone %}
+    {% if waits.total %}
+    {% set done_of = "%d of %d done" % (waits.done, waits.total) %}
+    <span class="task-row__progress" role="img" aria-label="{{ done_of }}" title="{{ done_of }}">{{ waits.done }}/{{ waits.total }}</span>
+    {% endif %}
+    {% elif waits.open and not task.completed_at %}
+    {% set blocked = "Blocked by %d open task%s" % (waits.open, "" if waits.open == 1 else "s") %}
     <span class="task-row__blocked" role="img" aria-label="{{ blocked }}" title="{{ blocked }}">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5h6M3 10.5h6M3.5 1.5c0 2.5 2.5 3 2.5 4.5S3.5 8 3.5 10.5M8.5 1.5c0 2.5-2.5 3-2.5 4.5s2.5 2 2.5 4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </span>
