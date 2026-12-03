@@ -127,7 +127,7 @@ def opened(page: Page) -> None:
     page.evaluate(
         "Promise.all(document.getElementById('palette').getAnimations().map((a) => a.finished))"
     )
-    assert page.evaluate("document.activeElement.id") == "palette-box", "the box isn't focused"
+    expect(page.locator("#palette-box"), "the box isn't focused").to_be_focused()
     assert page.input_value("#palette-box") == ""
 
 
@@ -312,14 +312,16 @@ def opening_and_closing(page: Page, world: SimpleNamespace, ok, shots) -> None:
     ok("chord in a field @wide", "with focus in quick add, the chord opens it the same way")
     page.keyboard.press("Escape")
     closed(page)
-    assert focused(page, field), "focus didn't return to the quick-add field"
+    expect(
+        page.locator(f"{field}:focus"), "focus didn't return to the quick-add field"
+    ).to_have_count(1)
     tick = page.locator(".task-row button.tick").first
     tick.focus()
     chord(page)
     opened(page)
     chord(page)
     closed(page)
-    assert page.evaluate("(t) => document.activeElement === t", tick.element_handle())
+    expect(tick, "focus didn't return to the row's checkbox").to_be_focused()
     ok("focus returns @wide", "after Esc to the field, after the chord to a row's checkbox")
 
     fresh = page.context.new_page()
@@ -1011,7 +1013,7 @@ def one_kind_at_wide(page: Page, world: SimpleNamespace, ok, errors: list[str]) 
     )
     assert shown(page) == expected(world, "ada", "lantern")
     expect(page.locator("[data-palette-all]")).to_be_hidden()
-    assert focused(page, "#palette-box")
+    expect(page.locator("#palette-box"), "the box isn't focused after All results").to_be_focused()
     ok("all kinds again @wide", "All results shows every kind for the same text")
 
     choose_more(page, "task")
