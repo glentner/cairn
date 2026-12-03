@@ -51,11 +51,20 @@ Environment variables (`CAIRN_*`) win over `cairn.toml`, which wins over the def
 | `CAIRN_MAX_UPLOAD` | `25MB` | The largest attachment Cairn stores |
 | `CAIRN_SITE_NAME` | `Cairn` | This site's name, as given: the installed app's name, the end of every page title, the sidebar's header |
 | `CAIRN_SITE_COLOUR` | — | The app icon's capstone: one of `sky`, `lilac`, `rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand`, `slate`; anything else stops the server at start |
+| `CAIRN_BUCKET_NAME` | — | An S3-compatible bucket to copy each good backup to, with the files it names; unset, backups stay on the disk |
+| `CAIRN_BUCKET_ENDPOINT` | — | The bucket's service, as a URL (`https://bucket.example.org`); required with a bucket |
+| `CAIRN_BUCKET_REGION` | `us-east-1` | The bucket's region, as its provider names it |
+| `CAIRN_BUCKET_KEY_ID` | — | The access key's id; required with a bucket |
+| `CAIRN_BUCKET_KEY_SECRET` | — | The access key's secret; required with a bucket, never shown or logged |
+
+The bucket is for losing the disk: with one set, each good backup and every attachment file it
+names are copied off the server, and `cairn restore --bucket <name>` brings the site back from
+there ([docs/deploy.md](docs/deploy.md), *Off the server: a bucket*).
 
 ## Commands
 
 `cairn init`, `serve`, `invite --email <addr> [--admin]`, `reset --email <addr>`, `backup`,
-`backups`, `restore <file>`, `fixtures`; `cairn -h` for the rest.
+`backups`, `restore [--bucket] <file>`, `fixtures`; `cairn -h` for the rest.
 
 `cairn fixtures` fills a development database (`CAIRN_MODE=development`) with a made-up
 team (a conference's organisers) to click around in, and prints who can sign in and their password. It refuses a

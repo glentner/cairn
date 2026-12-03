@@ -179,6 +179,7 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - `src/cairn/db/migrate.py`
 - `src/cairn/db/migrations/`
 - `src/cairn/backup.py`
+- `src/cairn/bucket.py`
 - `src/cairn/files.py`
 - `src/cairn/web/mcp.py`
 - `src/cairn/web/http.py`
@@ -275,8 +276,20 @@ never remove the old entry. Skills and templates cite this list and never copy i
   failed run removes its partial file and keeps every good backup.
 - `cairn restore` checks a backup before using it and sets the current database (with its `-wal`
   and `-shm`) aside; it never overwrites one.
+- `cairn restore --bucket` first fetches what the disk lacks: the backup (to a `.partial`,
+  checked, renamed) and every file it names, each kept only under the hash its bytes have. Then
+  it restores exactly as from the disk.
 - A blob no attachment names is removed only after 30 days, so restoring a recent backup still finds
   its files. A backup run checks every blob its copy names.
+- With a bucket set (`src/cairn/bucket.py`), a good run's last step copies its own backup: every
+  file it names that the bucket lacks, then the backup (skipped if the bucket holds it), so a
+  backup in the bucket never names a missing file. Cairn never deletes or overwrites anything in
+  the bucket. A failed copy is logged and recorded with the run and leaves the backup good; the
+  next good run's copy supersedes it.
+- With a bucket set, runs on a host take turns, each whole (backup, retention, copy), under an
+  exclusive lock on `backups/.copy.lock`. That is what keeps a file two runs both lack from being
+  put twice, and a run from pruning another's backup before it is copied. With no bucket, no lock
+  is taken and no lock file is made.
 
 ### 6. Attachments (`src/cairn/files.py`, `src/cairn/web/routes/attachments.py`, `src/cairn/web/api/attachments.py`) — read before touching [human gate]
 

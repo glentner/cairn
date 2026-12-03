@@ -20,6 +20,7 @@ src/cairn/
 │                       index (FTS5) and the triggers that keep it current
 ├── auth/               passwords (argon2id), doors, sessions and tokens (JWT), rate limits
 ├── backup.py           VACUUM INTO, quick_check, the blob check, retention, the scheduler
+├── bucket.py           the S3-compatible bucket backups are copied to: put, get, list, signed
 ├── files.py            attachments' bytes: the content-addressed store, type detection, links
 ├── cli/                `cairn …` subcommands, one small CmdKit Application each
 └── web/
