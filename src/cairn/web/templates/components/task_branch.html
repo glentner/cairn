@@ -5,13 +5,11 @@
    (`#kids-N`), each a branch of its own. A `close` step ends what its `open` began, and
    under an open task's kids draws its "Add subtask…" row for whoever may change that task
    (`data-add-subtask`, so `n` and quick-add pass it by for the section's own row). Indent
-   comes from the nesting (cairn.css), so the server sends no depth. Rows are never out of
-   band here; `branch_oob` puts the outermost wrapper out of band, for an answer that sends a
-   whole branch beside another piece. #}
+   comes from the nesting (cairn.css), so the server sends no depth. #}
 {% for step in steps %}
 {% if step.kind == "open" %}
-<div class="task-branch" id="branch-{{ step.task.id }}" data-task-id="{{ step.task.id }}"{% if loop.first and branch_oob %} hx-swap-oob="{{ branch_oob }}"{% endif %}>
-{% with task=step.task, is_open=step.shown, oob=False %}{% include "components/task_row.html" %}{% endwith %}
+<div class="task-branch" id="branch-{{ step.task.id }}" data-task-id="{{ step.task.id }}">
+{% with task=step.task, is_open=step.shown %}{% include "components/task_row.html" %}{% endwith %}
 {% if step.shown %}
 <div class="task-kids"><div class="task-kids__rows" id="kids-{{ step.task.id }}">
 {% endif %}
@@ -19,7 +17,7 @@
 {% if step.shown %}
 </div>
 {% if can_edit(step.task.id, "task") %}
-<form class="add-task add-task--sub" data-add-subtask hx-post="/t/{{ step.task.id }}/subtasks" hx-vals='{"from": "branch"}'
+<form class="add-task add-task--sub" data-add-subtask hx-post="/t/{{ step.task.id }}/subtasks"
       hx-target="#kids-{{ step.task.id }}" hx-swap="beforeend"
       hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
   <span class="add-task__plus" aria-hidden="true">+</span>

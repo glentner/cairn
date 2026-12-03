@@ -421,6 +421,7 @@ def main() -> int:
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=not args.headed)
+            step10.watch(browser)
             try:
                 print(
                     f"step 18 at {DESK['width']}, {WIDE['width']}, {MEDIUM['width']} and 375 px"
@@ -429,6 +430,9 @@ def main() -> int:
                 columns(browser, base, world, args.shots)
             finally:
                 browser.close()
+    if logged := step10.taken():
+        print(f"step 18 FAILED: the console logged {logged}")
+        return 1
     print("step 18 passed")
     return 0
 

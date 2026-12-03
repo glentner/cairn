@@ -265,7 +265,8 @@ def subtasks(browser: Browser, base: str, world: SimpleNamespace, shots: Path | 
     )
     ok("edit-in-place", "a subtask's title by Enter and its text cell, kept on reload")
 
-    # Ticking a subtask moves its parent's count, with no reload.
+    # Ticking a subtask moves its parent's count, with no reload; with "Show completed" off,
+    # the ticked subtask leaves.
     before = count_of(ada, parent)
     ada.evaluate("window.__same = true")
     with ada.expect_response(lambda r: r.url.endswith(f"/t/{m[KIDS[0]]}/complete")):
@@ -273,7 +274,8 @@ def subtasks(browser: Browser, base: str, world: SimpleNamespace, shots: Path | 
     settle(ada)
     expect(row_of(ada, parent).locator(".task-row__subs")).to_have_text("1/3")
     assert before == "0/3" and ada.evaluate("window.__same"), before
-    ok("count-moves", f"the parent's count went {before} to 1/3 with no reload")
+    assert m[KIDS[0]] not in kids(ada, parent), kids(ada, parent)
+    ok("count-moves", f"the parent's count went {before} to 1/3 with no reload; the row left")
 
     # Adding from the open row, and the section's own add row still adds a top-level task.
     sub_add = ada.locator(f"#branch-{parent} > .task-kids > [data-add-subtask] input")
@@ -281,7 +283,7 @@ def subtasks(browser: Browser, base: str, world: SimpleNamespace, shots: Path | 
     with ada.expect_response(lambda r: r.url.endswith(f"/t/{parent}/subtasks")):
         sub_add.press("Enter")
     settle(ada)
-    assert len(kids(ada, parent)) == 4 and count_of(ada, parent) == "1/4"
+    assert len(kids(ada, parent)) == 3 and count_of(ada, parent) == "1/4"
     expect(sub_add).to_have_value("")
     add.fill("Sweep the stage")
     with ada.expect_response(lambda r: r.url.endswith(f"/p/{world.fair}/tasks")):
@@ -291,7 +293,7 @@ def subtasks(browser: Browser, base: str, world: SimpleNamespace, shots: Path | 
         has=ada.locator('input[value="Sweep the stage"]')
     )
     expect(top).to_have_count(1)
-    assert len(kids(ada, parent)) == 4
+    assert len(kids(ada, parent)) == 3
     ok("add-subtask", "a fourth subtask from the open row; the section's row adds a task")
 
     # What is open is kept on the server, for this person.
@@ -436,11 +438,15 @@ def main() -> int:
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=not args.headed)
+            step10.watch(browser)
             try:
                 print(f"step 16 at {DESK['width']} and {PHONE['width']} px against {base}")
                 subtasks(browser, base, world, args.shots)
             finally:
                 browser.close()
+    if logged := step10.taken():
+        print(f"step 16 FAILED: the console logged {logged}")
+        return 1
     print("step 16 passed")
     return 0
 

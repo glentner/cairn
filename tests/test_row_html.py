@@ -5,8 +5,9 @@ against what the pages drew before it, not against itself:
 
 - **Golden HTML** (`tests/golden/rows/<view>.<viewer>.html`): the project list, a team's page,
   a person's page and My Tasks for an admin, a team member and a view-only person, one full
-  page of each, a task opened beside its list, and every fragment that redraws a row (or a
-  row's cell), each for one viewer in one fixed world. A response is normalised before it is
+  page of each, a task opened beside its list, and a few answers to a change (each the page,
+  redrawn: `tests/test_redraw.py` holds every change's answer to a fresh load), each for one
+  viewer in one fixed world. A response is normalised before it is
   compared, and in one way only: the CSRF token, the asset version (`?v=`), relative times and
   the history's instants (stamped by SQLite's clock) become constants, then runs of whitespace
   become one space and whitespace between tags goes. The files keep one tag per line for
@@ -44,12 +45,12 @@ import pytest
 from argon2 import PasswordHasher
 from jinja2 import pass_context
 
-from cairn.db import activity, editing, fields, projects, sections, tasks, teams, users
+from cairn.db import editing, fields, projects, sections, tasks, teams, users
 from cairn.db.editing import Action
 from cairn.db.views import set_own
 from cairn.web import filters
 from cairn.web.routes import mine as mine_routes
-from tests.test_projects import HTMX, PASSWORD, sign_in
+from tests.test_projects import HTMX, PASSWORD, on_list, sign_in
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "tests" / "golden" / "rows"
@@ -418,14 +419,14 @@ def htmx_post(
     *,
     pane_open: str | None = None,
 ) -> Run:
-    """A POST as htmx sends it; `pane_open` names the task whose pane the page shows."""
+    """A POST as htmx sends it, with the list the page shows (Conference's for `p`, My Tasks for
+    `mine`); `pane_open` names the task whose pane the page shows."""
 
     def run(browser, w, made):
-        headers = {}
-        if pane_open is not None:
-            task = w.tasks[pane_open]
-            headers["hx-current-url"] = f"http://127.0.0.1:8000/t/{task}"
-        return browser.post(url(w, made), data(w), htmx=True, headers=headers)
+        sent = data(w)
+        listed = f"/p/{sent['p']}" if "p" in sent else "/"
+        pane = f"/t/{w.tasks[pane_open]}" if pane_open is not None else None
+        return browser.post(url(w, made), sent, htmx=True, headers=on_list(listed, pane))
 
     return run
 
@@ -440,28 +441,12 @@ def in_mine(_: SimpleNamespace, **data: str) -> dict[str, str]:
     return {"mine": "1", **data}
 
 
-def a_title_change(db, w: SimpleNamespace) -> dict[str, Any]:
-    """Uma renamed the stray task; the log row to restore it from."""
-    stray = w.tasks["stray"]
-    with db.write() as conn:
-        tasks.update(conn, stray, {"title": "Book the big hall"})
-        logged = activity.task(
-            conn,
-            activity.Actor(w.people["uma"].id),
-            stray,
-            "title",
-            "Book the hall",
-            "Book the big hall",
-        )
-    return {"activity": logged}
-
-
 def comes_back_view_only(w: SimpleNamespace, html: str) -> None:
-    """Ivy edited the task only through the Garden; once it's out of the Garden, the row
-    redrawn beside her pane offers her nothing."""
-    row = html.split(f'id="task-{w.tasks["shared"]}"')[1]
-    assert "tick tick--still" in row and "task-row__title--text" in row
-    assert 'role="checkbox"' not in row and 'name="title"' not in row
+    """Ivy edited the task only through the Garden; once it's out of the Garden, its pane,
+    redrawn beside her My Tasks, offers her nothing."""
+    pane = html.split('<aside class="pane" id="pane"')[1]
+    assert f'data-task-id="{w.tasks["shared"]}"' in pane and "done-btn--still" in pane
+    assert "detail__title--text" in pane and 'name="title"' not in pane
 
 
 OPENED = ("parent", "top_a", "mid_a", "top_t", "mid_t", "owned")
@@ -526,7 +511,7 @@ CASES = (
     # A task opened beside its list, on a direct load.
     Case("task-full.tom", full_get(task_url("owned"))),
     Case("task-full-mine.ivy", full_get(task_url("child", "?mine=1"))),
-    # Every fragment that redraws a row.
+    # A few answers, each the page redrawn (tests/test_redraw.py walks every change).
     Case(
         "add-task.uma",
         htmx_post(
@@ -537,106 +522,21 @@ CASES = (
     Case(
         "complete-row-pane.tom",
         htmx_post(
-            task_url("owned", "/complete"),
-            lambda w: in_list(w, done="1", **{"from": "row"}),
-            pane_open="owned",
-        ),
-    ),
-    Case(
-        "complete-row.tom",
-        htmx_post(
-            task_url("owned", "/complete"), lambda w: in_list(w, done="1", **{"from": "row"})
+            task_url("owned", "/complete"), lambda w: in_list(w, done="1"), pane_open="owned"
         ),
     ),
     Case(
         "complete-row-mine.tom",
-        htmx_post(
-            task_url("owned", "/complete"), lambda w: in_mine(w, done="1", **{"from": "row"})
-        ),
-    ),
-    Case(
-        "complete-subtask.asa",
-        htmx_post(
-            task_url("child", "/complete"), lambda w: in_list(w, done="1", **{"from": "subtask"})
-        ),
-    ),
-    Case(
-        "update-pane.tom",
-        htmx_post(
-            task_url("owned"),
-            lambda w: in_list(w, title="Draft the call for talks", **{"from": "pane"}),
-        ),
-    ),
-    Case(
-        "update-pane-mine.tom",
-        htmx_post(
-            task_url("owned"),
-            lambda w: in_mine(w, title="Draft the call for talks", **{"from": "pane"}),
-        ),
-    ),
-    Case(
-        "add-subtask.tom",
-        htmx_post(task_url("owned", "/subtasks"), lambda w: in_list(w, title="Find reviewers")),
-    ),
-    Case(
-        "add-subtask-mine.tom",
-        htmx_post(task_url("owned", "/subtasks"), lambda w: in_mine(w, title="Find reviewers")),
-    ),
-    Case(
-        "add-home-mine.owen",
-        htmx_post(
-            task_url("stray", "/homes"),
-            lambda w: in_mine(w, place=f"{w.projects['garden']}:"),
-        ),
+        htmx_post(task_url("owned", "/complete"), lambda w: in_mine(w, done="1")),
     ),
     Case(
         "remove-home-mine.ivy",
         htmx_post(
             lambda w, _: f"/t/{w.tasks['shared']}/homes/{w.projects['garden']}/remove",
             lambda w: in_mine(w),
+            pane_open="shared",
         ),
         check=comes_back_view_only,
-    ),
-    Case(
-        "restore.uma",
-        htmx_post(
-            lambda w, made: f"/t/{w.tasks['stray']}/history/{made['activity']}/restore",
-            lambda w: in_list(w),
-        ),
-        prepare=a_title_change,
-    ),
-    Case(
-        "restore-mine.uma",
-        htmx_post(
-            lambda w, made: f"/t/{w.tasks['stray']}/history/{made['activity']}/restore",
-            lambda w: in_mine(w),
-        ),
-        prepare=a_title_change,
-    ),
-    Case(
-        "link-pane.tom",
-        htmx_post(
-            task_url("owned", "/links"),
-            lambda w: in_list(
-                w, url="https://example.org/call", name="The call", **{"from": "pane"}
-            ),
-        ),
-    ),
-    Case(
-        "link-pane-mine.tom",
-        htmx_post(
-            task_url("owned", "/links"),
-            lambda w: in_mine(
-                w, url="https://example.org/call", name="The call", **{"from": "pane"}
-            ),
-        ),
-    ),
-    Case(
-        "field-value-row.tom",
-        htmx_post(
-            lambda w, _: f"/t/{w.tasks['owned']}/fields/{w.fields['venue']}",
-            lambda w: in_list(w, value="Hall B", **{"from": "row"}),
-        ),
     ),
     # A project's list with tasks opened to show their subtasks, and a chevron opening one.
     *(
@@ -647,81 +547,23 @@ CASES = (
         "expand.tom",
         htmx_post(
             lambda w, _: f"{conference(w)}/view/expanded/{w.tasks['top_t']}",
-            lambda w: in_list(w, open="1", **{"from": "row"}),
+            lambda w: in_list(w, open="1"),
         ),
         prepare=middle_opened,
     ),
-    # Working in subtask rows, and what reaches the list around them.
-    Case(
-        "complete-subtask-row.ivy",
-        htmx_post(
-            task_url("child", "/complete"), lambda w: in_list(w, done="1", **{"from": "row"})
-        ),
-        prepare=opened_by("ivy", "parent"),
-    ),
+    # Working in subtask rows: a new one under its open parent, one ticked in the pane.
     Case(
         "add-subtask-row.asa",
         htmx_post(
             task_url("parent", "/subtasks"),
-            lambda w: in_list(w, title="Book the caterer", **{"from": "branch"}),
+            lambda w: in_list(w, title="Book the caterer"),
         ),
         prepare=opened_by("asa", "parent"),
     ),
     Case(
-        "field-value-subrow.tom",
-        htmx_post(
-            lambda w, _: f"/t/{w.tasks['leaf_t']}/fields/{w.fields['venue']}",
-            lambda w: in_list(w, value="Front desk", **{"from": "row"}),
-        ),
-        prepare=opened_by("tom", "top_t", "mid_t"),
-    ),
-    Case(
         "complete-subtask-pane-open.tom",
         htmx_post(
-            task_url("mid_t", "/complete"),
-            lambda w: in_list(w, done="1", **{"from": "subtask"}),
-            pane_open="top_t",
-        ),
-        prepare=opened_by("tom", "top_t"),
-    ),
-    Case(
-        "rename-subtask-pane-open.tom",
-        htmx_post(
-            task_url("mid_t"),
-            lambda w: in_list(w, title="Staff the front desk", **{"from": "pane"}),
-            pane_open="mid_t",
-        ),
-        prepare=opened_by("tom", "top_t"),
-    ),
-    Case(
-        "trash-subtask.uma",
-        htmx_post(
-            task_url("child", "/trash"), lambda w: in_list(w, **{"from": "pane"}), pane_open="child"
-        ),
-        prepare=opened_by("uma", "parent"),
-    ),
-    Case(
-        "add-first-subtask.uma",
-        htmx_post(
-            task_url("stray", "/subtasks"),
-            lambda w: in_list(w, title="Call the venue", **{"from": "pane"}),
-            pane_open="stray",
-        ),
-    ),
-    Case(
-        "add-first-subtask-mine.asa",
-        htmx_post(
-            task_url("badges", "/subtasks"),
-            lambda w: in_mine(w, title="Find a printer", **{"from": "pane"}),
-            pane_open="badges",
-        ),
-    ),
-    Case(
-        "add-subtask-pane-open.tom",
-        htmx_post(
-            task_url("top_t", "/subtasks"),
-            lambda w: in_list(w, title="Print the rota", **{"from": "pane"}),
-            pane_open="top_t",
+            task_url("mid_t", "/complete"), lambda w: in_list(w, done="1"), pane_open="top_t"
         ),
         prepare=opened_by("tom", "top_t"),
     ),

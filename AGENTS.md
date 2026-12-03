@@ -33,13 +33,15 @@ uv run python -m tests.browser.grouping [--shots DIR]   # step 15 alone, groupin
 uv run python -m tests.browser.subtasks [--shots DIR]   # step 16 alone, subtasks in a list
 uv run python -m tests.browser.palette [--shots DIR]    # the search palette's step alone
 uv run python -m tests.browser.columns [--shots DIR]    # step 18 alone, a list wider than its view
+uv run python -m tests.browser.redraw                   # step 19 alone, a change morphed into the page
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
+uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
 uv run bin/site-icons.py                                # redraw icons/<colour>/ after an icon changes
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8798. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8799. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory
@@ -312,6 +314,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
 
 - **Every URL loads by itself:** `page()` renders the whole shell on a direct load and only the
   block on an htmx request; a component is one partial returned alone with `fragment()`.
+- **A change to a task answers with the page,** drawn by the code that draws it on a load
+  (`routes/tasks.py` → `redraw`) and morphed in; no route chooses what to draw from where the
+  change came from, which page asked, who owns the task or "Show completed".
 - **Built for every width from the start** (B18): one set of templates; touch targets at least 44
   px, form inputs at 16 px or more, nothing reachable only by hover or a key, safe-area insets at
   every edge.
@@ -353,8 +358,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
   in `cairn.db.<aggregate>` with the connection first. Module docstrings say what the module is for
   and why; comments say why, not what.
 - Dependencies are pinned exactly in `pyproject.toml` and locked in `uv.lock`; a vendored
-  script's version is in its URL in `src/cairn/web/assets.py` (`HTMX`, `SORTABLE`) and moves with
-  the file.
+  script's version is in its URL in `src/cairn/web/assets.py` (`HTMX`, `SORTABLE`, `IDIOMORPH`)
+  and moves with the file.
 - Deleting files: the maintainer's shell blocks interactive `rm` (it suggests `del`). The one place
   this repo deletes with `rm` is a script removing its own `mktemp` directory (`bin/throwaway.sh`).
 - `.security/` (gitignored) holds unremediated weaknesses, never the public tree.

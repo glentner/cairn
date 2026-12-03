@@ -1,6 +1,7 @@
 {# A task's homes (B7): a chip per project the viewer can see, with its section, and a picker
-   for another visible project. Answers redraw the whole pane (routes/tasks.py → add_home,
-   remove_home), since the project the pane returns to can change. Subtasks follow their parent.
+   for another visible project. Each answers with the page, redrawn (routes/tasks.py → add_home,
+   remove_home), the pane with it, since the project the pane returns to can change. Subtasks
+   follow their parent.
    A chip's "x" shows only to that project's editors; `places` holds only projects the viewer
    edits, and only when they may change where this task lives (B19). #}
 <div class="chips">

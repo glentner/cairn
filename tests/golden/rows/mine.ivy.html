@@ -10,8 +10,7 @@
 <button class="btn btn--small btn--quiet" type="button" aria-pressed="false" hx-get="/?completed=1" hx-target="#view" hx-swap="innerHTML" hx-push-url="/?completed=1"> Show completed </button>
 </header>
 <p class="mine__lede muted">Assigned to you, or to a team you're on.</p>
-<form class="add-task add-task--inbox" hx-post="/inbox/tasks" hx-target="#view" hx-swap="innerHTML">
-<input type="hidden" name="completed" value="">
+<form class="add-task add-task--inbox" hx-post="/inbox/tasks" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
 <span class="add-task__plus" aria-hidden="true">+</span>
 <input name="title" placeholder="Add a task to your Inbox…" aria-label="New task in your Inbox" autocomplete="off" enterkeyhint="done" required>
 </form>
@@ -39,7 +38,7 @@
 </header>
 <div class="section__body" id="body-mine-later">
 <div class="rows">
-<div class="task-row" id="task-5" data-task-id="5" hx-get="/t/5?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/5?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row", "mine": "1"}'>
+<div class="task-row" id="task-5" data-task-id="5" hx-get="/t/5?mine=1" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/5?mine=1" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">
 <span>
 </span>
@@ -82,5 +81,5 @@
 </svg>
 </button>
 </div>
-<div id="pane" hx-swap-oob="innerHTML">
-</div>
+<aside class="pane" id="pane" aria-label="Task detail" hx-swap-oob="true">
+</aside>

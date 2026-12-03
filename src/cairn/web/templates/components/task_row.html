@@ -6,9 +6,9 @@
    In a project's list, its field `columns` follow the due date, filled from `values`, and
    every row's second element is its lead cell: for a task with live subtasks, the chevron that
    opens or closes them in the viewer's own view (its branch, components/task_branch.html,
-   comes back from the expand route), open when `is_open` (set by the branch) or, for a row
-   drawn alone, when the task is in the viewer's `expanded`; otherwise an empty span. Every
-   viewer gets the chevron: opening a row changes no one else's list.
+   comes back from the expand route), open when `is_open` (set by the branch); otherwise an
+   empty span. Every viewer gets the chevron: opening a row changes no one else's list.
+   The task just added (`added`) plays the arrival motion (`is-fresh`).
    B19: the grip shows only to the `project`'s editors, only on a top-level task (a subtask
    moves with its parent), and only while the viewer's list is in its manual order
    (`list_sorted` false: a sorted list doesn't drag); the title, checkbox and cells are
@@ -22,15 +22,15 @@
 {% set in_project = not mine and project is defined and project %}
 {% set may_move = not task.parent_id and in_project and can_edit(project.id, "project") and not list_sorted %}
 {% set open_url = "/t/%d?mine=1" % task.id if mine else "/t/%d" % task.id %}
-<div class="task-row{% if task.completed_at %} is-done{% endif %}{% if open_id == task.id %} is-open{% endif %}{% if fresh %} is-fresh{% endif %}"
-     id="task-{{ task.id }}" data-task-id="{{ task.id }}"{% if oob %} hx-swap-oob="true"{% endif %}
+<div class="task-row{% if task.completed_at %} is-done{% endif %}{% if open_id == task.id %} is-open{% endif %}{% if added == task.id %} is-fresh{% endif %}"
+     id="task-{{ task.id }}" data-task-id="{{ task.id }}"
      hx-get="{{ open_url }}" hx-target="#pane" hx-swap="innerHTML" hx-push-url="{{ open_url }}"
-     hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"{% if mine %}, "mine": "1"{% endif %}}'>
+     hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
   <span class="list__task">
   {% if may_move %}<span class="grip task-row__grip" title="Drag to reorder" aria-hidden="true"></span>{% else %}<span></span>{% endif %}
   {% if in_project %}
   {% if task.subtask_count %}
-  {% set opened = is_open if is_open is defined else (expanded is defined and task.id in expanded) %}
+  {% set opened = is_open is defined and is_open %}
   <button class="task-row__lead task-row__chev" type="button" id="chev-{{ task.id }}"
           aria-expanded="{{ 'true' if opened else 'false' }}"{% if opened %} aria-controls="kids-{{ task.id }}"{% endif %}
           aria-label="Subtasks of {{ task.title }}" hx-push-url="false"

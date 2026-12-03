@@ -1,5 +1,0 @@
-{# The answer to a value edit (routes/fields.py → _value_changed): the multi select's picker
-   when it asked, then the value's copies out of band, in the list's row and in the pane. #}
-{% if picker %}{% include "fields/picker.html" %}{% endif %}
-{% if in_list %}{% with where="row", value_oob=True %}{% include "components/field_value.html" %}{% endwith %}{% endif %}
-{% if in_pane %}{% with where="pane", value_oob=True %}{% include "components/field_value.html" %}{% endwith %}{% endif %}

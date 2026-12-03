@@ -5,7 +5,8 @@ session manager; shutdown stops them and closes the database. Routes live in
 `cairn.web.routes`, one module per area, and templates in `templates/`, one partial per
 component; the JSON API under `/api/v1` is `cairn.web.api`, and the MCP at `/mcp`
 (FastMCP, mounted in this app) is `cairn.web.mcp`. A browser session renews itself as it is
-used, in one hook on every response (`cairn.auth.sessions.renew_session`).
+used, in one hook on every response (`cairn.auth.sessions.renew_session`). Answers go out
+gzipped to a client that accepts it, except an attachment's bytes and the MCP's.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from litestar import Litestar, Request, Response
+from litestar.config.compression import CompressionConfig
 from litestar.config.csrf import CSRFConfig
 from litestar.datastructures import State
 from litestar.di import Provide
@@ -121,6 +123,11 @@ def create_app(config: Settings | None = None) -> Litestar:
         on_app_init=[auth.on_app_init],
         before_send=[renew_session],
         csrf_config=csrf,
+        compression_config=CompressionConfig(
+            backend="gzip",
+            gzip_compress_level=6,
+            exclude=[r"^/a/\d+/file$", r"^/api/v1/attachments/\d+/file$", mcp.EXCLUDE],
+        ),
         exception_handlers={
             NotAuthorizedException: not_signed_in,
             PermissionDeniedException: not_allowed,

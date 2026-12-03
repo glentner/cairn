@@ -292,6 +292,15 @@ The mark's stones are generated; study 2 asks for a human redraw before Cairn is
 
 **Seed:** [`issues/designer-redraw.md`](issues/designer-redraw.md)
 
+### Reload a pane on the page it was opened from
+
+*Appetite: small*
+
+A task opened from a team's or a person's page reloads as My Tasks, and one opened from a
+project that isn't its first home reloads in that first project.
+
+**Seed:** [`issues/pane-reload-from-team-page.md`](issues/pane-reload-from-team-page.md)
+
 ## Part III: later
 
 ### A search palette, and a page for each person

@@ -11,52 +11,29 @@ writes one activity row per setting that changed, in the same transaction. Every
 `cairn.db.visibility` before anything else, so a project the person can't see answers 404
 like one that doesn't exist.
 
-Each answers with the list as the page shows it now (`current_list`), which the column routes
-in `routes/fields.py` use too; a fold answers nothing, and opening or closing a task answers
-with its branch.
+Each answers with the page redrawn (`routes/tasks.py` → `redraw`), as the column routes in
+`routes/fields.py` do; a fold answers nothing, and opening or closing a task answers with its
+branch.
 """
 
 from __future__ import annotations
 
 import re
 import sqlite3
-from typing import Any
-from urllib.parse import parse_qs, urlparse
 
 from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import activity, editing, fields, grouping, ordering, tasks, views, visibility
+from cairn.db import activity, editing, fields, grouping, ordering, tasks, views
 from cairn.db.editing import Action
 from cairn.db.grouping import Group
 from cairn.db.ordering import Sort
 from cairn.web.http import DB, Form, FromPath, actor, fragment, post, settle
-from cairn.web.routes.projects import branch_context, project_or_404, project_page
-from cairn.web.routes.tasks import _refuse, pane_context, task_or_404
+from cairn.web.routes.projects import branch_context, project_or_404
+from cairn.web.routes.tasks import _refuse, redraw, task_or_404
 
-_PANE_URL = re.compile(r"^/t/(\d+)$")
 DEFAULT_VIEW = "its default view"
-
-
-def current_list(request: Request, conn: sqlite3.Connection, project: sqlite3.Row) -> Template:
-    """The project's list, redrawn as the page shows it now.
-
-    The list keeps "show completed" from the page's URL, and a pane open on one of the
-    project's tasks (`/t/<id>`) stays open beside it.
-    """
-    current = urlparse(request.headers.get("hx-current-url", ""))
-    completed = parse_qs(current.query).get("completed", [""])[0] in ("1", "true")
-    extra: dict[str, Any] = {}
-    if (match := _PANE_URL.match(current.path)) and visibility.can_see_task(
-        conn, request.user.id, int(match[1])
-    ):
-        task = tasks.get(conn, int(match[1]))
-        context = pane_context(conn, request.user, task, back=project["id"])
-        if context["back"]["id"] == project["id"]:
-            extra = {**context, "open_id": task["id"]}
-            completed = completed or bool(task["completed_at"])
-    return project_page(request, conn, project, completed=completed, **extra)
 
 
 def _settings(
@@ -80,7 +57,7 @@ def set_view(
 ) -> Template | Response:
     """Pick, change or clear (`manual`, `none`) the sort or the grouping of your own view of a
     project."""
-    project = project_or_404(db.read, request.user, project_id)
+    project_or_404(db.read, request.user, project_id)
     try:
         sort, group = _settings(db.read, project_id, data)
     except tasks.Invalid as error:
@@ -90,17 +67,17 @@ def set_view(
             views.set_own(conn, project_id, request.user.id, "sort", str(sort))
         if group is not None:
             views.set_own(conn, project_id, request.user.id, "group", str(group))
-    return current_list(request, db.read, project)
+    return redraw(request, db.read)
 
 
 @post("/p/{project_id:int}/view/reset")
-def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template:
+def reset_view(request: Request, db: DB, project_id: FromPath[int]) -> Template | Response:
     """Back to the project's view: drop your own sort and grouping, so you follow it from now
     on. Your folds are yours, not the view's, and stay."""
-    project = project_or_404(db.read, request.user, project_id)
+    project_or_404(db.read, request.user, project_id)
     with db.write() as conn:
         views.reset(conn, project_id, request.user.id)
-    return current_list(request, db.read, project)
+    return redraw(request, db.read)
 
 
 @post("/p/{project_id:int}/view/default")
@@ -110,7 +87,7 @@ def set_default_view(
     """Make a sort (or the manual order) and a grouping (or none) the project's view: what
     everyone without their own sees. The editor who makes it follows it too, so their own
     sort and grouping go."""
-    project = project_or_404(db.read, request.user, project_id)
+    project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, DEFAULT_VIEW)
     try:
         sort, group = _settings(db.read, project_id, data)
@@ -124,7 +101,7 @@ def set_default_view(
             before = views.set_default(conn, project_id, key, str(value), unset)
             activity.project(conn, actor(request), project_id, key, before, str(value))
             views.drop_own(conn, project_id, request.user.id, [key])
-    return current_list(request, db.read, project)
+    return redraw(request, db.read)
 
 
 _VALUE = re.compile(r"none|[0-9]+")  # a lane's value: `none`, or an id in ASCII digits

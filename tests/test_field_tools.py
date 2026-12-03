@@ -30,7 +30,7 @@ from tests.test_editing import api_for, db, people, world  # noqa: F401
 from tests.test_field_activity import entries
 from tests.test_fields import add_field, option_ids
 from tests.test_mcp import history, session_for, unchanged
-from tests.test_projects import make_project, sign_in
+from tests.test_projects import make_project, on_list, sign_in
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 # The field types and option colours a person can pick, as the tools must offer them, written
@@ -1529,7 +1529,9 @@ def test_the_web_still_shares_names_and_drops_blank_labels(db, browser, fields_w
     w = fields_world
     sign_in(browser, "ada")
     form = {"name": "Stage", "type": "single_select", "options": "A\n\nA\nB"}
-    answer = browser.post(f"/p/{w.conference}/fields", form, htmx=True)
+    answer = browser.post(
+        f"/p/{w.conference}/fields", form, htmx=True, headers=on_list(f"/p/{w.conference}")
+    )
     assert answer.status_code == 200, answer.text
     (second,) = [f.id for f in fields.columns(db.read, w.conference) if f.id != w.stage][-1:]
     assert fields.get(db.read, second).name == "Stage"

@@ -50,7 +50,7 @@ what each line does and mark the lines a site changes. It assumes:
   passes requests to `127.0.0.1:8000` with an `X-Forwarded-For` header, the only forwarded
   header Cairn reads. Let it accept request bodies a little over `CAIRN_MAX_UPLOAD` (Cairn allows
   64 KB for the form around a file), so that Cairn, not the proxy, refuses a file that is too
-  big.
+  big. Cairn gzips its pages itself; a proxy that compresses too changes nothing.
 - **`CAIRN_TRUSTED_PROXIES` names that proxy.** Its default, `127.0.0.1`, already is the address
   of a proxy on the same host. Leave `CAIRN_CLIENT_IP_HEADER` unset unless a CDN sits in front,
   as in section 3.

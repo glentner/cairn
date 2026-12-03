@@ -6,7 +6,10 @@
    bar's name in step with the page title after each swap. On wide screens the pane's left
    edge is a handle that drags its width (B21; cairn.js, cairn.css → "resize handle").
    The search palette (#palette, static/js/palette.js) opens on Cmd+K or Ctrl+K, or from a
-   Search control: the sidebar's, the top bar's, and a phone task sheet's. #}
+   Search control: the sidebar's, the top bar's, and a phone task sheet's.
+   Changes take turns (cairn.js), so each answer, the page redrawn into <main>
+   (layouts/redraw.html), lands in order; a read (a pane, another view) never waits for them,
+   and the latest read wins. #}
 {% from "components/cairn_motion.html" import cairn %}
 {% extends "base.html" %}
 {% block body %}
@@ -26,9 +29,7 @@
     <section class="view" id="view">
       {% block main %}{% endblock %}
     </section>
-    <div class="pane-handle" role="separator" aria-orientation="vertical" aria-controls="pane"
-         aria-label="Resize the task pane" title="Drag to resize · double-click to reset" tabindex="0"
-         aria-valuemin="360" aria-valuemax="1200" aria-valuenow="480"></div>
+    {% include "components/pane_handle.html" %}
     <aside class="pane" id="pane" aria-label="Task detail">{% block pane %}{% endblock %}</aside>
   </main>
 </div>

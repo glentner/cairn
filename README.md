@@ -100,4 +100,5 @@ itself, and the two studies behind the pebble mark.
 ## License
 
 Apache-2.0; see [LICENSE](LICENSE). Nunito, the wordmark's face, is under the SIL Open Font
-License ([OFL.txt](src/cairn/web/static/fonts/OFL.txt)); htmx and SortableJS are MIT.
+License ([OFL.txt](src/cairn/web/static/fonts/OFL.txt)); htmx and SortableJS are MIT; idiomorph
+0.8.0 is Zero-Clause BSD (0BSD), which asks for no notice to be kept.

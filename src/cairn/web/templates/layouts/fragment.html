@@ -1,5 +1,7 @@
 {# An htmx request gets only the view's main block. The title comes along (htmx sets it),
-   and the pane is replaced out of band: open with a task, or emptied, so it matches the URL. #}
+   and the pane is replaced out of band: open with a task, or emptied, so it matches the URL.
+   Whole, as layouts/app.html draws it: idiomorph's extension (on <body>) takes any out-of-band
+   style but a whole element's or a morph for one that puts the new element inside the old. #}
 <title>{% block title %}{{ site_name }}{% endblock %}</title>
 {% block main %}{% endblock %}
-<div id="pane" hx-swap-oob="innerHTML">{% block pane %}{% endblock %}</div>
+<aside class="pane" id="pane" aria-label="Task detail" hx-swap-oob="true">{% block pane %}{% endblock %}</aside>

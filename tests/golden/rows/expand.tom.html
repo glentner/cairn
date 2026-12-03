@@ -1,5 +1,5 @@
 <div class="task-branch" id="branch-9" data-task-id="9">
-<div class="task-row" id="task-9" data-task-id="9" hx-get="/t/9" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<div class="task-row" id="task-9" data-task-id="9" hx-get="/t/9" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/9" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">
 <span>
 </span>
@@ -51,7 +51,7 @@
 <div class="task-kids">
 <div class="task-kids__rows" id="kids-9">
 <div class="task-branch" id="branch-10" data-task-id="10">
-<div class="task-row" id="task-10" data-task-id="10" hx-get="/t/10" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/10" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<div class="task-row" id="task-10" data-task-id="10" hx-get="/t/10" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/10" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">
 <span>
 </span>
@@ -102,7 +102,7 @@
 <div class="task-kids">
 <div class="task-kids__rows" id="kids-10">
 <div class="task-branch" id="branch-11" data-task-id="11">
-<div class="task-row" id="task-11" data-task-id="11" hx-get="/t/11" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/11" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]" hx-vals='{"from": "row"}'>
+<div class="task-row" id="task-11" data-task-id="11" hx-get="/t/11" hx-target="#pane" hx-swap="innerHTML" hx-push-url="/t/11" hx-trigger="click[!target.closest('input, button, a, .grip, .fcell')]">
 <span class="list__task">
 <span>
 </span>
@@ -145,14 +145,14 @@
 </div>
 </div>
 </div>
-<form class="add-task add-task--sub" data-add-subtask hx-post="/t/10/subtasks" hx-vals='{"from": "branch"}' hx-target="#kids-10" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+<form class="add-task add-task--sub" data-add-subtask hx-post="/t/10/subtasks" hx-target="#kids-10" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
 <span class="add-task__plus" aria-hidden="true">+</span>
 <input name="title" placeholder="Add subtask…" aria-label="New subtask of Staff the desk" autocomplete="off" required>
 </form>
 </div>
 </div>
 </div>
-<form class="add-task add-task--sub" data-add-subtask hx-post="/t/9/subtasks" hx-vals='{"from": "branch"}' hx-target="#kids-9" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+<form class="add-task add-task--sub" data-add-subtask hx-post="/t/9/subtasks" hx-target="#kids-9" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
 <span class="add-task__plus" aria-hidden="true">+</span>
 <input name="title" placeholder="Add subtask…" aria-label="New subtask of Run the desk" autocomplete="off" required>
 </form>

@@ -45,4 +45,4 @@
   </div>
 </div>
 {% endblock %}
-{% block pane %}{% endblock %}
+{% block pane %}{% if detail %}{% include "components/task_detail.html" %}{% endif %}{% endblock %}

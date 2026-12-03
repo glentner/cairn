@@ -1,6 +1,7 @@
 """The acceptance smoke: §5 steps 1 to 13, then sorting a list as step 14, grouping one as
-step 15, opening subtasks in one as step 16, the search palette as step 17 and scrolling a list
-wider than its view as step 18, in order, in a real headless browser.
+step 15, opening subtasks in one as step 16, the search palette as step 17, scrolling a list
+wider than its view as step 18 and a change morphed into the page as step 19, in order, in a
+real headless browser.
 
     uv run python -m tests.browser.smoke                  # PASS or FAIL per step
     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
@@ -15,18 +16,21 @@ FastMCP's own client to the server's `/mcp` over HTTP, with a key minted in the 
 14 is `tests/browser/sorting.py`, sorting a list at desktop and phone widths, step 15
 `tests/browser/grouping.py`, grouping one into lanes, folding and dragging, step 16
 `tests/browser/subtasks.py`, opening tasks to show their subtasks and working in those rows,
-step 17 `tests/browser/palette.py`, the search palette at wide and phone widths, and step 18
-`tests/browser/columns.py`, a list wider than its view, each on its own seeded data. Cairn
-runs on 127.0.0.1: port 8791 for the main server, 8792 for the restored one, 8793 for the
-phone, 8794 for sorting, 8795 for grouping, 8796 for subtasks, 8797 for the palette, 8798 for
-step 18. Links are only ever read, never followed: nothing leaves 127.0.0.1.
+step 17 `tests/browser/palette.py`, the search palette at wide and phone widths, step 18
+`tests/browser/columns.py`, a list wider than its view, and step 19 `tests/browser/redraw.py`,
+a change's answer morphed into the page, each on its own seeded data. Cairn runs on
+127.0.0.1: port 8791 for the main server, 8792 for the restored one, 8793 for the phone, 8794
+for sorting, 8795 for grouping, 8796 for subtasks, 8797 for the palette, 8798 for step 18,
+8799 for step 19. Links are only ever read, never followed: nothing leaves 127.0.0.1.
 
 The database is only ever read here: for ids, and to confirm what the screens can't show (a
 door's tries left, that removing someone from a team changed no task, a backup's
 `quick_check`, the blobs a backup names).
 
 Each step prints one PASS or FAIL line with its reason; the first failure skips the rest
-(they build on each other) and the exit status is non-zero.
+(they build on each other) and the exit status is non-zero. A step fails too on any console
+error or uncaught error in any of its pages, but the refusals it causes on purpose
+(`step10.watch`, `step10.expect_refusal`), and on a `#main` left without its `#view`.
 """
 
 from __future__ import annotations
@@ -55,12 +59,13 @@ from fastmcp.client.transports import StreamableHttpTransport
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
 from tests import samples
-from tests.browser import columns, grouping, palette, sorting, step10, subtasks
+from tests.browser import columns, grouping, palette, redraw, sorting, step10, subtasks
 
 MAIN, RESTORED, PHONE_PORT, SORTING_PORT, GROUPING_PORT = 8791, 8792, 8793, 8794, 8795
 SUBTASKS_PORT = 8796
 PALETTE_PORT = 8797
 COLUMNS_PORT = 8798
+REDRAW_PORT = 8799
 DESK = {"width": 1440, "height": 960}
 
 ADMIN = {"email": "mara@example.org", "username": "mara", "name": "Mara Quill"}
@@ -328,11 +333,13 @@ class Smoke:
         bo = self.new_page("bo")
         start = tries()
         wrong = f"{(int(code.replace(' ', '')) + 1) % 10**8:08d}"
-        walk_door(bo, path, SECOND["email"], f"{wrong[:4]} {wrong[4:]}")
-        first = bo.locator("[role=alert]").text_content().strip()
+        with step10.expect_refusal(400):
+            walk_door(bo, path, SECOND["email"], f"{wrong[:4]} {wrong[4:]}")
+            first = bo.locator("[role=alert]").text_content().strip()
         check(tries() == start - 1, "the wrong code didn't cost a try")
-        walk_door(bo, path, "someone.else@example.org", code)
-        second = bo.locator("[role=alert]").text_content().strip()
+        with step10.expect_refusal(400):
+            walk_door(bo, path, "someone.else@example.org", code)
+            second = bo.locator("[role=alert]").text_content().strip()
         check(tries() == start - 2, "another email didn't cost a try")
         check(first == second and NO_MATCH in first, f"different messages: {first!r} / {second!r}")
         self.shoot(bo, "01-door-no-match")
@@ -350,8 +357,9 @@ class Smoke:
         expect(bo.locator(".nav-item--me")).to_contain_text(SECOND["name"])
 
         again = desk(self.browser, self.base).new_page()
-        answer = again.goto(path)
-        expect(again.locator("body")).to_contain_text("This link doesn't open anymore")
+        with step10.expect_refusal(404):
+            answer = again.goto(path)
+            expect(again.locator("body")).to_contain_text("This link doesn't open anymore")
         self.shoot(again, "01-spent-link")
         again.context.close()
         check(answer.status >= 400, f"the spent link answered {answer.status}")
@@ -558,7 +566,8 @@ class Smoke:
         check(len(homes) == 1 and homes[0].startswith(PUBLIC), f"pane chips: {homes}")
         check(PRIVATE not in bo.content(), "the private project's name reached Bo's page")
         self.shoot(bo, "05-bo-task-pane")
-        answer = bo.goto(f"/p/{self.ids['private']}")
+        with step10.expect_refusal(404):
+            answer = bo.goto(f"/p/{self.ids['private']}")
         check(answer.status == 404, f"the private project answered Bo {answer.status}")
         return (
             "Bo sees the public project and the task with only its public chip, never the "
@@ -664,8 +673,9 @@ class Smoke:
         stranger.goto("/login")
         stranger.fill("#login", SECOND["username"])
         stranger.fill("#password", SECOND_PW)
-        stranger.click("button[type=submit]")
-        expect(stranger.locator("[role=alert]")).to_be_visible()
+        with step10.expect_refusal(400):
+            stranger.click("button[type=submit]")
+            expect(stranger.locator("[role=alert]")).to_be_visible()
         check("/login" in stranger.url, "the old password signed in")
         stranger.context.close()
         with self.api(old_token) as client:
@@ -869,6 +879,27 @@ class Smoke:
         ]
         return f"{len(checks)} wide-list checks at 1280, 1440, 768 and 375 px: {', '.join(checks)}"
 
+    # Step 19 -------------------------------------------------------------------------------
+
+    def step19(self) -> str:
+        data = self.scratch / "redraw"
+        world = redraw.seed(data)
+        said = io.StringIO()
+        try:
+            with step10.serve(data, REDRAW_PORT) as base, redirect_stdout(said):
+                redraw.redraw(self.browser, base, world)
+        except Exception as error:
+            done = [line.strip() for line in said.getvalue().splitlines() if line.strip()]
+            raise StepFailed(
+                f"after {len(done)} checks ({done[-1] if done else 'none'}): {error}"
+            ) from error
+        lines = [line.strip() for line in said.getvalue().splitlines()]
+        checks = [
+            line.removeprefix("ok").split(":")[0].strip() for line in lines if line.startswith("ok")
+        ]
+        merged = next((line for line in lines if line.startswith("merge:")), "")
+        return f"{len(checks)} redraw checks at 1440 and 375 px ({merged}): {', '.join(checks)}"
+
     # Step 11 -------------------------------------------------------------------------------
 
     def step11(self) -> str:
@@ -964,7 +995,7 @@ class Smoke:
             ),
         }
         before = self.snapshot()
-        with self.api(token) as client:
+        with self.api(token) as client, step10.expect_refusal(403):
             for what, ((method, url, values), (api_method, api_url, body)) in refused.items():
                 status, said = toast_after(bo, method, url, values)
                 answer = client.request(api_method, api_url, json=body)
@@ -1253,7 +1284,8 @@ class Smoke:
         expect(bo.locator("#dialog input.viewer__name")).to_have_count(0)
         bo.keyboard.press("Escape")
         csv_id = self.id_of("SELECT id FROM attachment WHERE name = 'sessions.csv'")
-        trashed = toast_after(bo, "POST", f"/a/{csv_id}/trash")
+        with step10.expect_refusal(403):
+            trashed = toast_after(bo, "POST", f"/a/{csv_id}/trash")
         with self.api(self.token()) as client:
             api = [
                 client.post(
@@ -1564,6 +1596,7 @@ def main() -> int:
         data.mkdir()
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=not args.headed)
+            step10.watch(browser)
             smoke = Smoke(browser, scratch, args.shots)
             admin_door: tuple[str, str] | None = None
 
@@ -1593,6 +1626,7 @@ def main() -> int:
                 (16, smoke.step16),
                 (17, smoke.step17),
                 (18, smoke.step18),
+                (19, smoke.step19),
             ]
             try:
                 init_and_invite()
@@ -1604,6 +1638,8 @@ def main() -> int:
                         began = time.monotonic()
                         try:
                             reason = run()
+                            if logged := step10.taken():
+                                raise StepFailed(f"the console logged {logged}")
                         except Exception as error:
                             failed = True
                             message = " ".join(str(error).split())[:400]

@@ -21,11 +21,11 @@
   <p class="mine__lede muted">Assigned to you, or to a team you're on.</p>
 
   {# Quick-add (B8): no project, so it lands in your Inbox, assigned to you. #}
-  <form class="add-task add-task--inbox" hx-post="/inbox/tasks" hx-target="#view" hx-swap="innerHTML">
-    <input type="hidden" name="completed" value="{{ '1' if completed else '' }}">
+  <form class="add-task add-task--inbox" hx-post="/inbox/tasks"
+        hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
     <span class="add-task__plus" aria-hidden="true">+</span>
     <input name="title" placeholder="Add a task to your Inbox…" aria-label="New task in your Inbox"
-           autocomplete="off" enterkeyhint="done" required{% if focus_quick_add %} autofocus{% endif %}>
+           autocomplete="off" enterkeyhint="done" required>
   </form>
 
   <div class="list list--mine">
@@ -46,7 +46,7 @@
       </header>
       <div class="section__body" id="body-mine-{{ key }}">
         <div class="rows">
-          {% for task in rows %}{% with row_homes=homes_of[task.id], fresh=(added and task.id == added) %}{% include "components/task_row.html" %}{% endwith %}{% endfor %}
+          {% for task in rows %}{% with row_homes=homes_of[task.id] %}{% include "components/task_row.html" %}{% endwith %}{% endfor %}
         </div>
       </div>
     </section>
