@@ -203,6 +203,8 @@ def sign_in(page: Page, login: str, password: str) -> None:
 
 def walk_door(page: Page, path: str, email: str, code: str) -> None:
     page.goto(path)
+    # Its autofocus, before typing: a field focused later takes what is typed into the next.
+    expect(page.locator("#email")).to_be_focused()
     page.fill("#email", email)
     page.fill("#code", code)
     page.click("button[type=submit]")
@@ -339,6 +341,7 @@ class Smoke:
         path, code = admin_door
         walk_door(page, path, ADMIN["email"], code)
         page.wait_for_url("**/door/password")
+        expect(page.locator("#display_name")).to_be_focused()  # its autofocus, as at the door
         page.fill("#display_name", ADMIN["name"])
         page.fill("#username", ADMIN["username"])
         page.fill("#password", ADMIN_PW)
@@ -381,6 +384,7 @@ class Smoke:
         walk_door(bo, path, SECOND["email"], code)
         bo.wait_for_url("**/door/password")
         expect(bo.locator("h1")).to_have_text("Make yourself at home")
+        expect(bo.locator("#display_name")).to_be_focused()
         bo.fill("#display_name", SECOND["name"])
         bo.fill("#username", SECOND["username"])
         bo.fill("#password", SECOND_PW)
@@ -693,6 +697,7 @@ class Smoke:
         fresh.wait_for_url("**/door/password")
         expect(fresh.locator("h1")).to_have_text("Choose a new password")
         expect(fresh.locator("form")).to_contain_text("revokes your API keys")
+        expect(fresh.locator("#password")).to_be_focused()
         fresh.fill("#password", NEW_PW)
         fresh.fill("#again", NEW_PW)
         fresh.click("button[type=submit]")

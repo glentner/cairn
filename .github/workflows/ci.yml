@@ -56,6 +56,7 @@ jobs:
       - run: uv python install
       - run: uv sync --locked
       - run: uv run playwright install --with-deps webkit
+      - run: uv run python -m tests.browser.frames --engine webkit
       - run: uv run python -m tests.browser.smoke --engine webkit --keep-going --shots .local/smoke
       - name: Keep the screenshots of a failed smoke
         if: failure()
