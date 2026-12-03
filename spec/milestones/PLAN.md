@@ -25,13 +25,13 @@ to `redraw`, `settle`'s counts, the `open_blockers` statement, `task_dependencie
 
 ## 2. Design
 
-### The column (`src/cairn/db/migrations/011_milestone.sql`)
+### The column (`src/cairn/db/migrations/012_milestone.sql`)
 
 ```sql
 ALTER TABLE task ADD COLUMN milestone INTEGER NOT NULL DEFAULT 0 CHECK (milestone IN (0, 1));
 ```
 
-With a header in `005`'s style (version 11, additive, what the column means: a task that ends a
+With a header in `005`'s style (version 12, additive, what the column means: a task that ends a
 stretch of work, whose work is what it is blocked by). No index: nothing filters or sorts by it
 (non-goals). `task_fts_au` fires only on id, title or notes, so a toggle never touches the search
 index (measured, [01](research/01-store-count.md) § 1). Every stored task reads 0.
@@ -190,7 +190,7 @@ where it stored an `int`) and `src/cairn/web/__init__.py` (the global's name, th
   `can_edit` says so, plain text otherwise; one activity row in the same transaction; list pages
   read the count `settle` answered, flat in rows. The route walk needs no new route; a new test
   posts `milestone` alone as a viewer who may not change the task, on the web and the API.
-- **§ 3 The database** — additive `011`; a plain `UPDATE` (never `REPLACE`); not a searched
+- **§ 3 The database** — additive `012`; a plain `UPDATE` (never `REPLACE`); not a searched
   column; schema conventions (INTEGER 0/1 with CHECK, STRICT).
 - **§ 7 The MCP** — two optional parameters on existing thin tools over `/api/v1`'s functions;
   no new tool, annotations unchanged and true.

@@ -86,8 +86,8 @@ atomic code+state commit.
 plan's commits carry only `spec/`, so the rebase is clean. If `redraw`, `settle`'s counts,
 `open_blockers` (or `blockers`, PLAN Q-B), `task_dependencies.html`, `blocked_confirm.html` or
 the 20/200 statement test landed under other names, follow them: that is a TECH amendment, not a
-GOAL contradiction. The migration is the next number after the last one on `main` (`011` if
-`010_dependency.sql` is the last).
+GOAL contradiction. The migration is the next number after the last one on `main` (`012`: `010_backup_copy.sql` and
+`011_dependency.sql` are on `main`).
 
 ## Frontmatter field reference
 
@@ -139,9 +139,9 @@ GOAL contradiction. The migration is the next number after the last one on `main
 MCP, under `Action.TASK`, with one activity row in the same write; every read says whether a
 task is one.
 
-- [ ] `src/cairn/db/migrations/011_milestone.sql`: `ALTER TABLE task ADD COLUMN milestone
+- [ ] `src/cairn/db/migrations/012_milestone.sql`: `ALTER TABLE task ADD COLUMN milestone
       INTEGER NOT NULL DEFAULT 0 CHECK (milestone IN (0, 1));` with a header in `005`'s style
-      (version 11, additive, what a milestone is).
+      (version 12, additive, what a milestone is).
 - [ ] `src/cairn/db/tasks.py`: `t.milestone` in `_ROW_COLUMNS`; `clean` accepts `milestone`
       (a `bool`, or `"1"`/`"0"` from the pane → `bool`, else `Invalid("A milestone is yes or
       no.")`).
@@ -164,7 +164,7 @@ task is one.
       `milestone`, `null` refused), `docs/mcp.md` (`create_task`/`update_task`, Rights →
       Changing).
 - **Verify:** the frontmatter's `verify:`.
-- **Touches:** `src/cairn/db/migrations/011_milestone.sql`, `src/cairn/db/{tasks,activity}.py`,
+- **Touches:** `src/cairn/db/migrations/012_milestone.sql`, `src/cairn/db/{tasks,activity}.py`,
   `src/cairn/web/routes/tasks.py`, `src/cairn/web/history.py`,
   `src/cairn/web/api/{schemas,shape,write}.py`, `src/cairn/web/mcp.py`, `tests/`, `docs/`.
 
