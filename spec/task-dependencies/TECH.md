@@ -138,8 +138,8 @@ amendment, not a GOAL contradiction.
 **Goal:** a dependency can be added, removed and read over `/api/v1` and the MCP, under the
 existing rights and visibility, with its activity row; the stored graph never holds a cycle.
 
-- [ ] `src/cairn/db/migrations/010_dependency.sql`: the table and index of PLAN § 2, with a
-      header in `009`'s style (version 10, additive, what the table means, why rows outlive the
+- [ ] `src/cairn/db/migrations/011_dependency.sql`: the table and index of PLAN § 2, with a
+      header in `009`'s style (version 11, additive, what the table means, why rows outlive the
       trash).
 - [ ] `src/cairn/db/dependencies.py`: the module docstring states the rule (a dependency exists
       for a viewer while they can see both tasks and neither is trashed); `of_task`,
@@ -173,7 +173,7 @@ existing rights and visibility, with its activity row; the stored graph never ho
       `get_task`, Rights → Changing), `docs/architecture.md` (the module), AGENTS.md § 1 (one
       bullet: the dependency rule, pointing at `cairn.db.dependencies`).
 - **Verify:** the frontmatter's `verify:`.
-- **Touches:** `src/cairn/db/migrations/010_dependency.sql`, `src/cairn/db/dependencies.py`,
+- **Touches:** `src/cairn/db/migrations/011_dependency.sql`, `src/cairn/db/dependencies.py`,
   `src/cairn/web/api/{schemas,shape,write}.py`, `src/cairn/web/mcp.py`, `tests/`, `docs/`,
   `AGENTS.md`.
 

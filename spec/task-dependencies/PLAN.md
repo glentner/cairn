@@ -23,7 +23,7 @@ cycles put there.
 
 ## 2. Design
 
-### The relation (`src/cairn/db/migrations/010_dependency.sql`)
+### The relation (`src/cairn/db/migrations/011_dependency.sql`)
 
 ```sql
 CREATE TABLE dependency (
@@ -228,7 +228,7 @@ fired and the research is
   refusal test. The add and remove controls appear only where `can_edit` says so; otherwise
   plain text. Activity in the same transaction, on the blocked task only. List pages read the
   counts their handler settled, in a statement count that doesn't grow with rows.
-- **§ 3 The database** — additive migration `010`; the write and the cycle walk in one `db.write()`;
+- **§ 3 The database** — additive migration `011`; the write and the cycle walk in one `db.write()`;
   no `INSERT OR REPLACE` (and the table isn't indexed for search anyway); STRICT, schema
   conventions as `task_home`'s.
 - **§ 4 Auth** (`web/__init__.py`) — one more template global in the existing `globals` mapping;
