@@ -33,7 +33,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, Request, sync_pla
 
 from cairn.auth import passwords
 from cairn.db import Database, fields, projects, tasks, users, views
-from tests.browser import step10
+from tests.browser import engine, step10
 from tests.browser.redraw import Held
 from tests.browser.sorting import choose, phone, settle
 from tests.browser.subtasks import shoot
@@ -691,6 +691,7 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         for col in kinds.values():
             assert set_to(page, col, MIN) == MIN, (col, drawn(page)[col])
     zones, drags = [], []
+    by_cdp = engine.only("chromium", "touch drag", "its touches are CDP's, which only Chromium has")
     for who, desk_page in (("ada", ada), ("oz", oz)):
         page = open_as(browser.new_context(base_url=base, viewport=NARROW, has_touch=True), who)
         assert page.evaluate("matchMedia('(pointer: coarse)').matches")
@@ -723,6 +724,8 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
                 page.keyboard.press("Escape")
                 page.locator(".pop:popover-open").wait_for(state="detached")
             n = len(posts)
+            if not by_cdp:
+                continue
             touch_drag(page, point(handle(page, col)), 48)
             settle(page)
             widened = drawn(page)[col]
@@ -783,11 +786,12 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=not args.headed)
+            browser = engine.launch(playwright, args.headed)
             step10.watch(browser)
             try:
                 print(f"column widths at {DESK['width']} and 375 px against {base}")
-                widths(browser, base, world, args.shots)
+                with engine.no_workers():
+                    widths(browser, base, world, args.shots)
             finally:
                 browser.close()
     if logged := step10.taken():

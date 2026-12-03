@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:safari-and-touch
 kind: test
 appetite: small
 lane: public

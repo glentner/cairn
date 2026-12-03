@@ -33,7 +33,7 @@ from types import SimpleNamespace
 from playwright.sync_api import Browser, Page, sync_playwright
 
 from cairn.db import Database, fields, projects, tasks, teams, views
-from tests.browser import step10
+from tests.browser import engine, step10
 from tests.browser.sorting import phone, settle
 from tests.browser.subtasks import shoot
 
@@ -252,7 +252,7 @@ def main() -> int:
         data = Path(scratch) / "data"
         world = seed(data)
         with step10.serve(data, args.port) as base, sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
+            browser = engine.launch(playwright)
             step10.watch(browser)
             try:
                 print(f"step 23 at {DESK['width']} and {PHONE['width']} px against {base}")
