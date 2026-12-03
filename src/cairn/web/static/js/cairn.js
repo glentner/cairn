@@ -349,14 +349,19 @@ document.addEventListener("htmx:configRequest", (event) => {
 // a single select's picker does, and is redrawn like the rest.
 Idiomorph.defaults.callbacks.beforeAttributeUpdated = (name, node) =>
   !(name === "value" && node === document.activeElement);
+const unsent = (field) => ["text", "textarea"].includes(field.type) && field.value !== field.defaultValue;
+const drafted = (node) => node?.matches?.("form") && [...node.elements].some(unsent);
 Idiomorph.defaults.callbacks.beforeNodeMorphed = (old) => {
   if (old.matches?.(".pop[hx-get]:popover-open")) {
     htmx.ajax("GET", old.getAttribute("hx-get"), { source: old, target: old, swap: "innerHTML" });
     return false;
   }
-  const unsent = (field) => ["text", "textarea"].includes(field.type) && field.value !== field.defaultValue;
-  return !(old.matches?.("form") && [...old.elements].some(unsent));
+  return !drafted(old);
 };
+// A draft the page now draws as something else (the notes editor, read back as notes) stays,
+// and is not drawn twice.
+Idiomorph.defaults.callbacks.beforeNodeRemoved = (old) => !drafted(old);
+Idiomorph.defaults.callbacks.beforeNodeAdded = (node) => !(node.id && drafted(document.getElementById(node.id)));
 
 document.addEventListener("htmx:beforeRequest", (event) => {
   if (event.detail.elt.closest?.(".pop--menu")) closePopover(event.detail.elt);
@@ -381,6 +386,14 @@ document.addEventListener("htmx:beforeSwap", (event) => {
   } else {
     keep();
   }
+});
+
+// A change whose control left the page while it was on its way (the person went elsewhere) is
+// dropped: its answer would look for <main> from outside the document. An event on a control
+// no longer in the document reaches nothing above it, so the control carries the listener.
+const stillHere = (event) => event.target.isConnected || event.preventDefault();
+document.addEventListener("htmx:beforeRequest", (event) => {
+  event.detail.elt.addEventListener("htmx:beforeOnLoad", stillHere);
 });
 
 function keep() {

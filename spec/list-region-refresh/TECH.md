@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: refactor/list-region-refresh
 base: main
-current_phase: P3
+current_phase: P4
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -39,7 +39,7 @@ phases:
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && sh spec/list-region-refresh/verify/gone.sh && sh spec/list-region-refresh/verify/lines.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_redraw.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P3
   name: The smoke fails on swap errors, and step 19 walks the merge
-  status: pending
+  status: done
   satisfies:
   - R2
   - R4
@@ -292,10 +292,35 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
       at the step's largest list. Prove first that a held route can be released later from sync
       Playwright; each R2 check prints its precondition (the field focused, `scrollTop > 0`,
       `Sortable.dragged` set) before its verdict.
-- [x] Human checklist (no gate sees it): at desktop and phone width in a real browser, tick,
+- [ ] Human checklist (no gate sees it): at desktop and phone width in a real browser, tick,
       rename, add, trash and restore from rows and the pane; the open row doesn't flicker, the
       tick blooms, a new row flashes, a multi select's picker stays open; a 300-row list ticks
       without a visible stall; once in Safari.
+- **Amended in build (2026-12-02):**
+  - The watcher run alone over the 18 steps found only deliberate refusals, now named where they are
+    caused: step 1's wrong door walks (400) and spent link (404), step 5's private project (404),
+    step 8's old password (400), step 11's refused loop (403), step 12's trash (403), and the
+    palette's offline (`sendError`), signed-out (401), server-error (500), bad-cursor (400) and
+    lost-page (`net::ERR_FAILED`) cases. `#main > #view` is checked by an init script after every
+    settle, which logs an error the watcher hears.
+  - Step 19 found two faults, fixed in `cairn.js`. An unsent notes draft was lost: the page
+    draws notes as a `div`, the open editor is a `form` of the same id, and idiomorph replaces
+    a node whose tag differs; a form holding unsent text is now neither removed nor drawn
+    twice. A tick's answer arriving after a sidebar move threw "Invalid re-target #main" (htmx
+    resolves `HX-Retarget` from the control, gone from the document); an answer whose control
+    left the page is now dropped (`htmx:beforeOnLoad`, on the control itself, since an event on
+    a detached node reaches nothing above it).
+  - At 375 px a row's title isn't an input (a tap opens the sheet), so the phone's focus,
+    sort and race checks use the sheet: its title, a subtask line in its pane, and its Done
+    pressed in the page (a pointer click scrolls the pane first). Drags are the desk's check:
+    rows drag by their grip with a mouse. The race matches the pane's GET by path (it carries
+    `?p=`).
+  - Reloads load the URL the step navigated to. A page URL `/t/<id>` of a completed task
+    forces "Show completed" on (the open task's row is drawn), so after completing the open
+    task a reload of the page URL differs from the redraw, which draws the list from
+    `Cairn-List` (PLAN § 6 compares the list URL and the pane URL; GOAL R1 reads "a reload").
+  - The checkboxes of P3 and P4 ticked by mistake in the P2 commit are unticked here; P3's
+    are ticked by this phase.
 - **Verify:** the frontmatter's `verify:` (step 19 alone, the suite, the whole smoke with the
   watcher).
 - **Touches:** `tests/browser/{step10,smoke,redraw,sorting,grouping,subtasks,palette,columns}.py`,
@@ -306,30 +331,30 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
 **Goal:** the app gzips its answers (GOAL Q5); R7's size and server time stated for base and
 head, raw and compressed; the cycle's deferrals recorded.
 
-- [x] `src/cairn/web/__init__.py` (high-blast-radius; this change alone signed off by the
+- [ ] `src/cairn/web/__init__.py` (high-blast-radius; this change alone signed off by the
       maintainer, GOAL Q5): `compression_config=CompressionConfig(backend="gzip",
       gzip_compress_level=6, exclude=[r"^/a/\d+/file$", r"^/api/v1/attachments/\d+/file$",
       "^/mcp"])` on `Litestar(…)`, and the module docstring says so. Nothing else in the file
       changes. `docs/deploy.md` says the app compresses its pages itself (behind a proxy that
       compresses too, nothing changes). Research: `research/05-compression.md`.
-- [x] `tests/test_compression.py` (~30 lines): an htmx GET of a project's list with
+- [ ] `tests/test_compression.py` (~30 lines): an htmx GET of a project's list with
       `Accept-Encoding: gzip` answers `Content-Encoding: gzip` and `Vary: Accept-Encoding`, and
       its decoded body equals the answer without `Accept-Encoding`; `GET /a/<id>/file` of an
       uploaded attachment and a keyed request to `/mcp` carry no `Content-Encoding`.
 
-- [x] `tests/bench/redraw.py` (on `tests/bench/search.py`'s model): a project of 300 rows in 3
+- [ ] `tests/bench/redraw.py` (on `tests/bench/search.py`'s model): a project of 300 rows in 3
       sections, two field columns, 2 parents' subtask rows open, a pane open; tick one task from
       its row, alternating done and undone; print p50, p95 and bytes of the answer with and
       without `Accept-Encoding: gzip` (on the head the server compresses; on the base, the bench
       gzips the raw body at level 6 for comparison), and the list and pane loads beside it. It sends both the base's form values and the head's
       `Cairn-List`, so one file runs on either tree.
-- [x] Run it on the head and on the base (a `git worktree` of `$(git merge-base HEAD
+- [ ] Run it on the head and on the base (a `git worktree` of `$(git merge-base HEAD
       origin/main)` under `$TMPDIR`, `PYTHONPATH` at it), and write both tables (raw and
       compressed size per tick at 300 rows, server time with and without compression), the host
       class, and step 19's merge time to `spec/list-region-refresh/MEASURED.md` for the PR to
       quote. It
       is an artifact R7 is graded on, so the orchestrator grades it, not the blind reviewer.
-- [x] Deferral ledger: walk every earlier phase's body and commit bodies since the plan's last
+- [ ] Deferral ledger: walk every earlier phase's body and commit bodies since the plan's last
       commit for "do not fix here", "known limitation", "follow-up", "deferred"; each has an
       `issues/{slug}.md` (from the ISSUE template, `status: unshaped`, `lane: public`) and a
       `ROADMAP.md` entry. Headings and the factory's own amendment lines are not entries.

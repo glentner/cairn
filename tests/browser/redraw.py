@@ -1,0 +1,629 @@
+"""Smoke step 19: a change answers with the page, morphed in, in a real headless browser, at
+1440 and 375 px.
+
+    uv run python -m tests.browser.redraw                 # the step; prints each check
+
+It seeds a fresh data directory like step 10 (`step10.seed`), adds a Book Fair to work in (two
+sections, forty stalls, ten text columns, a Tags multi select, a parent with subtasks, a
+completed task of Ada's with her open subtask, a task of hers with someone else's subtask, a
+trashed parent over a trashed subtask, and one task with long notes) and a Poetry Night sorted
+by title in Ada's view, serves Cairn on 127.0.0.1 (port 8799 unless --port), and drives
+Chromium as Ada.
+
+Every change sets a sentinel on `#view` first and finds it after, so an answer swapped in
+whole instead of morphed fails; each is then compared with a reload of the URL the step went
+to (rows, their order, ticks, counts and chevrons). It walks the five cases whose answers once
+went to rows the page didn't draw, then, at each width, what a person is in the middle of:
+focus, typed text and caret across a held answer; scroll down and sideways; the pane and its
+scroll; an unsent notes draft; a drag with an answer landing mid-drag; a pane title saved by
+opening another row while the write is slow; a sidebar move while a write is slow; a title
+saved with Enter under a sort; the address bar after a tick and a rename. The focus and sort
+checks run again without `Element.prototype.moveBefore` (the browsers that lack it). It
+prints how long the merge takes at the largest list.
+
+The pieces (`seed`, `redraw`) are importable, for the full smoke to run as its step 19.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from types import SimpleNamespace
+
+from playwright.sync_api import Browser, Page, Request, Route, expect, sync_playwright
+
+from cairn.db import Database, fields, projects, sections, tasks, views
+from tests.browser import step10
+from tests.browser.sorting import desk, phone, settle
+
+PORT = 8799
+DESK = {"width": 1440, "height": 900}
+PHONE = {"width": 375, "height": 812}
+
+STALLS = [f"Stall {n:02d}" for n in range(1, 41)]
+COLUMNS = [f"Column {c}" for c in "ABCDEFGHIJ"]
+TALKS, SPEAKER, PROGRAMMES, CHAIRS = (
+    "Plan the talks",
+    "Book a speaker",
+    "Print programmes",
+    "Set up chairs",
+)
+INVITES, GUESTS = "Send the invites", "Check the guest list"
+PRINTER, QUOTES = "Hire a printer", "Ask for quotes"
+HALL, SWEEP = "Clear the hall", "Sweep the floor"
+LONG = "Write the welcome"
+POEMS = ("Bake bread", "Choose poems", "Dim the lights", "Find a host", "Hang lanterns")
+
+
+def seed(data: Path) -> SimpleNamespace:
+    """Step 10's people, the Book Fair to work in, and Poetry Night, sorted by title."""
+    world = step10.seed(data)
+    with Database(data / "cairn.db") as db, db.write() as conn:
+        ada = world.ada
+
+        def task(title: str, project: int, section: int | None = None, **changes) -> int:
+            made = tasks.create(
+                conn, title=title, created_by=ada, project_id=project, section_id=section
+            )
+            if changes:
+                tasks.update(conn, made, changes)
+            return made
+
+        def sub(title: str, parent: int, **changes) -> int:
+            made = tasks.create(conn, title=title, created_by=ada, parent_id=parent)
+            if changes:
+                tasks.update(conn, made, changes)
+            return made
+
+        fair = projects.create(
+            conn, name="Book Fair", owner_id=ada, visibility="public", colour="sky"
+        )
+        stalls, talks = sections.create(conn, fair, "Stalls"), sections.create(conn, fair, "Talks")
+        made: dict[str, int] = {}
+        columns = []
+        for name in COLUMNS:
+            column = fields.create(conn, name=name, type="text", created_by=ada)
+            fields.add_column(conn, fair, column)
+            columns.append(fields.get(conn, column))
+        tags = fields.create(conn, name="Tags", type="multi_select", created_by=ada)
+        for label, colour in (("Loud", "rose"), ("Quiet", "sky")):
+            fields.add_option(conn, tags, label, colour)
+        fields.add_column(conn, fair, tags)
+        for title in STALLS:
+            made[title] = task(title, fair, stalls)
+            fields.set_value(conn, made[title], columns[0], f"A long value for {title}")
+        made[TALKS] = task(TALKS, fair, talks)
+        made[SPEAKER] = sub(SPEAKER, made[TALKS])
+        made[PROGRAMMES] = sub(PROGRAMMES, made[TALKS])
+        tasks.set_done(conn, made[PROGRAMMES], True)
+        made[CHAIRS] = sub(CHAIRS, made[TALKS])
+        made[INVITES] = task(INVITES, fair, talks, assignee_id=ada)
+        made[GUESTS] = sub(GUESTS, made[INVITES], assignee_id=ada)
+        tasks.set_done(conn, made[INVITES], True)
+        made[PRINTER] = task(PRINTER, fair, talks, assignee_id=ada)
+        made[QUOTES] = sub(QUOTES, made[PRINTER])
+        made[HALL] = task(HALL, fair, talks)
+        made[SWEEP] = sub(SWEEP, made[HALL])
+        tasks.trash(conn, made[SWEEP])
+        tasks.trash(conn, made[HALL])
+        notes = "\n\n".join(
+            f"Paragraph {n} of the welcome, long enough to wrap." for n in range(40)
+        )
+        made[LONG] = task(LONG, fair, talks, notes=notes)
+
+        night = projects.create(
+            conn, name="Poetry Night", owner_id=ada, visibility="public", colour="lilac"
+        )
+        for title in POEMS:
+            made[title] = task(title, night)
+        views.set_own(conn, night, ada, "sort", "title:asc")
+    world.fair, world.night, world.made, world.notes_field = fair, night, made, columns[0].id
+    return world
+
+
+# What the page shows ----------------------------------------------------------------------
+
+# Each row on the page: its id, whether it is ticked, its subtask count, its chevron's state
+# and its title as drawn (a field's typed, unsent words aren't the page's).
+ROWS = """() => [...document.querySelectorAll('#view .task-row')].map((r) => [
+  r.id,
+  r.classList.contains('is-done'),
+  r.querySelector('.task-row__subs')?.textContent.trim() ?? '',
+  r.querySelector('.task-row__chev')?.getAttribute('aria-expanded') ?? '',
+  (((t) => t?.defaultValue ?? t?.textContent ?? '')(r.querySelector('.task-row__title'))).trim(),
+])"""
+
+
+def rows(page: Page) -> list:
+    return page.evaluate(ROWS)
+
+
+class Held:
+    """Answers to requests a test matches, held back until it releases them."""
+
+    def __init__(self, page: Page, pattern: re.Pattern[str], method: str = "POST") -> None:
+        self.page, self.pattern, self.method = page, pattern, method
+        self.routes: list[Route] = []
+        self.holding = True
+        page.route(pattern, self.hold)
+
+    def hold(self, route: Route) -> None:
+        if self.holding and route.request.method == self.method:
+            self.routes.append(route)
+        else:
+            route.continue_()
+
+    def wait(self, count: int = 1) -> None:
+        for _ in range(100):
+            if len(self.routes) >= count:
+                return
+            self.page.wait_for_timeout(20)
+        raise AssertionError(f"no request held for {self.pattern.pattern}")
+
+    def release(self) -> None:
+        self.holding = False
+        while self.routes:
+            self.routes.pop(0).continue_()
+        self.page.unroute(self.pattern, self.hold)
+
+
+class Step:
+    """Ada's page at one width, and a second page in her context for the reloads."""
+
+    def __init__(self, page: Page, world: SimpleNamespace) -> None:
+        self.page, self.world = page, world
+        self.reload = page.context.new_page()
+
+    def go(self, url: str) -> None:
+        self.url = url
+        self.page.goto(url)
+        settle(self.page)
+
+    def mark(self) -> None:
+        self.page.evaluate("document.getElementById('view').cairnSentinel = 'kept'")
+
+    def held_up(self, where: str) -> None:
+        """The view was morphed, not replaced, and its rows are a reload's of the URL the step
+        went to (a pane opened since is the pane's URL, which a list redraw doesn't follow)."""
+        settle(self.page)
+        kept = self.page.evaluate("document.getElementById('view')?.cairnSentinel")
+        assert kept == "kept", f"{where}: #view was replaced, not morphed"
+        self.reload.goto(self.url)
+        settle(self.reload)
+        here, there = rows(self.page), rows(self.reload)
+        if here != there:
+            gone = [r for r in there if r not in here]
+            extra = [r for r in here if r not in there]
+            raise AssertionError(f"{where}: not a reload's: missing {gone}, extra {extra}")
+
+    def change(self, where: str, act: Callable[[], None]) -> None:
+        """One change: the sentinel set, the action, its answer, the page held to a reload."""
+        self.mark()
+        with self.page.expect_response(lambda r: r.request.method == "POST") as answer:
+            act()
+        assert answer.value.ok, f"{where}: {answer.value.status}"
+        self.held_up(where)
+
+    def row(self, title: str):
+        return self.page.locator(f"#task-{self.world.made[title]}")
+
+    def tick(self, title: str) -> None:
+        self.row(title).locator(".tick").first.click()
+
+    @property
+    def phone(self) -> bool:
+        return self.page.viewport_size["width"] < 720
+
+    def open(self, title: str) -> None:
+        """A task's pane, from its row: its Details link on the desk, a tap on a phone."""
+        task = self.world.made[title]
+        with self.page.expect_response(lambda r: f"/t/{task}" in r.url):
+            if self.phone:
+                self.row(title).locator(".task-row__name").tap()
+            else:
+                self.row(title).locator(".task-row__open").click()
+        settle(self.page)
+
+    def line(self, title: str):
+        return self.page.locator(f"#subtask-{self.world.made[title]}")
+
+
+def ok(name: str, what: str) -> None:
+    print(f"  ok  {name}: {what}")
+
+
+# Step 19 ----------------------------------------------------------------------------------
+
+
+def redraw(browser: Browser, base: str, world: SimpleNamespace) -> None:
+    """Each check prints as it passes; any failure raises."""
+    held_route_works(browser, base, world)
+    problems(browser, base, world)
+    for name, make, viewport, stalls in (
+        ("desk", desk, DESK, STALLS[:20]),
+        ("phone", phone, PHONE, STALLS[20:]),
+    ):
+        context = make(browser, base, viewport=viewport)
+        page = context.new_page()
+        step10.sign_in(page, "ada")
+        preserved(Step(page, world), name, stalls)
+        sorted_focus(Step(page, world), name, POEMS[0] if name == "desk" else POEMS[1])
+        context.close()
+    context = desk(browser, base, viewport=DESK)
+    context.add_init_script("delete Element.prototype.moveBefore")
+    page = context.new_page()
+    step10.sign_in(page, "ada")
+    assert page.evaluate("!('moveBefore' in Element.prototype)")
+    step = Step(page, world)
+    step.go(f"/p/{world.fair}")
+    focus_across(step, "no-move-before", STALLS[18], STALLS[19])
+    sorted_focus(Step(page, world), "no-move-before", POEMS[2])
+    context.close()
+    merge_time(browser, base, world)
+
+
+def held_route_works(browser: Browser, base: str, world: SimpleNamespace) -> None:
+    """A request held by a route answers only once released, from sync Playwright."""
+    context = desk(browser, base, viewport=DESK)
+    page = context.new_page()
+    step10.sign_in(page, "ada")
+    step = Step(page, world)
+    step.go(f"/p/{world.night}")
+    held = Held(page, re.compile(r"/t/\d+/complete$"))
+    step.mark()
+    step.row(POEMS[4]).locator(".tick").click()
+    held.wait()
+    page.wait_for_timeout(300)
+    assert step.row(POEMS[4]).count() == 1, "the tick landed while its answer was held"
+    with page.expect_response(lambda r: r.url.endswith("/complete")):
+        held.release()
+    step.held_up("held route")
+    assert step.row(POEMS[4]).count() == 0
+    context.close()
+    ok("held-route", "a held tick lands only when released, and the row then leaves")
+
+
+def problems(browser: Browser, base: str, world: SimpleNamespace) -> None:
+    """The five cases whose answers once went to rows the page didn't draw."""
+    m = world.made
+    context = desk(browser, base, viewport=DESK)
+    page = context.new_page()
+    step10.sign_in(page, "ada")
+    step = Step(page, world)
+
+    step.go("/")
+    expect(step.row(GUESTS)).to_have_count(1)
+    expect(step.row(INVITES)).to_have_count(0)
+    step.change("problem 1", lambda: step.tick(GUESTS))
+    ok("problem-1", "My Tasks: Ada's subtask of her hidden, completed task ticks cleanly")
+
+    step.go(f"/p/{world.fair}")
+    step.open(TALKS)
+    expect(step.line(PROGRAMMES)).to_have_class(re.compile("is-done"))
+    step.change("problem 2", lambda: step.line(PROGRAMMES).locator(".tick").click())
+    ok("problem-2", "a hidden completed subtask's line unticks in its parent's pane")
+
+    step.go("/")
+    step.open(PRINTER)
+    with page.expect_response(lambda r: f"/t/{m[QUOTES]}" in r.url):
+        step.line(QUOTES).locator(".subtask__title").click()
+    settle(page)
+    title = page.locator(f"#detail-title-{m[QUOTES]}")
+    step.change("problem 3", lambda: (title.fill("Ask three printers"), title.press("Tab")))
+    ok("problem-3", "from My Tasks, the pane of a task that isn't Ada's renames cleanly")
+
+    step.go(f"/t/{m[SWEEP]}")
+    restore = page.locator("#pane").get_by_role("button", name="Restore")
+    step.change("problem 4: restore", lambda: restore.click())
+    title = page.locator(f"#detail-title-{m[SWEEP]}")
+    step.change("problem 4: rename", lambda: (title.fill("Sweep the stage"), title.press("Tab")))
+    ok("problem-4", "a subtask restored under its trashed parent, then renamed")
+
+    step.go(f"/p/{world.fair}")
+    step.open(TALKS)
+    with page.expect_response(lambda r: f"/t/{m[SPEAKER]}" in r.url):
+        step.line(SPEAKER).locator(".subtask__title").click()
+    settle(page)
+    cell = page.locator(f"#fv-pane-{m[SPEAKER]}-{world.notes_field} input")
+    step.change("problem 5", lambda: (cell.fill("Room 4"), cell.press("Tab")))
+    ok("problem-5", "a column's value set in a subtask's pane, its parent's row closed")
+    context.close()
+
+
+def focus_across(step: Step, name: str, ticked: str, typed: str) -> None:
+    """A tick's answer held while Ada types in a title: her focus, words and caret survive the
+    merge; then Enter saves the rename, and the address bar stays where it was. On the desk,
+    one row ticked and another's title typed in; on a phone, where a row's title opens the
+    sheet, a subtask line ticked in the sheet and the sheet's title typed in."""
+    page, stays = step.page, step.url
+    if step.phone:
+        step.open(ticked)
+        stays = f"/t/{step.world.made[ticked]}"
+        tick = step.line(typed).locator(".tick")
+        title = page.locator(f"#detail-title-{step.world.made[ticked]}")
+        typed = ticked
+    else:
+        tick = step.row(ticked).locator(".tick").first
+        title = step.row(typed).locator("input.task-row__title")
+    held = Held(page, re.compile(r"/t/\d+/complete$"))
+    step.mark()
+    tick.click()
+    held.wait()
+    title.click()
+    title.evaluate("(el) => el.setSelectionRange(el.value.length, el.value.length)")
+    page.keyboard.type(" now")
+    title.evaluate("(el) => el.setSelectionRange(3, 3)")
+    before = title.evaluate("(el) => [el === document.activeElement, el.value, el.selectionStart]")
+    print(f"      {name}: focused={before[0]} value={before[1]!r} caret={before[2]}")
+    assert before == [True, f"{typed} now", 3], before
+    with page.expect_response(lambda r: r.url.endswith("/complete")):
+        held.release()
+    step.held_up(f"{name}: focus across a tick")
+    after = title.evaluate("(el) => [el === document.activeElement, el.value, el.selectionStart]")
+    assert after == before, f"{name}: {before} became {after}"
+    ok(f"{name}-focus", "focus, typed text and caret kept across a held tick")
+    step.change(f"{name}: rename", lambda: title.press("Enter"))
+    assert page.url.endswith(stays), f"{name}: the address bar moved to {page.url}"
+    ok(f"{name}-address", f"a tick and a rename leave the address bar on {stays}")
+
+
+def preserved(step: Step, name: str, stalls: list[str]) -> None:
+    """What a person is in the middle of, across a change, at one width."""
+    world, page = step.world, step.page
+    step.go(f"/p/{world.fair}")
+    if step.phone:
+        focus_across(step, name, TALKS, CHAIRS)
+    else:
+        focus_across(step, name, stalls[0], stalls[1])
+
+    # Scroll down and sideways, then tick a row near the bottom of the screen.
+    step.go(f"/p/{world.fair}")
+    where = page.evaluate(
+        """() => { const v = document.getElementById('view'), s = document.scrollingElement;
+        const box = v.scrollHeight > v.clientHeight ? v : s;
+        box.scrollTop = box.scrollHeight - box.clientHeight - 240;
+        v.scrollLeft = 160; return [box === v ? 'view' : 'page', box.scrollTop, v.scrollLeft]; }"""
+    )
+    print(f"      {name}: scrolled the {where[0]} to top {where[1]}, sideways {where[2]}")
+    assert where[1] > 0, f"{name}: nothing to scroll"
+    near = page.evaluate(
+        """() => { const rows = [...document.querySelectorAll('#view .rows > .task-branch')];
+        const seen = rows.filter((r) => { const b = r.getBoundingClientRect();
+          return b.top > 0 && b.bottom < innerHeight - 40; });
+        return seen.at(-2).dataset.taskId; }"""
+    )
+    step.change(f"{name}: scrolled tick", lambda: page.locator(f"#task-{near} .tick").click())
+    again = page.evaluate(
+        """(where) => { const v = document.getElementById('view');
+        const box = where === 'view' ? v : document.scrollingElement;
+        return [box.scrollTop, v.scrollLeft]; }""",
+        where[0],
+    )
+    assert abs(again[0] - where[1]) <= 2 and again[1] == where[2], (where, again)
+    ok(f"{name}-scroll", f"scroll {where[1:]} kept across a tick near the bottom")
+
+    # The pane, scrolled, across a change; then an unsent notes draft across another.
+    page.evaluate("document.getElementById('view').scrollTo(0, 0)")
+    step.open(LONG)
+    pane = page.locator("#pane")
+    top = pane.evaluate("(el) => { el.scrollTop = 300; return el.scrollTop; }")
+    print(f"      {name}: the pane scrolled to {top}")
+    assert top > 0, f"{name}: the pane doesn't scroll"
+    tick = stall_tick(step, name, stalls[2])
+    step.change(f"{name}: tick beside the pane", tick)
+    assert pane.evaluate("(el) => el.scrollTop") == top, f"{name}: the pane's scroll moved"
+    expect(page.locator(f"#pane .detail[data-task-id='{world.made[LONG]}']")).to_be_visible()
+    ok(f"{name}-pane", f"the pane and its scroll ({top}) kept across a list tick")
+
+    notes = page.locator(f"#notes-{world.made[LONG]}")
+    with page.expect_response(lambda r: "/notes" in r.url):
+        notes.click()
+    settle(page)
+    draft = page.locator(f"#notes-{world.made[LONG]} textarea")
+    draft.fill("An unsent draft")
+    print(f"      {name}: the notes editor holds {draft.input_value()!r}, unsent")
+    step.change(f"{name}: tick beside a draft", stall_tick(step, name, stalls[3]))
+    assert draft.input_value() == "An unsent draft", f"{name}: the draft was lost"
+    page.locator(f"#notes-{world.made[LONG]}").get_by_role("button", name="Cancel").click()
+    settle(page)
+    ok(f"{name}-draft", "an unsent notes draft kept across a list tick")
+
+    # The race: a pane title saved by opening another task while its write is slow (a row
+    # beside the pane on the desk; on a phone, where the pane covers the list, a subtask line).
+    step.go(f"/p/{world.fair}")
+    one, other = (stalls[4], stalls[5]) if name == "desk" else (TALKS, CHAIRS)
+    step.open(one)
+    first, second = world.made[one], world.made[other]
+    held = Held(page, re.compile(rf"/t/{first}$"))
+    title = page.locator(f"#detail-title-{first}")
+    title.fill(f"{one} renamed")
+    opener = (
+        step.row(other).locator(".task-row__open")
+        if name == "desk"
+        else (step.line(other).locator(".subtask__title"))
+    )
+    step.mark()
+    with page.expect_response(lambda r: re.search(rf"/t/{second}(\?|$)", r.url)):
+        opener.click()
+        held.wait()
+        held.release()
+    step.held_up(f"{name}: the race")
+    expect(page.locator(f"#pane .detail[data-task-id='{second}']")).to_be_visible()
+    assert tasks_title(step, first) == f"{one} renamed"
+    ok(f"{name}-race", "a pane title saved by opening another task lands; the new pane stays")
+
+    # A move in the sidebar while a write is slow: its late answer doesn't land.
+    step.go(f"/p/{world.fair}")
+    held = Held(page, re.compile(r"/t/\d+/complete$"))
+    step.tick(stalls[6])
+    held.wait()
+    nav = page.locator(f"#nav-project-{world.workshop}")
+    if not nav.is_visible():
+        page.locator("[data-open-drawer]").click()
+    with page.expect_response(lambda r: r.url.endswith(f"/p/{world.workshop}")):
+        nav.click()
+    settle(page)
+    step.url = f"/p/{world.workshop}"
+    step.mark()
+    held.release()
+    page.wait_for_timeout(300)
+    settle(page)
+    step.held_up(f"{name}: a late answer")
+    listed = page.locator("#view [data-list-url]").get_attribute("data-list-url")
+    assert listed == f"/p/{world.workshop}", f"{name}: the late answer drew {listed}"
+    ok(f"{name}-late", "a tick's late answer after a sidebar move is dropped")
+
+    if name == "desk":
+        drags(step, stalls)
+    else:
+        ok(f"{name}-drag", "dragging is the desk's check (rows drag by their grip with a mouse)")
+
+
+def stall_tick(step: Step, name: str, stall: str) -> Callable[[], None]:
+    """A list change beside the open pane: a row's tick on the desk; on a phone, where the pane
+    covers the list, the pane's own Done (which redraws the list behind it), pressed where it
+    is, scrolled out of sight, so the click itself doesn't scroll the pane."""
+    if name != "phone":
+        return lambda: step.tick(stall)
+    return lambda: step.page.locator("#pane .done-btn").evaluate("(el) => el.click()")
+
+
+def tasks_title(step: Step, task: int) -> str:
+    step.reload.goto(f"/t/{task}")
+    return step.reload.locator(f"#detail-title-{task}").input_value()
+
+
+def drags(step: Step, stalls: list[str]) -> None:
+    """A redraw landing mid-drag waits for the drop: dropped elsewhere (the move's own answer
+    is newer) and dropped back in place (the held redraw lands)."""
+    page = step.page
+    step.go(f"/p/{step.world.fair}")
+    for where, back in (("elsewhere", False), ("in place", True)):
+        ticked = step.world.made[stalls[7 if back else 8]]
+        moves: list[str] = []
+
+        def heard(request: Request, moves: list[str] = moves) -> None:
+            if request.url.endswith("/move"):
+                moves.append(request.url)
+
+        page.on("request", heard)
+        held = Held(page, re.compile(r"/t/\d+/complete$"))
+        step.tick(stalls[7 if back else 8])
+        held.wait()
+        step.mark()
+        row = step.row(stalls[10])
+        row.hover()
+        grip = row.locator(".task-row__grip").bounding_box()
+        x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        reach = 6 if back else 60  # in place: the row lifts but never passes a neighbour
+        for n in range(1, 6):
+            page.mouse.move(x, y + n * reach / 5)
+            page.wait_for_timeout(25)
+        dragging = page.evaluate("!!Sortable.dragged")
+        print(f"      desk: Sortable.dragged set: {dragging}")
+        assert dragging, "the drag didn't start"
+        with page.expect_response(lambda r: r.url.endswith("/complete")):
+            held.release()
+        page.wait_for_timeout(200)
+        drawn = page.locator(f"#task-{ticked}").get_attribute("class") or ""
+        assert "is-done" not in drawn.split(), f"desk: the redraw landed mid-drag ({where})"
+        to = (x, y) if back else (x, y + 160)
+        for n in range(1, 8):
+            page.mouse.move(x + (to[0] - x) * n / 7, y + reach + (to[1] - y - reach) * n / 7)
+            page.wait_for_timeout(40)
+        page.wait_for_timeout(400)  # the rows' animation settles where the row is let go
+        page.mouse.move(to[0], to[1] + 1)
+        page.wait_for_timeout(100)
+        page.mouse.up()
+        page.wait_for_timeout(300)
+        page.remove_listener("request", heard)
+        assert bool(moves) != back, f"desk: dropped {where}, moves sent: {moves}"
+        step.held_up(f"desk: drag dropped {where}")
+        ok(
+            f"desk-drag-{where.replace(' ', '-')}",
+            "a redraw held through the drag; order is a reload's",
+        )
+
+
+def sorted_focus(step: Step, name: str, poem: str) -> None:
+    """Under a sort, a title saved with Enter moves its row to its sorted place, and on the
+    desk its focus goes with it. On a phone the title is the sheet's, which Enter leaves."""
+    page = step.page
+    step.go(f"/p/{step.world.night}")
+    task = step.world.made[poem]
+    before = [r[0] for r in rows(page)].index(f"task-{task}")
+    if step.phone:
+        step.open(poem)
+        title = page.locator(f"#detail-title-{task}")
+    else:
+        title = step.row(poem).locator("input.task-row__title")
+    title.fill(f"Zz {poem}")
+    print(f"      {name}: {poem!r} is row {before + 1}, renamed to sort last")
+    step.change(f"{name}: sorted rename", lambda: title.press("Enter"))
+    after = [r[0] for r in rows(page)].index(f"task-{task}")
+    assert after == len(rows(page)) - 1 and after != before, (before, after)
+    if step.phone:
+        ok(f"{name}-sorted", f"the row renamed in the sheet moved from {before + 1} to last")
+        return
+    focused = page.evaluate("document.activeElement.closest('.task-row')?.id")
+    assert focused == f"task-{task}", f"{name}: focus is on {focused}"
+    ok(f"{name}-sorted-focus", f"the renamed row moved from {before + 1} to last, focus with it")
+
+
+def merge_time(browser: Browser, base: str, world: SimpleNamespace) -> None:
+    """How long a tick's answer takes from arriving to settled, at the largest list."""
+    context = desk(browser, base, viewport=DESK)
+    page = context.new_page()
+    step10.sign_in(page, "ada")
+    step = Step(page, world)
+    step.go(f"/p/{world.fair}")
+    page.evaluate(
+        """() => {
+          const now = () => performance.now();
+          document.addEventListener('htmx:beforeSwap', () => { window.cairnSwap = now(); });
+          document.addEventListener('htmx:afterSettle', () => {
+            window.cairnMerge = performance.now() - window.cairnSwap;
+          });
+        }"""
+    )
+    took = []
+    for stall in STALLS[30:35]:
+        step.change("merge time", lambda stall=stall: step.tick(stall))
+        took.append(page.evaluate("window.cairnMerge"))
+    count = len(rows(page))
+    print(f"      merge: {', '.join(f'{t:.0f}' for t in took)} ms at {count} rows")
+    context.close()
+    ok("merge-time", f"median {sorted(took)[len(took) // 2]:.0f} ms at {count} rows")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--headed", action="store_true", help="show the browser")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="cairn-redraw-") as scratch:
+        data = Path(scratch) / "data"
+        world = seed(data)
+        with step10.serve(data, args.port) as base, sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=not args.headed)
+            step10.watch(browser)
+            try:
+                print(f"step 19 at {DESK['width']} and {PHONE['width']} px against {base}")
+                redraw(browser, base, world)
+            finally:
+                browser.close()
+    if logged := step10.taken():
+        print(f"step 19 FAILED: the console logged {logged}")
+        return 1
+    print("step 19 passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
