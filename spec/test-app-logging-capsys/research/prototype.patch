@@ -1,0 +1,253 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 10c55f0..753b659 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -23,7 +23,7 @@ and the backup scheduler all assume exactly one worker on one host.
+ ```sh
+ uv sync --locked                                        # setup
+ uv run ruff check . && uv run ruff format --check .     # lint
+-uv run pytest                                           # the suite (~30 s)
++uv run pytest                                           # the suite (~3½ min)
+ CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py # rewrite the goldens (§ Invariants 9)
+ uv run playwright install --only-shell chromium         # once, for the smoke
+ uv run python -m tests.browser.smoke [--shots DIR]      # every step in headless Chromium
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 5cd8e71..3fd1680 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -3,6 +3,9 @@
+ Every test that made a database through `db` or `client` ends by checking the search index
+ agrees with what it indexes (`assert_index_in_step`), so a write that slips past the index's
+ triggers fails whichever test made it.
++
++Starting the app or running `cairn` sets process-wide state a process sets once, as it starts: its
++logging, and cmdkit's error map. Two fixtures keep that from carrying from one test to the next.
+ """
+ 
+ from __future__ import annotations
+@@ -10,9 +13,13 @@ from __future__ import annotations
+ import os
+ import sqlite3
+ from collections.abc import Iterator
++from dataclasses import dataclass, field
+ from pathlib import Path
+ 
++import litestar.app
+ import pytest
++from cmdkit.app import Application
++from litestar.logging.config import LoggingConfig
+ from litestar.testing import TestClient
+ 
+ from cairn.config import DEFAULTS, Settings
+@@ -78,6 +85,38 @@ def client(settings: Settings) -> Iterator[TestClient]:
+         index_in_step(test_client.app.state.db)
+ 
+ 
++@dataclass
++class LogsThroughPytest(LoggingConfig):
++    """Litestar's default logging, except that the root logger stays pytest's and the `litestar`
++    logger hands its records up to it rather than to a handler of its own."""
++
++    configure_root_logger: bool = False
++    loggers: dict = field(
++        default_factory=lambda: {"litestar": {"level": "INFO", "handlers": [], "propagate": True}}
++    )
++
++
++@pytest.fixture(scope="session", autouse=True)
++def _app_logs_through_pytest() -> Iterator[None]:
++    """An app given no logging config takes Litestar's default, which binds a handler to whatever
++    `sys.stderr` is (under `capsys`, a stream closed when the test ends) and puts it on the root
++    logger in place of pytest's, `caplog`'s among them. So every app in the session gets
++    `LogsThroughPytest` instead, through `litestar.app.LoggingConfig`, the name `Litestar.__init__`
++    builds its default from: a Litestar internal. If an upgrade moves it, the patch raises; if
++    Litestar stops building from it, `tests/test_isolation.py` fails. Session-wide, so
++    module-scoped apps get it too."""
++    with pytest.MonkeyPatch.context() as patch:
++        patch.setattr(litestar.app, "LoggingConfig", LogsThroughPytest)
++        yield
++
++
++@pytest.fixture(autouse=True)
++def _cmdkit_error_map_per_test(monkeypatch):
++    """`cairn`'s `main` adds Cairn's errors to `Application.exceptions`, which every cmdkit
++    command shares; each test gets its own copy."""
++    monkeypatch.setattr(Application, "exceptions", dict(Application.exceptions))
++
++
+ @pytest.fixture(autouse=True)
+ def _no_bucket_from_the_environment(monkeypatch):
+     """A developer's own `CAIRN_BUCKET_*` settings never reach a test, so no test can copy to a
+diff --git a/tests/test_bucket.py b/tests/test_bucket.py
+index 98dcd32..029b165 100644
+--- a/tests/test_bucket.py
++++ b/tests/test_bucket.py
+@@ -16,7 +16,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ from pathlib import Path
+ 
+ import pytest
+-from cmdkit.app import Application
+ from cmdkit.config import Configuration, Namespace
+ from litestar.testing import TestClient
+ 
+@@ -604,10 +603,6 @@ def cairn(monkeypatch, *args: str) -> int:
+     from cairn.config import settings as cached
+ 
+     monkeypatch.setattr(sys, "argv", ["cairn", *args])
+-    # Its root handler would outlive the test, writing to a stream pytest has closed; and the
+-    # errors it maps to one line stay mapped only for this test.
+-    monkeypatch.setattr(logging, "basicConfig", lambda **_: None)
+-    monkeypatch.setattr(Application, "exceptions", dict(Application.exceptions))
+     cached.cache_clear()
+     try:
+         return cli.main()
+@@ -690,8 +685,6 @@ def test_restore_the_drill_brings_a_site_back_whole(
+     tmp_path: Path,
+     monkeypatch,
+ ):
+-    # No capsys here: the app sets up logging on the streams it finds, and capsys's close with
+-    # the test, which would leave later tests logging into a closed stream.
+     from cairn.web import create_app
+     from tests import samples
+     from tests.test_attachments import upload
+@@ -842,8 +835,6 @@ def test_secret_appears_nowhere_after_failed_copies(tmp_path: Path, fake, caplog
+     site = make_settings(tmp_path / "data", bucket=fake.bucket())
+     seen: list[str] = [repr(site), repr(site.bucket)]
+     with signed_in_admin(site) as browser:
+-        # The app sets up logging as it starts, which drops caplog's handler from the root.
+-        logging.getLogger("cairn").addHandler(caplog.handler)
+         caplog.set_level(logging.DEBUG)
+         for fault in ("refuse", "cut_after"):
+             setattr(fake, fault, True if fault == "refuse" else 10)
+@@ -855,7 +846,6 @@ def test_secret_appears_nowhere_after_failed_copies(tmp_path: Path, fake, caplog
+             setattr(fake, fault, False if fault == "refuse" else None)
+         db = browser.client.app.state.db
+         errors = [row[0] for row in db.read.execute("SELECT copy_error FROM backup_run")]
+-        logging.getLogger("cairn").removeHandler(caplog.handler)
+     assert len(errors) == 2 and all(errors)
+     seen += [*errors, caplog.text]
+     assert all(SECRET not in text for text in seen)
+diff --git a/tests/test_isolation.py b/tests/test_isolation.py
+new file mode 100644
+index 0000000..3cd7573
+--- /dev/null
++++ b/tests/test_isolation.py
+@@ -0,0 +1,118 @@
++"""A test that starts the app or runs `cairn` leaves nothing behind for the tests after it.
++
++Starting the app sets up logging, and `cairn` adds to cmdkit's error map, as a process does once
++when it starts; the suite does both many times in one process. `tests/conftest.py` keeps them from
++carrying over. These tests run in file order: each check after the test that would leak, and
++each check refuses to pass if the test before it didn't run.
++"""
++
++from __future__ import annotations
++
++import logging
++import sys
++from collections.abc import Iterator
++
++import pytest
++from cmdkit.app import Application
++from litestar.testing import TestClient
++
++from cairn.config import ConfigError
++from tests.conftest import make_settings
++
++ROOT = logging.getLogger()
++LITESTAR = logging.getLogger("litestar")
++
++# As the suite found them: collection runs before any test starts an app.
++ROOT_LEVEL = ROOT.level
++ROOT_HANDLERS = list(ROOT.handlers)
++LITESTAR_HANDLERS = list(LITESTAR.handlers)
++ERROR_MAP = dict(Application.exceptions)
++
++# The tests that would leak, as they run; the checks after them need them to have run.
++RAN: set[str] = set()
++
++
++def pytests_own(handler: logging.Handler) -> bool:
++    return type(handler).__module__.startswith("_pytest.")
++
++
++def streams(handler: logging.Handler) -> list:
++    """The streams a handler writes to, through a queue's listener where it has one."""
++    listener = getattr(handler, "listener", None)
++    handlers = listener.handlers if listener is not None else [handler]
++    return [h.stream for h in handlers if getattr(h, "stream", None) is not None]
++
++
++def assert_logging_as_the_suite_found_it() -> None:
++    reached = [*ROOT.handlers, *LITESTAR.handlers]
++    closed = [s for h in reached for s in streams(h) if getattr(s, "closed", False)]
++    assert closed == [], f"logging writes to closed streams {closed}"
++    assert LITESTAR.handlers == LITESTAR_HANDLERS, (
++        f"the litestar logger carries {LITESTAR.handlers}"
++    )
++    assert LITESTAR.propagate, "the litestar logger keeps its records from pytest"
++    added = [h for h in ROOT.handlers if h not in ROOT_HANDLERS and not pytests_own(h)]
++    assert added == [], f"the root logger carries {added}"
++    assert all(h in ROOT.handlers for h in ROOT_HANDLERS), "pytest's own handlers were dropped"
++    assert ROOT.level == ROOT_LEVEL, logging.getLevelName(ROOT.level)
++
++
++@pytest.fixture(scope="module")
++def module_app(tmp_path_factory) -> Iterator[TestClient]:
++    """An app that lives for the module, as `tests/test_search.py`'s and others' do."""
++    from cairn.web import create_app
++
++    settings = make_settings(tmp_path_factory.mktemp("isolation") / "data")
++    with TestClient(app=create_app(settings), base_url="http://127.0.0.1:8000") as client:
++        yield client
++
++
++def test_an_app_that_lives_for_the_module_leaves_logging_as_found(module_app):
++    assert module_app.get("/healthz").status_code == 200
++    assert_logging_as_the_suite_found_it()
++
++
++def test_an_app_started_under_capsys(tmp_path, capsys):
++    from cairn.web import create_app
++
++    with TestClient(
++        app=create_app(make_settings(tmp_path / "data")), base_url="http://127.0.0.1:8000"
++    ):
++        logging.getLogger("cairn.isolation").warning("while capsys captures")
++    RAN.add("capsys app")
++
++
++def test_the_next_test_finds_logging_as_before(module_app, caplog):
++    assert "capsys app" in RAN, "run with the test before it"
++    assert_logging_as_the_suite_found_it()
++    logging.getLogger("cairn.isolation").warning("after the app's test ended")
++    assert "after the app's test ended" in caplog.text
++    # Litestar logs a request it can't route through its own logger, in development mode.
++    assert module_app.get("/no-such-page").status_code == 404
++    assert any(r.name == "litestar" for r in caplog.records), "the litestar logger's records"
++
++
++def test_caplog_sees_records_logged_after_an_app_starts_in_the_same_test(tmp_path, caplog):
++    from cairn.web import create_app
++
++    app = create_app(make_settings(tmp_path / "data"))
++    logging.getLogger("cairn.isolation").warning("after create_app")
++    assert "after create_app" in caplog.text
++    # If Litestar stops building its default from the name the conftest patches, this says so
++    # before the rest.
++    assert app.logging_config is not None
++    assert app.logging_config.configure_root_logger is False
++
++
++def test_cairn_run_in_process(monkeypatch, capsys):
++    from cairn import cli
++
++    monkeypatch.setattr(sys, "argv", ["cairn", "--help"])
++    assert cli.main() == 0
++    assert ConfigError in Application.exceptions
++    RAN.add("cairn")
++
++
++def test_the_next_test_finds_cmdkits_error_map_as_before():
++    assert "cairn" in RAN, "run with the test before it"
++    assert Application.exceptions == ERROR_MAP

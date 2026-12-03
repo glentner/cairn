@@ -146,6 +146,11 @@ capture handlers on the root logger aside.
     with why, and a regression test (R4) fails loudly, not silently passes, if a Litestar upgrade
     moves it; (2) the fixture is short and reads at a glance; (3) the `tests/test_bucket.py`
     workarounds go, per R5. (resolved 2026-12-03)
+    - *Sub-note, plan, 2026-12-03:* the readings agree, with one code fact the ruling didn't
+      foresee. Module-scoped apps (`tests/test_search.py`, `tests/test_palette.py`) are built
+      before any function-scoped fixture, so the Litestar patch is a session-scoped fixture, and
+      the error map, which `cairn` changes within a test, a function-scoped one: two short autouse
+      fixtures side by side in `tests/conftest.py`, the one place. PLAN § 3 records it.
   - **Q2 → (a).** "Any order" is dropped; the ordered regression tests (R4) carry the guarantee. No
     new dependency. (resolved 2026-12-03)
   - **Q3 → (a).** No wall-time R-ID. The build's hand-back reports the fixture's per-test cost and
