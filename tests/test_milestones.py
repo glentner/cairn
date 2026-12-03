@@ -39,7 +39,12 @@ def logged(db, task_id: int) -> list[tuple]:
         " AND target_id = ? AND field = 'milestone' ORDER BY id",
         (task_id,),
     ).fetchall()
-    return [(json.loads(r["before"]), json.loads(r["after"]), bool(r["via_api"])) for r in rows]
+    marks = [(json.loads(r["before"]), json.loads(r["after"]), bool(r["via_api"])) for r in rows]
+    # Booleans either side, never 0 or 1 (which compare equal to them).
+    assert all(type(was) is bool and type(now) is bool for was, now, _ in marks), [
+        tuple(r) for r in rows
+    ]
+    return marks
 
 
 def everything_else(db, task_id: int) -> dict:
