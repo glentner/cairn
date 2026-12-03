@@ -1682,7 +1682,9 @@ def test_create_field_describes_itself(client, browser, people):
     assert arguments["options"]["type"] == "array"
     item = arguments["options"]["items"]
     option = next(choice for choice in item["anyOf"] if choice.get("type") == "object")
-    assert option["properties"]["colour"]["enum"] == COLOURS
+    colour = option["properties"]["colour"]
+    assert colour["enum"] == [*COLOURS, None]  # null takes the next colour, as left out does
+    assert advertises_null(colour)
 
     async def served(client) -> str | None:  # what a connecting client is told
         return client.instructions

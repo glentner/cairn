@@ -286,10 +286,11 @@ Kind = Annotated[
     ),
 ]
 Colour = Annotated[
-    str,
+    str | None,
     Field(
-        description="One of the twelve colours; else the next one round the wheel.",
-        json_schema_extra={"enum": list(COLOURS)},
+        description="One of the twelve colours; null, or left out, takes the next one round"
+        " the wheel.",
+        json_schema_extra={"enum": [*COLOURS, None]},
     ),
 ]
 

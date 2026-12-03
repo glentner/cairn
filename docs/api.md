@@ -143,8 +143,8 @@ your library, is a 404; adding a field the project already shows changes nothing
 `POST /fields` takes `project_id`, `name` and `type`, and optionally a number's `precision` (0
 to 6) and `unit` (8 characters at most), or a select's `options` in order. Each option is a
 label or `{"label", "colour"}`; a colour is one of `sky`, `lilac`, `rose`, `peach`, `butter`,
-`mint`, `sage`, `teal`, `lavender`, `coral`, `sand` and `slate`, and an option without one
-takes the next round the wheel, as the web's dialog does. It answers 201 with the new field:
+`mint`, `sage`, `teal`, `lavender`, `coral`, `sand` and `slate`, and an option without one, or
+with `null`, takes the next round the wheel, as the web's dialog does. It answers 201 with the new field:
 
 ```sh
 curl -s https://cairn.example.org/api/v1/fields \

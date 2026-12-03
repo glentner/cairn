@@ -91,8 +91,9 @@ library on another project with `add_field_to_project`. Both are for the project
 `multi_select`, `person` or `team`; a number's `precision` (0 to 6) and `unit`; and a select's
 `options` in order, each a label or `{"label", "colour"}`, the colour one of `sky`, `lilac`,
 `rose`, `peach`, `butter`, `mint`, `sage`, `teal`, `lavender`, `coral`, `sand` or `slate`
-(else the next round the wheel). A name already in your library, ignoring case, is refused
-with that field's id, so you add that one instead; a blank or repeated label is refused too.
+(`null`, or none, takes the next round the wheel). A name already in your library, ignoring
+case, is refused with that field's id, so you add that one instead; a blank or repeated label is
+refused too.
 
 `update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
 exactly as `get_task`'s `field_ids` shows it (`list_tasks` and `my_tasks` show the same keys:

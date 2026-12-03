@@ -3,10 +3,10 @@ slug: field-ids-shared-names
 title: Every key a task's fields are read by writes back to that field
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/field-ids-shared-names
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -27,7 +27,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_field_tools.py tests/test_api.py tests/test_mcp.py && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
 - id: P2
   name: The tool list offers null for an option's colour
-  status: pending
+  status: done
   satisfies:
   - R6
   - R7
@@ -111,12 +111,15 @@ key by the same map after the id path; docs say so.
 **Goal:** `create_field`'s option `colour` schema lists the twelve colours and null, and says
 null takes the next colour; the full gate is green.
 
-- [ ] `cairn.web.mcp.Option.colour` / `Colour`: `str | None`, the enum with null, the
+- [x] `cairn.web.mcp.Option.colour` / `Colour`: `str | None`, the enum with null, the
       description; `docs/mcp.md` where it describes an option's colour.
-- [ ] `test_create_field_describes_itself`: the patch's colour assertion (held from P1) applied
+- [x] `test_create_field_describes_itself`: the patch's colour assertion (held from P1) applied
       and green.
-- [ ] Deferral ledger: walk P1 and P2's bodies and commit messages for deferral phrases; each
+- [x] Deferral ledger: walk P1 and P2's bodies and commit messages for deferral phrases; each
       has an `issues/` seed and ROADMAP entry, or there are none.
+- **Ledger (build, 2026-12-03):** no deferral phrase in either phase's body or commit; no seed
+      filed. `docs/api.md` also says an option's `null` colour takes the next one, as
+      `docs/mcp.md` does.
 - **Verify:** the frontmatter `verify:` (the profile's full verify, the smoke under the shared
   lock), with the spec-id scan.
 - **Touches:** `src/cairn/web/mcp.py`, `docs/mcp.md`, `tests/test_field_tools.py`.
