@@ -1,0 +1,31 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: pane-rights-before-render
+escaped_from: null
+planned: null
+landed:
+  date: '2026-12-03'
+  phases: 3
+  failed_verifies: 1
+  lines:
+    base: 1ebb682d6bfc
+    production: [169, 87]
+    tests: [429, 44]
+    spec_docs: [1297, 14]
+open: null
+runs:
+- {step: plan, start: '2026-12-03T05:01:44-05:00', stop: '2026-12-03T05:36:40-05:00', seconds: 2096, end: done, agent: null}
+- {step: review, start: '2026-12-03T05:36:40-05:00', stop: '2026-12-03T06:01:39-05:00', seconds: 1499, end: gate, agent: null}
+- {step: 'build:R1', start: '2026-12-03T06:01:39-05:00', stop: '2026-12-03T06:31:54-05:00', seconds: 1815, end: gate, agent: null}
+- {step: review, start: '2026-12-03T06:31:54-05:00', stop: '2026-12-03T06:31:54-05:00', seconds: 0, end: done, agent: null}
+- {step: publish, start: '2026-12-03T06:31:55-05:00', stop: '2026-12-03T06:31:55-05:00', seconds: 0, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

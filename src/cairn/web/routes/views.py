@@ -208,7 +208,8 @@ def expand_view(
         )
     completed = data.get("completed") in ("1", "true")
     context = branch_context(conn, project, request.user, task_id, completed=completed)
-    settle(request, tasks=context.pop("drawn"), project=project_id)
+    drawn = context.pop("drawn")
+    settle(request, task=drawn, blockers=drawn, project=[project_id])
     return fragment("components/task_branch.html", **context)
 
 
