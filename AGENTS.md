@@ -300,10 +300,11 @@ never remove the old entry. Skills and templates cite this list and never copy i
   backup in the bucket never names a missing file. Cairn never deletes or overwrites anything in
   the bucket. A failed copy is logged and recorded with the run and leaves the backup good; the
   next good run's copy supersedes it.
-- With a bucket set, runs on a host take turns, each whole (backup, retention, copy), under an
-  exclusive lock on `backups/.copy.lock`. That is what keeps a file two runs both lack from being
-  put twice, and a run from pruning another's backup before it is copied. With no bucket, no lock
-  is taken and no lock file is made.
+- Runs on a host take turns, each whole (backup, retention, copy), under an exclusive lock on
+  `backups/.copy.lock`, bucket or not, the backup `migrate.py` takes before migrating included.
+  That is what makes a second run in the same second name its file after the first's is on disk;
+  with a bucket, it also keeps a file two runs both lack from being put twice, and a run from
+  pruning another's backup before it is copied.
 
 ### 6. Attachments (`src/cairn/files.py`, `src/cairn/web/routes/attachments.py`, `src/cairn/web/api/attachments.py`) — read before touching [human gate]
 
