@@ -1,0 +1,138 @@
+---
+slug: pane-rights-before-render
+title: Settle the pane's editing rights before rendering
+kind: refactor
+appetite: small
+status: in_progress
+branch: refactor/pane-rights-before-render
+base: main
+current_phase: P1
+last_updated: '2026-12-03'
+phases:
+- id: P1
+  name: Every handler settles what its templates draw
+  status: pending
+  satisfies:
+  - R1
+  - R2
+  - R3
+  - R5
+  - R6
+  - R8
+  depends_on: []
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: sh spec/pane-rights-before-render/verify/gate.sh p1
+- id: P2
+  name: The globals read settled answers only; the docs say so
+  status: pending
+  satisfies:
+  - R4
+  - R7
+  - R9
+  depends_on:
+  - P1
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: sh spec/pane-rights-before-render/verify/gate.sh p2
+review:
+  last_reviewed_commit: ''
+  verdict: none
+  blocked_reason: ''
+  cycle: 0
+---
+
+# TECH.md — Settle the pane's editing rights before rendering
+
+The **context engine and finite-state machine** for building this feature. The YAML
+frontmatter above is the resume ground-truth (read it from the cycle worktree with
+`uv run --no-project --with pyyaml python "$KB/bin/factory/next_phase.py" spec/{slug}/TECH.md`); the per-phase
+checklists below are the work. `code-build` executes the next actionable phase, runs its
+`verify:` command, updates state via
+`uv run --no-project --with pyyaml python "$KB/bin/factory/set_phase.py" …`, and makes one atomic code+state commit.
+
+- **Vision / requirements (locked):** [`GOAL.md`](GOAL.md) — R-IDs are the contract.
+- **Authoritative design:** [`PLAN.md`](PLAN.md).
+- **Backing research:** none (lean plan).
+
+## Conventions (apply to every phase)
+
+- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
+  is the constitution. Walk the sections of its § Invariants that this change touches; that is the
+  curated footgun checklist.
+- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
+  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
+  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
+  `landing`. Trailers follow the profile's `branch commits`.
+- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8),
+  and every item the previous cycle's last phase carried for a project-level obligation.
+- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
+  harness, model, and variant.
+- A CLI/feature change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the
+  help text, docs, or generated files it names change **in the same commit**.
+
+---
+
+## Phase P1 — Every handler settles what its templates draw
+**Satisfies:** R1, R2, R3, R5, R6, R8 · **Depends on:** —
+**Goal:** every page and fragment that draws an edit control has its answers settled by its
+handler; no rights or blocker statement runs while a template renders. The globals keep their
+fallback until P2.
+
+- [ ] Tests first (red on the base, evidence under `.local/pane-rights-before-render/`):
+  `tests/test_row_rights.py` loses `PANE`, `ROW` and `is_the_panes`; gains `SURFACES` with
+  `test_every_surface_reads_answers_settled_before_rendering`, and
+  `test_a_pane_spends_the_same_statements_for_2_subtasks_and_20` (PLAN § 2 → Tests).
+- [ ] `http.settle(request, *, task=(), **asked)`: one keyword per action, `task` settling
+  blockers too; the loop and the `target in allowed` write unchanged. Rename the five callers'
+  keywords (`task=`, `project=[…]`, `field=`).
+- [ ] Settle at each site of PLAN § 2's table: `pane_context` (now takes `request`), `_comments`,
+  `_comment`, `_notes`, `_people`, `attachments._section`, `attachments.view`, `fields.pick`,
+  `projects._form`.
+- [ ] Mutants (see each fail, revert by copy): settle storing True for every answer; the
+  pane's settle dropped.
+- **Verify:** `sh spec/pane-rights-before-render/verify/gate.sh p1`: ruff, the full suite,
+  then `verify/pane_gate.py`, whose `ok` labels are `base-source`, `head-source`,
+  `base-asks`, `status`, `no-rights-in-render`, `no-blockers-in-render`, `rights-no-more`,
+  `subtasks-flat`, `html`.
+- **Touches:** `src/cairn/web/http.py`, `src/cairn/web/routes/{tasks,attachments,fields,projects,mine,teams,people,views}.py`,
+  `tests/test_row_rights.py`.
+
+## Phase P2 — The globals read settled answers only; the docs say so
+**Satisfies:** R4, R7, R9 · **Depends on:** P1
+**Goal:** `can_edit` and `blockers` read the request's answers and raise `http.Unsettled` on
+one nobody settled; § Invariants 2 and the docstrings say every template reads settled
+answers.
+
+- [ ] Test first: `test_an_answer_nobody_settled_fails_and_reads_nothing` (red on P1: the
+  global reaches for a database).
+- [ ] `can_edit` and `blockers` become lookups; `Unsettled(LookupError)` names the global, the
+  target, the action and `http.settle`; `ANSWERS` names the scope key.
+- [ ] Docs: `AGENTS.md` § Invariants 2 (every template reads answers its handler settled; an
+  unsettled one fails the render; the "other templates ask … as they render" sentence goes);
+  `cairn.db.editing` module docstring, last paragraph (docstring only); the test docstrings
+  in `tests/test_editing.py::watching` that describe templates asking.
+- [ ] Mutant: the strict global answering False on a miss instead of raising (see it fail).
+- [ ] Deferral ledger: walk P1 and P2 for deferral phrases ("left as", "follow-up", "known
+  limitation", "not fixed here"); each needs an `issues/` seed and a ROADMAP entry. None are
+  expected.
+- **Verify:** `sh spec/pane-rights-before-render/verify/gate.sh p2`: ruff, the full suite once
+  with `verify/asks_plugin.py` on and its census checked empty (`ok census-empty`), the probe
+  gate, then the browser smoke alone under the shared lock.
+- **Touches:** `src/cairn/web/http.py`, `src/cairn/db/editing.py` (docstring),
+  `AGENTS.md`, `tests/test_row_rights.py`, `tests/test_editing.py` (docstring).
+
+---
+
+## How `code-build` drives this
+
+1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
+   `current_phase` pointer is reconciled against them).
+2. Pre-flight: the cycle worktree is clean, on `branch`, and `base` is reachable.
+3. Execute every `[ ]` in the phase (consult `PLAN.md` for detail).
+4. Run the phase's `verify:` command — never advance on a checkbox alone.
+5. Amend this file freely if reality diverges (regenerate frontmatter with `set_phase.py`; note the
+   amendment in the commit body). STOP and escalate only on a **`GOAL.md` contradiction**.
+6. Mark the phase `done`, advance `current_phase`, `--touch`; one `[{category}]` commit; stop and report.
