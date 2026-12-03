@@ -422,3 +422,38 @@ Changes requested; a short remediation, R4, then a foreman check with the review
   re-places every lane, as any reload at the new scale would; that stands.
 - **Cross-lane routing:** the long right-side detours, plan C, and individual plans worse than
   first-fit go to the seed `issues/graph-cross-lane-routing.md` with its `ROADMAP.md` entry.
+
+## Cycle 8: builder, at 0858233 (2026-12-03)
+
+Remediation R4, per the ruling. No golden changed. The seed goes with the code commit, as
+`graph-far-dates` did.
+
+| ID | What changed | Evidence |
+|---|---|---|
+| F1 | An arrow's last run down, into its task, is keyed to the task's harness whatever its run count; a single run that both leaves the blocker and enters the task stays the blocker's, as before. | `test_arrows_into_one_task_meet_in_one_harness` checks the channel and the column, one (y, x) per task and side, over plan A, dense, the bench and the seeded set. `test_arrows_out_of_one_task_down_one_column_leave_in_one_harness` pins the blocker's side. Hooked combs: seeded 0–249 87 → 0, wide 92 → 0, review 4's any-input 600 plans 210 → 28 (late and same-day entries), bench 1 → 0. P2, P7 killed. |
+| F2 | `hook`: off a rule, left of it if the row leaves room (no 18 px cap now), else right of it if 4 px remain to turn into the glyph. A rule's gaps are computed after routing too, covering the whole of each run down out of a glyph on its day. | Runs within 6 px of a drawn rule over review 4's sets (repo 0–249, wide 0–199, any 0–599, plans A and C, dense, bench): 6 → 0. The rule test runs over seeds 0–249 with 6 px written as a literal (0.4 s). Fixtures pin each side of the hook (`gated`). Mutants: left side, right side, the glyph-run gap all killed. |
+| F2, deviation | Where neither side keeps 6 px (the task before it in its row ends within the rule's reach), no column can enter the glyph from the left, so no detour exists: the rule breaks across that task's row for the run (`yielded`) instead. Reached by no random plan (0 of 1,650); a constructed fixture reaches it at 14–17 px a day. | `test_a_hook_with_no_room_either_side_of_a_rule_breaks_the_rule_there`; the yield off: killed. For the foreman to confirm. |
+| F3 | No code change. Step 26's opening-scroll check at 1024 now asserts the pane is closed first. | Step 26. |
+| F4 | Step 26 gains "Near the Pane" (first task 24 days back, last in 5): today (about 1,085 px at 1440) is in view with the pane closed, so it opens at 0, and under the pane when open, so the pane's branch decides. Opening again with today 8 px short of the seen width stays at 0, 7 px short scrolls. `test_a_rule_runs_down_every_lane`: each lane shows some of every rule unless a run out of a glyph on its day takes its place. The 6 px rule clearance and the lane name's extent (32 px start, its ground 8 px past it) are literals in the tests. | J1, J5, S2, S5 killed (`.local/graph-view/r4/mutants4.log`). |
+| Seed | `issues/graph-cross-lane-routing.md` (unshaped) and its `ROADMAP.md` Part IV entry: the long right-side detours, plan C over first-fit (30 against 21), 13 of the seeded 50 individually worse, and the spike's edge-row idea. | |
+
+Mutants from review 4's list, rerun with its runner: P2, P7, J1, J5, S2, S5 killed; also S1, S3,
+S4, S7, D1, P1, P4, P5, P6, P8, W1, W2 killed. Survivors: S6 (the rule check in
+`clear_through`). It only ever tests a blocker's own glyph column, and a rule within 6 px of a
+glyph is that day's rule, which now breaks along the glyph's run, so the contract holds either
+way (the check keeps more of the rule drawn). P3 survived review 4 as well. Review 4's H1–H3
+targeted the old `hook` and no longer apply; the new hook's mutants are above.
+
+Measured (review 3's `metrics3.measure` and the sweep): plan A 23 crossings (first-fit 44),
+plan C 30 (21), dense 27 (27), bench 1038 (1071), seeded 0–49 1421 (1734); stranger pairs
+sharing a run, down: plan A, plan C, dense 0, seeded 10, bench 117 (132 before). No run through
+a node, no loop, no wire over a lane name.
+
+**Bench** (one run, p50 raw): graph load 21.8 ms, drag 23.0, the layout alone 7.9 (list load
+44.7 beside them), as at R3.
+
+**Suite time:** the three graph test files take 12.2–12.6 s at f186c60 and at this commit alike;
+the 250-seed rule test takes 0.4 s. Full pytest 257 s wall.
+
+**Gate:** ruff check and format clean; pytest exit 0 (1 skipped); full smoke alone under the
+lock in Chromium, 26 of 26 (step 26 with 15 checks); step 26 alone in WebKit, passed.
