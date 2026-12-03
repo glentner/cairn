@@ -138,8 +138,12 @@ def seed(data: Path) -> SimpleNamespace:
 
 
 @contextmanager
-def serve(data: Path, port: int = 8787) -> Iterator[str]:
-    """`cairn serve` on 127.0.0.1 in development mode, until the block ends."""
+def serve(data: Path, port: int = 8787, grace: float = 10) -> Iterator[str]:
+    """`cairn serve` on 127.0.0.1 in development mode, until the block ends.
+
+    A server still running `grace` seconds after it is asked to stop is killed, and that is said
+    on stderr with the end of its log. It never raises: the block's own result, a pass or its
+    error, is the step's result, and a slow stop isn't a failed step."""
     env = {**os.environ, "CAIRN_MODE": "development", "CAIRN_DATA": str(data)}
     log = (data / "serve.log").open("w")
     command = [sys.executable, "-m", "cairn", "serve", "--host", "127.0.0.1", "--port", str(port)]
@@ -158,7 +162,22 @@ def serve(data: Path, port: int = 8787) -> Iterator[str]:
         yield base
     finally:
         server.terminate()
-        server.wait(timeout=10)
+        try:
+            server.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+            said = data / "serve.log"
+            tail = said.read_text(errors="replace").splitlines()[-20:]
+            sys.stdout.flush()  # so the note lands after the step's own lines in a CI log
+            print(
+                f"cairn serve on port {port} didn't stop within {grace:g} s; killed it. "
+                f"The end of {said}:",
+                *(f"    {line}" for line in tail),
+                sep="\n",
+                file=sys.stderr,
+                flush=True,
+            )
         log.close()
 
 

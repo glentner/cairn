@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: test/smoke-serve-teardown
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: A server slow to stop is killed and said, never the step's result
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -77,16 +77,16 @@ checklists below are the work. `code-build` executes the next actionable phase, 
 kill line and the end of `serve.log` on stderr, and never raises from its `finally`; a pytest
 module shows it against a stand-in `cairn` that ignores SIGTERM.
 
-- [ ] Write `tests/test_smoke_serve.py` first (PLAN § 2, "The stop's test"): the stand-in on
+- [x] Write `tests/test_smoke_serve.py` first (PLAN § 2, "The stop's test"): the stand-in on
   `PYTHONPATH`, an OS-assigned port, `grace=0.5`, the four tests. Show it red on the base: the
   stubborn and raising tests against the base's `serve` with `grace` dropped fail with
   `TimeoutExpired` in place of the pass and of the `ValueError`. Evidence under `.local/`.
-- [ ] `serve` gains `grace: float = 10`; its `finally` waits up to `grace`, then kills, waits,
+- [x] `serve` gains `grace: float = 10`; its `finally` waits up to `grace`, then kills, waits,
   flushes stdout and prints the kill line (port, grace, log path) and the last 20 lines of
   `serve.log` to stderr. The docstring says why.
-- [ ] Fail once: a mutant that drops the kill (or re-raises `TimeoutExpired`) turns the tests red;
+- [x] Fail once: a mutant that drops the kill (or re-raises `TimeoutExpired`) turns the tests red;
   revert to the phase's own copy, not HEAD.
-- [ ] Time `tests/test_smoke_serve.py` with `--junitxml`; it adds a few seconds at most.
+- [x] Time `tests/test_smoke_serve.py` with `--junitxml`; it adds a few seconds at most.
 - **Verify:** ruff, then `pytest -rs -v tests/test_smoke_serve.py`: four passed, none skipped.
 - **Touches:** `tests/browser/step10.py`, `tests/test_smoke_serve.py`.
 
