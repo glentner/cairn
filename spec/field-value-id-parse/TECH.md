@@ -37,10 +37,10 @@ phases:
   hill: uphill
   verify: sh spec/field-value-id-parse/verify/no-spec-ids.sh && uv run --no-project python -I spec/field-value-id-parse/verify/id_reader_gate.py && uv run --no-project python -I spec/field-value-id-parse/verify/id_reader_gate.py --self-test && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_id_text.py && uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: e520dfec19db41e352a7834ff5b2c3e248f46dde
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Refuse, don't fail on, ids that only look like digits
