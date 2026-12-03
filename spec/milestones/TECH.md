@@ -3,10 +3,10 @@ slug: milestones
 title: 'Milestones: a task that marks the end of a stretch of work'
 kind: feature
 appetite: big
-status: in_progress
+status: in_review
 branch: feature/milestones
 base: main
-current_phase: P4
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -51,7 +51,7 @@ phases:
   verify: sh spec/milestones/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_milestone_counts.py tests/test_dependencies.py tests/test_dependency_marks.py tests/test_row_rights.py tests/test_redraw.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P4
   name: Smoke step 21, the evidence, and the ledger
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -247,19 +247,19 @@ the blocked mark, from the one statement `settle` already makes.
 **Goal:** a real browser marks a task, sees the diamond and the count move, completes the
 milestone through the confirm, unmarks it, and the PR has its eight screenshots.
 
-- [ ] `tests/browser/milestones.py`, modelled on `tests/browser/subtasks.py` (seed, one `step`
+- [x] `tests/browser/milestones.py`, modelled on `tests/browser/subtasks.py` (seed, one `step`
       printing `ok` lines, `main` with `--port/--shots/--headed`), and `smoke.py`'s step 21 with
       `MILESTONES_PORT = 8801`, per PLAN § 6 (P4's list). The diamond's ring is probed by
       `elementFromPoint` at ±21 px from its centre (its bounding box is rotated); the radios'
       labels by `bounding_box()`; `no_sideways` and `.view`'s scroll width at 375 px. The radios'
       `checked` is read after each redraw and after a reload. Each check prints its precondition
       before its verdict.
-- [ ] `--shots`: a project's list with a milestone between two stretches of tasks (one open with
+- [x] `--shots`: a project's list with a milestone between two stretches of tasks (one open with
       a count, one completed) and a milestone's pane, light and dark × desk and phone (eight
       files) for the PR's `question`.
-- [ ] `cairn fixtures`: one or two milestones with blockers in the made-up committee.
-- [ ] AGENTS.md's Commands: the step's line; the smoke's port range to 8801.
-- [ ] **Deferral ledger:** walk every earlier phase body and commit body since the plan's last
+- [x] `cairn fixtures`: one or two milestones with blockers in the made-up committee.
+- [x] AGENTS.md's Commands: the step's line; the smoke's port range to 8801.
+- [x] **Deferral ledger:** walk every earlier phase body and commit body since the plan's last
       commit for "do not fix here", "known limitation", "left as a follow-up", "deferred"; each
       has an `issues/{slug}.md` from the `ISSUE.md` template and a `ROADMAP.md` entry (or
       `.security/` for a sensitive one). None is expected; an unrecorded one fails this phase.
@@ -308,6 +308,16 @@ milestone through the confirm, unmarks it, and the PR has its eight screenshots.
   (the first subtask under each opened parent a milestone). The gate's first run was red on
   `ruff format --check` over that test change (this phase's own work): recorded as P3's
   attempt 1, formatted, and the gate re-run from its first step.
+- **2026-12-03, build, P4 — how the gate ran, and what else moved.** The gate's own run of the
+  step (`tests.browser.milestones`, 8801 by default) and of the smoke each ran under the
+  shared smoke lock, since 8801 is the smoke's port. The eight screenshots were taken by
+  the step alone with `--shots` on a probe port (8943), so the gate ran exactly as written.
+  The README's smoke line and the smoke module's docstring name step 21 and 8801 with
+  AGENTS.md's Commands, the same fact in each place. `cairn fixtures` makes the schedule a
+  milestone in `waits`, apart from `fill`, so the upgrade tests that fill a database from
+  before task dependencies (and so before milestones) stay as they are. The deferral ledger
+  walked this cycle's own commits (first parent, from the plan's sign-off) and every phase
+  body: nothing is deferred.
 
 ## How `code-build` drives this
 
