@@ -27,8 +27,9 @@ from litestar.params import Body, FromPath, FromQuery
 from litestar.response import Template
 
 from cairn.config import Settings
-from cairn.db import Database, editing, projects, teams
+from cairn.db import Database, dependencies, editing, projects, teams
 from cairn.db.activity import Actor
+from cairn.db.dependencies import Blockers
 
 __all__ = ["FromPath", "FromQuery"]
 
@@ -202,16 +203,20 @@ def settle(
     fields: Iterable[int | None] = (),
 ) -> None:
     """Answer, before rendering, what a page's rows will ask `can_edit`: `task` for each of
-    `tasks`, `project` for `project`, `field` for each of `fields` (None ids are skipped).
+    `tasks`, `project` for `project`, `field` for each of `fields` (None ids are skipped); and
+    what they will ask `blockers` for each of `tasks`.
 
     A handler calls it once, after its write, with the ids of every row it is about to draw,
     so the rule answers a list in a few statements however long it is, and the template reads
     the answers. They are the rule's own (`cairn.db.editing.can_edit_many`), kept where the
-    global keeps its answers for the request.
+    global keeps its answers for the request; the counts are `cairn.db.dependencies`', one
+    statement for every row, kept where `blockers` keeps its own.
     """
     user = request.scope.get("user")
     if user is None:
         return
+    tasks = [target for target in tasks if target is not None]
+    _settle_blockers(request, user.id, tasks)
     answers = request.scope.setdefault("cairn.can_edit", {})
     conn = request.app.state.db.read
     asked = (
@@ -226,3 +231,31 @@ def settle(
         allowed = editing.can_edit_many(conn, user, ids, action)
         for target in ids:
             answers[(action.value, target)] = target in allowed
+
+
+# Where a request keeps its tasks' blockers, beside `can_edit`'s answers.
+BLOCKERS = "cairn.blockers"
+
+
+def _settle_blockers(request: Request, user_id: int, task_ids: list[int]) -> None:
+    """Every row's blockers, in one statement, an answer for each id (none included)."""
+    if task_ids:
+        found = dependencies.blockers(request.app.state.db.read, user_id, task_ids)
+        request.scope.setdefault(BLOCKERS, {}).update(found)
+
+
+@pass_context
+def blockers(context: Any, task_id: int) -> Blockers:
+    """A task's blockers as the viewer sees them (`cairn.db.dependencies.blockers`), for
+    templates: `{% if blockers(task.id).open %}`. A row's blocked mark and a complete
+    control's question both read it. Answers are kept for the request: a handler that draws
+    rows settles theirs (`settle`), and anything else is asked here, one task at a time, as
+    it renders (the pane's button and subtask lines)."""
+    request = context.get("request")
+    user = request.scope.get("user") if request is not None else None
+    if user is None:
+        return Blockers(0, 0)
+    counts = request.scope.setdefault(BLOCKERS, {})
+    if task_id not in counts:
+        counts.update(dependencies.blockers(request.app.state.db.read, user.id, [task_id]))
+    return counts[task_id]

@@ -6,8 +6,8 @@ appetite: big
 status: in_progress
 branch: feature/task-dependencies
 base: main
-current_phase: P3
-last_updated: '2026-12-02'
+current_phase: P4
+last_updated: '2026-12-03'
 phases:
 - id: P1
   name: The relation, through /api/v1 and the MCP
@@ -41,7 +41,7 @@ phases:
   verify: sh spec/task-dependencies/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_dependency_pane.py tests/test_editing.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P3
   name: The row mark and the confirm, from one settled count
-  status: pending
+  status: done
   satisfies:
   - R4
   - R5
@@ -52,6 +52,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 2
   verify: sh spec/task-dependencies/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_dependency_marks.py tests/test_row_rights.py tests/test_redraw.py tests/test_row_html.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P4
   name: Smoke step 20, the evidence, and the ledger
@@ -216,19 +217,19 @@ history shows each change only to those who can see both tasks.
 **Goal:** every list's open blocked row carries the quiet mark, every web complete control asks
 first while blockers are open, and both read one count answered in one statement per page.
 
-- [ ] `web/http.py`: `settle(…, tasks=…)` also stores `dependencies.open_blockers(conn,
+- [x] `web/http.py`: `settle(…, tasks=…)` also stores `dependencies.open_blockers(conn,
       user.id, ids)` in the request scope; a global `open_blockers(id)` reads it, asking for one
       id when unsettled, as `can_edit` does; registered in `web/__init__.py` beside `can_edit`.
-- [ ] `components/task_row.html`: the mark inside `.task-row__name` after the title, when the
+- [x] `components/task_row.html`: the mark inside `.task-row__name` after the title, when the
       task is open and the count is non-zero: `span.task-row__blocked`, `role="img"`,
       `aria-label` "Blocked by 1 open task" / "Blocked by N open tasks", the same `title`, a
       12 px inline SVG (an hourglass). CSS: `flex: none`, quiet ink.
-- [ ] `components/blocked_confirm.html`: when the count is non-zero, `hx-confirm` "1 open task
+- [x] `components/blocked_confirm.html`: when the count is non-zero, `hx-confirm` "1 open task
       still blocks this one. Complete it anyway?" / "N open tasks still block this one. Complete
       it anyway?" and `data-confirm-label="Complete anyway"`; nothing otherwise. Included by
       `check.html` and `done_button.html` when they would complete (not reopen), and by
       `task_history.html`'s Restore on a `completed` line whose restored value is done.
-- [ ] Tests, red on base first: `tests/test_dependency_marks.py` per PLAN § 6 (P3's list), in
+- [x] Tests, red on base first: `tests/test_dependency_marks.py` per PLAN § 6 (P3's list), in
       every list kind (project, subtask row under an opened parent, team, person, My Tasks), the
       pane's button, a pane subtask line and a completing history Restore; none in a trashed
       task's pane; after each of the six events (add, remove; complete, reopen, trash, restore)
@@ -238,7 +239,7 @@ first while blockers are open, and both read one count answered in one statement
       answer for every id (0 included). `test_row_rights.py`'s unsettled-ask watch extended to
       the `open_blockers` global and to statements from `cairn/db/dependencies.py`, in every case
       it walks. Goldens for a blocked row (their own commit).
-- [ ] AGENTS.md § 2: the settle sentence names the open-blocker counts beside the rights.
+- [x] AGENTS.md § 2: the settle sentence names the open-blocker counts beside the rights.
       `docs/architecture.md`: `settle`'s second answer.
 - **Verify:** the frontmatter's `verify:`.
 - **Touches:** `src/cairn/web/http.py`, `src/cairn/web/__init__.py` (one global; a

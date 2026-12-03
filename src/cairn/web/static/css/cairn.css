@@ -1785,6 +1785,8 @@ a.att__name:hover { color: var(--accent); }
 .attachments.is-uploading .att-add { opacity: 0.6; pointer-events: none; }
 
 .task-row__clip { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--ink-3); }
+.task-row__blocked { flex: none; display: inline-flex; align-items: center; color: var(--ink-3); }
+.task-row__blocked svg { width: 12px; height: 12px; }
 .task-row__clip svg { width: 12px; height: 12px; }
 .project__clip { gap: 4px; padding: 0 var(--s2); }
 .project__clip-count { font-variant-numeric: tabular-nums; }

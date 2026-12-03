@@ -212,8 +212,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   project's list, a team's page, My Tasks) and every fragment that redraws a row read answers
   their handler settled before rendering, with `http.settle(…)` from `editing.can_edit_many`, in
   a number of statements that doesn't grow with rows: a page that draws more rows adds their ids
-  there, never a read in a template. The other templates ask the `can_edit(id, kind)` global as
-  they render.
+  there, never a read in a template. The same call settles each row's blocker counts
+  (`dependencies.blockers`, read by the row's blocked mark and its tick's question). The other
+  templates ask the `can_edit(id, kind)` and `blockers(id)` globals as they render.
 - **A person's own view of a project's list** (its sort and grouping, which sections and
   lanes they folded, and which tasks they opened to show their subtasks, kept in
   `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or

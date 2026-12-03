@@ -43,7 +43,7 @@ from cairn.web import filters
 from cairn.web.routes import mine as mine_routes
 from tests.test_projects import HTMX, sign_in
 from tests.test_row_html import TODAY, answers_used, assert_the_rules, matrix, normalise
-from tests.test_row_rights import PAGES, counted, more_rows, statements  # noqa: F401
+from tests.test_row_rights import PAGES, counted, more_rows, statements, waits  # noqa: F401
 from tests.test_subtask_rows import tree  # noqa: F401 (a fixture, by this name)
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "src" / "cairn" / "web" / "templates"
@@ -776,7 +776,8 @@ TICKERS = {"project": "ted", "team": "asa", "mine": "oz", "person": "oz"}
 
 def grow(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
     """Rows `start` to `stop` of a page; a project's list also gains open parents, each with
-    two subtask rows, and lanes (it is grouped by Venue, which `more_rows` sets per row)."""
+    two subtask rows that wait on other tasks, and lanes (it is grouped by Venue, which
+    `more_rows` sets per row)."""
     more_rows(db, w, page, start, stop)
     if page != "project":
         return
@@ -787,7 +788,8 @@ def grow(db, w: SimpleNamespace, page: str, start: int, stop: int) -> None:
         for k in range(start, stop, 10):
             top = tasks.create(conn, title=f"Parent {k}", created_by=owen, project_id=rows)
             for n in range(2):
-                tasks.create(conn, title=f"Sub {k}.{n}", created_by=owen, parent_id=top)
+                kid = tasks.create(conn, title=f"Sub {k}.{n}", created_by=owen, parent_id=top)
+                waits(conn, w, kid, k + n)
             parents.append(top)
         opened = views.expanded(views.effective(conn, rows, ted))
         views.set_own(conn, rows, ted, "expanded", sorted({*opened, *parents}))

@@ -1,0 +1,6 @@
+{# The question a control that completes task `id` asks first, inside its tag, while open tasks
+   the viewer sees still block it (`blockers`, settled with the page's rights); nothing
+   otherwise. cairn.js asks it in the soft confirm (#confirm): OK sends the change, Cancel,
+   Escape and the backdrop send nothing. Included only where the control would complete. #}
+{% set waits = blockers(id).open %}
+{% if waits %} hx-confirm="{{ waits }} open task{{ ' still blocks' if waits == 1 else 's still block' }} this one. Complete it anyway?" data-confirm-label="Complete anyway"{% endif %}

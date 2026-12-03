@@ -45,6 +45,7 @@ class Line:
     before: str | None = None
     after: str | None = None
     restorable: bool = False
+    completes: bool = False  # putting it back completes the task
 
 
 class _Names:
@@ -92,6 +93,7 @@ def lines(conn: sqlite3.Connection, user_id: int, task_id: int, shown: list[Fiel
         if described is None:
             continue
         text, before, after = described
+        completes = row["field"] == "completed" and bool(json.loads(row["before"]))
         out.append(
             Line(
                 id=row["id"],
@@ -103,6 +105,7 @@ def lines(conn: sqlite3.Connection, user_id: int, task_id: int, shown: list[Fiel
                 before=before,
                 after=after,
                 restorable=restorable(row["field"]),
+                completes=completes,
             )
         )
     return out

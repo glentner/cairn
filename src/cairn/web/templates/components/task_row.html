@@ -8,7 +8,9 @@
    opens or closes them in the viewer's own view (its branch, components/task_branch.html,
    comes back from the expand route), open when `is_open` (set by the branch); otherwise an
    empty span. Every viewer gets the chevron: opening a row changes no one else's list.
-   The task just added (`added`) plays the arrival motion (`is-fresh`).
+   The task just added (`added`) plays the arrival motion (`is-fresh`). An open task that waits
+   on open tasks the viewer sees carries a quiet hourglass after its title (`blockers`, settled
+   with the rights), its count in its name only.
    B19: the grip shows only to the `project`'s editors, only on a top-level task (a subtask
    moves with its parent), and only while the viewer's list is in its manual order
    (`list_sorted` false: a sorted list doesn't drag); the title, checkbox and cells are
@@ -49,6 +51,13 @@
            hx-post="/t/{{ task.id }}" hx-trigger="change" hx-swap="none" data-enter-blurs>
     {% else %}
     <span class="task-row__title task-row__title--text">{{ task.title }}</span>
+    {% endif %}
+    {% set waits = 0 if task.completed_at else blockers(task.id).open %}
+    {% if waits %}
+    {% set blocked = "Blocked by %d open task%s" % (waits, "" if waits == 1 else "s") %}
+    <span class="task-row__blocked" role="img" aria-label="{{ blocked }}" title="{{ blocked }}">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5h6M3 10.5h6M3.5 1.5c0 2.5 2.5 3 2.5 4.5S3.5 8 3.5 10.5M8.5 1.5c0 2.5-2.5 3-2.5 4.5s2.5 2 2.5 4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
     {% endif %}
     {% if task.subtask_count %}
     <span class="task-row__subs" title="Subtasks done">

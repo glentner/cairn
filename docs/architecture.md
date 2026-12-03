@@ -65,8 +65,10 @@ it (`editing.require`) before writing: a refusal is a 403 naming the rule, plain
 (shown in the toast), `{"error": …}` for the API. Templates draw from the same rule, so a control
 appears only where the route will take it; anything else renders as plain text. A list page or
 a fragment that draws task rows settles their answers in its handler (`http.settle`, from
-`editing.can_edit_many`) before it renders; other templates ask the `can_edit(id, "task")`
-global, its arguments in `can_edit`'s order. AGENTS.md § Invariants 2 says which is which.
+`editing.can_edit_many`) before it renders, and with them each row's blocker counts
+(`dependencies.blockers`: the blocked mark and the complete controls' question); other
+templates ask the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s arguments in
+its own order. AGENTS.md § Invariants 2 says which is which.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
 own view of a project's list (its sort, grouping, folds and open rows, `routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
