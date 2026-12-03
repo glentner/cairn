@@ -3,7 +3,7 @@ slug: milestones
 title: 'Milestones: a task that marks the end of a stretch of work'
 kind: feature
 appetite: big
-status: in_review
+status: done
 branch: feature/milestones
 base: main
 current_phase: done

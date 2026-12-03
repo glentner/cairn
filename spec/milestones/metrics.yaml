@@ -1,0 +1,25 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: milestones
+escaped_from: null
+planned: {date: '2026-12-02', phases: 4}
+landed:
+  date: '2026-12-03'
+  phases: 4
+  failed_verifies: 2
+  lines:
+    base: e00d7edb3156
+    production: [112, 33]
+    tests: [4431, 15]
+    spec_docs: [1639, 15]
+open: null
+runs:
+- {step: feature, start: '2026-12-02T17:47:39-05:00', stop: '2026-12-02T17:49:41-05:00', seconds: 122, end: question, agent: claude-opus-5-5}
+- {step: 'build:P1', start: '2026-12-03T01:10:13-05:00', stop: '2026-12-03T01:58:53-05:00', seconds: 2920, end: gate, agent: null}
+- {step: review, start: '2026-12-03T01:58:54-05:00', stop: '2026-12-03T02:17:06-05:00', seconds: 1092, end: gate, agent: null}
+- {step: publish, start: '2026-12-03T02:17:07-05:00', stop: '2026-12-03T02:17:07-05:00', seconds: 0, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0
