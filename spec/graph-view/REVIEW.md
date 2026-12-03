@@ -334,3 +334,49 @@ Changes requested; one remediation, R3.
 - **L1 and L2:** where a cross-lane link would detour left through the gutter, the router tries a
   left-to-right path through the columns right of the blocker first. If it can't be done cleanly
   in this round, they stand as named for the maintainer's check.
+
+## Cycle 6: builder, at b7fedd0 (2026-12-03)
+
+Remediation R3, per the ruling. `timeline.py` is still pure; it counts nothing now. The sweep
+and its pairwise reference moved to `tests/sweep.py`, a test helper off the render path.
+
+| ID | What changed | Evidence |
+|---|---|---|
+| F2 | The guard is gone: trackfall is drawn alone; `rows="first-fit"` stays as the tests' yardstick. | Aggregate bound: the seeded set (50 plans like plan A) crosses 1418 against first-fit's 1728, plan A 23 against 44 (`test_the_seeded_random_plans_…`, `test_the_realistic_plan_…`). Shape over plan A and the seeded set: no in-lane link steps up, a task waiting on several sits below them all. Locality over the seeded set: three added in-lane links per plan, marks redrawn, move no other lane's rows. Sweep equals pairwise on every named plan and 20 random ones, both rowings. |
+| F1 | The opening scroll measures what is seen: the box's width less its scrollbar and padding, or, with the pane over it, up to the pane's left edge. Today in view (8 px inside) opens at 0, else a third in. | Step 26: a "Near the Edge" plan, today inside `clientWidth` but past the seen width, shows today with the pane closed and left of the pane with it open. Old rule: killed. |
+| F3 | A rule is an occupied column: no run down within 6 px of it where it is drawn. It is drawn in spans broken at the rows of the tasks due its day and the channels either side, where their arrows leave and enter (so a milestone's own drop is not "on" its rule). Hooks into a task move left off a rule when the row allows. `_off_rules` and `RULE_OFF` are gone. | `test_no_run_down_comes_within_six_pixels_…` over plan A, dense, the bench and the seeded set. Router rule check off, hook off: killed. |
+| F4 | Runs down are spread over tracks like channel runs: grouped by column and harness (one blocker leaving, one task entering, else alone), and a second harness moves 3, 6, 9 or 12 px aside where that keeps clear of rules, boxes and the gutter. | Stranger pairs sharing a run (down / across): plan A 2/2 → 0/0, plan C 3/3 → 0/0, seeded 177/2 → 8/2, bench 453/3 → 132/3. `test_arrows_with_no_task_in_common_share_no_run` on every named plan but the bench. Spread off: killed. |
+| F5 | B3: `test_arrows_into_one_task_meet_in_one_harness` (one hook line per task and side, plan A, dense, bench, seeded set). R4: the tray widens so the gutter is clear of the longest lane name; `test_runs_down_keep_clear_of_the_lane_names`. J3: step 26 scrolls Long Haul from 0 and asserts the box moved 400 px, names at the frame's left edge. | B3, R4 (tray ignoring names) and J3 (no scroll listener): killed. |
+| F6 | Code (b7fedd0), goldens (68614d2, `tests/golden/` alone) and this note are three commits. | `git show --stat`. |
+| F7 | `put()` sets `--graph-left` as the redraw lands, right after the shown canvas is placed. | Step 26's after-redraw check; no frame-level test. |
+| L5 | Lane names drawn after the arrows, before the nodes. | Golden diff; shots. |
+| L1/L2 | Detour-left candidates are floored at the gutter, so a right detour is tried first. | Gutter detours: plan A 2 → 0, plan C 1 → 0, bench 37 → 26. L2 unchanged (plan A doubling back 8, overshoot 8): a monotone path is impossible where a row between closes every column from the blocker to the task, and stairs already take the leftmost one. Stands for the maintainer's check. |
+
+Review 3's `metrics3.measure` and the sweep, 3db6b6f / 8a703a4 / this commit. Cross is the
+drawn count (first-fit beside it); shared is stranger pairs overlapping more than 2 px;
+gutter is well-dated arrows left of day 0; on rule is review 3's measure (within 1 px of a
+rule's x anywhere), which counts the drops of a rule's own tasks where it is now broken.
+
+| Plan | Cross (first-fit) | Shared | Gutter | Back / past | On rule | Mono |
+|---|---|---|---|---|---|---|
+| fixtures (4) | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1, 1 / 0 / 0 | 0 / 0 / 0 | 19/20 / 20/20 / 20/20 |
+| dense | 24 (25) / 29 (29) / 27 (27) | 0 / 1 / 0 | 0 / 2 / 1 | 8, 2 / 1, 2 / 1, 2 | 0 / 0 / 1 | 2 / 9 / 9 of 10 |
+| plan A | 34 (24) / 18 (32) / 23 (44) | 8 / 2 / 0 | 2 / 2 / 0 | 34, 15 / 8, 8 / 8, 8 | 0 / 0 / 4 | 7 / 32 / 32 of 41 |
+| plan C | 20 (20) / 17 (17) / 30 (21) | 3 / 3 / 0 | 0 / 1 / 0 | 28, 5 / 12, 11 / 9, 9 | 0 / 0 / 3 | 7 / 23 / 26 of 35 |
+| seeded 0–49 | 1361 (2259) / 1340 (1661) / 1418 (1728) | 151 / 179 / 10 | 38 / 74 / 33 | 1056, 458 / 437, 412 / 427, 408 | 18 / 1 / 70 | 337 / 942 / 954 of 1415 |
+| bench 300 | 364 (946) / 1026 (1074) / 1036 (1084) | 189 / 451 / 134 | 17 / 37 / 26 | 10, 25 / 8, 44 / 8, 44 | 0 / 2 / 9 | 43 / 45 / 45 of 53 |
+
+None run through a node, no loops, no wire over a lane's name, on every plan at every commit.
+Plan C crosses more than first-fit (30 against 21), as the aggregate allows; 8a703a4's 17 was
+first-fit kept by the guard.
+
+**Bench** (R8, p50 raw): graph load 21.8 ms, drag 22.8, the layout alone 7.8 (list load 43.5
+beside them). On this host 8a703a4's layout is 31.1 ms with the guard and 6.1 for trackfall
+alone; this commit's 8.3 is trackfall plus the vertical spread (about 1.5 ms) and the rule spans
+and hooks. Timing is the maintainer's call.
+
+**Screens:** `.local/graph-view/shots/r3/`: plan A, plan C and the dense plan at 1440 and 1024,
+light and dark, each canvas whole, and each scrolled 500 px at 1024.
+
+**Gate:** ruff check and format clean; pytest exit 0 (1 skipped); full smoke alone under the
+lock in Chromium, 26 of 26 (step 26 with 15 checks); step 26 alone in WebKit, passed.
