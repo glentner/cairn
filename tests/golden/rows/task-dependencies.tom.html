@@ -7,7 +7,7 @@
 <span class="sr-only">Back to </span>
 <span class="detail__back-label">Conference</span>
 </button>
-<button class="done-btn" id="detail-done-1" type="button" aria-pressed="false" hx-post="/t/1/complete" hx-vals='{"done": "1"}' hx-target="this" hx-swap="outerHTML">
+<button class="done-btn" id="detail-done-1" type="button" aria-pressed="false" hx-post="/t/1/complete" hx-vals='{"done": "1"}' hx-target="this" hx-swap="outerHTML" hx-confirm="1 open task still blocks this one. Complete it anyway?" data-confirm-label="Complete anyway">
 <span class="tick" aria-hidden="true">
 <svg viewBox="0 0 16 16">
 <path d="M4.6 8.4l2.2 2.2 4.6-4.9"/>
