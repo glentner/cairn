@@ -36,10 +36,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run python -I spec/smoke-serve-teardown/verify/focus_reads.py && uv run python -I spec/smoke-serve-teardown/verify/late_focus.py tests.browser.palette --port 8975 && uv run python -I spec/smoke-serve-teardown/verify/late_focus.py tests.browser.step10 --port 8976 && uv run python -I spec/smoke-serve-teardown/verify/late_focus.py tests.browser.redraw --port 8977 && uv run pytest && uv run python -m tests.browser.smoke
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: a013f36919dfde55383558c31666f82a993a0f27
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — A browser smoke step fails only on its own checks
