@@ -72,10 +72,10 @@ phases:
   hill: uphill
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && ! grep -nF ''dropHeld'' src/cairn/web/static/js/cairn.js && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_board_view.py tests/test_dependency_marks.py tests/test_redraw.py tests/test_group_folds.py && uv run pytest && uv run python -m tests.browser.smoke > .local/board-view/smoke-r1.log 2>&1 && sh spec/board-view/remediation/C1-F1-step24-labels.sh .local/board-view/smoke-r1.log'
 review:
-  last_reviewed_commit: ee2cdfe
-  verdict: changes-requested
+  last_reviewed_commit: 6ad9e8e
+  verdict: approved
   blocked_reason: ''
-  cycle: 1
+  cycle: 2
 ---
 
 # TECH.md — A board view of a project, beside the list

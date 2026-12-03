@@ -43,3 +43,27 @@ Changes requested; all three in one remediation, R1:
   ends where a reload would. Pin it with a test. This is the same defect the graph plan meant to
   fix in that code; it lands here first and the graph merges it.
 - **M20:** pin the hourglass's absence on a completed row and card with a test.
+
+## Cycle 2: foreman, at 6ad9e8e (2026-12-03)
+
+R1 follows the ruling. Merged with main at 66b164a first (#43's pill rule; the smoke now runs the
+pills step as 23 on 8806 and the board as 24 on 8804).
+
+- **F1:** step 24 gains `sorted-column` (a title sort posted as the menu posts it, then a drag
+  within a sorted column: no `/move`, columns unchanged) and `archived-column` (the option
+  archived: its column has no drop path, a dragged card is not taken, nothing is posted). The
+  reviewer's J01s, J03s and J04s and J02 are each killed by the new checks.
+- **F2, by construction:** `dropHeld` is gone; `dropped` takes the redraw held through its drag
+  for rows, cards and sections alike. Put back in place, nothing is sent and the held redraw
+  lands; a move answered is newer; a move refused or failed puts the item back and then lands the
+  held redraw unless a newer one has landed since (`landed`, counted in `put`). Red first on the
+  board and on the list ("the redraw held through the refused drop never landed"), green after,
+  and a mutant on the fix is killed.
+- **M20:** `test_a_completed_task_shows_no_hourglass`, on the row and the card, with completed
+  shown.
+- **Gate:** ruff; pytest 5,353, 0 failures; the smoke alone under the lock, 24 of 24 (step 24
+  with 13 checks).
+
+## Foreman ruling (2026-12-03)
+
+Approved.
