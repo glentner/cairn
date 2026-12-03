@@ -27,6 +27,7 @@ import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs
 
 from playwright.sync_api import Browser, BrowserContext, Page, Request, sync_playwright
 
@@ -145,6 +146,15 @@ _UNDER = """(t) => {
   return new Promise((done) => requestAnimationFrame(() => done()));
 }"""
 
+# Every view transition and the pane's own animations, finished: while a transition runs every
+# point hit-tests to <html>.
+_TRANSITIONS = (
+    "() => Promise.all(document.getAnimations().filter((a) =>"
+    " a.effect?.pseudoElement?.startsWith('::view-transition')"
+    " || document.getElementById('pane')?.contains(a.effect?.target))"
+    ".map((a) => a.finished.catch(() => null)))"
+)
+
 # A row's first field cell, an editor's input.
 _CELL = ".task-row__meta > .fcell .fval__input"
 
@@ -202,6 +212,31 @@ _SHOW = """(cell) => {
   const past = cell.getBoundingClientRect().right - v.getBoundingClientRect().right;
   v.scrollLeft = Math.max(0, past + 24);
 }"""
+
+
+# An editor's head cell with touch: how many px across its middle a tap reaches its name (the
+# sort button) and its menu chevron, each by its ring, along the cell's centre line.
+_SPLIT = """(cell) => {
+  const b = cell.getBoundingClientRect(), y = b.top + b.height / 2, got = [0, 0];
+  for (let x = Math.floor(b.left) + 0.5; x < b.right; x++) {
+    const hit = document.elementFromPoint(x, y)?.closest('.list__sort, .list__col-btn');
+    if (hit && cell.contains(hit)) got[hit.matches('.list__sort') ? 0 : 1] += 1;
+  }
+  return got;
+}"""
+
+
+def split(width: int) -> tuple[int, int]:
+    """The middle zone's split for an editor, name first (cairn.css): each starts at 44 px, the
+    name takes what's left over, and where there's too little the chevron gives way first, down
+    to 24 px, and only then the name."""
+    middle = width - 2 * 18 - 2  # less the two handle zones and the 2 px between the buttons
+    chevron = min(44, max(24, middle - 44))
+    return middle - chevron, chevron
+
+
+def near(got, want) -> bool:
+    return all(abs(g - w) <= 1 for g, w in zip(got, want, strict=True))
 
 
 def touch_drag(page: Page, at: tuple[float, float], dx: float) -> None:
@@ -458,12 +493,7 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     ada.locator(f"#task-{m[OTHERS[1]]} .task-row__open").click()
     ada.locator(f"#pane [data-task-id='{m[OTHERS[1]]}']").first.wait_for()
     settle(ada)
-    ada.evaluate(  # the pane's way in and the swap's view transition, which hit-tests to <html>
-        "() => Promise.all(document.getAnimations().filter((a) =>"
-        " a.effect?.pseudoElement?.startsWith('::view-transition')"
-        " || document.getElementById('pane').contains(a.effect?.target))"
-        ".map((a) => a.finished.catch(() => null)))"
-    )
+    ada.evaluate(_TRANSITIONS)  # the pane's way in, and the swap's
     unders.append(f"row, the pane open {clear_of_pin(ada, f'#task-{m[OTHERS[0]]} {_CELL}')}")
     ada.goto(url)
     settle(ada)
@@ -625,11 +655,26 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         resets.append(f"{col} {own} → {back}")
     ok("reset-one", "; ".join(resets) + " (the project's, then the starting width)")
 
+    # With touch, at 1024 px, an editor's middle zone split name first: a number column at its
+    # starting width (under 126 px, where the chevron gives way) and a text column at its own
+    # (over it, room for both at 44 px); the narrowest below.
+    page = open_as(browser.new_context(base_url=base, viewport=NARROW, has_touch=True), "ada")
+    splits = []
+    for col in (f"field:{m[NUMBER]}", sixth):
+        cell = handle(page, col).locator("xpath=..")
+        cell.evaluate(_SHOW)
+        width = drawn(page)[col]
+        got = tuple(cell.evaluate(_SPLIT))
+        assert near(got, split(width)), (col, width, got, split(width))
+        splits.append(f"{width} px: name {got[0]}, chevron {got[1]}")
+    page.context.close()
+    ok("split", "an editor's name first: " + "; ".join(splits))
+
     # With touch, at 1024 px, every kind of column at its narrowest (Assignee, Due date, a text
     # field, a number field), for an editor and for a viewer: each edge's 18 px reaches the
-    # column's handle and nothing else, the middle its sort button and an editor's menu chevron;
-    # a finger dragged from the handle's line widens the column and opens no menu; a tap on an
-    # editor's chevron opens its menu.
+    # column's handle and nothing else, the middle its sort button and an editor's menu chevron,
+    # split name first; a tap on the name sorts by it; a tap on an editor's chevron opens its
+    # menu; a finger dragged from the handle's line widens the column and opens no menu.
     kinds = {
         "Assignee": "assignee",
         "Due date": "due",
@@ -653,6 +698,20 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
             zones.append(f"{who} {kind} {got['sort']}")
             chevron = cell.locator(":scope > .list__col-btn")
             if chevron.count():
+                assert near(cell.evaluate(_SPLIT), split(MIN)), (kind, cell.evaluate(_SPLIT))
+            name = cell.locator(":scope > .list__sort")
+            with page.expect_request(
+                lambda r: r.url.endswith("/view") and r.method == "POST"
+            ) as by:
+                page.touchscreen.tap(*point(name))
+            settle(page)
+            sorted_by = parse_qs(by.value.post_data or "").get("sort", [""])[0]
+            assert sorted_by.startswith(f"{col}:"), (kind, sorted_by)
+            choose(page, "Clear sort", tap=True)
+            settle(page)
+            page.evaluate(_TRANSITIONS)
+            cell.evaluate(_SHOW)  # the redraws put the view back at its left end
+            if chevron.count():
                 page.touchscreen.tap(*point(chevron))
                 page.locator(".pop:popover-open").wait_for()
                 page.keyboard.press("Escape")
@@ -671,9 +730,9 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         assert drawn(desk_page) != {}  # the desk page still draws its handles
     ok(
         "touch",
-        f"at {MIN} px, each edge's 18 px a handle's alone; sort targets {', '.join(zones)} px;"
-        f" {len(drags)} touch drags from the handle's line each widened to {MIN + 48} px; the"
-        " editor's chevrons open their menus by a tap",
+        f"at {MIN} px, each edge's 18 px a handle's alone; sort targets {', '.join(zones)} px,"
+        f" each sorting by a tap; {len(drags)} touch drags from the handle's line each widened"
+        f" to {MIN + 48} px; the editor's chevrons open their menus by a tap",
     )
 
     # On a phone: no handles, and Ada's list, with widths of her own, draws Oz's boxes.

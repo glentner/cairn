@@ -115,6 +115,17 @@ menu ring already reaches, so a tap on its edge can open that menu instead.
 
 **Seed:** [`issues/add-field-touch-target.md`](issues/add-field-touch-target.md)
 
+### One touch target per column name in the list's head
+
+*Appetite: small*
+
+By touch an editor's column name cell splits its middle between the name (sort) and the menu
+chevron, so neither is 44 px wide in a narrow column. One target that opens a small menu (sort,
+and an editor's field actions) removes the trade-off, but changes how a tablet sorts: the
+maintainer's call.
+
+**Seed:** [`issues/touch-head-one-target.md`](issues/touch-head-one-target.md)
+
 ### End a long team name in an ellipsis
 
 *Appetite: small*

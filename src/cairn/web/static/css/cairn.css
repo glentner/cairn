@@ -2405,19 +2405,22 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   /* Where the list's head shows, a column name's cell is three zones. Each edge's 18 px is its
      handle's alone: the handle is centred in the gap with a 44 px ring, which reaches 18 px into
      the cells on both sides, and no other control's box or ring enters it. The middle zone
-     holds the column's sort button and, for an editor, its menu chevron, side by side, each
-     ring as wide as its button and 44 px tall; the sort button fills what the chevron leaves,
-     with no side padding: 44 px at the 80 px minimum, 18 px beside an editor's 24 px chevron.
-     A number's name ends where the middle zone does. The task column's left edge has no handle, and its name never
-     reaches its right one. */
+     holds the column's sort button (its name) and, for an editor, its menu chevron, side by
+     side, each ring as wide as its button and 44 px tall. The name comes first: each starts at
+     44 px, the name takes any room left over, and where there's too little the chevron gives
+     way first, down to 24 px, and only then the name (18 px at the 80 px minimum). A name
+     draws no side padding, and a number's ends where the middle zone does. The task column's
+     left edge has no handle, and its name never reaches its right one. */
   .list__sort, .list__col-btn { position: relative; }
   .list__task .list__sort { min-width: 44px; }
   .list__head > .list__col > .list__sort {
-    flex: 1 1 0; width: calc(100% - 36px); min-width: 0; max-width: none; margin: 0 18px;
+    flex: 1 1 44px; width: calc(100% - 36px); min-width: 0; max-width: none; margin: 0 18px;
     padding-inline: 0;
   }
   .list__head > .list__col > .list__sort:has(+ .list__col-btn) { margin-right: 0; }
-  .list__head > .list__col > .list__col-btn { flex: none; margin: 0 18px 0 0; padding: 2px 7px; }
+  .list__head > .list__col > .list__col-btn {
+    flex: 0 1000 44px; min-width: 24px; justify-content: center; margin: 0 18px 0 0; padding: 2px 0;
+  }
   .list__sort::before, .list__col-btn::before, .list__handle::before {
     content: ""; position: absolute; top: 50%; left: 50%;
     width: 100%; height: 44px; transform: translate(-50%, -50%);

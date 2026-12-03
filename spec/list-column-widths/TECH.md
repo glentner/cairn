@@ -76,6 +76,17 @@ phases:
   hammerable: false
   hill: uphill
   verify: sh spec/list-column-widths/verify/no-spec-ids.sh && grep -q 'WIDTHS_PORT = 8802' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
+- id: R2
+  name: 'Review 2 remediation: the head''s middle zone, name first'
+  status: done
+  satisfies:
+  - R1
+  depends_on:
+  - R1
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: sh spec/list-column-widths/verify/no-spec-ids.sh && grep -q 'WIDTHS_PORT = 8802' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.widths && uv run pytest && uv run python -m tests.browser.smoke
 review:
   last_reviewed_commit: 690a79c1d74e6aca65df96e856dffe766f7a7637
   verdict: changes-requested
@@ -419,6 +430,52 @@ filler track; a save that fails lets its held width go.
 - **Verify:** the frontmatter's `verify:` (as P4's).
 - **Touches:** `cairn.css`, `cairn.js`, `tests/browser/widths.py`, `tests/browser/sorting.py`,
   `tests/browser/step10.py`, `spec/list-column-widths/GOAL.md`.
+
+---
+
+## Phase R2 — Review 2 remediation: the head's middle zone, name first
+**Satisfies:** R1 · **Depends on:** R1 · **From:** `REVIEW.md` cycle 2, N1, O-a, and the
+foreman's ruling of 2026-12-03.
+**Goal:** on touch, an editor's column name gets the middle zone's room first; the chevron gives
+way before it does.
+
+- [x] N1, `cairn.css`'s coarse-pointer block, one flex rule written once there: the sort button
+      and the chevron each start at 44 px; the sort button (`flex: 1 1 44px`) takes any room left
+      over, and where there's too little the chevron (`flex: 0 1000 44px`, `min-width: 24px`)
+      shrinks first, down to its 24 px button, and only then the name. Each ring stays as wide as
+      its button. Viewers are unchanged (no chevron: the name fills the middle zone).
+- [x] N1, step 22: a new "split" check (Ada, touch, 1024 px) measures, by hit-testing along the
+      cell's centre line, how many px of the middle a tap gives the name and the chevron, at the
+      number column's 92 px starting width and at 152 px; the "touch" check measures the same at
+      80 px for every chevron column, and now also taps the name there (it sorts: a POST /view
+      whose `sort` names the column), clears the sort, and goes on to the chevron tap. Rule (±1 px):
+      middle = width − 38; chevron = min(44, max(24, middle − 44)); name = the rest.
+
+      | Column | Name | Chevron |
+      |---|---|---|
+      | 80 px (minimum) | 18 | 24 |
+      | 92 px (a number's starting width) | 30 | 24 |
+      | 152 px | 70 | 44 |
+
+- [x] O-a: the turns queue's `.catch` comment in `cairn.js` now says what it does (a dropped
+      request's re-issued promise doesn't reject unhandled), with no claim about toasts.
+- [x] Seed `issues/touch-head-one-target.md` (one target per column name by touch, opening a
+      small menu) and its ROADMAP entry beside the other open touch item.
+- **Amendments (build):**
+  - Merged `origin/main` (#32, #33) before this phase's commit; `views.py` and `fields.py` keep
+    both new imports.
+  - After the name tap the redraws scroll the view back to its left end and may run a view
+    transition, so the check waits for the transitions to finish and scrolls the cell back into
+    view before the chevron tap.
+- **Fail-once** (each alone, step 22 red at "split", `.local/` log):
+  - `rings-max-44` (every ring at least 44 px wide): the 92 px column measures name 21, chevron
+    34, the chevron's ring overlapping the name;
+  - `chevron-pad-3` (a 16 px chevron, `flex: none`): name 38, chevron 16;
+  - `chevron-first` (the chevron's shrink weight equal to the name's): name 27, chevron 27.
+- **Verify:** the frontmatter's `verify:` (as R1's).
+- **Touches:** `cairn.css`, `cairn.js`, `tests/browser/widths.py`, `ROADMAP.md`,
+  `issues/touch-head-one-target.md`, `src/cairn/web/routes/views.py`,
+  `src/cairn/web/routes/fields.py` (merge).
 
 ---
 
