@@ -198,7 +198,14 @@ ignores it), and steps 2–23 went unseen behind it.
   made it a `<button tabindex="-1" aria-hidden="true">`, with a test that every delegated `data-*`
   click target is a control; merged here. Main's pills step (#43) is step 23 on 8806, so touch
   is step 24 on 8803; the pills step passes in WebKit with nothing made differently.
-- [ ] Round 5: step 10's scrim tap passes on Linux, and pull request #40's checks are green.
+- [x] Round 5 (run 47138444291): step 10, scrim and all, passes on Linux, and so do 1–18; the
+  job then hit its 13-minute limit, after a 5-minute install on a slow runner. With main's pills
+  (23, 8806) and board (24, 8804) steps the whole smoke in WebKit is past 12 minutes on a runner,
+  so it is sharded (GOAL R8): `smoke --steps FIRST-LAST` runs a range that takes steps 1–9 and
+  11–13 whole or not at all, `DIFFER` names each difference's steps so a half expects only its
+  own, and CI runs `1-17` and `18-25` as a matrix. Touch is step 25 on 8803; board runs inside
+  `engine.no_workers()`, as it routes requests.
+- [ ] Round 6: pull request #40's checks green; the halves' times against 15 minutes.
 - **Verify:** `sh spec/safari-and-touch/verify/gate.sh p2`, then pull request #40's checks green.
 - **Touches:** `tests/browser/{engine,step10,smoke}.py`, `.github/workflows/ci.yml`.
 

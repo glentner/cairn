@@ -29,10 +29,11 @@ ENGINES = ("chromium", "webkit")
 
 
 class Differs(NamedTuple):
-    """Where a check differs: on these platforms (`sys.platform`), or on every one (None). For
-    a console line the engine logs on its own, `logs` is its whole text and `why` says why it is
-    harmless."""
+    """Where a check differs: in these smoke steps, on these platforms (`sys.platform`), or in
+    every one of either (None). For a console line the engine logs on its own, `logs` is its
+    whole text and `why` says why it is harmless."""
 
+    steps: frozenset[int] | None
     where: frozenset[str] | None = None
     logs: str = ""
     why: str = ""
@@ -45,14 +46,15 @@ LINUX = frozenset({"linux"})
 DIFFER: dict[str, dict[str, Differs]] = {
     "chromium": {},
     "webkit": {
-        "chevron focus": Differs(),
-        "service worker": Differs(),
-        "results scroll inside @phone": Differs(),
-        "pages by scroll @phone": Differs(),
-        "touch drag": Differs(),
-        "drag-scrolled": Differs(),
-        "swipe scrolls the list": Differs(),
+        "chevron focus": Differs(frozenset({16})),
+        "service worker": Differs(frozenset({17, 19, 22, 24})),
+        "results scroll inside @phone": Differs(frozenset({17})),
+        "pages by scroll @phone": Differs(frozenset({17})),
+        "touch drag": Differs(frozenset({22})),
+        "drag-scrolled": Differs(frozenset({18})),
+        "swipe scrolls the list": Differs(frozenset({25})),
         "viewport warning": Differs(
+            None,
             LINUX,
             logs='Viewport argument key "interactive-widget" not recognized and ignored.',
             why="Linux's WebKit warns of the viewport's interactive-widget, which Chromium and "
@@ -88,12 +90,14 @@ def webkit() -> bool:
     return name() == "webkit"
 
 
-def expected() -> dict[str, Differs]:
-    """The checks this engine makes differently on this platform."""
+def expected(steps: set[int] | None = None) -> dict[str, Differs]:
+    """The checks this engine makes differently on this platform (in these smoke steps, when
+    named)."""
     return {
         check: differs
         for check, differs in DIFFER[name()].items()
-        if differs.where is None or sys.platform in differs.where
+        if (differs.where is None or sys.platform in differs.where)
+        and (steps is None or differs.steps is None or differs.steps & steps)
     }
 
 
@@ -182,10 +186,10 @@ def notes() -> list[str]:
     return taken
 
 
-def unexpected() -> str:
-    """What this run did differently that `DIFFER` doesn't list, or listed and didn't happen;
-    empty when the two agree."""
-    want = set(expected())
+def unexpected(steps: set[int] | None = None) -> str:
+    """What this run (of these smoke steps, when named) did differently that `DIFFER` doesn't
+    list, or listed and didn't happen; empty when the two agree."""
+    want = set(expected(steps))
     extra, missing = sorted(_differed - want), sorted(want - _differed)
     return "; ".join(
         part

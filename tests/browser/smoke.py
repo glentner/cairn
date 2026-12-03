@@ -9,6 +9,7 @@ order, in a real headless browser: Chromium, or WebKit (Safari's engine).
     uv run python -m tests.browser.smoke --shots DIR      # and screenshots per step in DIR
     uv run python -m tests.browser.smoke --engine webkit  # in WebKit (or CAIRN_SMOKE_ENGINE=webkit)
     uv run python -m tests.browser.smoke --keep-going     # a failure skips only what needs it
+    uv run python -m tests.browser.smoke --steps 18-25    # only these steps (CI's halves)
 
 It starts from nothing: a fresh data directory, `cairn init`, and the first admin through a
 door made by the real `cairn invite --admin`. From there everything a person does happens in
@@ -39,11 +40,13 @@ door's tries left, that removing someone from a team changed no task, a backup's
 
 Each step prints one PASS or FAIL line with its reason; the first failure skips the rest
 (they build on each other) and the exit status is non-zero. With `--keep-going`, as CI's WebKit
-job runs it, a failure skips only the steps that build on it (1 to 9 and 11 to 13 build on each
-other; 10 and 14 to 23 stand on their own data), so one run shows every step that fails. A
-step fails too on any console error or uncaught error in any of its pages, but the refusals it
-causes on purpose (`step10.watch`, `step10.expect_refusal`) and the lines an engine logs on its
-own (`engine.DIFFER`), and on a `#main` left without its `#view`.
+jobs run it, a failure skips only the steps that build on it (1 to 9 and 11 to 13 build on each
+other; 10 and 14 to 25 stand on their own data), so one run shows every step that fails.
+`--steps FIRST-LAST` runs only those steps, taking all of 1 to 9 and 11 to 13 or none of them;
+CI runs WebKit's smoke in two such halves. A step fails too on any console error or uncaught
+error in any of its pages, but the refusals it causes on purpose (`step10.watch`,
+`step10.expect_refusal`) and the lines an engine logs on its own (`engine.DIFFER`), and on a
+`#main` left without its `#view`.
 
 `tests/browser/engine.py` chooses the engine, for every step. The run's first line names it and
 its version; a check that only one engine can make says on its step's PASS line that the other
@@ -1764,6 +1767,19 @@ class Smoke:
         )
 
 
+def step_range(text: str) -> range:
+    """`FIRST-LAST`, both counted: a run of steps that takes the chain whole or leaves it."""
+    first, _, last = text.partition("-")
+    if not (first.isdigit() and last.isdigit() and 1 <= int(first) <= int(last)):
+        raise argparse.ArgumentTypeError(f"{text!r} isn't FIRST-LAST")
+    chosen = range(int(first), int(last) + 1)
+    if CHAIN & set(chosen) not in (set(), set(CHAIN)):
+        raise argparse.ArgumentTypeError(
+            f"{text!r} splits steps 1-9 and 11-13, which build on each other"
+        )
+    return chosen
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--shots", type=Path, default=None, help="save screenshots here")
@@ -1773,6 +1789,13 @@ def main() -> int:
         choices=engine.ENGINES,
         default=None,
         help="the browser engine (default: $CAIRN_SMOKE_ENGINE, else chromium)",
+    )
+    parser.add_argument(
+        "--steps",
+        type=step_range,
+        default=None,
+        metavar="FIRST-LAST",
+        help="run only these steps: all of 1-9 and 11-13, or none of them",
     )
     parser.add_argument(
         "--keep-going",
@@ -1838,6 +1861,10 @@ def main() -> int:
                 (24, smoke.step24),
                 (25, smoke.step25),
             ]
+            if args.steps is not None:
+                if args.steps[-1] > len(steps):
+                    parser.error(f"--steps: the smoke has {len(steps)} steps")
+                steps = [(number, run) for number, run in steps if number in args.steps]
             try:
                 init_and_invite()
                 with step10.serve(data, MAIN):
@@ -1872,7 +1899,7 @@ def main() -> int:
                 print(f"FAIL  1  {error}")
             finally:
                 browser.close()
-    if not failed and (differed := engine.unexpected()):
+    if not failed and (differed := engine.unexpected({number for number, _ in steps})):
         failed = True
         print(f"FAIL     {engine.name()} made checks differently than listed: {differed}")
     print("smoke: FAILED" if failed else f"smoke: all {len(steps)} steps passed")

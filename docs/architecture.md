@@ -233,7 +233,8 @@ The browser smokes under `tests/browser/` drive a real headless browser through 
 or WebKit, Safari's engine (`--engine webkit`, or `CAIRN_SMOKE_ENGINE=webkit` for a step run
 alone; `uv run playwright install webkit` once). `tests/browser/engine.py` is the one place that
 chooses: every step launches through it, and it lists the checks WebKit makes differently. CI runs
-the smoke in both, and pytest doesn't collect them. What only a person with a phone can check is
+the smoke in both (WebKit's in two halves of steps, `--steps 1-17` and `--steps 18-25`), and
+pytest doesn't collect them. What only a person with a phone can check is
 in [`iphone.md`](iphone.md).
 
 The search bench (`tests/bench/search.py`) builds a database of the size search is held to

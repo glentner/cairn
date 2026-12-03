@@ -70,7 +70,7 @@ The method and the skills live in the operator's KB (`method/agentic-engineering
 | commit categories | `[feature]`, `[fix]`, `[perf]`, `[refactor]`, `[docs]`, `[test]`, `[ci]`, `[design]`, `[deps]`, `[release]`, and new lowercase categories where one fits. Branch commits take the GOAL's `kind` verbatim (an open set); landing subjects use these categories |
 | branch commits | `[{kind}] Build {slug} P<n>`, a body that says why; signed; no `Co-Authored-By` or other trailers |
 | landing | `squash-pr`: one PR per cycle into `main`, squashed on merge, subject `[category] Imperative summary` |
-| ci | `gh pr checks` must be green before landing: the `CI` workflow's *Lint and tests*, *Browser smoke (§5)*, *Browser smoke (§5), WebKit* and *Container image* jobs |
+| ci | `gh pr checks` must be green before landing: the `CI` workflow's *Lint and tests*, *Browser smoke (§5)*, *Browser smoke (§5), WebKit, steps 1-17* and *…, steps 18-25* (the WebKit smoke in two halves) and *Container image* jobs |
 | setup | `uv sync --locked` |
 | verify | `uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit`. Red is a non-zero exit from any of the five; ruff findings are red, pytest warnings are not. No baseline file |
 | throwaway environment | `bin/throwaway.sh <cmd…>` (contract below) |

@@ -60,6 +60,10 @@ assert any("playwright install --with-deps webkit" in r for r in runs(webkit)), 
 assert any("tests.browser.smoke --engine webkit" in r for r in runs(webkit)), runs(webkit)
 assert webkit["timeout-minutes"] <= 13 and not webkit.get("continue-on-error"), webkit
 assert not any(s.get("continue-on-error") for s in webkit["steps"] if "smoke" in s.get("run", ""))
+halves = webkit.get("strategy", {}).get("matrix", {}).get("steps", ["1-25"])
+covered = sorted(n for h in halves for n in range(int(h.split("-")[0]), int(h.split("-")[1]) + 1))
+assert covered == list(range(1, 26)), f"the WebKit halves cover {covered}, not steps 1-25 once"
+assert all("--steps ${{ matrix.steps }}" in r for r in runs(webkit) if "tests.browser.smoke" in r)
 print("ci.yml: smoke and smoke-webkit as planned")
 PY
     say "ok ci.yml"
