@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/milestones
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -24,7 +24,7 @@ phases:
   verify: sh spec/milestones/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_milestones.py tests/test_mcp.py tests/test_editing.py tests/test_api.py && uv run pytest && uv run python -m tests.browser.smoke
 - id: P2
   name: The diamond on a milestone's row, pane and subtask line, and the pane's control
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -175,19 +175,19 @@ task is one.
 parent's pane, as its completion control, and
 an editor marks and unmarks it from the pane; a viewer reads "Yes" or "No".
 
-- [ ] `static/css/cairn.css`: `.tick.tick--milestone` (15 px, 3 px radius, `rotate: 45deg`, the
+- [x] `static/css/cairn.css`: `.tick.tick--milestone` (15 px, 3 px radius, `rotate: 45deg`, the
       glyph turned back, the bloom's radius inherited; 13 px inside `.done-btn` and `.subtask`),
       per PLAN § 2.
-- [ ] `components/check.html`: `tick--milestone` when `milestone`; names "Mark milestone
+- [x] `components/check.html`: `tick--milestone` when `milestone`; names "Mark milestone
       complete" / "Mark milestone incomplete", still "Milestone, completed" / "Milestone, not
       completed". Its two callers pass it: `task_row.html` (`milestone=task.milestone`) and
       `subtask.html` (`milestone=sub.milestone`).
-- [ ] `components/done_button.html`: the inner tick takes `tick--milestone` from
+- [x] `components/done_button.html`: the inner tick takes `tick--milestone` from
       `detail.milestone`; an `sr-only` " (milestone)" after the visible label, both branches.
-- [ ] `components/task_detail.html`: the `Milestone` row after Start, a `div.segmented
+- [x] `components/task_detail.html`: the `Milestone` row after Start, a `div.segmented
       role="radiogroup"` of "No" and "Yes" radios (`name="milestone"`, `hx-post="/t/{id}"`,
       `hx-trigger="change"`) under `may_task`, plain "Yes"/"No" otherwise.
-- [ ] Tests, red on base first: `tests/test_milestone_rows.py` per PLAN § 6 (P2's list): the
+- [x] Tests, red on base first: `tests/test_milestone_rows.py` per PLAN § 6 (P2's list): the
       diamond located inside `#task-<id> .list__task` (row asserted present first), never by a
       page-wide search, in every list kind, open and done, button and still; the pill (editor's
       and viewer's, with its `sr-only` text) and a parent's subtask line; never on an ordinary
@@ -197,7 +197,7 @@ an editor marks and unmarks it from the pane; a viewer reads "Yes" or "No".
       person page, a milestone's pane (editor and viewer), a parent's pane with a milestone
       subtask, and the answer to marking; the pane goldens the new row changes, rewritten in
       their own commit.
-- [ ] README's features: one line.
+- [x] README's features: one line.
 - **Verify:** the frontmatter's `verify:`.
 - **Touches:** `src/cairn/web/static/css/cairn.css`,
   `src/cairn/web/templates/components/{check,subtask,task_row,done_button,task_detail}.html`,

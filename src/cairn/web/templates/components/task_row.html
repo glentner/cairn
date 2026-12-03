@@ -44,7 +44,7 @@
   <span class="task-row__lead" aria-hidden="true"></span>
   {% endif %}
   {% endif %}
-  {% with id=task.id, done=task.completed_at, target="closest .task-row" %}{% include "components/check.html" %}{% endwith %}
+  {% with id=task.id, done=task.completed_at, milestone=task.milestone, target="closest .task-row" %}{% include "components/check.html" %}{% endwith %}
   <span class="task-row__name">
     {% if may_task %}
     <input class="task-row__title" name="title" value="{{ task.title }}" aria-label="Task title" autocomplete="off"

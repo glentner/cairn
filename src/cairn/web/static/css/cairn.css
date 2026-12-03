@@ -947,6 +947,14 @@ input.task-row__title:focus { background: var(--surface); }
 .just-done.tick::after, .just-done > .tick::after { animation: bloom var(--slow) var(--ease) forwards; }
 .just-done.tick svg, .just-done > .tick svg { animation: tick var(--slow) var(--ease); }
 
+/* A milestone's tick is a diamond: a square turned by `rotate`, which composes with the
+   `transform` scales above, so it presses, fills and blooms as the circle does; its check is
+   turned back upright. Its drawn diagonal is about the circle's width. */
+.tick.tick--milestone { width: 15px; height: 15px; border-radius: 3px; rotate: 45deg; }
+.tick--milestone svg { width: 12px; height: 12px; rotate: -45deg; }
+.tick--milestone::after { border-radius: inherit; }
+:is(.done-btn, .subtask) .tick.tick--milestone { width: 13px; height: 13px; }
+
 @keyframes check-fill {
   from { background: transparent; transform: scale(0.82); }
   to { transform: scale(1); }
