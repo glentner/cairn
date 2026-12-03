@@ -3,10 +3,10 @@ slug: ci-test-shards
 title: Split CI's tests into parallel shards
 kind: test
 appetite: small
-status: in_progress
+status: in_review
 branch: test/ci-test-shards
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -25,7 +25,7 @@ phases:
   verify: sh spec/ci-test-shards/verify/gate.sh lint unit shards same
 - id: P2
   name: The workflow, the partition check and the docs
-  status: pending
+  status: done
   satisfies:
   - R1
   - R3
@@ -109,15 +109,15 @@ them; `uv run pytest` alone runs what it ran before.
 **Goal:** CI runs *Lint* (with the partition check) and *Tests (1/4)* to *Tests (4/4)*; the
 check fails on any split that drops, doubles or skips a test; `AGENTS.md` says so.
 
-- [ ] `tests/shards.py`: `WORKFLOW`, `JOB`, `matrix`, `collect`, `check`; `__main__` runs the check with no arguments; the docstring names both
+- [x] `tests/shards.py`: `WORKFLOW`, `JOB`, `matrix`, `collect`, `check`; `__main__` runs the check with no arguments; the docstring names both
   commands and `JOB`.
-- [ ] `tests/test_shards.py`: the matrix reader accepts `1/4`–`4/4`, `1/1` and `1/2, 2/2`; refuses
+- [x] `tests/test_shards.py`: the matrix reader accepts `1/4`–`4/4`, `1/1` and `1/2, 2/2`; refuses
   a short, reordered, wrong-N or mixed-N matrix; refuses a tests job with `-k`, `|| true`, a plain
   `uv run pytest`, `continue-on-error`, a step or job `if:`, or an `exclude:`; refuses
   `PYTEST_ADDOPTS` anywhere; wants exactly one `tests` job.
-- [ ] `.github/workflows/ci.yml`: the `check` job's block replaced in place by `lint` and `tests`
+- [x] `.github/workflows/ci.yml`: the `check` job's block replaced in place by `lint` and `tests`
   (PLAN § 2); nothing else in the file changes.
-- [ ] `AGENTS.md`: the two command lines under `uv run pytest`; the profile's `ci` row; the release
+- [x] `AGENTS.md`: the two command lines under `uv run pytest`; the profile's `ci` row; the release
   gate's `uv run python -m tests.shards`; § 9's bullet. The docs mode checks these literal lines:
   `uv run pytest --shard 2/4                               # one of CI's four shards of it`,
   `uv run python -m tests.shards                           # check CI's shards run every test once`,
@@ -125,10 +125,10 @@ check fails on any split that drops, doubles or skips a test; `AGENTS.md` says s
   `    - uv run python -m tests.shards`, and
   `- **CI runs every test exactly once,** in four parallel shards of whole test files`; and that
   `*Lint and tests*` is gone.
-- [ ] R8 is read on the PR's own CI run, by the foreman: each *Tests (I/4)* job under 5 minutes,
+- [x] R8 is read on the PR's own CI run, by the foreman: each *Tests (I/4)* job under 5 minutes,
   the run under 15 from creation to its last job. Not a local gate; the hand-back gives the
   estimate.
-- [ ] Deferral ledger: walk P1 and P2 for "later", "follow-up", "not fixed here", "known
+- [x] Deferral ledger: walk P1 and P2 for "later", "follow-up", "not fixed here", "known
   limitation", "defer"; each needs an `issues/` seed and a `ROADMAP.md` entry.
 - **Verify:** `sh spec/ci-test-shards/verify/gate.sh lint unit partition workflow mutants docs`.
 - **Touches:** `tests/shards.py`, `tests/test_shards.py`, `.github/workflows/ci.yml`, `AGENTS.md`.

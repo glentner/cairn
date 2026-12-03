@@ -1,7 +1,8 @@
 """CI's shards of the suite (`tests/shards.py`): every test file lands in exactly one shard, a file
 the record doesn't name included, and `--shard` refuses anything but I/N.
 
-These pin the rule on made-up files.
+The check CI runs over the real suite and workflow is `uv run python -m tests.shards`; these pin
+the rule it relies on, on made-up files.
 """
 
 from __future__ import annotations
@@ -63,3 +64,58 @@ def test_pytest_refuses_a_bad_shard_as_a_usage_error():
     )
     assert run.returncode == pytest.ExitCode.USAGE_ERROR
     assert "argument --shard" in run.stderr
+
+
+def workflow(shards_line: str = "1/4, 2/4, 3/4, 4/4", job: str | None = None) -> str:
+    """A workflow around a `tests` job, `shards.JOB` unless given."""
+    job = job if job is not None else shards.JOB.replace("SHARDS", shards_line)
+    return f"jobs:\n  lint:\n    name: Lint\n\n{job}\n  smoke:\n    name: Smoke\n"
+
+
+@pytest.mark.parametrize("line", ["1/4, 2/4, 3/4, 4/4", "1/1", "1/2, 2/2"])
+def test_the_check_reads_every_shard_from_the_tests_job(line):
+    assert shards.matrix(workflow(line)) == [value.strip() for value in line.split(",")]
+
+
+@pytest.mark.parametrize(
+    "line", ["1/4, 2/4, 3/4", "1/4, 2/4, 4/4, 3/4", "1/3, 2/3, 3/3, 4/3", "1/4, 2/4, 3/4, 4/5"]
+)
+def test_the_check_refuses_a_matrix_that_skips_or_misnames_a_shard(line):
+    with pytest.raises(SystemExit, match="the matrix runs"):
+        shards.matrix(workflow(line))
+
+
+JOB = shards.JOB.replace("SHARDS", "1/4, 2/4, 3/4, 4/4")
+RUN = "      - run: uv run pytest --shard ${{ matrix.shard }}\n"
+
+
+@pytest.mark.parametrize(
+    "job",
+    [
+        JOB.replace(RUN, RUN.replace("}}\n", '}} -k "not api"\n')),
+        JOB.replace(RUN, RUN.replace("}}\n", "}} || true\n")),
+        JOB.replace(
+            RUN, "      - run: uv run pytest\n      # uv run pytest --shard ${{ matrix.shard }}\n"
+        ),
+        JOB.replace(RUN, RUN + "        continue-on-error: true\n"),
+        JOB.replace(RUN, RUN + "        if: matrix.shard != '4/4'\n"),
+        JOB.replace(
+            "      fail-fast: false\n", "      fail-fast: false\n      max-parallel: 1\n"
+        ).replace("4/4]\n", "4/4]\n        exclude:\n          - shard: 4/4\n"),
+        JOB.replace("    timeout-minutes: 10\n", "    timeout-minutes: 10\n    if: false\n"),
+    ],
+)
+def test_the_check_refuses_a_tests_job_that_narrows_or_skips_a_shard(job):
+    with pytest.raises(SystemExit):
+        shards.matrix(workflow(job=job))
+
+
+def test_the_check_refuses_pytest_addopts_anywhere():
+    text = workflow().replace("jobs:\n", "env:\n  PYTEST_ADDOPTS: -k not api\njobs:\n")
+    with pytest.raises(SystemExit, match="PYTEST_ADDOPTS"):
+        shards.matrix(text)
+
+
+def test_the_check_wants_exactly_one_tests_job():
+    with pytest.raises(SystemExit, match="one `tests` job"):
+        shards.matrix(workflow() + "\n" + JOB)
