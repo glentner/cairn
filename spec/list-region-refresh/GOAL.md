@@ -184,6 +184,14 @@ the answers that used to carry rows the page didn't draw.
   and `/mcp` left as they are. This is the one way the cycle makes an answer cheaper; the
   non-goal against partial diffing, caching and ETags stands. The PR states each answer's size
   raw and compressed. (resolved 2026-12-02, maintainer's ruling at plan sign-off)
+- **Q (build):** R1's "a reload of the page's URL": with the pane open, the address bar holds the
+  pane's URL (`/t/<id>`), and a direct load of a completed task's page turns "Show completed" on so
+  that its row is drawn. Which reload does R1 mean? — **A:** the list at its own URL with the same
+  pane open (PLAN § 6): the list the person was looking at, with their own "Show completed". The
+  direct load's forcing exists so a shared link to a completed task finds its row. It is a
+  page-load rule, and the redraw doesn't copy it. So completing the open task hides its row
+  (unless "Show completed" is on) while its pane stays open, as a list reload does. (resolved
+  2026-12-02, foreman's ruling at build)
 
 ## Related materials
 
