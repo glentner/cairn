@@ -3,7 +3,7 @@ slug: safari-and-touch
 title: Run the smoke in WebKit, and check touch and the iPhone install
 kind: test
 appetite: small
-status: blocked
+status: in_progress
 branch: test/safari-and-touch
 base: main
 current_phase: R1
@@ -40,7 +40,7 @@ phases:
   verify: sh spec/safari-and-touch/verify/gate.sh p2
 - id: R1
   name: 'Remediation: Linux WebKit''s own console line, and a smoke CI can run past a failure'
-  status: blocked
+  status: in_progress
   satisfies:
   - R1
   - R2
@@ -55,7 +55,7 @@ phases:
 review:
   last_reviewed_commit: ''
   verdict: none
-  blocked_reason: 'Linux WebKit: a tap on the drawer''s scrim fires no click (no listener of its own); likely the same on iOS Safari, a product fault for the foreman'
+  blocked_reason: ''
   cycle: 0
 ---
 
@@ -191,8 +191,14 @@ ignores it), and steps 2–23 went unseen behind it.
   without `cursor: pointer`; one with its own listener gets both), and the scrim is closed through
   the document's listener. iOS Safari has the same rule for an element with no listener of its
   own, so this is likely a product fault on a real iPhone, not an engine gap: reported to the
-  foreman, not declared. `tests/browser/frames.py` and its CI step are the diagnosis, to remove
-  before landing.
+  foreman, not declared. `tests/browser/frames.py` and its CI step are the diagnosis, removed
+  (`35b9992`).
+- **Unblocked (2026-12-03):** the cause was the product's, as reported: the scrim, a `<div>`
+  closed only through the document's click listener, took no click from a tap. Pull request #44
+  made it a `<button tabindex="-1" aria-hidden="true">`, with a test that every delegated `data-*`
+  click target is a control; merged here. Main's pills step (#43) is step 23 on 8806, so touch
+  is step 24 on 8803; the pills step passes in WebKit with nothing made differently.
+- [ ] Round 5: step 10's scrim tap passes on Linux, and pull request #40's checks are green.
 - **Verify:** `sh spec/safari-and-touch/verify/gate.sh p2`, then pull request #40's checks green.
 - **Touches:** `tests/browser/{engine,step10,smoke}.py`, `.github/workflows/ci.yml`.
 
