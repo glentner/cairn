@@ -35,6 +35,7 @@ from litestar.exceptions import NotFoundException
 from litestar.params import JSONBody
 from msgspec import UNSET
 
+from cairn import ids
 from cairn.db import (
     Database,
     activity,
@@ -190,7 +191,7 @@ def _field_for(key: str, shown: list[Field]) -> Field:
     reaches that field; then a name one field has; then `Name #<id>` for any of them.
     """
     by_id = {f.id: f for f in shown}
-    if (ident := fields.parse_id(key)) in by_id:
+    if (ident := ids.read(key)) in by_id:
         return by_id[ident]
     named = [f for f in shown if f.name == key]
     if len(named) > 1:
@@ -216,7 +217,7 @@ def _named(key: str, shown: list[Field]) -> Field | None:
     if len(named) == 1:
         return named[0]
     name, mark, ident = key.rpartition(" #")
-    found = by_id.get(fields.parse_id(ident)) if mark else None
+    found = by_id.get(ids.read(ident)) if mark else None
     if found is not None and found.name == name:
         return found
     return None
@@ -255,7 +256,7 @@ def _option_for(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
         return value
     label = " ".join(value.split())
     every = fields.options(conn, fld.id, archived=True)
-    if fields.parse_id(label) in {o["id"] for o in every}:
+    if ids.read(label) in {o["id"] for o in every}:
         return value
     named = [o for o in every if _folded(o["label"]) == _folded(label)]
     live = [o["id"] for o in named if not o["archived_at"]]
@@ -279,7 +280,7 @@ def _team_for(conn: sqlite3.Connection, fld: Field, value: Any) -> Any:
     name = " ".join(value.split())
     if not name:
         raise _wrong(fld)
-    team_id = fields.parse_id(name)
+    team_id = ids.read(name)
     if team_id is not None and teams.get(conn, team_id) is not None:
         return name
     found = teams.named(conn, name)

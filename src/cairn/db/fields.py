@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
+from cairn import ids
 from cairn.db import now, positions
 from cairn.db.tasks import Invalid
 from cairn.db.visibility import project_visible
@@ -140,13 +141,13 @@ def clean_settings(type_: str, data: dict[str, str]) -> dict[str, Any]:
     left out when empty, which is how a number has none. Nothing for the other types."""
     if type_ != "number":
         return {}
-    raw = str(data.get("precision", "") or "0").strip()
-    if not raw.isdigit() or int(raw) > PRECISION_MAX:
+    places = ids.read(str(data.get("precision", "") or "0").strip())
+    if places is None or not 0 <= places <= PRECISION_MAX:
         raise Invalid(f"Decimal places go from 0 to {PRECISION_MAX}.")
     unit = (data.get("unit") or "").strip()
     if len(unit) > UNIT_MAX:
         raise Invalid(f"Units stop at {UNIT_MAX} characters.")
-    return {"precision": int(raw), **({"unit": unit} if unit else {})}
+    return {"precision": places, **({"unit": unit} if unit else {})}
 
 
 def create(
@@ -540,7 +541,7 @@ def toggle_option(conn: sqlite3.Connection, task_id: int, fld: Field, option_id:
     """
     if fld.type != "multi_select":
         raise Invalid("Only a multi select toggles.")
-    wanted = parse_id(str(option_id or "").strip())
+    wanted = ids.read(str(option_id or "").strip())
     found = option(conn, wanted) if wanted is not None else None
     if found is None or found["field_id"] != fld.id:
         raise Invalid("That isn't one of this field's options.")
@@ -565,7 +566,7 @@ def _touch(conn: sqlite3.Connection, task_id: int) -> None:
 
 def _option_id(conn: sqlite3.Connection, fld: Field, raw: str) -> int:
     """An active option of this field, by id, or a gentle refusal."""
-    option_id = parse_id(raw.strip())
+    option_id = ids.read(raw.strip())
     found = option(conn, option_id) if option_id is not None else None
     if found is None or found["field_id"] != fld.id or found["archived_at"]:
         raise Invalid("That isn't one of this field's options.")
@@ -599,35 +600,18 @@ def _clean(conn: sqlite3.Connection, fld: Field, raw: str) -> dict[str, Any]:
             return {"option_id": _option_id(conn, fld, raw)}
         case "person":
             row = conn.execute(
-                "SELECT id FROM user WHERE id = ? AND disabled = 0", (parse_id(raw),)
+                "SELECT id FROM user WHERE id = ? AND disabled = 0", (ids.read(raw),)
             ).fetchone()
             if row is None:
                 raise Invalid("That person isn't here.")
             return {"user_id": row["id"]}
         case "team":
             # Every team counts: teams are never archived or deleted.
-            found = conn.execute("SELECT id FROM team WHERE id = ?", (parse_id(raw),)).fetchone()
+            found = conn.execute("SELECT id FROM team WHERE id = ?", (ids.read(raw),)).fetchone()
             if found is None:
                 raise Invalid("That team isn't here.")
             return {"team_id": found["id"]}
     raise Invalid("That field can't hold a value.")
-
-
-ID_MAX = 2**63 - 1  # SQLite's largest integer
-
-
-def parse_id(raw: str) -> int | None:
-    """The row id some text names, or None when it can name none, so a caller refuses it as it
-    refuses an id no row has: ASCII digits only ("²" passes `isdigit` but not `int`), leading
-    zeros allowed, up to SQLite's largest integer. The length is checked before `int()`, which
-    raises on more than 4300 digits, an error no route catches."""
-    if not (raw.isascii() and raw.isdigit()):
-        return None
-    digits = raw.lstrip("0") or "0"
-    if len(digits) > len(str(ID_MAX)):
-        return None
-    number = int(digits)
-    return number if number <= ID_MAX else None
 
 
 def parse_number(raw: str, unit: str = "") -> float:

@@ -28,6 +28,7 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
+from cairn import ids
 from cairn.db import (
     activity,
     attachments,
@@ -69,10 +70,6 @@ def task_or_404(conn: sqlite3.Connection, me: User, task_id: int) -> sqlite3.Row
     if task is None or not visibility.can_see_task(conn, me.id, task_id):
         raise NotFoundException()
     return task
-
-
-def _int(value: str | None) -> int | None:
-    return int(value) if value and value.isdigit() else None
 
 
 def pane_context(
@@ -247,7 +244,7 @@ def _named(path: str) -> tuple[str, int | None]:
     """A page URL's kind and the row id it names (`/p/12` → ("p", 12)); None for digits no
     id can be, which answer as a page the viewer can't see."""
     found = re.fullmatch(r"/(p|t|teams|people)/([^/]+)", path)
-    return (found[1], fields.parse_id(found[2])) if found else ("", None)
+    return (found[1], ids.read(found[2])) if found else ("", None)
 
 
 def _draw(
@@ -314,7 +311,7 @@ def add_task(
     value, and sets nothing."""
     project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, TASKS)
-    section_id = _int(data.get("section"))
+    section_id = ids.read(data.get("section"))
     if section_id is not None:
         section = db.read.execute(
             "SELECT 1 FROM section WHERE id = ? AND project_id = ?", (section_id, project_id)
@@ -482,12 +479,12 @@ def move_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> T
     """A drop in the list: into a section of the project, between two of its tasks."""
     conn = db.read
     task_or_404(conn, request.user, task_id)
-    project_id = _int(data.get("project"))
+    project_id = ids.read(data.get("project"))
     if project_id is None or tasks.home(conn, task_id, project_id) is None:
         raise NotFoundException()
     project_or_404(conn, request.user, project_id)
     editing.require(conn, request.user, project_id, Action.PROJECT, "the order of its tasks")
-    section_id = _int(data.get("section"))
+    section_id = ids.read(data.get("section"))
     if (
         section_id is not None
         and not conn.execute(
@@ -502,8 +499,8 @@ def move_task(request: Request, db: DB, task_id: FromPath[int], data: Form) -> T
             task_id,
             project_id=project_id,
             section_id=section_id,
-            above=_int(data.get("above")),
-            below=_int(data.get("below")),
+            above=ids.read(data.get("above")),
+            below=ids.read(data.get("below")),
         )
         moved(write, actor(request), task_id, project_id, before)
     return redraw(request, db.read)
@@ -599,8 +596,8 @@ def add_home(request: Request, db: DB, task_id: FromPath[int], data: Form) -> Te
     if task["parent_id"]:
         return _refuse(tasks.Invalid("A subtask lives where its parent does."))
     project, _, section = data.get("place", "").partition(":")
-    project_id = _int(project) or _int(data.get("project"))
-    section_id = _int(section) or _int(data.get("section"))
+    project_id = ids.read(project) or ids.read(data.get("project"))
+    section_id = ids.read(section) or ids.read(data.get("section"))
     if project_id is None:
         return _refuse(tasks.Invalid("Which project?"))
     project_or_404(conn, request.user, project_id)
@@ -656,7 +653,7 @@ def set_person(request: Request, db: DB, task_id: FromPath[int], data: Form) -> 
     """List someone as involved or interested, or switch their role; answered as the block."""
     task = task_or_404(db.read, request.user, task_id)
     editing.require(db.read, request.user, task_id, Action.ASSIGN, PEOPLE)
-    user_id = _int(data.get("user"))
+    user_id = ids.read(data.get("user"))
     try:
         if user_id is None:
             raise tasks.Invalid("Who?")
@@ -730,7 +727,7 @@ def add_blocker(
     """The task waits on the one chosen (`blocker`); answered with the page."""
     from cairn.web.api import write
 
-    blocker = _int(data.get("blocker"))
+    blocker = ids.read(data.get("blocker"))
     if blocker is None:
         return _refuse(tasks.Invalid("Which task?"))
     try:

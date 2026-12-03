@@ -132,6 +132,7 @@ def create_app(config: Settings | None = None) -> Litestar:
             NotAuthorizedException: not_signed_in,
             PermissionDeniedException: not_allowed,
             NotFoundException: not_found,
+            OverflowError: too_large,
             MethodNotAllowedException: wrong_method,
         },
         lifespan=[lifespan],
@@ -167,6 +168,15 @@ def not_found(request: Request, exc: NotFoundException) -> Response:
     if request.headers.get("hx-request"):
         return Response(None, status_code=404)
     return Template("errors/not_found.html", status_code=404)
+
+
+def too_large(request: Request, exc: OverflowError) -> Response:
+    """An integer a framework parsed (a path or query value, a JSON number) that is too large
+    for SQLite to store names nothing, and answers 404 wherever it came from. It answers when
+    SQLite refuses to bind it, before any check of the route's own, so it need not match the
+    answer that route gives a missing id. Ids read from text never get here (`cairn.ids`). No
+    request value reaches date or float arithmetic, so binding is the only way one overflows."""
+    return not_found(request, NotFoundException())
 
 
 def wrong_method(request: Request, exc: MethodNotAllowedException) -> Response:

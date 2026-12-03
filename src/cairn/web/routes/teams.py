@@ -19,6 +19,7 @@ from litestar import Request
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
+from cairn import ids
 from cairn.db import Database, tasks, teams, users, visibility
 from cairn.web.filters import COLOURS
 from cairn.web.http import DB, Form, FromPath, FromQuery, fragment, get, page, post, settle
@@ -120,7 +121,7 @@ def add_member(db: DB, team_id: FromPath[int], data: Form) -> Template:
     if teams.get(db.read, team_id) is None:
         raise NotFoundException()
     value = data.get("user", "")
-    person = users.get(db.read, int(value)) if value.isdigit() else None
+    person = users.get(db.read, user_id) if (user_id := ids.read(value)) is not None else None
     if person is None or person.disabled:
         return _card(db, team_id, error="Pick someone to add.")
     with db.write() as conn:

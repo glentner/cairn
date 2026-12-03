@@ -34,7 +34,8 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
-from cairn.db import activity, editing, fields, tasks, teams, users, visibility
+from cairn import ids
+from cairn.db import activity, editing, fields, tasks, teams, users, visibility, widths
 from cairn.db.activity import Actor
 from cairn.db.editing import Action
 from cairn.db.fields import Field
@@ -43,10 +44,6 @@ from cairn.web.filters import COLOURS
 from cairn.web.http import DB, Form, FromPath, FromQuery, actor, fragment, get, post
 from cairn.web.routes.projects import project_or_404
 from cairn.web.routes.tasks import VALUES, _refuse, redraw, task_or_404
-
-
-def _int(value: str | None) -> int | None:
-    return fields.parse_id((value or "").strip())
 
 
 def field_or_404(conn: sqlite3.Connection, me: User, field_id: int) -> Field:
@@ -106,7 +103,7 @@ def add_column(
     who = actor(request)
     try:
         if "field" in data:
-            existing = _int(data.get("field"))
+            existing = ids.read((data.get("field") or "").strip())
             if existing is None or not fields.usable(db.read, request.user.id, existing):
                 raise tasks.Invalid("Pick a field to add.")
             with db.write() as conn:
@@ -197,13 +194,16 @@ def _labels(text: str) -> list[str]:
 def remove_column(
     request: Request, db: DB, project_id: FromPath[int], field_id: FromPath[int]
 ) -> Template | Response:
-    """Stop showing a field here; every task keeps its value."""
+    """Stop showing a field here; every task keeps its value. Its width goes from every
+    view of the project, the default's with an activity row of its own."""
     project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, COLUMNS)
     with db.write() as conn:
         if field_id in _columns(conn, project_id):
             fields.remove_column(conn, project_id, field_id)
             activity.project(conn, actor(request), project_id, "column", {"field": field_id})
+            before, after = widths.forget(conn, project_id, field_id)
+            activity.project(conn, actor(request), project_id, widths.KEY, before, after)
     return redraw(request, db.read)
 
 

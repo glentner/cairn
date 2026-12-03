@@ -6,6 +6,8 @@ each module's docstring says the rest.
 ```
 src/cairn/
 ├── config.py           settings: CAIRN_* env over cairn.toml over defaults
+├── ids.py              the one reader of an id from request text: digits within SQLite's
+│                       range; digits no row id can be read as an id no row has
 ├── db/                 plain SQL, one module per aggregate; no ORM
 │   ├── __init__.py     Database: one writer (BEGIN IMMEDIATE) + a read-only connection per thread
 │   ├── migrate.py      numbered .sql files, PRAGMA user_version, a backup before migrating data
@@ -13,8 +15,9 @@ src/cairn/
 │   ├── activity.py     the activity log: one row per field changed
 │   ├── dependencies.py what a task waits on: one relation read from both ends, the rule
 │   │                   that both tasks are seen and live, and the check that no loop forms
-│   ├── views.py        view settings, per project and person; ordering.py, a list's sort
-│   │                   and grouping.py, its lanes inside each section
+│   ├── views.py        view settings, per project and person; ordering.py, a list's sort,
+│   │                   grouping.py, its lanes inside each section, and widths.py, each
+│   │                   column's width (the person's, the project's, or its starting width)
 │   ├── attachments.py  files and links on a task or project (B22); blob upkeep
 │   ├── search.py       a query's words, one streaming statement per kind and tier, excerpts,
 │   │                   and the palette's marks
@@ -72,7 +75,8 @@ a fragment that draws task rows settles their answers in its handler (`http.sett
 templates ask the `can_edit(id, "task")` and `blockers(id)` globals, `can_edit`'s arguments in
 its own order. AGENTS.md § Invariants 2 says which is which.
 `tests/test_editing.py` walks every unsafe route and fails on one that doesn't ask. A person's
-own view of a project's list (its sort, grouping, folds and open rows, `routes/views.py`) needs only visibility; a project's
+own view of a project's list (its sort, grouping, column widths, folds and open rows,
+`routes/views.py`) needs only visibility; a project's
 default view is a project change (AGENTS.md § Invariants 2).
 
 **Activity.** Every change to a project or task writes `cairn.db.activity` rows (who, when,
@@ -115,12 +119,14 @@ shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's ta
 (`Cairn-Pane`), by their GET routes' own functions, in `layouts/redraw.html`, and names both
 back. idiomorph merges it into `<main>`, which keeps focus, scroll, the pane and whatever the
 person holds and hasn't sent (a changed field, a `<details>` opened or closed, an open menu or
-picker); a region that has moved on since the change was sent keeps what it shows. No route
-chooses what to draw from where the change came from, which page asked, who owns the task or
-"Show completed" (read from the list's URL alone), so what a person sees after a change is what
-a reload would show, every row. Beside a page with no list the pane comes back alone; with no
-pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits for them, and
-of two reads of `<main>`'s regions under way, the later wins (the earlier's answer is dropped).
+picker, and a column's width the page set: a variable on the list, held until a drawn list
+agrees or its save is answered); a region that has moved on since the change was sent keeps what
+it shows. No route chooses what to draw from where the change came from, which page asked, who
+owns the task or "Show completed" (read from the list's URL alone), so what a person sees after
+a change is what a reload would show, every row. Beside a page with no list the pane comes back
+alone; with no pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits
+for them, and of two reads of `<main>`'s regions under way, the later wins (the earlier's answer
+is dropped).
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their
@@ -157,7 +163,8 @@ under the title, quick-add floating) and the touch rules (44 px targets, 16 px f
 only on hover, `env(safe-area-inset-*)` at every edge). A new template is built for both from
 the start. From 720 px a list fills its view; a project's list keeps a floor for its titles, so
 one with many field columns scrolls sideways, with each line's task column (`.list__task`) and
-its section and lane heads and add rows pinned at the view's left edge. Each field column starts
+its section and lane heads and add rows pinned at the view's left edge; a `focusin` listener in
+`cairn.js` scrolls a control focused under the pinned column out beside it. Each field column starts
 as wide as what it holds (`fields.widths`: dates, numbers and text by type, a column of labels by
 its widest label), set on the list as `--field-cols`. `/manifest.webmanifest`, `/sw.js` and
 `/offline` (`routes/system.py`) are public; the worker precaches only `assets.shell(…)`, by

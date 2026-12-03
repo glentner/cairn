@@ -20,6 +20,7 @@ from litestar import Request, Response
 from litestar.exceptions import NotFoundException
 from litestar.response import Template
 
+from cairn import ids
 from cairn.db import (
     activity,
     attachments,
@@ -34,6 +35,7 @@ from cairn.db import (
     users,
     views,
     visibility,
+    widths,
 )
 from cairn.db.editing import Action
 from cairn.db.users import User
@@ -135,7 +137,8 @@ def list_context(
     sorting, which may sort and group by them. Each section is `(section, rows, lanes)`, its
     lanes None while the list isn't grouped.
 
-    The person's view is read once, for the sort, the grouping, the folds and the open rows.
+    The person's view is read once, for the sort, the grouping, the column widths, the folds
+    and the open rows (`cairn.db.widths`: each column's, the person's over the project's).
     Subtasks under open rows come from one walk, whatever the depth; they are ordered in one
     call (in id order first) and grouped by parent, so each parent's keep the sort among
     themselves, and they never form or join a lane. `branches` is each top-level row's steps
@@ -145,6 +148,7 @@ def list_context(
     view = views.effective(conn, project["id"], me.id)
     sort, own = ordering.current(conn, project["id"], me.id, columns, view=view)
     group, group_own = grouping.current(conn, project["id"], me.id, columns, view=view)
+    drawn_widths, widths_own = widths.current(view, columns, fields.widths(conn, columns))
     opened = views.expanded(view)
     rows = tasks.for_project(conn, project["id"], completed=completed)
     subs = subtask_rows(conn, project["id"], rows, opened, completed=completed)
@@ -183,7 +187,9 @@ def list_context(
         "here": f"/p/{project['id']}",
         "attachment_count": attachments.count(conn, attachments.Target("project", project["id"])),
         "columns": columns,
-        "widths": fields.widths(conn, columns),
+        "widths": drawn_widths,
+        "widths_own": widths_own,
+        "width_bounds": {key: widths.bounds(key) for key in widths.keys(columns)},
         "values": values,
         "sort": sort,
         "sort_own": own,
@@ -440,7 +446,8 @@ def move_section(request: Request, db: DB, section_id: FromPath[int], data: Form
 
 def _sibling(value: str | None, allowed: set[int]) -> int | None:
     """A neighbour id from a drop, if it names one of the allowed rows."""
-    return int(value) if value and value.isdigit() and int(value) in allowed else None
+    found = ids.read(value)
+    return found if found in allowed else None
 
 
 SECTIONS = "its sections"
@@ -488,11 +495,12 @@ def add_editor(request: Request, db: DB, project_id: FromPath[int], data: Form) 
     project = project_or_404(db.read, request.user, project_id)
     editing.require(db.read, request.user, project_id, Action.PROJECT, EDITORS)
     kind, _, value = data.get("editor", "").partition(":")
+    picked = ids.read(value)
     user_id = team_id = None
-    if kind == "user" and value.isdigit() and (person := users.get(db.read, int(value))):
+    if kind == "user" and picked is not None and (person := users.get(db.read, picked)):
         user_id = None if person.disabled or person.id == project["owner_id"] else person.id
-    elif kind == "team" and value.isdigit() and teams.get(db.read, int(value)):
-        team_id = int(value)
+    elif kind == "team" and picked is not None and teams.get(db.read, picked):
+        team_id = picked
     if user_id is None and team_id is None:
         return _editors(request, db.read, project_id, error="Pick someone, or a team, to add.")
     with db.write() as conn:

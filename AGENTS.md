@@ -36,6 +36,7 @@ uv run python -m tests.browser.columns [--shots DIR]    # step 18 alone, a list 
 uv run python -m tests.browser.redraw                   # step 19 alone, a change morphed into the page
 uv run python -m tests.browser.dependencies [--shots DIR]  # step 20 alone, what a task waits on
 uv run python -m tests.browser.milestones [--shots DIR]    # step 21 alone, milestones
+uv run python -m tests.browser.widths [--shots DIR]     # step 22 alone, a list's column widths
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
 uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
@@ -43,7 +44,7 @@ uv run bin/site-icons.py                                # redraw icons/<colour>/
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8801. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8802. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory
@@ -217,11 +218,11 @@ never remove the old entry. Skills and templates cite this list and never copy i
   there, never a read in a template. The same call settles each row's blocker counts
   (`dependencies.blockers`, read by the row's blocked mark and its tick's question). The other
   templates ask the `can_edit(id, kind)` and `blockers(id)` globals as they render.
-- **A person's own view of a project's list** (its sort and grouping, which sections and
-  lanes they folded, and which tasks they opened to show their subtasks, kept in
+- **A person's own view of a project's list** (its sort, grouping and column widths, which
+  sections and lanes they folded, and which tasks they opened to show their subtasks, kept in
   `cairn.db.views`) is not a change to the project or a task: setting, resetting, folding or
   opening it needs only that they can see the project, and writes no activity, which is why
-  its four routes are in the route walk's allow-list. A project's
+  its five routes are in the route walk's allow-list. A project's
   default view is a project change: `editing.require` first, and an activity row on the
   project.
 - **An API key carries exactly its owner's rights;** the MCP's tools call the same functions as
@@ -390,6 +391,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
   home paths, secrets, or paths into the operator's private notes, in its files, commits, issues
   or PRs.
 - No spec R#/P# ids in source code.
+- Read an id from request text with `cairn.ids.read`, never `int()` or `isdigit`; an integer too
+  large to store answers as not found at the two edges (`web/__init__.py`, `web/mcp.py`).
 - Point to a rule; don't restate it. A rule restated in N places is a same-commit obligation in all N.
 - Prose and commit voice follow the existing docs: short, plain sentences that say what a thing
   does and why. Voice is hygiene, not a review finding.
