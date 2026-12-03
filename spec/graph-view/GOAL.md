@@ -86,13 +86,13 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   SHALL overlap.
 - **R3** — The graph SHALL draw as nodes exactly the tasks Q10 settles, each once, in its lane at
   its due date or in the tray. A node SHALL show what Q5 settles, a milestone SHALL draw as Q3
-  settles, and a completed task as Q9 settles. Each node SHALL have an accessible name that gives its title,
-  its due date or "no due date", and whether it is done. WHEN a person activates a node (a click,
+  settles, and a completed task as Q9 settles. Each node SHALL have an accessible name that
+  gives its title, its due date or "no due date", and whether it is done. WHEN a person activates a node (a click,
   or Enter on it), Cairn SHALL open its task in the pane, as activating a row's title does.
 - **R4** — Each dependency the viewer can see between two tasks drawn on the graph SHALL be one
   arrow, from the blocker to the task that waits on it, under `task-dependencies` R4 (both tasks
-  visible to the viewer, neither in the trash). A dependency with one end not drawn SHALL be
-  shown as Q10 settles. The graph SHALL add and remove no dependency in this cycle.
+  visible to the viewer, neither in the trash). A dependency with one end not drawn SHALL have
+  no arrow (Q10). The graph SHALL add and remove no dependency in this cycle.
 - **R5** — WHILE an open task has an open blocker the viewer can see, its node SHALL carry the
   blocked mark (`task-dependencies` R5), or, on a milestone, its count instead (`milestones` R3).
   An arrow whose blocker is open and due after the task it blocks, a milestone included, SHALL
@@ -188,123 +188,97 @@ a task's content" is `Action.TASK` on it (B19), the right the pane's due date as
   - The scale workload is the redraw bench's project (`tests/bench/redraw.py`): 300 tasks in
     three sections. At `origin/main` 37280ac, in process, its list loads in p50 37.1 ms, p95
     83.0 ms, 739,258 bytes raw and 29,073 gzipped; a tick answers in p50 37.1 ms.
-- **Q1 — The time scale, and how it fits the width.** `[NEEDS CLARIFICATION: which scale, and
-  what zoom does]`
-  - (A) A fixed width per day (about 28 px), the canvas scrolling sideways, opening with today
-    near the left. Simple and precise to drag; a plan a year long is about 10,000 px wide.
-  - (B) **Recommended.** A scale the server picks from the span it draws (the earliest and latest
-    due dates, and today): labels by day for a span of a few weeks, by week for a few months, by
-    month beyond, with a width per day chosen so a typical span fits a wide screen, and never
-    below a floor (about 8 px) that keeps a day a drag can land on; past that the canvas scrolls
-    sideways, opening with today in view. No zoom control in v1; the browser's zoom only. The
-    server doesn't know the window's width, so "fits" means fits a wide screen, not this window.
-  - (C) (B) plus a Day / Week / Month zoom kept in the view store, as the sort is.
-- **Q2 — The default lane, and whether lanes follow the view's grouping.** `[NEEDS
-  CLARIFICATION: which lanes]`
-  - (A) **Recommended.** Lanes are the view's grouping, as the board's columns are (`board-view`
-    Q8): "None", every project's default, gives a lane per section (the tasks in no section in a
-    lane first while it holds any, as the board's Q7); grouped by assignee, team or a
-    single-select, a lane per value with "No value" last, as `split(…, every=True)` gives the
-    board's columns. Section lanes are the default; a person who wants lanes by assignee groups
-    by assignee. One control, one setting, the board's code.
-  - (B) Always a lane per section, whatever the grouping.
-  - (C) A lane setting of the graph's own (sections or assignee), beside the grouping.
-- **Q3 — How a milestone draws.** `[NEEDS CLARIFICATION: the milestone's shape]`
-  - (A) The diamond (`check.html`'s milestone glyph) as the node's marker at its due date, with
-    its done/total count, in its lane, and nothing more.
-  - (B) **Recommended.** (A), plus a quiet vertical rule at its date down every lane, labelled
-    with its title at the axis, so a reader sees what falls after the gate in any lane. The rule
-    is a guide only; which work leads to it is its arrows (R4) and their lateness (R5).
-  - (C) Milestones in a row of their own above the lanes, at their dates.
-- **Q4 — How blocked work, and work past a milestone's date, stand out.** `[NEEDS
-  CLARIFICATION: what stands out, and how]`
-  - (A) **Recommended.** A blocked open node carries the list's blocked mark (a milestone, its
-    count). An arrow whose blocker is open and due after the task it blocks is "late": drawn
-    dashed in the warning colour, its accessible name saying the blocker is due after the work
-    that waits on it. That one rule covers work past a milestone's date, since a milestone's work
-    is its blockers. An arrow with an undated end, or a done blocker, is never late. An overdue
-    open node shows its date as the list's overdue date does (`is-overdue`).
-  - (B) (A) without late arrows: only the blockers of a milestone that are due after it are
-    flagged, on their nodes.
-  - (C) (A), plus a "late" mark on the blocker's node itself.
-- **Q5 — What a node shows.** `[NEEDS CLARIFICATION: the node's content]`
-  - (A) **Recommended.** Compact: the tick's glyph drawn still (round or diamond, open or done),
-    the title cut to the node's width, and the blocked mark or milestone count. The full title,
-    due date, assignee and state are in its accessible name and its hover title. A node is a
-    point in time, at its due date; its start date isn't drawn.
-  - (B) (A), plus the assignee's avatar.
-  - (C) (A), drawn as a bar from its start date to its due date where it has a start date.
-- **Q6 — What a drag snaps to.** `[NEEDS CLARIFICATION: the snap]`
-  - (A) **Recommended.** Whole days, at every scale; the date it would take shows while it moves;
-    the due time is kept. Weekends are days like any other.
-  - (B) The scale's unit: days at a day scale, weeks at a week scale (a week keeps the weekday).
-- **Q7 — Dragging into and out of the tray.** `[NEEDS CLARIFICATION: the tray's drag]`
-  - (A) **Recommended.** Both. A node dragged out of the tray onto the axis gets that date; one
-    dragged into the tray loses its date (and its due time, as clearing the date in the pane
-    does, `db/tasks.py:449-450`). One route, one right, one activity row, either way. The first
-    thing cut if the build day runs short, to (C).
-  - (B) Out of the tray only: the graph gives dates, the pane takes them away.
-  - (C) Neither: the tray is read-only, and its tasks get a date in the pane.
-- **Q8 — Keyboard access for moving a date.** `[NEEDS CLARIFICATION: the keyboard path]`
-  - (A) **Recommended.** Each node is reachable by Tab and opens with Enter (R3); the date then
-    changes in the pane's date field, as it does from the list. No keyboard move on the graph in
-    v1, as the board has no keyboard move between columns; a seed if asked for.
-  - (B) Arrow keys move a focused node a day (Shift, a week), and Enter sends the new date.
-- **Q9 — Completed tasks.** `[NEEDS CLARIFICATION: completed nodes]`
-  - (A) **Recommended.** As the page's "Show completed" says, on the same URL, as the list and the
-    board do (`board-view` Q3): drawn done and quieter, with their arrows; a task ticked done in
-    the pane leaves the graph on the redraw while the toggle is off. A completed task's date can
-    still be dragged, under the same right.
-  - (B) Never on the graph.
-  - (C) Always, drawn quieter.
-- **Q10 — What the canvas holds: subtasks, and dependencies with an end not drawn.** `[NEEDS
-  CLARIFICATION: subtasks, and arrows with an end off the graph]`
-  - Subtasks. (A) Top-level tasks only, as the board draws (a subtask's arrows aren't drawn).
-    (B) **Recommended.** Every task the list could show on the same URL, subtasks included,
-    each in its section's lane (a subtask carries its parent's homes, `db/tasks.py:7`), with no
-    tree drawn. A dated subtask is planned work, and dependencies may join subtasks
-    (`task-dependencies`' shaping calls).
-  - An end not on the graph (a blocker in another project, or one the "Show completed" toggle
-    hides). (A) **Recommended.** No arrow; the node's blocked mark still counts that blocker, and
-    the pane lists it. (B) A stub arrow from the lane's edge, naming the other task. (C) A ghost
-    node in an "Other projects" lane at its date.
-  - Ends in the tray are on the graph: their arrows are drawn, and are never late (Q4).
-- **Q11 — Which widths draw the graph, and what the phone's note does.** `[NEEDS CLARIFICATION:
-  the breakpoint and the note]`
-  - (A) **Recommended.** The graph from 720 px (`cairn.js` `listWide`, where the list's drag
-    starts); below it, the note. The switch offers Graph only from 720 px. The note's control
-    switches to List as the switch does, kept for the person, so their next wide load shows List
-    too.
-  - (B) As (A), from 1100 px (`wideScreen`, where the pane sits beside the page).
-  - (C) As (A), but the note's control shows the list for this load only and keeps the stored
-    choice, which means a way to ask for the list on the URL.
-- **Q12 — Is drawing a link in this cycle?** `[NEEDS CLARIFICATION: link drawing]`
-  Evidence: on the server it is nearly free. `POST /t/{id}/blockers` with `blocker` exists
-  (`routes/tasks.py:758`), asks `Action.TASK` on the waiting task (`api/write.py:424`), the same
-  answer the date drag settles for every node, refuses a loop with a message naming only the two
-  tasks (`db/dependencies.py:114-129`) that the page's toast already shows, writes the
-  `blocked_by` activity row, and answers with the redraw. On the client it is a second gesture:
-  a handle on each node distinct from the drag's, a line drawn while the pointer moves, finding
-  the node under the pointer at release, and the direction a drawn line means. About 50 lines of
-  script and a smoke step, sharing the drag's pointer handling, held redraws and put-back; no
-  keyboard path but the pane's.
-  - (A) **Recommended.** Not in this cycle: v1 is the contract, and the link is the first seed,
-    `issues/graph-link-draw.md`. The board lands first and the day is short; a foreman's ruling
-    can pull it in if the build finishes early.
-  - (B) As the plan's last phase, behind a cut line, with the seed as its fallback (as the
-    board's value columns were).
-- **Q13 — How "fine up to a few hundred nodes" is held.** `[NEEDS CLARIFICATION: the timing
-  bound]` The workload: the redraw bench's project of 300 tasks in three sections, given due
-  dates spread over twelve weeks, one in six undated, and about 150 dependencies within it.
-  Inputs built to break a bound are outside it.
-  - (A) **Recommended.** R8's statement bound, plus the bench extended to load the graph and
-    answer a drag on that workload, printing p50 and p95 and bytes beside the list's, on the PR's
-    head commit, for the maintainer to judge at the gate.
-  - (B) (A), plus a hard bound: the graph's load no slower than 1.5 × the list's on the bench.
-- **Size (shaping, 2026-12-03):** ten acceptance criteria, at the size breaker's edge; one
-  deliverable (the third view). Cut first, if the build day runs short: the tray's drag (Q7 to
-  (C)); then lanes by a grouping's values (Q2 to (B), sections only, with a seed); then the drag
-  itself, leaving a read-only timeline that ships alone.
+- **Q1 — The time scale, and how it fits the width (2026-12-03, foreman's ruling at GOAL
+  sign-off):** option (B). The server picks a day, week or month scale from the span it draws
+  (the earliest and latest due dates, and today), with a width per day chosen so a typical span
+  fits a wide screen and never below a floor of about 8 px a day; past that the canvas scrolls
+  sideways, and it opens with today in view. No zoom control; the browser's zoom only. R2 states
+  it. Options (A), a fixed width per day, and (C), a Day / Week / Month zoom in the view store,
+  were not taken. (resolved 2026-12-03)
+- **Q2 — The lanes (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). The lanes are
+  the view's grouping, as the board's columns are (`board-view` Q8): "None", every project's
+  default, gives a lane per section, with the tasks in no section in a lane first while it holds
+  any (`board-view` Q7); grouped, a lane per value with "No value" last, from
+  `split(…, every=True)`. The ruling asked whether lanes by assignee or owning team must be
+  read-only for the drag, as the board's columns by them are (`board-view` Q-R8). Confirmed at
+  `origin/main` 37280ac: they need not. The drag moves a node sideways within its lane and never
+  changes its lane, and it sends only `due_date`, one of the content keys (`routes/tasks.py:419`
+  `CONTENT`), so `require_changes` asks `Action.TASK` alone; `ASSIGN` is asked only for
+  `assignee_id` and `team_id` (`ASSIGNMENTS`). The date drag has the same right in every lane.
+  R2 and R6 state it. Options (B), sections always, and (C), a lane setting of its own, were not
+  taken. (resolved 2026-12-03)
+- **Q3 — How a milestone draws (2026-12-03, foreman's ruling at GOAL sign-off):** option (B). The
+  diamond (`check.html`'s milestone glyph) as the node's marker at its due date, with its
+  done/total count, in its lane; and a quiet vertical rule at its date down every lane, labelled
+  with its title at the axis, a guide only. An undated milestone sits in the tray with no rule.
+  R3 states it. Options (A), the diamond alone, and (C), a row of milestones above the lanes,
+  were not taken. (resolved 2026-12-03)
+- **Q4 — What stands out (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). A blocked
+  open node carries the list's blocked mark (a milestone, its count). An arrow whose blocker is
+  open and due after the task it blocks is late: drawn dashed in the warning colour, its
+  accessible name saying the blocker is due after the work that waits on it; this one rule
+  covers work past a milestone's date. An arrow with an undated end, or a done blocker, is never
+  late. An open node past its due date shows its date as the list's overdue date does. R5
+  states it. Options (B), only a milestone's late blockers, and (C), a late mark on the blocker
+  too, were not taken. (resolved 2026-12-03)
+- **Q5 — What a node shows (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). The
+  tick's glyph drawn still (round or diamond, open or done), the title cut to the node's width,
+  and the blocked mark or milestone count; the full title, due date, assignee and state in its
+  accessible name and hover title. A node is a point at its due date; its start date isn't
+  drawn. R3 states it. Options (B), with the assignee's avatar, and (C), a bar from the start
+  date, were not taken. (resolved 2026-12-03)
+- **Q6 — What a drag snaps to (2026-12-03, foreman's ruling at GOAL sign-off):** option (A).
+  Whole days at every scale, the date it would take shown while it moves, the due time kept;
+  weekends are days like any other. R6 states it. Option (B), the scale's unit, was not taken.
+  (resolved 2026-12-03)
+- **Q7 — The tray (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). Both ways: a
+  node dragged out of the tray onto the axis gets that date, and one dragged into the tray loses
+  its date and its due time, as clearing the date in the pane does. It is the first cut: if the
+  build day runs short, the tray drops to option (C), read-only, and R6's tray sentence goes to
+  a seed with it. Options (B), out only, and (C), neither, were not taken. (resolved 2026-12-03)
+- **Q8 — Keyboard (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). Each node is
+  reachable by Tab and opens with Enter (R3); its date changes in the pane's date field. No
+  keyboard move on the graph. Option (B), arrow keys, was not taken. (resolved 2026-12-03)
+- **Q9 — Completed tasks (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). As the
+  page's "Show completed" says, on the same URL, as the list and the board do: drawn done and
+  quieter, with their arrows; a task ticked done in the pane leaves the graph on the redraw while
+  the toggle is off. A completed task's date can still be dragged, under the same right. R3
+  states it. Options (B), never, and (C), always, were not taken. (resolved 2026-12-03)
+- **Q10 — What the canvas holds (2026-12-03, foreman's ruling at GOAL sign-off):** option (A),
+  not the recommended (B). The graph draws the same top-level task set the board draws (the
+  list's rows on the same URL, subtasks never): one construction and one task set across the
+  three views. A dependency with an end not drawn (a subtask, a task in another project, one the
+  "Show completed" toggle hides) gets no arrow, and the node's blocked mark still counts that
+  blocker, as it counts every blocker the viewer can see. Arrows to tasks in the tray are drawn,
+  and are never late. Subtasks on the graph become a seed only if the plan finds a real need.
+  R3 and R4 state it. (resolved 2026-12-03)
+- **Q11 — Widths (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). The graph draws
+  from 720 px (`cairn.js` `listWide`); below it, the note. The switch offers Graph only from
+  720 px. The note's control switches to List as the switch does, kept for the person. R1 and R9
+  state it. Options (B), from 1100 px, and (C), the list for one load, were not taken. (resolved
+  2026-12-03)
+- **Q12 — Link drawing (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). Not in this
+  cycle; it stays the first seed, `issues/graph-link-draw.md`. If the build lands early, the
+  foreman may pull it in by a separate ruling. (resolved 2026-12-03)
+- **Q13 — Timing (2026-12-03, foreman's ruling at GOAL sign-off):** option (A). R8's statement
+  bound, plus the redraw bench extended to load the graph and answer a drag on the workload this
+  entry names, printing p50, p95 and bytes beside the list's, on the PR's head commit; the
+  maintainer judges timing at the gate, and the GOAL holds no hard bound. The workload: the
+  redraw bench's project of 300 tasks in three sections, given due dates spread over twelve
+  weeks, one in six undated, and about 150 dependencies within it. Inputs built to break a bound
+  are outside it. Option (B), a hard 1.5 × bound, was not taken. (resolved 2026-12-03)
+- **Size and appetite (2026-12-03, foreman's ruling at GOAL sign-off):** accepted: ten
+  acceptance criteria, big, one build day once the board is on `main`. Phase 1 is the read-only
+  timeline, shippable alone; then the drag. The cut order is accepted: the tray's drag (Q7 to
+  (C)); then lanes by a grouping's values (Q2 to sections only, with a seed); then the drag
+  itself, leaving the read-only timeline. Each cut drops a whole phase or a clearly marked tail
+  of one. (resolved 2026-12-03)
+- **The design bar (2026-12-03, foreman's ruling at GOAL sign-off):** one construction, as for
+  the board. The graph is a third rendering of the same sorted, grouped, settled task set the
+  list and the board draw, through the same `list_context`. The date drag goes through the
+  pane's due-date route, and the drop and put-back through the board's shared `cairn.js` code.
+  The SVG geometry (scale, lane packing, arrow routing) is the one new part, kept in one pure
+  module with no database access, tested on its own. (resolved 2026-12-03)
 
 ## Related materials
 
