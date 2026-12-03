@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/graph-view
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -29,7 +29,7 @@ phases:
   verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''GRAPH_PORT = 8805'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_timeline.py tests/test_graph_view.py tests/test_dependencies.py tests/test_milestone_counts.py tests/test_row_html.py tests/test_row_rights.py tests/test_redraw.py tests/test_group_view.py tests/test_rights_spent.py && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P2
   name: Drag a node to another day
-  status: pending
+  status: done
   satisfies:
   - R6
   - R7
@@ -270,35 +270,50 @@ date it would take, and drops it; the task's due date changes through the pane's
 its activity row, and a refusal puts the node back. With P1, the maintainer's v1: the cut line
 for the drag falls before this phase.
 
-- [ ] `cairn.js`: the board's shared drop takes an `extra` argument (or is factored into
+- [x] `cairn.js`: the board's shared drop takes an `extra` argument (or is factored into
       `drop(item, target, extra, putBack)` if the board landed it inline in `onEnd`); the board's
       `onEnd` calls it; a target takes a drop when `hasAttribute("data-drop-path")`. A redraw held
       through a drag is kept until the drop answers and landed if it was refused (finding 5),
       for the list, the board and the graph alike.
-- [ ] `cairn.js`: `dragging()` = `Sortable.dragged || pointerDrag`; `put()` holds while
+- [x] `cairn.js`: `dragging()` = `Sortable.dragged || pointerDrag`; `put()` holds while
       `dragging()`.
-- [ ] `cairn.js`, the graph's section: the pointer drag (PLAN § 2, The drag): a mouse or a pen
+- [x] `cairn.js`, the graph's section: the pointer drag (PLAN § 2, The drag): a mouse or a pen
       only (`pointerType`; Q-T ruled (A); no `touch-action` rule, so a finger scrolls); a 4 px
       threshold before capture; **the glyph snaps**:
       the day is `day0 + floor((cx + dx − x0) / ppd)` in UTC, `cx` from the node's `data-cx`
       and `dx` the pointer's travel; the `graph__when` label; the same day sends nothing;
       `drop(node, svg, {due_date}, putBack)`, `dropHeld(sent)`; Escape cancels; the drag's
       click swallowed; a node's arrows lifted on hover and focus.
-- [ ] `graph.html`: `data-drag` and a grab cursor on a node only where `can_edit(id, "task")`.
-- [ ] Tests: `tests/test_graph_view.py`: a drag's post (`POST /t/{id}` `due_date`) changes the
+- [x] `graph.html`: `data-drag` and a grab cursor on a node only where `can_edit(id, "task")`.
+- [x] Tests: `tests/test_graph_view.py`: a drag's post (`POST /t/{id}` `due_date`) changes the
       date and writes the same activity rows as the pane's date edit on a twin task; the due time
       is kept; a view-only person's nodes draw no `data-drag`; a forced post 403s naming the
       rule and changes nothing; a completed task drags under the same right.
       `tests/test_redraw.py`: the walk's "drag a node" posting what the node draws, and "the same
       date from the pane" giving the same page. `tests/test_board_view.py`'s drops still pass
       through the shared function.
-- [ ] Browser `graph.py`: drag a node three days with the mouse, exactly one `POST /t/\d+`
+- [x] Browser `graph.py`: drag a node three days with the mouse, exactly one `POST /t/\d+`
       answered 200, reload, the date holds and the pane's history names it; a still click still
       opens the pane; a node grabbed at the far end of its title and moved 5 px sends no POST; a stale page's drag answered 403 puts the node back with no console error
       but the refused request; a redraw held through a drag (the `redraw.py` pattern); the
       view-only person can't drag.
-- [ ] Human check: the drag's feel with a mouse; the date label's legibility.
+- [x] Human check: the drag's feel with a mouse; the date label's legibility.
 - **Verify:** the phase's `verify:`.
+- **Amendments (build, 2026-12-03):**
+  - The board's review fix (its R1) landed the shared drop first, and this phase merges it at
+    its start: `dropped(event, url, values)` takes the redraw held through its drag and lands
+    it when a drop is refused, unless a newer one has landed, and `dropHeld` is gone. The graph
+    adds only a fourth argument, `putBack` (a list's default puts its item back in the list), and
+    calls `dropped` with an event whose indexes are the days: the same day sends nothing and
+    lands the held redraw, as a row let go in place does. No `drop(item, target, extra, putBack)`
+    of its own.
+  - The node's draw carries the scale's `data-days`, so the drag stops at the canvas's last day;
+    and in this phase it stops at its first day (`day0`), since left of it is the tray (P4).
+  - Only a dated node drags (`data-drag` where it has a due date and `can_edit`): a tray node
+    takes its first date in P4.
+  - The browser presses a node only once the page's finite animations end (a pane's view
+    transition hit-tests as the page's root); the held redraw ticks a task that waits on
+    nothing, since a blocked one's tick asks first.
 - **Touches:** `src/cairn/web/static/js/cairn.js`, `src/cairn/web/static/css/cairn.css`,
   `src/cairn/web/templates/projects/graph.html`, tests, goldens, `tests/browser/graph.py`.
 

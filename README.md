@@ -16,7 +16,7 @@ and split into lanes inside each section, by owning team, assignee or a single-s
 team field, folding away any section or lane, opening a task to show its subtasks beneath it
 as rows of their own, to any depth, dragging any column to the width they want, and drawing as
 a board, a column of cards per section, or per value when grouped, that a card drags between, or, on a
-wide screen, as a graph, the tasks on a timeline by due date with arrows for what waits on what (all remembered for each person across devices, with a
+wide screen, as a graph, the tasks on a timeline by due date with arrows for what waits on what, a task dragged to another day (all remembered for each person across devices, with a
 default view, widths and List, Board or Graph included, the project's editors set), tasks that wait on other tasks (what blocks a task and what it blocks, in its
 pane), milestones (a task marked as the end of a stretch of work, drawn with a diamond for its
 checkbox and how much of the work it waits on is done), scoped editing with

@@ -27,9 +27,11 @@ from __future__ import annotations
 
 import difflib
 import json
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from types import SimpleNamespace
@@ -671,14 +673,33 @@ def items(rows: Node) -> list[Node]:
 
 def change_the_graph(walk: Walk, row: int, pane: int) -> None:
     """What moves a graph's nodes and arrows, from the pane beside it: the task's due date set
-    twice from its date field, the row made one of its blockers, taken away and made one again,
-    and that blocker trashed and restored, its arrow going and coming back."""
+    twice from its date field, its node dragged three days on (posting what the node draws, as
+    cairn.js does) and that day set again from the pane, which draws the same page; the row
+    made one of its blockers, taken away and made one again, and that blocker trashed and
+    restored, its arrow going and coming back."""
     page = walk.page
     for label, day in (("set the date", "2026-12-20"), ("set another date", "2026-12-02")):
         field = pane_control(page, f"due-{pane}")
         assert field is not None and field.attrs.get("name") == "due_date", "no date field"
         body = {**field.vals(), "due_date": day}
         walk.change(f"{label} in the pane", field.attrs["hx-post"], body, pane)
+    drawn = Tree(page.load()[1]).root
+    svg = drawn.find(lambda n: n.tag == "svg" and "data-day0" in n.attrs)
+    node = drawn.find(lambda n: n.attrs.get("id") == f"task-{pane}")
+    assert svg is not None and node is not None and "data-drag" in node.attrs, "no node to drag"
+    x0, ppd = float(svg.attrs["data-x0"]), int(svg.attrs["data-ppd"])
+    moved = math.floor((float(node.attrs["data-cx"]) + 3 * ppd - x0) / ppd)
+    day = (date.fromisoformat(svg.attrs["data-day0"]) + timedelta(days=moved)).isoformat()
+    body = {**svg.vals(), "due_date": day}
+    dragged = walk.change("drag a node", f"/t/{pane}{svg.attrs['data-drop-path']}", body, pane)
+    field = pane_control(page, f"due-{pane}")
+    same = walk.change(
+        "the same date from the pane",
+        field.attrs["hx-post"],
+        {**field.vals(), "due_date": day},
+        pane,
+    )
+    assert dragged and same == dragged, "the pane's same date drew another graph"
     arrow = f'id="dep-{row}-{pane}"'
     walk.change("add a blocker in the pane", f"/t/{pane}/blockers", {"blocker": str(row)}, pane)
     assert arrow in page.load()[1], "no arrow for the blocker added"

@@ -475,7 +475,7 @@ function land(xhr, html, from) {
 }
 
 function put(redraw, dropped = false) {
-  if (Sortable.dragged && !dropped) {
+  if (dragging() && !dropped) {
     heldRedraw = redraw;
     return;
   }
@@ -631,23 +631,28 @@ function neighbours(item, key) {
 // A drop takes the redraw held through its drag (`put`), so the page always ends as a reload
 // draws it. Put back where it was, nothing is sent and the held redraw lands now. A move sent
 // answers with the page, newer than the held one. A move refused (a 403 from a page drawn
-// before the right was taken away) or failed puts the item back where it was picked up, and
-// then the held redraw lands after all, unless a newer one has landed since.
-function dropped(event, url, values) {
+// before the right was taken away) or failed puts the item back where it was picked up
+// (`putBack`: a list's item goes back to its place in the list; a graph's node brings its
+// own), and then the held redraw lands after all, unless a newer one has landed since.
+const backInList = ({ item, from, oldIndex }) => () => {
+  const others = [...from.children].filter((node) => node !== item);
+  from.insertBefore(item, others[oldIndex] || null);
+};
+
+function dropped(event, url, values, putBack = backInList(event)) {
   const held = heldRedraw;
   heldRedraw = null;
   if (event.from === event.to && event.oldIndex === event.newIndex) {
     if (held) put(held, true);
     return;
   }
-  const { item, from, to, oldIndex } = event;
+  const { to } = event;
   const since = landed;
   const answered = (answer) => {
     if (answer.detail.elt !== to) return;
     to.removeEventListener("htmx:afterRequest", answered);
     if (answer.detail.successful) return;
-    const others = [...from.children].filter((node) => node !== item);
-    from.insertBefore(item, others[oldIndex] || null);
+    putBack();
     if (held && landed === since) put(held);
   };
   to.addEventListener("htmx:afterRequest", answered);
@@ -741,6 +746,123 @@ function graphs(root) {
   box.shownToday = true;
   box.scrollLeft = Math.max(0, Number(box.dataset.todayX) - box.clientWidth / 3);
 }
+
+// Drag a node to another day. A mouse or a pen drags; a finger scrolls the graph, which sets no
+// `touch-action`. Past 4 px the node moves by whole days, and the glyph picks the day, not the
+// pointer: the day under the glyph's centre (`data-cx`) moved by the pointer's travel, so a
+// node grabbed anywhere and wiggled keeps its own day and sends nothing. A label above the node
+// names the date it would take. The drop is the list's (`dropped`), its "index" the day: it
+// posts the date to the task as the pane's date field does, sends nothing for the node's own
+// day, and puts the node back if refused. Escape puts it back too; the click a drag ends with is
+// swallowed, so only a still click opens the pane. While a node is dragged, redraws wait for
+// the drop (`dragging`), as they do for the list's. A node's arrows lift while it is hovered,
+// focused or dragged.
+const GRAPH_DRAG_PX = 4;
+let pointerDrag = null;
+let clickSwallowed = false;
+const dragging = () => Boolean(Sortable.dragged || (pointerDrag?.moved && !pointerDrag.done));
+
+const isoDay = (day) => new Date(day * DAY_MS).toISOString().slice(0, 10);
+const shownDay = (day) => new Date(day * DAY_MS).toLocaleDateString(undefined,
+  { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+function lightArrows(node, on) {
+  const id = node.dataset.taskId;
+  node.ownerSVGElement?.querySelectorAll(`.graph__arrow[data-from="${id}"], .graph__arrow[data-to="${id}"]`)
+    .forEach((arrow) => arrow.classList.toggle("is-lit", on));
+}
+
+for (const [into, out] of [["pointerover", "pointerout"], ["focusin", "focusout"]]) {
+  document.addEventListener(into, (event) => {
+    const node = event.target.closest?.(".graph__node");
+    if (node && !node.contains(event.relatedTarget)) lightArrows(node, true);
+  });
+  document.addEventListener(out, (event) => {
+    const node = event.target.closest?.(".graph__node");
+    if (node && !node.contains(event.relatedTarget) && pointerDrag?.node !== node) lightArrows(node, false);
+  });
+}
+
+// The drag ends: dropped (`send`) or put back where it was picked up.
+function graphDropped(drag, send) {
+  drag.done = true;
+  drag.label.remove();
+  drag.node.classList.remove("is-dragging");
+  lightArrows(drag.node, drag.node.matches(":hover, :focus-within"));
+  const putBack = () => drag.node.setAttribute("transform", drag.at);
+  if (!send || drag.day === drag.from) putBack();
+  const { node, svg, from } = drag;
+  const event = { item: node, from: svg, to: svg, oldIndex: from, newIndex: send ? drag.day : from };
+  const url = `/t/${node.dataset.taskId}${svg.dataset.dropPath}`;
+  dropped(event, url, { due_date: isoDay(drag.day) }, putBack);
+}
+
+document.addEventListener("pointerdown", (event) => {
+  const node = event.target.closest?.(".graph__node[data-drag]");
+  if (!node || event.button !== 0 || !["mouse", "pen"].includes(event.pointerType)) return;
+  const svg = node.ownerSVGElement;
+  const at = node.getAttribute("transform");
+  const [, x, y] = at.match(/translate\(([-\d.]+) ([-\d.]+)\)/);
+  const scale = graphScale(svg);
+  const cx = Number(node.dataset.cx);
+  const from = scale.day0 + Math.floor((cx - scale.x0) / scale.ppd);
+  pointerDrag = {
+    node, svg, scale, cx, from, at, x: Number(x), y, day: from, pointer: event.pointerId,
+    startX: event.clientX, startY: event.clientY, moved: false, done: false,
+  };
+});
+
+document.addEventListener("pointermove", (event) => {
+  const drag = pointerDrag;
+  if (!drag || drag.done || event.pointerId !== drag.pointer) return;
+  const dx = event.clientX - drag.startX;
+  if (!drag.moved) {
+    if (Math.hypot(dx, event.clientY - drag.startY) < GRAPH_DRAG_PX) return;
+    drag.moved = true;
+    drag.node.setPointerCapture(drag.pointer);
+    drag.node.classList.add("is-dragging");
+    lightArrows(drag.node, true);
+    drag.label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    drag.label.setAttribute("class", "graph__when");
+    drag.label.setAttribute("y", "-2");
+    drag.node.append(drag.label);
+  }
+  event.preventDefault();
+  const { x0, ppd, day0 } = drag.scale;
+  const last = day0 + Number(drag.svg.dataset.days) - 1;
+  const day = Math.min(Math.max(day0 + Math.floor((drag.cx + dx - x0) / ppd), day0), last);
+  drag.day = day;
+  drag.node.setAttribute("transform", `translate(${(drag.x + (day - drag.from) * ppd).toFixed(1)} ${drag.y})`);
+  drag.label.textContent = day === drag.from ? "" : shownDay(day);
+});
+
+function graphLetGo(event, send) {
+  const drag = pointerDrag;
+  if (!drag || event.pointerId !== drag.pointer) return;
+  pointerDrag = null;
+  if (!drag.moved) return;
+  clickSwallowed = true;
+  setTimeout(() => { clickSwallowed = false; }, 0);
+  if (!drag.done) graphDropped(drag, send);
+}
+
+document.addEventListener("pointerup", (event) => graphLetGo(event, true));
+document.addEventListener("pointercancel", (event) => graphLetGo(event, false));
+
+document.addEventListener("click", (event) => {
+  if (!clickSwallowed) return;
+  clickSwallowed = false;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+
+document.addEventListener("keydown", (event) => {
+  const drag = pointerDrag;
+  if (event.key !== "Escape" || !drag?.moved || drag.done) return;
+  event.preventDefault();
+  event.stopPropagation();
+  graphDropped(drag, false);
+}, true);
 
 // htmx.onLoad runs for the first page and for every piece htmx swaps in.
 htmx.onLoad((root) => {

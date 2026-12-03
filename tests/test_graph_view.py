@@ -29,7 +29,7 @@ from cairn.web import filters
 from tests.test_board_view import page_of, pick, post_view, switch
 from tests.test_editing import db, main_part, people  # noqa: F401
 from tests.test_group_view import board  # noqa: F401
-from tests.test_projects import HTMX, sign_in
+from tests.test_projects import HTMX, on_list, sign_in
 from tests.test_row_rights import statements, unsettled_asks
 
 
@@ -463,3 +463,76 @@ def test_the_graph_spends_no_more_than_the_list(
         views.set_own(conn, b.project, who, "expanded", [b.ids["Write the call"]])
     listed, graphed = measure("list"), measure("graph")
     assert graphed[0] == listed[0] and graphed[1] < listed[1], (graphed, listed)
+
+
+# The drag -----------------------------------------------------------------------------------
+
+
+def dragged(browser, project: int, task: int, day: date | None):
+    """What cairn.js posts when a node is dropped on a day: the canvas's path (none: the
+    task's own) and the day, from the page showing the graph."""
+    return browser.post(
+        f"/t/{task}",
+        {"p": str(project), "due_date": day.isoformat() if day else ""},
+        htmx=True,
+        headers=on_list(f"/p/{project}"),
+    )
+
+
+def logged(db, task: int, key: str = "due_date") -> list[tuple]:
+    return [
+        (r["field"], r["before"], r["after"])
+        for r in db.read.execute(
+            "SELECT * FROM activity WHERE target_kind = 'task' AND target_id = ? AND field = ?"
+            " ORDER BY id",
+            (task, key),
+        )
+    ]
+
+
+def test_a_drag_sets_the_date_as_the_panes_date_field_does(db, people, board, browser):
+    """Bo drags Write the call three days on: the task holds the day, keeps its due time, and
+    logs the one row the pane's date field writes on a twin; the graph redrawn puts the node's
+    glyph on that day, by the client's own snap."""
+    b = board
+    card = b.ids["Write the call"]
+    with db.write() as conn:
+        tasks.update(conn, card, {"due_time": "09:30"})
+        twin = tasks.create(conn, title="Twin", created_by=b.who["bo"], project_id=b.project)
+        tasks.update(conn, twin, {"due_date": "2026-12-11", "due_time": "09:30"})
+    page = on_graph(browser, b.project, "bo")
+    assert read_graph(page).nodes[card].drag
+    to = date(2026, 12, 14)
+    got = dragged(browser, b.project, card, to)
+    assert got.status_code == 200, got.text
+    held = tasks.get(db.read, card)
+    assert (held["due_date"], held["due_time"]) == ("2026-12-14", "09:30")
+    drawn = read_graph(main_part(got.text))
+    assert drawn.day(drawn.nodes[card]) == to
+    pane = browser.post(
+        f"/t/{twin}", {"due_date": "2026-12-14"}, htmx=True, headers=on_list(f"/p/{b.project}")
+    )
+    assert pane.status_code == 200, pane.text
+    assert logged(db, card) == logged(db, twin) == [("due_date", '"2026-12-11"', '"2026-12-14"')]
+
+
+def test_who_drags_a_node(db, people, board, linked, browser):
+    """Bo, an editor, drags every node with a date, a completed one too; Cy, who holds only
+    the call, drags it alone; Di drags none, and a drop she forces is refused, naming the rule,
+    and changes nothing."""
+    b = board
+    page = on_graph(browser, b.project, "bo", "?completed=1")
+    nodes = read_graph(page).nodes
+    assert {i for i, n in nodes.items() if n.drag} == {i for i, n in nodes.items() if n.due}
+    assert nodes[linked.done].drag
+    got = dragged(browser, b.project, linked.done, date(2026, 12, 6))
+    assert got.status_code == 200 and tasks.get(db.read, linked.done)["due_date"] == "2026-12-06"
+    page = on_graph(browser, b.project, "cy")
+    assert [i for i, n in read_graph(page).nodes.items() if n.drag] == [b.ids["Write the call"]]
+    page = on_graph(browser, b.project, "di")
+    assert "data-drag" not in page
+    before = list(db.read.iterdump())
+    got = dragged(browser, b.project, b.ids["Find chairs"], date(2026, 12, 9))
+    assert got.status_code == 403
+    assert got.text.startswith("Only the assignee, the owning team and the project's editors")
+    assert list(db.read.iterdump()) == before

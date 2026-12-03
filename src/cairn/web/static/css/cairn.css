@@ -2194,6 +2194,11 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 .graph__node a:hover .graph__ring { fill: var(--hover); }
 .graph__node a:focus-visible .graph__ring { stroke: var(--focus); stroke-width: 3; }
 .graph__node.is-open .graph__ring { fill: var(--selected); }
+.graph__canvas text { user-select: none; -webkit-user-select: none; }
+.graph__node[data-drag] a { cursor: grab; }
+.graph__node.is-dragging, .graph__node.is-dragging a { cursor: grabbing; }
+.graph__node.is-dragging .graph__ring { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.graph__when { font-size: 12px; font-weight: 600; fill: var(--accent); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
 .graph__glyph { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1.5; }
 .graph__node.is-milestone .graph__glyph { stroke: var(--ink-2); }
 .graph__node.is-done .graph__glyph { fill: var(--tint-dot, var(--accent)); stroke: var(--tint-dot, var(--accent)); }

@@ -19,9 +19,10 @@ The pieces (`seed`, `graph`) are importable, for the full smoke to run as its st
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import tempfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -31,6 +32,7 @@ from cairn.db import Database, dependencies, projects, sections, tasks, users
 from cairn.db.activity import Actor
 from tests.browser import step10
 from tests.browser.board import fresh, opened, session, show_as
+from tests.browser.redraw import Held
 from tests.browser.sorting import desk, phone, settle
 
 PORT = 8805
@@ -129,8 +131,75 @@ def seed(data: Path) -> SimpleNamespace:
 # Helpers ---------------------------------------------------------------------------------
 
 
+def editing(world: SimpleNamespace, bo: bool) -> None:
+    """Make Bo the concert's editor, or take that away, on the server, as a page he has open
+    stays as it was drawn."""
+    with Database(world.data / "cairn.db") as db, db.write() as conn:
+        if bo:
+            projects.add_editor(conn, world.concert, added_by=world.ada, user_id=world.bo)
+        else:
+            conn.execute(
+                "DELETE FROM project_editor WHERE project_id = ? AND user_id = ?",
+                (world.concert, world.bo),
+            )
+
+
 def node(page: Page, title: str):
-    return page.locator(f'#graph .graph__node:has(.graph__title:text-is("{title}"))')
+    """A task's node, by the start of its name (its title may be cut where it's drawn)."""
+    named = f'a[aria-label^="{title}, "], a[aria-label^="Milestone: {title}, "]'
+    return page.locator(f"#graph .graph__node:has({named})")
+
+
+def due(page: Page, title: str) -> date:
+    return date.fromisoformat(node(page, title).get_attribute("data-due"))
+
+
+def press(page: Page, title: str, at: str = "glyph") -> tuple[float, float]:
+    """Press the mouse on a node, at its glyph or at the far end of its title, once what the
+    page animates (a pane opening, its view transition) is still: hit testing skips it."""
+    page.evaluate(
+        "Promise.all(document.getAnimations()"
+        ".filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)"
+        ".map((a) => a.finished))"
+    )
+    box = node(page, title).locator(".graph__glyph" if at == "glyph" else ".graph__hit")
+    b = box.bounding_box()
+    x = b["x"] + b["width"] / 2 if at == "glyph" else b["x"] + b["width"] - 6
+    y = b["y"] + b["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    return x, y
+
+
+def slide(page: Page, start: tuple[float, float], dx: float, steps: int = 6) -> None:
+    for k in range(1, steps + 1):
+        page.mouse.move(start[0] + dx * k / steps, start[1])
+        page.wait_for_timeout(15)
+
+
+def drag_days(page: Page, title: str, days: int) -> None:
+    """Drag a node by its glyph `days` columns sideways with the mouse, and let go."""
+    ppd = float(page.locator("#graph svg").get_attribute("data-ppd"))
+    slide(page, press(page, title), days * ppd)
+    page.mouse.up()
+
+
+class Posts:
+    """What a page asks of a task as it sends it: a change posted (`POST /t/{id}`) or, with
+    `opens`, its pane too (`GET /t/{id}`)."""
+
+    def __init__(self, page: Page, opens: bool = False) -> None:
+        self.page, self.sent, self.opens = page, [], opens
+        page.on("request", self.heard)
+
+    def heard(self, request) -> None:
+        asked = request.method == "POST" or (self.opens and request.method == "GET")
+        if asked and re.search(r"/t/\d+(\?|$)", request.url):
+            self.sent.append(f"{request.method} {request.url}")
+
+    def stop(self) -> list[str]:
+        self.page.remove_listener("request", self.heard)
+        return self.sent
 
 
 def shoot(browser: Browser, base: str, state: dict, errors: list, url: str, shots: Path):
@@ -239,16 +308,99 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     expect(node(ada, earliest)).to_have_count(1)
     ok("pane-redraw", "a tick in the pane redraws the graph, the day at its left edge kept")
 
+    moving = "Choose the pieces"
+    was = due(ada, moving)
+    posts = Posts(ada)
+    with ada.expect_response(lambda r: re.search(r"/t/\d+$", r.url) is not None) as got:
+        drag_days(ada, moving, 3)
+    settle(ada)
+    assert got.value.status == 200 and posts.stop() == [f"POST {got.value.url}"], posts.sent
+    assert due(ada, moving) == was + timedelta(days=3), "the node didn't land three days on"
+    ada.reload()
+    settle(ada)
+    assert due(ada, moving) == was + timedelta(days=3), "a reload drew another day"
+    assert opened(ada, lambda: node(ada, moving).locator(".graph__title").click()) == moving
+    expect(ada.locator("#pane .history__line", has_text="the due date").first).to_be_visible()
+    ok("drag", "a node dragged three days posts once; the day holds on reload and in its history")
+
+    posts = Posts(ada, opens=True)
+    start = press(ada, "Visit the hall", at="title")
+    slide(ada, start, 5, steps=2)
+    ada.mouse.up()
+    ada.wait_for_timeout(300)
+    assert posts.stop() == [], f"a 5 px wiggle sent {posts.sent}"
+    assert opened(ada, lambda: node(ada, "Visit the hall").locator(".graph__title").click()) == (
+        "Visit the hall"
+    )
+    start = press(ada, "Draft the budget")
+    slide(ada, start, 3 * float(ada.locator("#graph svg").get_attribute("data-ppd")))
+    expect(node(ada, "Draft the budget").locator(".graph__when")).not_to_have_text("")
+    ada.keyboard.press("Escape")
+    ada.mouse.up()
+    ada.wait_for_timeout(300)
+    expect(ada.locator("#pane .detail")).to_be_visible()
+    assert node(ada, "Draft the budget").locator(".graph__when").count() == 0
+    ok(
+        "still",
+        "a 5 px wiggle by the title's end sends nothing; a still click opens; Esc puts back",
+    )
+
+    for where, days in (("in place", 0), ("elsewhere", 2)):
+        ticked = "Draft the budget"  # waits on nothing: its tick asks no confirmation
+        assert opened(ada, lambda t=ticked: node(ada, t).locator(".graph__title").click()) == ticked
+        held = Held(ada, re.compile(r"/t/\d+/complete$"))
+        ada.locator(f"#detail-done-{world.made[ticked]}").click()
+        held.wait()
+        start = press(ada, "Visit the hall")  # by today: in view beside the pane
+        slide(ada, start, 12)
+        with ada.expect_response(lambda r: r.url.endswith("/complete")):
+            held.release()
+        ada.wait_for_timeout(200)
+        assert node(ada, ticked).count() == 1, f"the redraw landed mid-drag ({where})"
+        posts = Posts(ada)
+        ppd = float(ada.locator("#graph svg").get_attribute("data-ppd"))
+        slide(ada, (start[0] + 12, start[1]), days * ppd - 12)
+        ada.mouse.up()
+        ada.wait_for_timeout(500)
+        settle(ada)
+        assert bool(posts.stop()) == bool(days), f"dropped {where}: {posts.sent}"
+        expect(node(ada, ticked)).to_have_count(0)
+        ada.goto(f"{url}?completed=1")
+        settle(ada)
+        assert opened(ada, lambda t=ticked: node(ada, t).locator(".graph__title").click()) == ticked
+        with ada.expect_response(lambda r: r.url.endswith("/complete")):
+            ada.locator(f"#detail-done-{world.made[ticked]}").click()
+        ada.goto(url)
+        settle(ada)
+    ok("drag-held-redraw", "a redraw answered mid-drag waits for the drop, in place or not")
+
+    editing(world, bo=True)
     bo = fresh(desk, browser, base, bo_state, errors)
     bo.goto(url)
     settle(bo)
     expect(bo.locator(".list")).to_have_count(1)  # Ada's choice is hers
     show_as(bo, "Graph")
     expect(bo.locator("#graph .graph__node")).to_have_count(len(CONCERT))
+    dated = sum(1 for _, _, _, days, _ in CONCERT if days is not None)
+    expect(bo.locator("#graph [data-drag]")).to_have_count(dated)
+    editing(world, bo=False)
+    taken = "Sign the hall contract"
+    was, drawn = due(bo, taken), node(bo, taken).get_attribute("transform")
+    with step10.expect_refusal(403):
+        with bo.expect_response(lambda r: re.search(r"/t/\d+$", r.url) is not None) as got:
+            drag_days(bo, taken, 2)
+        bo.wait_for_timeout(400)  # the console's lines for the refusal arrive in here
+    assert got.value.status == 403, got.value.status
+    assert node(bo, taken).get_attribute("transform") == drawn, "the refused node stayed"
+    assert due(bo, taken) == was
+    ok("refused-drag", "a stale page's drag the server refuses puts the node back")
+    bo.reload()
+    settle(bo)
+    expect(bo.locator("#graph .graph__node")).to_have_count(len(CONCERT))
     expect(bo.locator("#graph [data-drag]")).to_have_count(0)
     show_as(bo, "List")
     bo.context.close()
-    ok("view-only", "Bo picks Graph too, with nothing to drag, and back")
+    ok("view-only", "Bo, only seeing, picks Graph too, with nothing to drag, and back")
 
     if shots is not None:
         shoot(browser, base, ada_state, errors, url, shots)
