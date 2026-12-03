@@ -36,10 +36,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && ! git diff --merge-base origin/main -U0 -- src tests | grep -E '^\+.*\b[RPQ][0-9]+\b'
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 8da8ffe25cc60d452fb0aae237f9bc16392dfa28
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Keep the backup taken before a migration
