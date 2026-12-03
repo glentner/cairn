@@ -2,7 +2,8 @@
 
 A backup is a whole, compacted copy of the database at one instant, named by when it was
 taken (`20261130T170000Z.db`). It is written under a `.partial` name, checked with
-`PRAGMA quick_check`, then renamed into place, so a file without `.partial` is good.
+`PRAGMA quick_check`, then renamed into place, so a file without `.partial` is good. Runs on a
+host take turns under one lock (`backups/.copy.lock`), so two never pick the same name.
 
 Moving servers is the point: copy one backup to the new host as `cairn.db` and start.
 
@@ -92,11 +93,10 @@ def run(
     logged and recorded with the run, and the backup stays good.
     """
     directory.mkdir(parents=True, exist_ok=True)
-    if bucket is None:
-        return _run(db, directory, keep, reason, files, check_blobs, None)
-    # With a bucket, runs on this host (the scheduler, Back up now, `cairn backup`) take turns,
-    # each whole: none prunes another's backup before it is copied, and a file two runs both
-    # find missing is put once, since the second lists after the first has finished.
+    # Runs on this host (the scheduler, Back up now, `cairn backup`, the one before a migration)
+    # take turns, each whole, bucket or not: a second run in one second names its file after the
+    # first's is on disk. With a bucket, none prunes another's backup before it is copied, and a
+    # file two runs both find missing is put once, since the second lists after the first.
     with (directory / ".copy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         return _run(db, directory, keep, reason, files, check_blobs, bucket)

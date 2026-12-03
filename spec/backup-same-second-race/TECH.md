@@ -3,15 +3,15 @@ slug: backup-same-second-race
 title: Two backups in the same second each get their own file
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: fix/backup-same-second-race
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Every backup run on a host takes turns under one lock
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -77,18 +77,18 @@ never cut); `hill`; `attempts` (the circuit breaker); `verify` the exact gate; `
 taken before a migration included, each end with a good backup of their own, because every run
 takes the one lock bucket runs take today.
 
-- [ ] Tests first: `tests/test_backup_together.py` as PLAN § 6 lists them (the fixed clock on
+- [x] Tests first: `tests/test_backup_together.py` as PLAN § 6 lists them (the fixed clock on
       `backup.datetime`; the barrier on `backup._record_start`, 1 s, broken barrier ignored; one
       helper for two runs at once; the six tests). Show them red on the base `src/` for the
       reasons PLAN § 6 gives (R2's guard green), output under `.local/`.
-- [ ] `src/cairn/backup.py`, `run`: drop the `bucket is None` early return so the lock wraps
+- [x] `src/cairn/backup.py`, `run`: drop the `bucket is None` early return so the lock wraps
       every `_run`; rewrite the comment above it; one sentence in the module docstring (PLAN § 2).
-- [ ] `tests/test_bucket.py`, `test_no_bucket_no_connection`: remove the "no bucket, no lock"
+- [x] `tests/test_bucket.py`, `test_no_bucket_no_connection`: remove the "no bucket, no lock"
       assertion; the test keeps its no-connection point.
-- [ ] `AGENTS.md` § Invariants 5: rewrite the last bullet as PLAN § 2 words it. The gate checks
+- [x] `AGENTS.md` § Invariants 5: rewrite the last bullet as PLAN § 2 words it. The gate checks
       that the phrase `no lock is taken` is gone and the phrase `bucket or not` is present. R5 is
       met by this committed text, so the orchestrator grades it with the reviewer's read.
-- [ ] Deferral ledger: walk this phase's body and its commit body for "do not fix here", "known
+- [x] Deferral ledger: walk this phase's body and its commit body for "do not fix here", "known
       limitation" and "follow-up"; each needs an `issues/` file and a `ROADMAP.md` entry. (The
       concurrent-migrate seed is the foreman's, filed outside this cycle.)
 - **Verify:** the frontmatter `verify:` (the profile's full verify, the smoke under the shared
