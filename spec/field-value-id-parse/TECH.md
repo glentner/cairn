@@ -36,6 +36,18 @@ phases:
   hammerable: false
   hill: uphill
   verify: sh spec/field-value-id-parse/verify/no-spec-ids.sh && uv run --no-project python -I spec/field-value-id-parse/verify/id_reader_gate.py && uv run --no-project python -I spec/field-value-id-parse/verify/id_reader_gate.py --self-test && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_id_text.py && uv run pytest && uv run python -m tests.browser.smoke
+- id: R1
+  name: 'Review cycle 1: the contract for framework-parsed ids, in words'
+  status: done
+  satisfies:
+  - R5
+  - R7
+  depends_on:
+  - P2
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: sh spec/field-value-id-parse/verify/no-spec-ids.sh && uv run --no-project python -I spec/field-value-id-parse/verify/id_reader_gate.py && uv run --no-project python -I spec/field-value-id-parse/verify/id_reader_gate.py --self-test && uv run ruff check . && uv run ruff format --check . && uv run pytest
 review:
   last_reviewed_commit: e520dfec19db41e352a7834ff5b2c3e248f46dde
   verdict: changes-requested
@@ -134,6 +146,24 @@ that names nothing, never a 500 or "Error calling tool …".
   then the smoke alone under the shared lock.
 - **Touches:** `src/cairn/web/__init__.py`, `src/cairn/web/mcp.py`, `docs/api.md`,
   `docs/mcp.md`, `tests/test_id_text.py`.
+
+## Phase R1 — Review cycle 1: the contract for framework-parsed ids, in words
+**Satisfies:** R5 (as Q3 narrows it), R7 (carried forward) · **Depends on:** P2
+**Goal:** the words match what the code does, as the foreman's ruling in `REVIEW.md` (cycle 1)
+settles it; no behaviour changes.
+
+- [x] Merge `origin/main` (abea868: #31, #32), signed.
+- [x] GOAL: Q3 added to Clarifications, verbatim from the ruling.
+- [x] F4: `docs/api.md` and `docs/mcp.md` state Q3's rule: what answers 404 / `not found`,
+      what keeps its own sentence (ids read as text), and that a framework's own refusal of
+      text too long to be a number may answer first.
+- [x] F3: `too_large`'s docstring says it answers 404 wherever the integer came from, before
+      the route's own checks; the MCP wrapper's comment says the same.
+- [x] O2: one line in `AGENTS.md` § Conventions.
+- [x] O1 declined by the ruling; F1 and F2 settled by Q3, no code change.
+- **Verify:** the frontmatter's `verify:` (words only: no smoke, per the ruling).
+- **Touches:** `spec/field-value-id-parse/GOAL.md`, `docs/api.md`, `docs/mcp.md`,
+  `src/cairn/web/__init__.py`, `src/cairn/web/mcp.py`, `AGENTS.md`.
 
 ---
 

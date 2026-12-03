@@ -117,6 +117,12 @@ route that takes an id gets it right by using the same reader, not by rememberin
   **A:** R7 stands: one reader. It lives in a neutral module every layer may import (such as
   `cairn/ids.py`), not in `cairn.db.fields`; `fields.parse_id` and `routes.fields._int` become
   thin uses of it or go away (foreman's ruling, option A, resolved 2026-12-03).
+- **Q3 (foreman, 2026-12-03):** where a framework parses the integer (a URL path or query value,
+  an `/api/v1` JSON number, an MCP typed argument), an integer at or past 2**63 names nothing,
+  and Cairn answers it with the uniform not-found refusal (404, or MCP's `not found`), not a
+  site's own sentence. Where the framework itself refuses the text before Cairn sees it (pydantic
+  or msgspec range and size limits), that refusal stands. The site sentences R1 binds are for
+  ids Cairn reads from text, through `ids.read`. This settles F1, F2 and F3.
 
 ## Related materials
 

@@ -172,10 +172,11 @@ def not_found(request: Request, exc: NotFoundException) -> Response:
 
 
 def too_large(request: Request, exc: OverflowError) -> Response:
-    """An integer past SQLite's largest, from a path, a body or a query, names no row, and
-    answers as one that doesn't exist. Ids in text never get here (`cairn.ids`); an integer a
-    framework parsed does, when SQLite refuses to bind it. No request value reaches date or
-    float arithmetic, so binding is the only way a request overflows."""
+    """An integer a framework parsed (a path or query value, a JSON number) that is too large
+    for SQLite to store names nothing, and answers 404 wherever it came from. It answers when
+    SQLite refuses to bind it, before any check of the route's own, so it need not match the
+    answer that route gives a missing id. Ids read from text never get here (`cairn.ids`). No
+    request value reaches date or float arithmetic, so binding is the only way one overflows."""
     return not_found(request, NotFoundException())
 
 

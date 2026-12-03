@@ -114,9 +114,11 @@ shape its field doesn't take, is refused too, and changes nothing. It takes what
 arguments exactly as their routes do, and refuse the rest in the routes' words: a body's
 values are converted as the API converts its body (digits are a number, `true` is not, `null`
 is null, an unknown argument is refused), and a project's id as its route's path takes it
-(a number or its digits; anything else is `not found`). An id past the largest one SQLite
-holds (2^63 − 1) names nothing: it is `not found` in any tool, except `assignee_id` and
-`team_id`, which say who or what isn't here.
+(a number or its digits; anything else is `not found`). A number too large for SQLite to
+store (2^63 or more), as a number or its digits, names nothing: the tool answers `not found`,
+before the argument's own check. Ids Cairn reads as text keep their own answers: `assignee_id`,
+`team_id` and custom-field values say who or what isn't here. Digits too long to read as a
+number at all may be refused first by the tool's argument check, which names the argument.
 
 ## Rights
 
