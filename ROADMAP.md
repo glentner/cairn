@@ -49,24 +49,6 @@ team, so it sits in a different place on every row. Draw the due date first, at 
 
 **Seed:** [`issues/row-meta-order.md`](issues/row-meta-order.md)
 
-### Tasks that block other tasks
-
-*Appetite: big*
-
-A team's work has an order, and Cairn has no way to say so. Each task names the tasks it waits on,
-and its pane shows what blocks it and what it blocks, with each one's state.
-
-**Seed:** [`issues/task-dependencies.md`](issues/task-dependencies.md)
-
-### Milestones: the bookends of a project's plan
-
-*Waits on: task dependencies · Appetite: big*
-
-A plan's gates can only be written as ordinary tasks. A milestone is drawn as a diamond, is reached
-when the work that leads to it is done, and shows how much of that work is.
-
-**Seed:** [`issues/milestones.md`](issues/milestones.md)
-
 ### Run the smoke in WebKit, and check touch and the iPhone install
 
 *Appetite: small*
@@ -93,15 +75,6 @@ A task showing two fields of one name lists the first by its bare name, which wr
 ambiguous. Key them all as `Name #<id>`.
 
 **Seed:** [`issues/field-ids-shared-names.md`](issues/field-ids-shared-names.md)
-
-### Keep the backup taken before a migration
-
-*Appetite: small*
-
-The backup `migrate.py` takes before migrating sits beside the scheduled ones, and retention
-deletes it after `backup_keep` newer runs, though § Invariants § 3 says to keep it.
-
-**Seed:** [`issues/migration-backup-kept.md`](issues/migration-backup-kept.md)
 
 ### Refuse, don't fail on, ids that only look like digits
 
@@ -153,15 +126,6 @@ the column-widths cycle takes it on as a must-fix.
 
 **Seed:** [`issues/list-wide-columns-focus-under-pin.md`](issues/list-wide-columns-focus-under-pin.md)
 
-### Two backups in the same second each get their own file
-
-*Appetite: small*
-
-Two backup runs that start in the same second without a bucket pick one name and write one
-partial file, and the second fails. Each should end with a good backup, or wait for the first.
-
-**Seed:** [`issues/backup-same-second-race.md`](issues/backup-same-second-race.md)
-
 ### Restore logging after a test that builds the app
 
 *Appetite: small*
@@ -170,24 +134,6 @@ A test that builds the app or runs the CLI in-process under `capsys` leaves late
 into a closed stream, and drops `caplog`'s handler. One shared fixture should put logging back.
 
 **Seed:** [`issues/test-app-logging-capsys.md`](issues/test-app-logging-capsys.md)
-
-### A smoke server slow to stop doesn't fail the step
-
-*Appetite: small*
-
-A `cairn serve` that takes more than 10 s to stop raises from the smoke helper's cleanup and hides
-the step's own result. Kill it, log it, and report the step's own outcome.
-
-**Seed:** [`issues/smoke-serve-teardown.md`](issues/smoke-serve-teardown.md)
-
-### The palette's smoke step waits for focus to come back
-
-*Appetite: small*
-
-Step 17 reads focus once right after closing the palette, and CI has failed on it twice when the
-page put focus back a moment later. Wait for focus instead, wherever a browser step reads it.
-
-**Seed:** [`issues/palette-focus-race.md`](issues/palette-focus-race.md)
 
 ## Part II: next
 
@@ -343,7 +289,7 @@ a column's values, and dragging a card to another column sets that value.
 
 ### A graph view to wire dependencies and plan dates
 
-*Waits on: task dependencies and milestones · Appetite: big*
+*Waited on: task dependencies (#27) and milestones (#28), both landed · Appetite: big*
 
 A list shows a plan's shape one task at a time. A Graph view lays tasks and milestones out along
 time; drawing an arrow adds a dependency, and dragging a node moves its due date.
