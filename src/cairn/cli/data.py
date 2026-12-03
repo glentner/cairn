@@ -66,7 +66,9 @@ class Backups(Application):
         "cairn backups",
         "usage: cairn backups [-h]",
         "usage: cairn backups [-h]\n\nList backups in CAIRN_DATA/backups, newest first; with a\n"
-        "bucket set, its backups too, and where each one is (disk, bucket or both).",
+        "bucket set, its backups too, and where each one is (disk, bucket or both).\n"
+        "A backup taken before a migration is marked: retention keeps it until it is\n"
+        "deleted by hand.",
     )
     ALLOW_NOARGS = True
 
@@ -75,21 +77,29 @@ class Backups(Application):
         here = {item.name: item.bytes for item in backup.listing(config.backups)}
         if config.bucket is None:
             for name, size in here.items():
-                print(f"{name}  {filesize(size):>9}")
+                print(f"{name}  {filesize(size):>9}{_kept(name)}")
             return
         try:
             listed = config.bucket.keys("backups/")
         except BucketError:
             # The disk's backups first: they are what an operator needs while the bucket is down.
             for name, size in here.items():
-                print(f"{name}  {filesize(size):>9}  disk")
+                print(f"{name}  {filesize(size):>9}  disk{_kept(name)}")
             raise
         there = {key.removeprefix("backups/"): size for key, size in listed.items()}
         # Newest first: by the UTC stamp each name starts with, then by what follows it.
         names = sorted(here.keys() | there.keys(), key=lambda n: n.removesuffix(".db"))
         for name in reversed(names):
             where = " + ".join(w for w, held in (("disk", here), ("bucket", there)) if name in held)
-            print(f"{name}  {filesize(here.get(name, there.get(name, 0))):>9}  {where}")
+            print(
+                f"{name}  {filesize(here.get(name, there.get(name, 0))):>9}  {where}{_kept(name)}"
+            )
+
+
+def _kept(name: str) -> str:
+    """The mark on a backup taken before a migration, which retention never deletes."""
+    version = backup.before(name)
+    return "" if version is None else f"  kept: taken before migrating to v{version}"
 
 
 class Restore(Application):

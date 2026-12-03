@@ -243,7 +243,7 @@ never remove the old entry. Skills and templates cite this list and never copy i
 - **Migrations are additive.** A schema change is a new numbered `NNN_name.sql`; a shipped
   migration is never edited. A migration that would drop or rewrite stored data needs its own
   backup step, besides the automatic backup `migrate.py` takes before migrating a database that
-  holds data (keep that backup).
+  holds data (retention keeps that backup: § 5).
   A table other tables reference is never rebuilt in a migration, because foreign keys can't be
   turned off inside its transaction. A CHECK that only widens is edited in place in
   `sqlite_schema` under `PRAGMA writable_schema`, guarded so the migration fails unless the edit
@@ -284,6 +284,10 @@ never remove the old entry. Skills and templates cite this list and never copy i
 
 - A backup is `VACUUM INTO` a `.partial` file, `PRAGMA quick_check` on the copy, then a rename; a
   failed run removes its partial file and keeps every good backup.
+- Retention keeps the newest `backup_keep` ordinary backups (the scheduler's, Back up now's and
+  `cairn backup`'s). The backup `migrate.py` takes before migrating, named `<stamp>-pre-v{N}.db`,
+  is never counted against `backup_keep` or deleted by Cairn; it leaves only by hand. Its name is
+  what marks it (`cairn.backup.before`), so ones from earlier releases are kept too.
 - `cairn restore` checks a backup before using it and sets the current database (with its `-wal`
   and `-shm`) aside; it never overwrites one.
 - `cairn restore --bucket` first fetches what the disk lacks: the backup (to a `.partial`,
