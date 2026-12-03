@@ -4,9 +4,11 @@
    position, and nothing else decides one); `graph_rows` joins a node to its row for what the
    row shows. Time runs left to right with today marked; a lane per section, after "No
    section" while it holds a task, each headed by its name in SVG text, cut, the full name in
-   its <title>, drawn over the grid and kept in view as the graph scrolls sideways (cairn.js); grouped, a lane per value across every section instead, as the board's value
+   its <title>, drawn above the arrows and below the nodes and kept in view as the graph scrolls
+   sideways (cairn.js); grouped, a lane per value across every section instead, as the board's value
    columns ("No value" last), its name after a swatch of its colour (`graph_tags`); a node per task at its due date, or in the tray left of the axis while it has
-   none; a milestone as a diamond, with a quiet rule down every lane at its date; an arrow from
+   none; a milestone as a diamond, with a quiet rule down every lane at its date
+   (broken at the rows of the tasks on that day, where their arrows leave); an arrow from
    each blocker to the task that waits on it, dashed when late. Everything inside the <svg> is
    SVG: an HTML element there would take every later node out of SVG.
    A node opens its task in the pane as a row's title does (its <a>, by click or Enter), named
@@ -44,25 +46,11 @@
       {% if tick.label %}<text class="graph__tick-name{% if tick.major %} is-major{% endif %}" x="{{ '%.1f' % (tick.x + 3) }}" y="22">{{ tick.label }}</text>{% endif %}
       {% endfor %}
     </g>
-    <g class="graph__labels">
-      {% for band in g.bands %}{% set at = 32 if band.key in graph_tags else 12 %}
-      <g class="graph__label{% if loop.index is even %} is-alt{% endif %}" data-lane="{{ band.key }}">
-        <rect class="graph__label-bg" x="0" y="{{ band.y }}" width="{{ at + z.name_w + 8 }}" height="{{ z.header_h }}"/>
-        <rect class="graph__lane" x="0" y="{{ band.y }}" width="{{ at + z.name_w + 8 }}" height="{{ z.header_h }}"/>
-        {% if band.key in graph_tags %}{% set tag = graph_tags[band.key] %}
-        {% if not tag %}<rect class="graph__swatch is-none" x="12.5" y="{{ band.y + 10.5 }}" width="13" height="13" rx="3"/>
-        {% elif tag.kind == "person" %}<circle class="graph__swatch {{ tag.colour | colour }}" cx="19" cy="{{ band.y + 17 }}" r="7"/>
-        {% else %}<rect class="graph__swatch {{ tag.colour | colour }}" x="12" y="{{ band.y + 10 }}" width="14" height="14" rx="3"/>{% endif %}
-        {% endif %}
-        <text class="graph__lane-name" x="{{ at }}" y="{{ band.y + 21 }}"><title>{{ band.label }}</title>{{ band.name }}</text>
-      </g>
-      {% endfor %}
-    </g>
     <line class="graph__today" id="graph-today" x1="{{ '%.1f' % g.today_x }}" y1="0" x2="{{ '%.1f' % g.today_x }}" y2="{{ g.height }}"><title>Today</title></line>
     {% for rule in g.rules %}
     <g class="graph__rule" id="rule-{{ rule.id }}">
       <title>{{ graph_rows[rule.id].title }}</title>
-      <line x1="{{ '%.1f' % rule.x }}" y1="{{ z.axis_h }}" x2="{{ '%.1f' % rule.x }}" y2="{{ g.height }}"/>
+      {% for top, end in rule.spans %}<line x1="{{ '%.1f' % rule.x }}" y1="{{ '%.1f' % top }}" x2="{{ '%.1f' % rule.x }}" y2="{{ '%.1f' % end }}"/>{% endfor %}
       {% if rule.row is not none %}<text x="{{ '%.1f' % (rule.x + 4) }}" y="{{ z.axis_h + rule.row * z.label_h + 13 }}">{{ rule.label }}</text>{% endif %}
     </g>
     {% endfor %}
@@ -72,6 +60,20 @@
       {% set said = ("%s is due after %s, which waits on it" if arrow.late else "%s blocks %s") % (blocker, waiter) %}
       <path class="graph__arrow{% if arrow.late %} is-late{% endif %}" id="dep-{{ arrow.blocker }}-{{ arrow.task }}" d="{{ arrow.d }}"
             data-from="{{ arrow.blocker }}" data-to="{{ arrow.task }}" marker-end="url(#graph-head{{ '-late' if arrow.late }})" role="img" aria-label="{{ said }}"><title>{{ said }}</title></path>
+      {% endfor %}
+    </g>
+    <g class="graph__labels">
+      {% for band in g.bands %}{% set at = 32 if band.key in graph_tags else 12 %}
+      <g class="graph__label{% if loop.index is even %} is-alt{% endif %}" data-lane="{{ band.key }}">
+        <rect class="graph__label-bg" x="0" y="{{ band.y }}" width="{{ '%.1f' % (at + band.name_w + 8) }}" height="{{ z.header_h }}"/>
+        <rect class="graph__lane" x="0" y="{{ band.y }}" width="{{ '%.1f' % (at + band.name_w + 8) }}" height="{{ z.header_h }}"/>
+        {% if band.key in graph_tags %}{% set tag = graph_tags[band.key] %}
+        {% if not tag %}<rect class="graph__swatch is-none" x="12.5" y="{{ band.y + 10.5 }}" width="13" height="13" rx="3"/>
+        {% elif tag.kind == "person" %}<circle class="graph__swatch {{ tag.colour | colour }}" cx="19" cy="{{ band.y + 17 }}" r="7"/>
+        {% else %}<rect class="graph__swatch {{ tag.colour | colour }}" x="12" y="{{ band.y + 10 }}" width="14" height="14" rx="3"/>{% endif %}
+        {% endif %}
+        <text class="graph__lane-name" x="{{ at }}" y="{{ band.y + 21 }}"><title>{{ band.label }}</title>{{ band.name }}</text>
+      </g>
       {% endfor %}
     </g>
     {% for band in g.bands %}

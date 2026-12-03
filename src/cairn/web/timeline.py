@@ -26,13 +26,15 @@ channel by the blocker's row, or a hook through the waiting row's; stairs throug
 between; a detour round them; a late link back along a channel, left of the task; into the
 tray, along a channel to the gutter. Runs down go only where the rows they cross leave room,
 runs across only in the channels between rows, so no arrow crosses a node it doesn't join nor
-a date under a title, and none lies on a milestone's rule. Runs sharing a channel are bundled
-by what they share (one blocker, one waiting task) and kept apart otherwise. An arrow is late
-when the blocker is open and due after the task.
+a date under a title. A milestone's rule is an occupied column: no run down comes within
+`RULE_CLEAR` of it where it is drawn, and it breaks at the rows of the tasks due its day,
+where their arrows leave and enter. Runs sharing a channel, and runs down sharing a column,
+are spread over tracks by what they share (one blocker, one waiting task) and kept apart
+otherwise. The tray is wide enough that every run down keeps right of the longest lane's name.
+An arrow is late when the blocker is open and due after the task.
 
-The guard: the same routing over rows packed first-fit by date alone is drawn too when the
-first crosses anything, and kept when it crosses fewer arrows (`crossings`, a sweep), so the
-layout is never worse than first-fit.
+The rows are drawn this way alone; `rows="first-fit"` (rows packed by date alone, under the
+same routing) is the yardstick the wiring tests measure crossings against.
 
 Days are counted on ordinals and kept between `date.min` and `date.max`, so any date the
 store holds lays out; coordinates print at one decimal (`fmt`), never in exponent form. The
@@ -42,7 +44,6 @@ sizes are module names, read when `layout` runs, so a test can change one.
 from __future__ import annotations
 
 import bisect
-import itertools
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -79,9 +80,10 @@ STUB = 6  # an arrow's run out of a node, or into one, before it turns
 CORNER = 5  # an arrow's turns are rounded this much
 CLEAR = CORNER + 3  # how far a run down a corridor keeps from a node
 SLOTS = (0, -3, 3, -6, 6)  # the tracks in a channel, as offsets from its middle
+BESIDE = (-3, 3, -6, 6, -9, 9, -12, 12)  # the tracks beside a column a run down may move to
 GLYPH_R = 7  # a glyph's radius: an arrow leaves its bottom, or its top
-RULE_OFF = 3  # a run down that would lie on a milestone's rule moves this far right
-BEND_STEPS = 8  # a rounded turn is counted as this many short runs along its curve
+RULE_CLEAR = 6  # how far a run down keeps from a milestone's rule
+NAME_X = TRAY_PAD + 20  # where a lane's name may start in its header (after a swatch)
 
 _LAST = date.max.toordinal()
 
@@ -192,6 +194,7 @@ class Band:
     y: int
     h: int
     name: str  # the label cut to the header's width
+    name_w: float  # the name's width, measured
 
 
 @dataclass(frozen=True)
@@ -215,6 +218,7 @@ class Rule:
     x: float
     label: str  # cut to its row's width
     row: int | None  # its label's row above the axis; None past `LABEL_ROWS`
+    spans: tuple[tuple[float, float], ...] = ()  # the stretches it is drawn down the canvas
 
 
 @dataclass(frozen=True)
@@ -236,7 +240,6 @@ class Sizes:
     axis_h: int
     label_h: int
     title_x: int
-    name_w: int  # a lane's name, cut to fit
 
 
 @dataclass(frozen=True)
@@ -273,9 +276,13 @@ def scale_for(dates: Iterable[date], today: date, room: float = LABEL_W, x0: int
     return Scale(date.fromordinal(first), core + math.ceil(room / ppd), ppd, unit, x0 or tray_w())
 
 
-def tray_w(widest: float = 0) -> int:
-    """The tray's width, for its widest node."""
-    return math.ceil(max(TRAY_MIN, widest)) + 2 * TRAY_PAD
+def tray_w(widest: float = 0, name: float = 0) -> int:
+    """The tray's width, for its widest node, and wide enough that the widest lane's name ends
+    clear of every run down: those keep right of the gutter, `TRAY_PAD / 2` short of day 0."""
+    return max(
+        math.ceil(max(TRAY_MIN, widest)) + 2 * TRAY_PAD,
+        math.ceil(NAME_X + name + CLEAR + TRAY_PAD / 2),
+    )
 
 
 def _ticks(scale: Scale) -> tuple[Tick, ...]:
@@ -452,11 +459,14 @@ def _clear(merged: list[list[float]], x: float) -> bool:
 
 
 class _Router:
-    """Each arrow's corners, given where every row is and what lies in it."""
+    """Each arrow's corners, given where every row is and what lies in it. A run down keeps
+    `CLEAR` from every node in the rows it crosses and `RULE_CLEAR` from every milestone's
+    rule where the rule is drawn, and never goes left of the gutter, so it never crosses a
+    lane's name (`tray_w`)."""
 
     def __init__(self, row_y: list[float], row_boxes: list[list[tuple[float, float, int]]],
-                 headers: list[tuple[float, float]], x0: float) -> None:  # fmt: skip
-        self.row_y, self.row_boxes, self.headers = row_y, row_boxes, headers
+                 rules: list[tuple[float, float, float]], x0: float) -> None:  # fmt: skip
+        self.row_y, self.row_boxes, self.rules = row_y, row_boxes, rules
         self.gutter = x0 - TRAY_PAD / 2  # between the tray and day 0
         self.wide = [self._merge([(a - CLEAR, b + CLEAR) for a, b, _ in r]) for r in row_boxes]
         self.wide_at = [[m[0] for m in r] for r in self.wide]
@@ -469,8 +479,18 @@ class _Router:
             k = bisect.bisect_right(self.wide_at[r], x) - 1
             if k >= 0 and x < self.wide[r][k][1]:
                 return False
-        y1, y2 = self.row_y[lo], self.row_y[hi]
-        return all(x >= right + CLEAR for mid, right in self.headers if y1 < mid < y2)
+        return all(not lo_ < x < hi_ for lo_, hi_ in self.ruled(*self.between(ra, rb)))
+
+    def between(self, ra: int, rb: int) -> tuple[float, float]:
+        """The heights a run down from row `ra` to row `rb` may take: centre to centre."""
+        lo, hi = sorted((ra, rb))
+        return self.row_y[lo] + ROW_H / 2, self.row_y[hi] + ROW_H / 2
+
+    def ruled(self, y1: float, y2: float) -> list[tuple[float, float]]:
+        """Where a run down between heights `y1` and `y2` would come near a rule drawn there."""
+        return [
+            (x - RULE_CLEAR, x + RULE_CLEAR) for x, top, end in self.rules if top < y2 and y1 < end
+        ]
 
     def below(self, r: int) -> float:
         return self.row_y[r] + ROW_H + ROW_GAP / 2
@@ -492,18 +512,27 @@ class _Router:
 
     def blocked(self, ra: int, rb: int) -> list[list[float]]:
         """Where a vertical may not run between rows `ra` and `rb` (both left out): near a
-        node, or across a lane's name."""
+        node, or a rule."""
         lo, hi = sorted((ra, rb))
         spans = [(a - CLEAR, b + CLEAR) for r in range(lo + 1, hi) for a, b, _ in self.row_boxes[r]]
-        y1, y2 = self.row_y[lo], self.row_y[hi]
-        spans += [(0, right + CLEAR) for mid, right in self.headers if y1 < mid < y2]
-        return self._merge(spans)
+        return self._merge(spans + self.ruled(*self.between(ra, rb)))
 
     def pick(self, merged: list[list[float]], lo: float, hi: float, want: float) -> float | None:
         """A clear x in [lo, hi], the nearest `want`; None when there's none."""
         clear = [x for x in (lo, hi) if _clear(merged, x)]  # and every span's right end:
         clear += [m[1] for m in merged if lo <= m[1] <= hi]  # spans merged never touch
         return min(clear, key=lambda x: (abs(x - want), x)) if clear else None
+
+    def hook(self, b: Box, rb: int) -> float:
+        """Where a run down turns into `b` from the left: `STUB` short of it, or further left
+        where a rule drawn there would be too near, if its row leaves room."""
+        top = self.row_y[rb] - ROW_GAP / 2
+        x = want = b.x - STUB
+        while near := [lo for lo, hi in self.ruled(top, top + PITCH) if lo < x < hi]:
+            x = min(near)
+            if want - x > 3 * RULE_CLEAR or not self.row_clear(rb, x - CLEAR, b.x, {b.id}):
+                return want
+        return x
 
     def stairs(self, ra: int, rb: int, x: float, xhi: float) -> list[tuple[float, float]] | None:
         """Down (or up) through the rows between, each crossed at the first clear x at or right
@@ -513,9 +542,8 @@ class _Router:
         out = []
         for k in range(ra + 1, rb) if down else range(ra - 1, rb, -1):
             prev = k - 1 if down else k + 1
-            y1, y2 = sorted((self.row_y[prev], self.row_y[k]))
             spans = [(a - CLEAR, b + CLEAR) for a, b, _ in self.row_boxes[k]]
-            spans += [(0, right + CLEAR) for mid, right in self.headers if y1 < mid < y2]
+            spans += self.ruled(*self.between(prev, k + (1 if down else -1)))
             for lo, hi in self._merge(spans):
                 if lo <= x < hi:
                     x = hi
@@ -544,7 +572,7 @@ class _Router:
             runs.append((1, ("src", a.id, cs)))
             return [*head, [sx, cs], [self.gutter, cs], [self.gutter, b.cy], end], runs
         end = [b.x - 2, b.cy]
-        ax = b.x - STUB  # where a hook turns into the waiting node
+        ax = self.hook(b, rb)  # where a hook turns into the waiting node
         if ra == rb:
             if (
                 a.due is not None
@@ -571,7 +599,8 @@ class _Router:
             x = self.pick(merged, self.gutter, xhi, xhi)
         if x is None:  # a detour: the nearest clear x either side, the least overshoot
             left = max(
-                (e for m in merged for e in m if e <= sx and _clear(merged, e)), default=None
+                (e for m in merged for e in m if self.gutter <= e <= sx and _clear(merged, e)),
+                default=None,
             )
             right = next((hi for lo, hi in merged if lo <= xhi < hi), xhi)
             x = left if left is not None and sx - left < right - xhi else right
@@ -618,25 +647,110 @@ def _bundle(runs: list[tuple[list[list[float]], int, tuple]]) -> None:
                 points[n][1] = points[n + 1][1] = y + SLOTS[track % len(SLOTS)]
 
 
-def _off_rules(points: list[list[float]], rules: list[float], start: Box) -> None:
-    """Moves each vertical run that would lie on a milestone's rule `RULE_OFF` px aside."""
-    moved = set()
-    for n in range(len(points) - 1):
-        (x1, y1), (x2, y2) = points[n], points[n + 1]
-        if abs(x1 - x2) < 0.05 and abs(y1 - y2) > 0.05:
-            k = bisect.bisect_left(rules, x1 - 0.5)
-            if k < len(rules) and rules[k] <= x1 + 0.5:
-                moved |= {n, n + 1}
-    for n in moved:
-        points[n][0] += RULE_OFF
-    if 0 in moved and start.due is not None:  # still on the glyph's edge
-        points[0][1] = start.cy + math.copysign(GLYPH_R - 1, points[0][1] - start.cy)
+def _downs(points: list[list[float]]) -> list[int]:
+    """The runs down an arrow's corners make: each run's first corner."""
+    return [
+        n
+        for n in range(len(points) - 1)
+        if abs(points[n][0] - points[n + 1][0]) < 0.05
+        and abs(points[n][1] - points[n + 1][1]) > 0.05
+    ]
+
+
+def _spread(
+    lines: list[list[list[float]]],
+    links: list[tuple[int, int]],
+    where: dict[int, Box],
+    rules: list[tuple[float, float, float]],
+    gutter: float,
+) -> None:
+    """Spreads the runs down that share a column over tracks beside it, as `_bundle`
+    spreads the runs along a channel. An arrow's runs down out of its blocker (to the first
+    turn past its stub) are the blocker's harness, its last its task's, any between its own;
+    runs of one harness share a track. A harness meeting another's on its column moves to the
+    first track beside it (`BESIDE`) that keeps `CLEAR - 3` from every node, `RULE_CLEAR` from every
+    rule, right of the gutter, and its turns turning the same way; a run leaving a glyph stays
+    on it. With no such track it stays."""
+    harness: dict[tuple, list[tuple[list[list[float]], int]]] = defaultdict(list)
+    for k, ((a, b), points) in enumerate(zip(links, lines, strict=True)):
+        downs = _downs(points)
+        for n in downs:
+            if n <= (1 if where[a].due is None else 2):  # out of the blocker, to its first turn
+                key: tuple = ("src", a)
+            elif n == downs[-1]:
+                key = ("dst", b)
+            else:
+                key = ("own", k)
+            harness[(round(points[n][0], 1), key)].append((points, n))
+    columns: dict[float, list] = defaultdict(list)
+    for (x, key), members in harness.items():
+        lo = min(min(p[n][1], p[n + 1][1]) for p, n in members)
+        hi = max(max(p[n][1], p[n + 1][1]) for p, n in members)
+        fixed = any(n == 0 and p[0][0] == x for p, n in members)  # leaves a glyph
+        columns[x].append((lo, hi, key, members, fixed))
+    taken: dict[float, list[tuple[float, float, tuple]]] = defaultdict(list)
+    for x, group in columns.items():
+        taken[x] += [(lo, hi, key) for lo, hi, key, _, _ in group]
+    boxes = sorted((b.x, b.x + b.w, b.y, b.y + ROW_H) for b in where.values())
+    starts = [b[0] for b in boxes]
+    widest = max((b[1] - b[0] for b in boxes), default=0.0)
+    ruled = sorted(rules)
+    ruled_x = [r[0] for r in ruled]
+
+    def free(at: float, lo: float, hi: float, key: tuple) -> bool:
+        return all(h + 3 < lo or hi + 3 < l_ or k == key for l_, h, k in taken.get(at, ()))
+
+    def near(at: float, lo: float, hi: float) -> bool:  # a rule, or a node, too close
+        n = bisect.bisect_left(ruled_x, at - RULE_CLEAR + 1e-9)
+        while n < len(ruled) and ruled[n][0] < at + RULE_CLEAR:
+            if ruled[n][1] < hi and lo < ruled[n][2]:
+                return True
+            n += 1
+        n = bisect.bisect_left(starts, at + CLEAR - 3) - 1
+        while n >= 0 and boxes[n][0] > at - widest - CLEAR:
+            _, x2, y1, y2 = boxes[n]
+            if at < x2 + CLEAR - 3 and y1 < hi and lo < y2:
+                return True
+            n -= 1
+        return False
+
+    def legal(at: float, lo: float, hi: float, members) -> bool:
+        if at < gutter or near(at, lo, hi):
+            return False
+        for points, n in members:  # the runs either side keep their way and some length
+            for m, o in ((n - 1, n), (n + 1, n + 2)):
+                if m >= 0 and o < len(points):
+                    was = points[o][0] - points[m][0]
+                    now = (at if o in (n, n + 1) else points[o][0]) - (
+                        at if m in (n, n + 1) else points[m][0]
+                    )
+                    if was and (now * was <= 0 or abs(now) < 3):
+                        return False
+        return True
+
+    for x in sorted(columns):
+        group = sorted(columns[x], key=lambda g: (not g[4], g[0], g[1], repr(g[2])))
+        for lo, hi, key, _, _ in group:  # placed one by one below
+            taken[x].remove((lo, hi, key))
+        for lo, hi, key, members, fixed in group:
+            mine = (lo, hi, key)
+            if fixed or free(x, lo, hi, key):
+                taken[x].append(mine)
+                continue
+            for off in BESIDE:
+                at = round(x + off, 1)
+                if free(at, lo, hi, key) and legal(at, lo, hi, members):
+                    for points, n in members:
+                        points[n][0] = points[n + 1][0] = at
+                    taken[at].append(mine)
+                    break
+            else:
+                taken[x].append(mine)
 
 
 def _corners(points: Sequence[Sequence[float]], width: float, height: float):
     """An arrow as drawn: its start, each turn rounded (the curve's start, the corner, its end)
-    and its end, every point kept inside the canvas and at the one decimal `fmt` prints, so
-    what is counted is what is drawn."""
+    and its end, every point kept inside the canvas and at the one decimal `fmt` prints."""
     pts: list[tuple[float, float]] = []
     for x, y in points:
         p = (min(max(x, 0.0), width), min(max(y, 0.0), height))
@@ -672,172 +786,6 @@ def _draw(points: list[list[float]], width: int, height: int) -> str:
         out.append(f"L{fmt(sx)} {fmt(sy)}Q{fmt(bx)} {fmt(by)} {fmt(ex)} {fmt(ey)}")
     out.append(f"L{fmt(last[0])} {fmt(last[1])}")
     return "".join(out)
-
-
-def _bend(s: tuple[float, float], c: tuple[float, float], e: tuple[float, float]) -> list:
-    """A rounded turn as eight short runs: the points along its curve."""
-    out = [s]
-    for k in range(1, BEND_STEPS + 1):
-        t = k / BEND_STEPS
-        u = 1 - t
-        out.append(
-            (
-                u * u * s[0] + 2 * u * t * c[0] + t * t * e[0],
-                u * u * s[1] + 2 * u * t * c[1] + t * t * e[1],
-            )
-        )
-    return out
-
-
-def _side(a, b, c) -> float:
-    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-
-
-def _meet(p, q, r, s) -> bool:
-    """Two segments share a point, touching or overlapping included."""
-    d1, d2, d3, d4 = _side(r, s, p), _side(r, s, q), _side(p, q, r), _side(p, q, s)
-    if ((d1 > 0 > d2) or (d1 < 0 < d2)) and ((d3 > 0 > d4) or (d3 < 0 < d4)):
-        return True
-
-    def on(a, b, c, d: float) -> bool:
-        return (
-            abs(d) < 1e-9
-            and min(a[0], b[0]) <= c[0] <= max(a[0], b[0])
-            and min(a[1], b[1]) <= c[1] <= max(a[1], b[1])
-        )
-
-    return on(r, s, p, d1) or on(r, s, q, d2) or on(p, q, r, d3) or on(p, q, s, d4)
-
-
-def _box_of(points) -> tuple[float, float, float, float]:
-    xs, ys = [p[0] for p in points], [p[1] for p in points]
-    return min(xs), min(ys), max(xs), max(ys)
-
-
-def crossings(
-    lines: Sequence[Sequence[Sequence[float]]],
-    ends: Sequence[tuple[int, int]],
-    width: float = math.inf,
-    height: float = math.inf,
-) -> int:
-    """Pairs of arrows with no task in common whose paths, as drawn, meet, touching included:
-    the count the wiring is held to. Between its rounded turns a path runs only across or
-    down, so one sweep across x finds each run down meeting a run across and each turn's small
-    box meeting a run or another turn's box (each such meeting then checked on the turn's
-    curve), and runs on one line are matched by their extents."""
-    across: list[tuple[float, float, float, int]] = []  # y, x1, x2, arrow
-    down: list[tuple[float, float, float, int]] = []  # x, y1, y2, arrow
-    bends: list[tuple[tuple[float, float, float, float], list, int]] = []
-    for k, points in enumerate(lines):
-        first, turns, last = _corners(points, width, height)
-        stops = [first]
-        for s, c, e in turns:
-            stops += [s, e]
-            bend = _bend(s, c, e)
-            bends.append((_box_of(bend), bend, k))
-        stops.append(last)
-        for n in range(0, len(stops), 2):
-            (x1, y1), (x2, y2) = stops[n], stops[n + 1]
-            if y1 == y2 and x1 != x2:
-                across.append((y1, min(x1, x2), max(x1, x2), k))
-            elif x1 == x2 and y1 != y2:
-                down.append((x1, min(y1, y2), max(y1, y2), k))
-    touching: dict[int, set[int]] = defaultdict(set)  # each arrow's ends, then its arrows
-    for k, (a, b) in enumerate(ends):
-        touching[a].add(k)
-        touching[b].add(k)
-    kin = [touching[a] | touching[b] for a, b in ends]  # itself, and arrows sharing a task
-    met: list[set[int]] = [set() for _ in lines]  # arrows each was found meeting
-
-    def apart(i: int, j: int) -> bool:  # two arrows whose meeting counts, not yet counted
-        return j not in kin[i] and j not in met[i] and i not in met[j]
-
-    def curve_meets(bend: list, p, q) -> bool:  # p to q runs across or down
-        lo_x, hi_x = sorted((p[0], q[0]))
-        lo_y, hi_y = sorted((p[1], q[1]))
-        return any(
-            min(a[0], b[0]) <= hi_x
-            and lo_x <= max(a[0], b[0])
-            and min(a[1], b[1]) <= hi_y
-            and lo_y <= max(a[1], b[1])
-            and _meet(a, b, p, q)
-            for a, b in itertools.pairwise(bend)
-        )
-
-    # One sweep across x. Events at one x: runs across and turns open, then runs down, then
-    # they close, so whatever only touches at that x is found.
-    events: list[tuple[float, int, int]] = []
-    for n, (_, x1, x2, _) in enumerate(across):
-        events += [(x1, 0, n), (x2, 3, n)]
-    for n, (box, _, _) in enumerate(bends):
-        events += [(box[0], 1, n), (box[2], 4, n)]
-    events += [(x, 2, n) for n, (x, _, _, _) in enumerate(down)]
-    events.sort()
-    live: list[tuple[float, int]] = []  # runs across, by height: (y, which)
-    owner: list[int] = []  # the arrow of each, in the same order
-    tall = max((box[3] - box[1] for box, _, _ in bends), default=0.0)
-    turning: list[tuple[float, int]] = []  # turns open, by top: (top, which)
-
-    def turns_within(top: float, bottom: float) -> list[int]:  # open turns these heights meet
-        lo = bisect.bisect_left(turning, (top - tall, -1))
-        hi = bisect.bisect_right(turning, (bottom, len(bends)))
-        return [m for _, m in turning[lo:hi] if bends[m][0][3] >= top]
-
-    for x, kind, n in events:
-        if kind == 0:  # a run across opens: turns already open that it meets
-            y, x1, x2, k = across[n]
-            i = bisect.bisect_left(live, (y, n))
-            live.insert(i, (y, n))
-            owner.insert(i, k)
-            for m in turns_within(y, y):
-                _, bend, j = bends[m]
-                if apart(k, j) and curve_meets(bend, (x1, y), (x2, y)):
-                    met[k].add(j)
-        elif kind == 1:  # a turn opens: runs across and turns already open that it meets
-            box, bend, k = bends[n]
-            i = bisect.bisect_left(live, (box[1], -1))
-            while i < len(live) and live[i][0] <= box[3]:
-                y, x1, x2, j = across[live[i][1]]
-                if apart(k, j) and curve_meets(bend, (x1, y), (x2, y)):
-                    met[k].add(j)
-                i += 1
-            for m in turns_within(box[1], box[3]):
-                _, curve, j = bends[m]
-                if apart(k, j) and any(
-                    _meet(a, b, c, d)
-                    for a, b in itertools.pairwise(bend)
-                    for c, d in itertools.pairwise(curve)
-                ):
-                    met[k].add(j)
-            bisect.insort(turning, (box[1], n))
-        elif kind == 2:  # a run down: every run across open within its height, and turns
-            _, y1, y2, k = down[n]
-            lo = bisect.bisect_left(live, (y1, -1))
-            hi = bisect.bisect_right(live, (y2, len(across)))
-            met[k].update(set(owner[lo:hi]) - kin[k])
-            for m in turns_within(y1, y2):
-                _, bend, j = bends[m]
-                if apart(k, j) and curve_meets(bend, (x, y1), (x, y2)):
-                    met[k].add(j)
-        elif kind == 3:
-            i = bisect.bisect_left(live, (across[n][0], n))
-            del live[i], owner[i]
-        else:
-            turning.pop(bisect.bisect_left(turning, (bends[n][0][1], n)))
-    for runs in (across, down):  # runs on one line whose extents meet
-        by: dict[float, list[tuple[float, float, int]]] = defaultdict(list)
-        for at, lo, hi, k in runs:
-            by[at].append((lo, hi, k))
-        for spans in by.values():
-            if len(spans) < 2:
-                continue
-            spans.sort()
-            reach: list[tuple[float, int]] = []
-            for lo, hi, k in spans:
-                reach = [(h, j) for h, j in reach if h >= lo]
-                met[k].update(j for _, j in reach if j not in kin[k])
-                reach.append((hi, k))
-    return len({(min(i, j), max(i, j)) for i, found in enumerate(met) for j in found})
 
 
 def _late(blocker: Item, task: Item) -> bool:
@@ -876,8 +824,9 @@ def _plan(lanes: Sequence[Lane], items: Sequence[Item], edges: Iterable[tuple[in
     sized = {i.id: node_w(i) for i in items}
     widest_tray = max((sized[i.id][0] for i in items if i.due is None), default=0)
     room = max((sized[i.id][0] for i in items if i.due), default=0)
+    named = max((text_w(cut(lane.label, LANE_NAME_W)[0]) for lane in lanes), default=0)
     scale = scale_for(
-        (i.due for i in items if i.due), today, max(room, LABEL_W), tray_w(widest_tray)
+        (i.due for i in items if i.due), today, max(room, LABEL_W), tray_w(widest_tray, named)
     )
     milestones = sorted(
         (i for i in items if i.milestone and i.due), key=lambda i: (i.due, order[i.id])
@@ -929,7 +878,6 @@ def _place(plan: _Plan, rows: str, today: date) -> tuple[Graph, list[list[list[f
     bands = []
     row_y: list[float] = []  # each row's top, counted over every lane
     row_boxes: list[list[tuple[float, float, int]]] = []
-    headers: list[tuple[float, float]] = []  # each lane's header, and its name's right end
     global_row: dict[int, int] = {}
     y = plan.axis_h
     for lane in plan.lanes:
@@ -939,7 +887,6 @@ def _place(plan: _Plan, rows: str, today: date) -> tuple[Graph, list[list[list[f
         for r in range(count):
             row_y.append(top + r * PITCH + ROW_GAP // 2)
             row_boxes.append([])
-        headers.append((y + HEADER_H / 2, TRAY_PAD + 20 + text_w(lane.label[:24])))
         mine = [i for i in plan.items if i.lane == lane.key]
         tray = [i for i in mine if i.due is None]
         dated = sorted((i for i in mine if i.due), key=lambda i: (i.due, order[i.id]))
@@ -966,13 +913,32 @@ def _place(plan: _Plan, rows: str, today: date) -> tuple[Graph, list[list[list[f
             row_boxes[first + r].append((left, left + w, i.id))
             global_row[i.id] = first + r
         height = HEADER_H + count * PITCH
-        bands.append(Band(lane.key, lane.label, y, height, cut(lane.label, LANE_NAME_W)[0]))
+        name = cut(lane.label, LANE_NAME_W)[0]
+        bands.append(Band(lane.key, lane.label, y, height, name, text_w(name)))
         y += height
     for spans in row_boxes:
         spans.sort()
     width = scale.x0 + scale.days * scale.ppd
 
-    router = _Router(row_y, row_boxes, headers, scale.x0)
+    # Each rule, but past the rows of the nodes on its day and the channels either side, where
+    # their arrows leave and enter.
+    rules = []
+    for rule in plan.rules:
+        gaps = sorted(
+            (box.y - ROW_GAP, box.y + ROW_H + ROW_GAP)
+            for box in boxes
+            if box.due is not None and abs(box.cx - rule.x) < RULE_CLEAR
+        )
+        spans, top = [], float(AXIS_H)
+        for a, b in gaps:
+            if a > top:
+                spans.append((top, a))
+            top = max(top, b)
+        if top < y:
+            spans.append((top, float(y)))
+        rules.append(replace(rule, spans=tuple(spans)))
+    drawn = [(r.x, a, b) for r in rules for a, b in r.spans]
+    router = _Router(row_y, row_boxes, drawn, scale.x0)
     where = {box.id: box for box in boxes}
     lines, runs = [], []
     for b, t in plan.links:
@@ -981,22 +947,18 @@ def _place(plan: _Plan, rows: str, today: date) -> tuple[Graph, list[list[list[f
         lines.append(points)
         runs += [(points, n, key) for n, key in along]
     _bundle(runs)
-    rule_x = sorted(r.x for r in plan.rules)
-    for (b, _), points in zip(plan.links, lines, strict=True):
-        _off_rules(points, rule_x, where[b])
+    _spread(lines, plan.links, where, drawn, router.gutter)
     graph = Graph(
         width=width,
         height=y,
         axis_h=plan.axis_h,
-        sizes=Sizes(
-            TITLE_X + TITLE_MAX + 2, ROW_H, GLYPH, HEADER_H, AXIS_H, LABEL_H, TITLE_X, LANE_NAME_W
-        ),
+        sizes=Sizes(TITLE_X + TITLE_MAX + 2, ROW_H, GLYPH, HEADER_H, AXIS_H, LABEL_H, TITLE_X),
         scale=scale,
         today_x=scale.x(today),
         ticks=_ticks(scale),
         bands=tuple(bands),
         boxes=tuple(boxes),
-        rules=plan.rules,
+        rules=tuple(rules),
         arrows=(),
     )
     return graph, lines
@@ -1022,15 +984,7 @@ def layout(
     """Every position the graph draws. `items` come in the list's order, which breaks every
     tie; an item in no lane given is left out, and so is an edge with an end not drawn, a
     duplicate or a task waiting on itself, so each arrow is drawn once. The rows are
-    trackfall's unless first-fit rows under the same routing cross fewer arrows
-    (`crossings`); `rows="first-fit"` asks for those alone."""
+    trackfall's; `rows="first-fit"` packs them by date alone under the same routing, the
+    yardstick the wiring is measured against."""
     plan = _plan(lanes, items, edges, today)
-    if rows == "first-fit":
-        return _drawn(plan, *_place(plan, "first-fit", today))
-    graph, lines = _place(plan, "trackfall", today)
-    count = crossings(lines, plan.links, graph.width, graph.height)
-    if count:
-        other, also = _place(plan, "first-fit", today)
-        if crossings(also, plan.links, other.width, other.height) < count:
-            graph, lines = other, also
-    return _drawn(plan, graph, lines)
+    return _drawn(plan, *_place(plan, rows, today))

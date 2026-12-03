@@ -487,6 +487,7 @@ function put(redraw, dropped = false) {
   const shown = graphLeft();
   htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body, afterSettleCallback: settled });
   graphLeft(shown);
+  pinNames(document.getElementById("graph"));
   asking = new Map();
   landed += 1;
 }
@@ -741,19 +742,37 @@ function graphLeft(day) {
 }
 
 // The graph opens at its left edge, tray and lane names in view, when today is in view there,
-// and otherwise with today a third of the way in. Lane names ride along as it scrolls sideways
-// (`--graph-left`, cairn.css), so a long plan keeps them in view.
+// and otherwise with today a third of the way in. "In view" is the canvas's visible width: the
+// box less its padding, and less the pane where the pane lies over it. Lane names ride along
+// as it scrolls sideways (`--graph-left`, cairn.css), so a long plan keeps them in view; a
+// redraw's markup carries no style, so `put` and each load put them back where the scroll is.
+const GRAPH_TODAY_ROOM = 8;  // today counts as in view this far inside the visible width
+
+function pinNames(box) {
+  box?.style.setProperty("--graph-left", `${box.scrollLeft}px`);
+}
+
+function graphSeen(box) {
+  const style = getComputedStyle(box);
+  const frame = box.getBoundingClientRect();
+  const pane = document.getElementById("pane");
+  const over = pane?.childElementCount ? pane.getBoundingClientRect() : null;
+  const under = over && over.width && over.left < frame.right;
+  const right = under ? over.left : frame.right - (box.offsetWidth - box.clientWidth);
+  return right - frame.left - parseFloat(style.paddingLeft) - (under ? 0 : parseFloat(style.paddingRight));
+}
+
 function graphs(root) {
   const box = root.id === "graph" ? root : root.querySelector("#graph");
   if (!box) return;
-  const follow = () => box.style.setProperty("--graph-left", `${box.scrollLeft}px`);
   if (!box.shownToday) {
     box.shownToday = true;
     const today = Number(box.dataset.todayX);
-    box.scrollLeft = today < box.clientWidth ? 0 : today - box.clientWidth / 3;
-    box.addEventListener("scroll", follow, { passive: true });
+    const seen = graphSeen(box);
+    box.scrollLeft = today + GRAPH_TODAY_ROOM <= seen ? 0 : today - seen / 3;
+    box.addEventListener("scroll", () => pinNames(box), { passive: true });
   }
-  follow();  // a redraw's markup carries no style: put the names back where the scroll is
+  pinNames(box);
 }
 
 // Drag a node to another day. A mouse or a pen drags; a finger scrolls the graph, which sets no

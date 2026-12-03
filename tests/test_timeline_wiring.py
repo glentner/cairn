@@ -1,6 +1,7 @@
 """The graph's wiring, measured: on fixed plans, a realistic well-dated plan, random plans like
-it and the redraw bench's 300 tasks, the layout crosses no more arrows than rows packed
-first-fit by date alone under the same routing, and no arrow runs across a node it doesn't join.
+it and the redraw bench's 300 tasks, no arrow runs across a node it doesn't join, and the
+layout crosses fewer arrows than rows packed first-fit by date alone under the same routing:
+on the realistic plan, and summed over the seeded random plans (one plan may cross more).
 
 Each plan is laid out twice, once as drawn and once with `rows="first-fit"`, and the drawn
 arrows are measured from their paths as printed: crossings (two arrows with no task in common
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import itertools
 import random
-import re
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -23,6 +24,7 @@ import pytest
 from cairn.web import timeline
 from cairn.web.timeline import Item, Lane, layout
 from tests.bench.redraw import plan
+from tests.sweep import crossings, pairwise, polyline
 
 TODAY = date(2026, 12, 3)
 
@@ -243,77 +245,6 @@ PLANS = {
 }
 SEEDS = range(50)
 
-Point = tuple[float, float]
-
-
-def polyline(d: str) -> list[Point]:
-    """A path as printed, its curves flattened."""
-    points: list[Point] = []
-    for op, args in re.findall(r"([MLQC])([^MLQC]*)", d):
-        values = [float(v) for v in args.split()]
-        pairs = list(zip(values[::2], values[1::2], strict=True))
-        if op in "ML":
-            points += pairs
-            continue
-        p0, *rest = [points[-1], *pairs]
-        for k in range(1, 9):
-            t = k / 8
-            if op == "Q":
-                (x1, y1), (x2, y2) = rest
-                x = (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * x1 + t * t * x2
-                y = (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * y1 + t * t * y2
-            else:
-                (x1, y1), (x2, y2), (x3, y3) = rest
-                x = (1 - t) ** 3 * p0[0] + 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2
-                x += t**3 * x3
-                y = (1 - t) ** 3 * p0[1] + 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2
-                y += t**3 * y3
-            points.append((x, y))
-    return points
-
-
-def _side(a: Point, b: Point, c: Point) -> float:
-    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-
-
-def _meet(p: Point, q: Point, r: Point, s: Point) -> bool:
-    """Two segments share a point (touching or overlapping included)."""
-    d1, d2, d3, d4 = _side(r, s, p), _side(r, s, q), _side(p, q, r), _side(p, q, s)
-    if ((d1 > 0 > d2) or (d1 < 0 < d2)) and ((d3 > 0 > d4) or (d3 < 0 < d4)):
-        return True
-
-    def on(a: Point, b: Point, c: Point, d: float) -> bool:
-        return (
-            abs(d) < 1e-9
-            and min(a[0], b[0]) <= c[0] <= max(a[0], b[0])
-            and min(a[1], b[1]) <= c[1] <= max(a[1], b[1])
-        )
-
-    return on(r, s, p, d1) or on(r, s, q, d2) or on(p, q, r, d3) or on(p, q, s, d4)
-
-
-def _box(points: list[Point]) -> tuple[float, float, float, float]:
-    xs, ys = [p[0] for p in points], [p[1] for p in points]
-    return min(xs), min(ys), max(xs), max(ys)
-
-
-def crossings(graph: timeline.Graph) -> int:
-    """Pairs of arrows with no task in common whose paths meet."""
-    drawn = [(a, polyline(a.d)) for a in graph.arrows]
-    bounds = [_box(p) for _, p in drawn]
-    count = 0
-    for (n, (a, pa)), (m, (b, pb)) in itertools.combinations(enumerate(drawn), 2):
-        if {a.blocker, a.task} & {b.blocker, b.task}:
-            continue
-        (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = bounds[n], bounds[m]
-        if ax1 < bx0 or bx1 < ax0 or ay1 < by0 or by1 < ay0:
-            continue
-        if any(
-            _meet(p, q, r, s) for p, q in itertools.pairwise(pa) for r, s in itertools.pairwise(pb)
-        ):
-            count += 1
-    return count
-
 
 def straight(graph: timeline.Graph) -> int:
     """Arrows drawn as one horizontal run."""
@@ -367,32 +298,33 @@ def measured(lanes, items, edges) -> dict[str, tuple[int, ...]]:
 
 
 @pytest.mark.parametrize("name", PLANS)
-def test_the_wiring_crosses_no_more_than_first_fit_and_runs_through_no_node(name):
+def test_no_arrow_runs_through_a_node(name):
     numbers = measured(*PLANS[name]())
     print(name, numbers)
-    assert numbers["drawn"][0] <= numbers["first-fit"][0], numbers
     assert numbers["drawn"][2] == 0, run_through(layout(*PLANS[name](), TODAY))
 
 
-@pytest.mark.parametrize("seed", SEEDS)
-def test_random_plans_cross_no_more_than_first_fit_and_run_through_no_node(seed):
-    numbers = measured(*random_plan(seed))
-    assert numbers["drawn"][0] <= numbers["first-fit"][0], numbers
-    assert numbers["drawn"][2] == 0, numbers
+def test_the_realistic_plan_crosses_fewer_than_first_fit():
+    numbers = measured(*project())
+    assert numbers["drawn"][0] < numbers["first-fit"][0], numbers
 
 
-def test_the_count_the_layout_keeps_by_is_the_count_as_drawn():
-    """The layout's own count (a sweep) agrees with the pairs counted here from the printed
-    paths, on both rowings."""
+def test_the_seeded_random_plans_cross_fewer_than_first_fit_in_all_and_run_through_nothing():
+    drawn = first_fit = 0
+    for seed in SEEDS:
+        numbers = measured(*random_plan(seed))
+        assert numbers["drawn"][2] == 0, (seed, numbers)
+        drawn, first_fit = drawn + numbers["drawn"][0], first_fit + numbers["first-fit"][0]
+    assert drawn < first_fit, (drawn, first_fit)
+
+
+def test_the_sweep_counts_what_every_pair_checked_counts():
     plans = [PLANS[name]() for name in PLANS if name != "bench 300"]
     plans += [random_plan(seed) for seed in range(0, 200, 10)]
     for lanes, items, edges in plans:
-        laid = timeline._plan(lanes, items, edges, TODAY)
         for rows in ("trackfall", "first-fit"):
-            graph, lines = timeline._place(laid, rows, TODAY)
-            drawn = timeline._drawn(laid, graph, lines)
-            count = timeline.crossings(lines, laid.links, graph.width, graph.height)
-            assert count == crossings(drawn), (rows, edges)
+            graph = layout(lanes, items, edges, TODAY, rows=rows)
+            assert crossings(graph) == pairwise(graph), (rows, edges)
 
 
 def test_the_small_plans_cross_nothing_and_run_left_to_right():
@@ -420,18 +352,41 @@ def test_a_chain_whose_dates_allow_is_one_row_of_straight_links():
     assert straight(first_fit) < len(edges)
 
 
-def test_a_task_waiting_on_several_in_its_lane_sits_below_them():
-    lanes, items, edges = project()
-    box = {b.id: b for b in layout(lanes, items, edges, TODAY).boxes}
+def in_lane_waits(graph: timeline.Graph, items: list[Item], edges) -> dict[int, list[int]]:
+    """Each task's in-lane blockers, both dated and the blocker due first."""
+    box = {b.id: b for b in graph.boxes}
     lane = {item.id: item.lane for item in items}
     waits: dict[int, list[int]] = {}
     for b, t in edges:
-        if lane[b] == lane[t] and box[b].due is not None:
+        a, z = box[b].due, box[t].due
+        if lane[b] == lane[t] and a is not None and z is not None and a < z:
             waits.setdefault(t, []).append(b)
-    several = {t: bs for t, bs in waits.items() if len(bs) > 1}
-    assert {8, 21, 32} <= set(several)  # sign-off, fixing defects, launch day
-    for t, blockers in several.items():
-        assert all(box[t].y > box[b].y for b in blockers), (t, blockers)
+    return waits
+
+
+def shaped() -> list:
+    return [project(), *(random_plan(seed) for seed in SEEDS)]
+
+
+def test_an_in_lane_link_never_steps_up_its_lane():
+    for lanes, items, edges in shaped():
+        graph = layout(lanes, items, edges, TODAY)
+        y = {b.id: b.y for b in graph.boxes}
+        for t, blockers in in_lane_waits(graph, items, edges).items():
+            assert all(y[t] >= y[b] for b in blockers), (t, blockers)
+
+
+def test_a_task_waiting_on_several_in_its_lane_sits_below_them():
+    lanes, items, edges = project()
+    waits = in_lane_waits(layout(lanes, items, edges, TODAY), items, edges)
+    several = {t for t, bs in waits.items() if len(bs) > 1}
+    assert {8, 21, 32} <= several  # sign-off, fixing defects, launch day
+    for lanes, items, edges in shaped():
+        graph = layout(lanes, items, edges, TODAY)
+        y = {b.id: b.y for b in graph.boxes}
+        for t, blockers in in_lane_waits(graph, items, edges).items():
+            if len(blockers) > 1:
+                assert all(y[t] > y[b] for b in blockers), (t, blockers)
 
 
 def test_a_chain_too_close_for_one_row_steps_down_its_lane_left_to_right():
@@ -485,26 +440,133 @@ def rows_in_lane(graph: timeline.Graph) -> dict[int, tuple[str, int]]:
 
 
 def test_a_link_added_in_one_lane_moves_no_other_lanes_rows():
-    lanes, items, edges = project()
-    before = rows_in_lane(layout(lanes, items, edges, TODAY))
-    for extra in ((9, 4), (13, 15), (27, 30)):  # one link inside Design, Build, Launch
-        after = rows_in_lane(layout(*project((extra,)), TODAY))
-        lane = before[extra[0]][0]
-        moved = {t for t in before if before[t] != after[t] and before[t][0] != lane}
-        assert not moved, (extra, moved)
+    plans = [project(), *(random_plan(seed) for seed in SEEDS)]
+    for n, (lanes, items, edges) in enumerate(plans):
+        before = rows_in_lane(layout(lanes, items, edges, TODAY))
+        lane = {item.id: item.lane for item in items}
+        due = {item.id: item.due for item in items}
+        rng = random.Random(n)
+        free = [
+            (b, t)
+            for b in due
+            for t in due
+            if lane[b] == lane[t] and due[b] and due[t] and due[b] < due[t] and (b, t) not in edges
+        ]
+        for extra in rng.sample(free, min(3, len(free))):
+            more = sorted({*edges, extra})
+            waits = {t for _, t in more}
+            marked = [
+                replace(i, mark=("count" if i.milestone else "blocked") if i.id in waits else None)
+                for i in items
+            ]
+            after = rows_in_lane(layout(lanes, marked, more, TODAY))
+            moved = {t for t in before if before[t] != after[t] and before[t][0] != lane[extra[0]]}
+            assert not moved, (n, extra, moved)
 
 
-def test_no_wire_runs_along_a_milestones_rule():
-    """A wire that drops from a milestone's glyph, or passes its date, keeps off the dotted
-    rule the milestone draws down the canvas."""
-    for lanes, items, edges in (project(), dense(), *(random_plan(s) for s in range(10))):
+def runs_down(graph: timeline.Graph):
+    """(x, top, bottom, arrow) for every vertical run of every arrow."""
+    for arrow in graph.arrows:
+        for (px, py), (qx, qy) in itertools.pairwise(polyline(arrow.d)):
+            if abs(px - qx) < 0.01 and abs(py - qy) > 0.01:
+                yield px, min(py, qy), max(py, qy), arrow
+
+
+def test_no_run_down_comes_within_six_pixels_of_a_milestones_rule():
+    """A milestone's rule is an occupied column: no wire runs down within six pixels of it
+    where it is drawn (it breaks at the rows of the tasks due its day, whose glyphs sit on it)."""
+    plans = [project(), dense(), bench(), *(random_plan(seed) for seed in SEEDS)]
+    for lanes, items, edges in plans:
         graph = layout(lanes, items, edges, TODAY)
-        rules = [rule.x for rule in graph.rules]
-        assert rules
+        assert graph.rules
+        drawn = [(r.x, a, b) for r in graph.rules for a, b in r.spans]
+        for x, top, bottom, arrow in runs_down(graph):
+            near = [
+                (rx, a, b)
+                for rx, a, b in drawn
+                if abs(x - rx) < timeline.RULE_CLEAR and top < b and a < bottom
+            ]
+            assert not near, (arrow.blocker, arrow.task, x, near)
+
+
+def stranger_runs(graph: timeline.Graph) -> tuple[int, int]:
+    """Pairs of arrows with no task in common that share a stretch of one run down, and of one
+    run across."""
+    shared = [0, 0]
+    for k, horizontal in enumerate((False, True)):
+        by: dict[float, list[tuple[float, float, timeline.Arrow]]] = {}
         for arrow in graph.arrows:
-            for (px, py), (qx, qy) in itertools.pairwise(polyline(arrow.d)):
-                if abs(px - qx) < 0.01 and abs(py - qy) > 0.01:
-                    assert all(abs(px - x) > 1 for x in rules), (arrow, px)
+            for p, q in itertools.pairwise(polyline(arrow.d)):
+                if horizontal and abs(p[1] - q[1]) < 0.01 and abs(p[0] - q[0]) > 0.01:
+                    by.setdefault(round(p[1], 1), []).append((*sorted((p[0], q[0])), arrow))
+                elif not horizontal and abs(p[0] - q[0]) < 0.01 and abs(p[1] - q[1]) > 0.01:
+                    by.setdefault(round(p[0], 1), []).append((*sorted((p[1], q[1])), arrow))
+        pairs = set()
+        for runs in by.values():
+            for (a0, a1, a), (b0, b1, b) in itertools.combinations(runs, 2):
+                if {a.blocker, a.task} & {b.blocker, b.task} or min(a1, b1) - max(a0, b0) < 0.5:
+                    continue
+                pairs.add(frozenset(((a.blocker, a.task), (b.blocker, b.task))))
+        shared[k] = len(pairs)
+    return shared[0], shared[1]
+
+
+@pytest.mark.parametrize("name", [name for name in PLANS if name != "bench 300"])
+def test_arrows_with_no_task_in_common_share_no_run(name):
+    assert stranger_runs(layout(*PLANS[name](), TODAY)) == (0, 0)
+
+
+def hooks(graph: timeline.Graph) -> dict[tuple[int, bool], set[float]]:
+    """For each task and side (above or not), the heights of the runs across its arrows take
+    just before turning into its row, late loops left out."""
+    box = {b.id: b for b in graph.boxes}
+    out: dict[tuple[int, bool], set[float]] = {}
+    for arrow in graph.arrows:
+        cy = box[arrow.task].cy
+        flat = [
+            p[1]
+            for p, q in itertools.pairwise(polyline(arrow.d))
+            if abs(p[1] - q[1]) < 0.01 and abs(p[0] - q[0]) > 1
+        ]
+        if arrow.late or len(flat) < 2 or flat[-1] != cy or abs(flat[-2] - cy) > timeline.PITCH:
+            continue
+        out.setdefault((arrow.task, flat[-2] < cy), set()).add(round(flat[-2], 1))
+    return out
+
+
+def test_arrows_into_one_task_meet_in_one_harness():
+    """The arrows that hook into a task from one side run along one line in the channel beside
+    its row before they turn: one harness, not a run each."""
+    plans = [project(), dense(), bench(), *(random_plan(seed) for seed in SEEDS)]
+    shared = 0
+    for lanes, items, edges in plans:
+        for side, ys in hooks(layout(lanes, items, edges, TODAY)).items():
+            assert len(ys) == 1, (side, ys)
+            shared += 1
+    assert shared
+
+
+def test_runs_down_keep_clear_of_the_lane_names():
+    """A lane's name, pinned at the canvas's left in its header, is never crossed by a wire:
+    the tray widens so the gutter the wires go down sits right of the longest name."""
+    long = "A lane whose name is long enough to be cut short"
+    lanes = [Lane("s-1", "One"), Lane("s-2", long), Lane("s-3", long)]
+    items = [
+        Item(1, "s-1", None, None, "Undated"),
+        Item(2, "s-2", day(1), None, "Dated"),
+        Item(3, "s-3", day(5), None, "Later"),
+        Item(4, "s-1", day(9), None, "Late one"),
+        Item(5, "s-3", day(2), None, "Early one"),
+    ]
+    plans = [(lanes, items, [(1, 3), (4, 5), (3, 2)])]
+    plans += [random_plan(seed) for seed in SEEDS]
+    for lanes, items, edges in plans:
+        graph = layout(lanes, items, edges, TODAY)
+        for band in graph.bands:
+            clear = timeline.NAME_X + band.name_w + timeline.CLEAR
+            for x, top, bottom, arrow in runs_down(graph):
+                if top < band.y + timeline.HEADER_H and band.y < bottom:
+                    assert x >= clear, (band.name, arrow.blocker, arrow.task, x, clear)
 
 
 def test_late_loops_into_one_lane_take_separate_tracks():

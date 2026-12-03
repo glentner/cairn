@@ -73,6 +73,13 @@ TODAY_SHOWN = """(b) => {
   const frame = b.getBoundingClientRect();
   return today.left >= frame.left && today.right <= frame.right;
 }"""
+# Whether today's line is left of the pane, which lies over the graph's box while open.
+LEFT_OF_PANE = """(b) => {
+  const today = b.querySelector('#graph-today').getBoundingClientRect();
+  const frame = b.getBoundingClientRect();
+  const pane = document.getElementById('pane').getBoundingClientRect();
+  return today.left >= frame.left && today.right <= Math.min(frame.right, pane.left);
+}"""
 # The canvas's first day, and the day at the left edge of its box (in days from the epoch),
 # which a redraw that moves the first day must keep.
 LEFT_DAY = """(b) => {
@@ -80,12 +87,12 @@ LEFT_DAY = """(b) => {
   const left = b.getBoundingClientRect().left - svg.getBoundingClientRect().left;
   return [d.day0, Date.parse(d.day0) / 86400000 + (left - Number(d.x0)) / Number(d.ppd)];
 }"""
-# Whether every lane's name is wholly inside the graph's box, as shown.
+# Whether every lane's name is wholly inside the graph's box, at its left edge, as shown.
 NAMES_SHOWN = """(b) => {
   const frame = b.getBoundingClientRect();
   return [...b.querySelectorAll('.graph__lane-name')].every((t) => {
     const r = t.getBoundingClientRect();
-    return r.left >= frame.left && r.right <= frame.right;
+    return r.left >= frame.left && r.left <= frame.left + 80 && r.right <= frame.right;
   });
 }"""
 LATE = "Book the piano tuner is due after Rehearse with the choir, which waits on it"
@@ -140,8 +147,15 @@ def seed(data: Path) -> SimpleNamespace:
             tasks.update(
                 conn, made[title], {"due_date": (today + timedelta(days=days)).isoformat()}
             )
+        # A plan whose today, at 1440, sits by the right edge of the canvas's visible width.
+        edge = projects.create(conn, name="Near the Edge", owner_id=ada, visibility="public")
+        for title, days in (("Began long ago", -60), ("Due soon", 5)):
+            made[title] = tasks.create(conn, title=title, created_by=ada, project_id=edge)
+            tasks.update(
+                conn, made[title], {"due_date": (today + timedelta(days=days)).isoformat()}
+            )
     world.data, world.concert, world.parts, world.made = data, concert, parts, made
-    world.long = long
+    world.long, world.edge = long, edge
     return world
 
 
@@ -294,11 +308,29 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     assert ada.locator("#graph").evaluate(TODAY_SHOWN), "a long plan didn't open on today"
     names = ada.locator("#graph").element_handle()
     ada.wait_for_function(NAMES_SHOWN, arg=names, timeout=3000)
-    ada.locator("#graph").evaluate("(b) => { b.scrollLeft += 400; }")
+    ada.locator("#graph").evaluate("(b) => { b.scrollLeft = 0; }")
     ada.wait_for_function(NAMES_SHOWN, arg=names, timeout=3000)
+    moved = ada.locator("#graph").evaluate("(b) => { b.scrollLeft += 400; return b.scrollLeft; }")
+    assert moved >= 400, f"scrolled from its left edge, the graph moved only {moved} px"
+    ada.wait_for_function(NAMES_SHOWN, arg=names, timeout=3000)
+    ada.goto(f"/p/{world.edge}")
+    settle(ada)
+    show_as(ada, "Graph")
+    ada.goto(f"/p/{world.edge}")
+    settle(ada)
+    today, wide = ada.locator("#graph").evaluate("(b) => [Number(b.dataset.todayX), b.clientWidth]")
+    assert today < wide, f"today at {today} of {wide}: the edge isn't tested"
+    assert ada.locator("#graph").evaluate(TODAY_SHOWN), "today opened past the right edge"
+    ada.goto(f"/t/{world.made['Due soon']}")
+    settle(ada)
+    expect(ada.locator("#pane .detail")).to_be_visible()
+    assert ada.locator("#graph").evaluate(LEFT_OF_PANE), "today opened under the pane"
+    ada.goto(f"/p/{world.long}")
+    settle(ada)
     ok(
         "opens-on-today",
-        "a plan that starts long ago opens scrolled to today, its lane names in view",
+        "a plan that starts long ago opens scrolled to today, its lane names in view as it"
+        " scrolls; today by the right edge opens in view, and left of the pane when it's open",
     )
 
     report = "Report back"
