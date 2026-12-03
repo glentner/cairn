@@ -13,10 +13,16 @@ corrupted one fails the run (the copy itself is kept, since the database in it i
 retention prunes as usual). The
 scheduler's upkeep removes blobs no attachment names only after 30 days
 (`cairn.db.attachments.sweep`), so a restore of a recent backup still finds its files.
+
+With a bucket set (`cairn.bucket`), a good run's last step copies off the server what the bucket
+lacks: every good backup on the disk it doesn't hold, oldest first, each after every file it
+names. So a backup in the bucket never names a missing file, and nothing there is written twice.
+A failed copy leaves the backup good; the next good run copies whatever the bucket still lacks.
 """
 
 from __future__ import annotations
 
+import fcntl
 import logging
 import shutil
 import sqlite3
@@ -26,6 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from cairn import db as sql
+from cairn.bucket import Bucket, file_sha256
 from cairn.db import Database, attachments, doors
 from cairn.files import Store
 
@@ -54,13 +61,15 @@ def run(
     reason: str = "",
     files: Path | None = None,
     check_blobs: bool = True,
+    bucket: Bucket | None = None,
 ) -> Path:
     """Take one backup now; prune to the newest `keep` if given. Returns the new file.
 
     `files` is the attachments' directory: every blob the copy names is checked there, and a
     missing or corrupted one fails the run (recorded, raised) though the copy is kept.
     The backup taken before a migration skips that check, so a lost file never stops the app
-    from starting.
+    from starting. With a `bucket`, a good run ends by copying to it (`copy`); a failed copy is
+    logged and recorded with the run, and the backup stays good.
     """
     directory.mkdir(parents=True, exist_ok=True)
     dest = _new_name(directory, reason)
@@ -100,7 +109,62 @@ def run(
         prune(directory, keep)
     if error:
         raise BackupError(error)
+    if bucket is not None:
+        _copy_and_record(db, run_id, bucket, dest, store)
     return dest
+
+
+def copy(bucket: Bucket, backup: Path, store: Store, good: list[Path]) -> None:
+    """Copy to the bucket what it lacks of the `good` backups (oldest first, `backup` among
+    them): each one after every file it names. `backup` itself already there, taken under the
+    same name on another disk, is refused: nothing in the bucket is written over."""
+    sent = bucket.keys("backups/")
+    if f"backups/{backup.name}" in sent:
+        raise BackupError(f"backups/{backup.name} is already in bucket {bucket.name}")
+    held = bucket.keys("files/")
+    for path in good:
+        if f"backups/{path.name}" in sent:
+            continue
+        for sha256 in named(path):
+            key = f"files/{sha256[:2]}/{sha256}"
+            if key not in held:
+                bucket.put(key, store.path(sha256), sha256)
+                held[key] = 0
+        bucket.put(f"backups/{path.name}", path, file_sha256(path))
+
+
+def _copy_and_record(db: Database, run_id: int, bucket: Bucket, dest: Path, store: Store) -> None:
+    """`copy`, one at a time on this host, and its outcome on the run; it never raises."""
+    error = ""
+    try:
+        # The scheduler, Back up now and `cairn backup` copy one at a time, so a file two runs
+        # both found missing is put once: the second lists after the first has finished.
+        with (dest.parent / ".copy.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            ok = {row[0] for row in db.read.execute("SELECT file FROM backup_run WHERE ok = 1")}
+            good = [f.path for f in reversed(listing(dest.parent)) if f.name in ok]
+            copy(bucket, dest, store, good)
+        log.info("backup %s copied to bucket %s", dest.name, bucket.name)
+    except Exception as failure:  # whatever it is, the local backup stays good
+        error = str(failure) or type(failure).__name__
+        log.error("backup %s: copy to bucket %s failed: %s", dest.name, bucket.name, error)
+    with db.write() as conn:
+        conn.execute(
+            "UPDATE backup_run SET copy_finished_at = ?, copy_ok = ?, copy_error = ? WHERE id = ?",
+            (sql.now(), int(not error), error, run_id),
+        )
+
+
+def named(copy: Path) -> list[str]:
+    """The hash of every blob the database at `copy` names."""
+    conn = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
+    try:
+        has_blobs = conn.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'blob'"
+        ).fetchone()
+        return [row[0] for row in conn.execute("SELECT sha256 FROM blob")] if has_blobs else []
+    finally:
+        conn.close()
 
 
 def _new_name(directory: Path, reason: str) -> Path:
@@ -222,8 +286,10 @@ class Scheduler:
         interval: int,
         keep: int,
         files: Path | None = None,
+        bucket: Bucket | None = None,
     ) -> None:
         self.db = db
+        self.bucket = bucket
         self.directory = directory
         self.files = files if files is not None else db.path.parent / "files"
         self.interval = interval
@@ -264,7 +330,7 @@ class Scheduler:
     def tick(self) -> None:
         """One round of upkeep; failures are logged and recorded, never raised."""
         try:
-            run(self.db, self.directory, keep=self.keep, files=self.files)
+            run(self.db, self.directory, keep=self.keep, files=self.files, bucket=self.bucket)
         except BackupError:
             pass  # recorded in backup_run and logged by run()
         except Exception:

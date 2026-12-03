@@ -128,6 +128,12 @@ Gate rulings by the maintainer (2026-12-02), at GOAL sign-off:
   backup the bucket lacks, oldest first, each after the files it names. One rule covers backups
   and files alike, move what the bucket lacks, and it keeps the maintainer's "every copy"
   ruling true after an outage. (resolved 2026-12-02, foreman's ruling at plan sign-off)
+- **Q (build):** Which local backups does R4's catch-up send? — **A:** every backup on disk
+  whose run was good (`ok = 1`), oldest first, that the bucket lacks. One consequence: the
+  first copy after a bucket is set also sends the good backups already on disk, a one-time
+  upload of up to the retention count. The non-goal "Copying local backups taken before the
+  bucket was set" means it isn't promised, not that it's refused. (resolved 2026-12-02,
+  foreman's ruling at build)
 
 Shaping calls (2026-12-02), upheld at sign-off:
 

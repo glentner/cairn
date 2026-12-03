@@ -6,7 +6,7 @@ appetite: big
 status: in_progress
 branch: feature/object-storage
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-02'
 phases:
 - id: P1
@@ -22,7 +22,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_bucket_vectors.py && uv run pytest -q tests/test_bucket.py -k "test_client_ or test_settings_" && uv run pytest -q && sh spec/object-storage/verify/gate.sh hygiene
 - id: P2
   name: Copy each good backup and the files it names to the bucket
-  status: pending
+  status: done
   satisfies:
   - R1
   - R3
@@ -32,7 +32,7 @@ phases:
   - P1
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -q tests/test_bucket.py -k "test_copy_ or test_no_bucket_" && uv run pytest -q && sh spec/object-storage/verify/gate.sh hygiene
 - id: P3
   name: List the bucket's backups and restore from the bucket
@@ -157,21 +157,21 @@ signs; a half-set bucket stops every command.
 **Goal:** a good run from the scheduler, `cairn backup` or *Back up now* ends by copying to the
 bucket; a failed copy is logged and recorded and changes nothing local; no bucket, no connection.
 
-- [ ] `src/cairn/db/migrations/010_backup_copy.sql` (new): `copy_finished_at`, `copy_ok`,
+- [x] `src/cairn/db/migrations/010_backup_copy.sql` (new): `copy_finished_at`, `copy_ok`,
       `copy_error` on `backup_run` (PLAN § 2 "Recording").
-- [ ] **Gate ruling first:** PLAN § 5, 5 (R4's reading). Build what the PLAN/TECH sign-off
+- [x] **Gate ruling first:** PLAN § 5, 5 (R4's reading). Build what the PLAN/TECH sign-off
       ruled, recorded in GOAL's Clarifications; (a) is what this checklist describes, (b) adds
       "and every earlier local backup whose run has `copy_ok = 0`" to `copy`'s caller.
-- [ ] `src/cairn/backup.py`: `run(..., bucket=None)`; after `prune`, on a good run only,
+- [x] `src/cairn/backup.py`: `run(..., bucket=None)`; after `prune`, on a good run only,
       `_copy_and_record` (an exclusive `fcntl.flock` on `backups/.copy.lock` around the copy);
       `copy(bucket, backup, store)` (list `files/`, put the missing, refuse a backup key already
       present, put the backup); `named(copy)`; `Scheduler(bucket=…)`. The `UPDATE` is its own
       short write after the network work.
-- [ ] Wiring: `web/__init__.py` (scheduler), `cli/data.py` (`cairn backup`),
+- [x] Wiring: `web/__init__.py` (scheduler), `cli/data.py` (`cairn backup`),
       `web/routes/admin.py` (*Back up now*) pass `config.bucket`; `db/migrate.py` doesn't.
-- [ ] Same commit: § Invariants 5 in `AGENTS.md` says a good run's last step copies it to the
+- [x] Same commit: § Invariants 5 in `AGENTS.md` says a good run's last step copies it to the
       bucket when one is set (files first, then the backup; never deletes or overwrites there).
-- [ ] `tests/test_bucket.py`: `test_copy_*` — files before the backup, each named blob once;
+- [x] `tests/test_bucket.py`: `test_copy_*` — files before the backup, each named blob once;
       a second run puts only the new blob and the new backup (from the request log; no
       overwrite and no DELETE is the fixture's own check); a refused, a cut-short and an unreachable bucket
       (a closed port) each leave `ok = 1`, the backup file and retention as before, with

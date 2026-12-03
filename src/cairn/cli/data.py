@@ -48,7 +48,13 @@ class Backup(Application):
     def run(self) -> None:
         config = settings()
         with Database(config.database) as db:
-            dest = backup.run(db, config.backups, keep=config.backup_keep, files=config.files)
+            dest = backup.run(
+                db,
+                config.backups,
+                keep=config.backup_keep,
+                files=config.files,
+                bucket=config.bucket,
+            )
         print(dest)
 
 

@@ -277,6 +277,10 @@ never remove the old entry. Skills and templates cite this list and never copy i
   and `-shm`) aside; it never overwrites one.
 - A blob no attachment names is removed only after 30 days, so restoring a recent backup still finds
   its files. A backup run checks every blob its copy names.
+- With a bucket set (`src/cairn/bucket.py`), a good run's last step copies what the bucket lacks:
+  every good backup on the disk it doesn't hold, oldest first, each after every file it names, so
+  a backup in the bucket never names a missing file. Cairn never deletes or overwrites anything in
+  the bucket, and a failed copy is logged and recorded with the run and leaves the backup good.
 
 ### 6. Attachments (`src/cairn/files.py`, `src/cairn/web/routes/attachments.py`, `src/cairn/web/api/attachments.py`) — read before touching [human gate]
 

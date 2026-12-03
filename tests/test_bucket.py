@@ -5,6 +5,7 @@ since Cairn never does either."""
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import subprocess
 import sys
@@ -14,9 +15,16 @@ from pathlib import Path
 
 import pytest
 from cmdkit.config import Configuration, Namespace
+from litestar.testing import TestClient
 
+from cairn import backup
+from cairn.auth import doors
 from cairn.bucket import BucketError
 from cairn.config import DEFAULTS, ConfigError, Settings
+from cairn.db import Database
+from cairn.db.migrate import migrate
+from cairn.files import Store
+from tests.conftest import Browser, join, make_settings
 from tests.s3fake import SECRET, FakeS3
 
 ENDPOINT = "https://bucket.example.org"
@@ -196,3 +204,256 @@ def test_settings_a_partial_bucket_stops_every_command(tmp_path: Path, command):
     )
     assert run.returncode == 2, run.stderr
     assert "CAIRN_BUCKET_ENDPOINT" in run.stderr and "CAIRN_BUCKET_KEY_SECRET" in run.stderr
+
+
+# The copy ----------------------------------------------------------------------------------
+
+
+def add_blob(db: Database, store: Store, content: bytes) -> str:
+    """An attachment's bytes in `store` and its blob row, as an upload leaves them."""
+    digest = sha(content)
+    incoming = store.incoming(len(content) + 1)
+    incoming.write(content)
+    store.keep(incoming.finish())
+    with db.write() as conn:
+        conn.execute(
+            "INSERT INTO blob (sha256, bytes, mime) VALUES (?, ?, 'text/plain')",
+            (digest, len(content)),
+        )
+    return digest
+
+
+def blob_key(digest: str) -> str:
+    return f"files/{digest[:2]}/{digest}"
+
+
+def last_run(db: Database) -> dict:
+    return dict(backup.last_runs(db.read, 1)[0])
+
+
+def take(db: Database, settings: Settings, bucket, keep: int = 5) -> Path:
+    return backup.run(db, settings.backups, keep=keep, files=settings.files, bucket=bucket)
+
+
+def test_copy_sends_the_files_then_the_backup(db, settings, fake):
+    store = Store(settings.files)
+    digests = [add_blob(db, store, f"file {n}".encode()) for n in range(4)]
+    first = take(db, settings, fake.bucket())
+    puts = fake.puts()
+    assert puts[-1] == f"backups/{first.name}"
+    assert sorted(puts[:-1]) == sorted(blob_key(d) for d in digests)
+    assert fake.objects[f"backups/{first.name}"] == first.read_bytes()
+    for digest in digests:
+        assert fake.objects[blob_key(digest)] == store.path(digest).read_bytes()
+    run = last_run(db)
+    assert (run["ok"], run["copy_ok"], run["copy_error"]) == (1, 1, "")
+    assert run["copy_finished_at"]
+
+
+def test_copy_a_second_run_sends_only_what_is_new(db, settings, fake):
+    store = Store(settings.files)
+    add_blob(db, store, b"already there")
+    take(db, settings, fake.bucket())
+    before = len(fake.puts())
+    digest = add_blob(db, store, b"one more")
+    second = take(db, settings, fake.bucket())
+    assert fake.puts()[before:] == [blob_key(digest), f"backups/{second.name}"]
+
+
+@pytest.mark.parametrize("fault", ["refused", "cut short", "unreachable"])
+def test_copy_a_failed_copy_keeps_the_backup_and_the_next_run_catches_up(
+    db, settings, fake, caplog, fault
+):
+    store = Store(settings.files)
+    add_blob(db, store, b"named by both")
+    oldest = take(db, settings, None)  # before the bucket: good, and on the disk
+    bucket = fake.bucket()
+    if fault == "refused":
+        fake.refuse = True
+    elif fault == "cut short":
+        fake.cut_after = 10
+    else:
+        with FakeS3() as stopped:
+            closed = stopped.endpoint
+        bucket = fake.bucket(endpoint=closed)
+    with caplog.at_level(logging.INFO, logger="cairn.backup"):
+        failed = take(db, settings, bucket, keep=2)
+    run = last_run(db)
+    assert failed.exists() and oldest.exists() and run["ok"] == 1
+    assert run["copy_ok"] == 0 and run["copy_error"] and run["copy_finished_at"]
+    assert f"copy to bucket {fake.bucket().name} failed" in caplog.text
+    assert not any(key.startswith("backups/") for key in fake.objects)
+    fake.refuse, fake.cut_after = False, None
+    later = take(db, settings, fake.bucket(), keep=2)  # retention as before: two on the disk
+    assert not oldest.exists() and [f.name for f in backup.listing(settings.backups)] == [
+        later.name,
+        failed.name,
+    ]
+    sent = [key for key in fake.puts() if key.startswith("backups/")]
+    assert sent[-2:] == [f"backups/{failed.name}", f"backups/{later.name}"]
+    assert last_run(db)["copy_ok"] == 1
+
+
+def test_copy_a_failed_runs_backup_never_blocks_later_copies(db, settings, fake):
+    store = Store(settings.files)
+    lost = add_blob(db, store, b"lost from the disk")
+    store.path(lost).unlink()
+    with pytest.raises(backup.BackupError):
+        take(db, settings, fake.bucket())
+    bad = backup.listing(settings.backups)[0].path
+    assert bad.exists() and last_run(db)["ok"] == 0
+    assert fake.requests == []  # a run that isn't good copies nothing
+    with db.write() as conn:
+        conn.execute("DELETE FROM blob WHERE sha256 = ?", (lost,))
+    good = take(db, settings, fake.bucket())
+    assert last_run(db)["copy_ok"] == 1
+    assert f"backups/{good.name}" in fake.objects
+    assert f"backups/{bad.name}" not in fake.objects
+
+
+def test_copy_two_runs_at_once_put_a_shared_file_once(db, settings, fake):
+    store = Store(settings.files)
+    digest = add_blob(db, store, b"wanted by both")
+    made: list[Path] = []
+
+    def one(reason: str) -> None:
+        # Told apart by reason: two runs in one second would otherwise share a name.
+        made.append(
+            backup.run(
+                db, settings.backups, reason=reason, files=settings.files, bucket=fake.bucket()
+            )
+        )
+
+    runs = [threading.Thread(target=one, args=(reason,)) for reason in ("one", "two")]
+    for thread in runs:
+        thread.start()
+    for thread in runs:
+        thread.join()
+    assert len(made) == 2
+    assert fake.puts().count(blob_key(digest)) == 1
+    assert {f"backups/{path.name}" for path in made} <= set(fake.objects)
+
+
+def test_copy_a_backup_already_in_the_bucket_is_refused_not_resent(db, settings, fake):
+    store = Store(settings.files)
+    add_blob(db, store, b"a file")
+    dest = take(db, settings, None)
+    dest.unlink()  # its name comes round again, as on a new disk after a restore
+    other = b"taken on another disk"
+    fake.objects[f"backups/{dest.name}"] = other
+    again = backup.run(db, settings.backups, files=settings.files, bucket=fake.bucket())
+    if again.name != dest.name:
+        pytest.skip("the clock moved on a second between the two runs")
+    run = last_run(db)
+    assert run["ok"] == 1 and run["copy_ok"] == 0 and "already in bucket" in run["copy_error"]
+    assert fake.objects[f"backups/{dest.name}"] == other
+    assert f"backups/{dest.name}" not in fake.puts()
+
+
+def test_copy_a_refused_file_keeps_the_backup_out_of_the_bucket(db, settings, fake):
+    store = Store(settings.files)
+    digest = add_blob(db, store, b"refused by the bucket")
+    fake.fail = (f"files/{digest[:2]}/",)
+    dest = take(db, settings, fake.bucket())
+    run = last_run(db)
+    assert run["ok"] == 1 and run["copy_ok"] == 0 and "500" in run["copy_error"]
+    assert f"backups/{dest.name}" not in fake.objects
+    assert f"backups/{dest.name}" not in fake.puts()
+
+
+def test_copy_the_scheduler_cairn_backup_and_back_up_now_each_copy(
+    tmp_path: Path, fake, monkeypatch, capsys
+):
+    from cairn.cli.data import Backup
+    from cairn.config import settings as cached
+    from cairn.web import create_app
+
+    site = make_settings(tmp_path / "data", bucket=fake.bucket())
+    with Database(site.database) as database:
+        migrate(database, site.backups)
+        scheduled = backup.Scheduler(
+            database, site.backups, interval=3600, keep=5, files=site.files, bucket=site.bucket
+        )
+        scheduled.tick()
+        assert last_run(database)["copy_ok"] == 1
+    for name, value in {
+        "CAIRN_MODE": "development",
+        "CAIRN_DATA": str(site.data),
+        "CAIRN_CONFIG": str(tmp_path / "cairn.toml"),
+        "CAIRN_BUCKET_NAME": fake.bucket().name,
+        "CAIRN_BUCKET_ENDPOINT": fake.endpoint,
+        "CAIRN_BUCKET_REGION": fake.bucket().region,
+        "CAIRN_BUCKET_KEY_ID": fake.bucket().key_id,
+        "CAIRN_BUCKET_KEY_SECRET": SECRET,
+    }.items():
+        monkeypatch.setenv(name, value)
+    cached.cache_clear()
+    try:
+        Backup.main([])
+    finally:
+        cached.cache_clear()
+    made = Path(capsys.readouterr().out.strip())
+    assert f"backups/{made.name}" in fake.objects
+    with TestClient(app=create_app(site), base_url="http://127.0.0.1:8000") as client:
+        browser = Browser(client)
+        db = client.app.state.db
+        door = doors.make(db, site, purpose="join", email="ada@example.org", is_admin=True)
+        join(browser, door, username="ada", name="Ada Example", password="a long passphrase")
+        assert browser.post("/admin/system/backup", htmx=True).status_code == 200
+        assert last_run(db)["copy_ok"] == 1
+    assert len([key for key in fake.objects if key.startswith("backups/")]) == 3
+
+
+def test_copy_the_backup_before_a_migration_copies_nothing(tmp_path: Path, fake):
+    from cairn.db import migrate as migrations
+
+    with Database(tmp_path / "cairn.db") as database:
+        for older in [m for m in migrations.available() if m.name < "010"]:
+            with database.write() as conn:
+                for statement in migrations._statements(older.sql):
+                    conn.execute(statement)
+                conn.execute(f"PRAGMA user_version = {older.version}")
+        applied = migrations.migrate(database, tmp_path / "backups")
+        assert "010_backup_copy.sql" in [m.name for m in applied]
+        assert len(backup.listing(tmp_path / "backups")) == 1
+        assert last_run(database)["copy_ok"] is None
+    assert fake.requests == []
+
+
+# No bucket ---------------------------------------------------------------------------------
+
+
+def test_no_bucket_no_connection(tmp_path: Path, monkeypatch, capsys):
+    import socket
+
+    from cairn.cli.data import Backup
+    from cairn.config import settings as cached
+    from cairn.web import create_app
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("a connection with no bucket set")
+
+    site = make_settings(tmp_path / "data")
+    assert site.bucket is None
+    with TestClient(app=create_app(site), base_url="http://127.0.0.1:8000") as client:
+        browser = Browser(client)
+        db = client.app.state.db
+        door = doors.make(db, site, purpose="join", email="ada@example.org", is_admin=True)
+        join(browser, door, username="ada", name="Ada Example", password="a long passphrase")
+        monkeypatch.setattr(socket.socket, "connect", refuse)
+        monkeypatch.setattr(socket, "create_connection", refuse)
+        assert browser.post("/admin/system/backup", htmx=True).status_code == 200
+        backup.run(db, site.backups, keep=5, files=site.files, bucket=site.bucket)
+        assert [run["copy_ok"] for run in backup.last_runs(db.read)] == [None, None]
+    for name, value in {
+        "CAIRN_MODE": "development",
+        "CAIRN_DATA": str(site.data),
+        "CAIRN_CONFIG": str(tmp_path / "cairn.toml"),
+    }.items():
+        monkeypatch.setenv(name, value)
+    cached.cache_clear()
+    try:
+        Backup.main([])
+    finally:
+        cached.cache_clear()
+    assert len(backup.listing(site.backups)) == 3
