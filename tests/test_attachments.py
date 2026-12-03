@@ -25,7 +25,7 @@ from tests import samples
 from tests.conftest import Browser, make_settings
 from tests.test_api import bearer, mint
 from tests.test_editing import people, snapshot, world  # noqa: F401
-from tests.test_projects import HTMX, ORIGIN, make_project, make_task, sign_in
+from tests.test_projects import HTMX, make_project, make_task, sign_in
 
 PDF, PNG = samples.pdf(), samples.png()
 
@@ -48,7 +48,7 @@ def upload(browser: Browser, url: str, name: str, content: bytes, ctype: str, **
 def from_pane(url: str) -> dict[str, str]:
     """A task's change sent from its open pane, over no list: the answer is the pane."""
     task = re.match(r"/t/\d+", url)
-    return {"hx-current-url": ORIGIN + task[0]} if task else {}
+    return {"cairn-pane": task[0]} if task else {}
 
 
 def only_id(db, query: str = "SELECT id FROM attachment ORDER BY id DESC LIMIT 1") -> int:

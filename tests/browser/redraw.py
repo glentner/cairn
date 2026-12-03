@@ -15,9 +15,12 @@ whole instead of morphed fails; each is then compared with a reload of the URL t
 to (rows, their order, ticks, counts and chevrons). It walks the five cases whose answers once
 went to rows the page didn't draw, then, at each width, what a person is in the middle of:
 focus, typed text and caret across a held answer; scroll down and sideways; the pane and its
-scroll; an unsent notes draft; a drag with an answer landing mid-drag; a pane title saved by
-opening another row while the write is slow; a sidebar move while a write is slow; a title
-saved with Enter under a sort; the address bar after a tick and a rename. The focus and sort
+scroll; an unsent notes draft; a drag with an answer landing mid-drag (by the grip, at both
+widths); a pane title saved by opening another row while the write is slow; a sidebar move
+while a write is slow; a title saved with Enter under a sort; the address bar after a tick and
+a rename. On the desk, too: a tick while a pane opens or closes, a tick answered after another
+pane opened, a pane opened while an upload is held (changes wait for it, reads don't), and a
+typed link, a closed History and an open column menu's place across a redraw. The focus and sort
 checks run again without `Element.prototype.moveBefore` (the browsers that lack it). It
 prints how long the merge takes at the largest list.
 
@@ -479,8 +482,10 @@ def preserved(step: Step, name: str, stalls: list[str]) -> None:
 
     if name == "desk":
         drags(step, stalls)
+        regions(step, stalls)
+        held_state(step, stalls)
     else:
-        ok(f"{name}-drag", "dragging is the desk's check (rows drag by their grip with a mouse)")
+        phone_drag(step, stalls)
 
 
 def stall_tick(step: Step, name: str, stall: str) -> Callable[[], None]:
@@ -551,6 +556,163 @@ def drags(step: Step, stalls: list[str]) -> None:
         )
 
 
+def phone_drag(step: Step, stalls: list[str]) -> None:
+    """At 375 px a row drags by its grip too: a redraw answered mid-drag waits for the drop."""
+    page = step.page
+    step.go(f"/p/{step.world.fair}")
+    ticked = step.world.made[stalls[16]]
+    grip = step.row(stalls[15]).locator(".task-row__grip")
+    grip.scroll_into_view_if_needed()
+    assert grip.is_visible(), "phone: no grip to drag by"
+    held = Held(page, re.compile(r"/t/\d+/complete$"))
+    step.row(stalls[16]).locator(".tick").tap()
+    held.wait()
+    step.mark()
+    box = grip.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for n in range(1, 6):
+        page.mouse.move(x, y + n * 1.2)
+        page.wait_for_timeout(30)
+    dragging = page.evaluate("!!Sortable.dragged")
+    print(f"      phone: Sortable.dragged set: {dragging}")
+    assert dragging, "phone: the drag didn't start"
+    with page.expect_response(lambda r: r.url.endswith("/complete")):
+        held.release()
+    page.wait_for_timeout(250)
+    assert page.locator(f"#task-{ticked}").count() == 1, "phone: the redraw landed mid-drag"
+    page.mouse.move(x, y + 1)
+    page.mouse.up()
+    page.wait_for_timeout(500)
+    step.held_up("phone: drag dropped in place")
+    assert page.locator(f"#task-{ticked}").count() == 0, "phone: the held redraw never landed"
+    ok("phone-drag", "a redraw held through a drag by the grip lands at the drop")
+
+
+def regions(step: Step, stalls: list[str]) -> None:
+    """A change and a read under way together: each region shows what was asked of it last.
+    The reviewer's case first (a tick while a pane is opening or closing), then a tick's late
+    answer after another pane opened (it redraws the list, and leaves the pane alone), and a
+    held upload, which reads don't wait for and changes do."""
+    page, world, made = step.page, step.world, step.world.made
+    fair = f"/p/{world.fair}"
+
+    def shown() -> str | None:
+        detail = page.locator("#pane .detail")
+        return detail.get_attribute("data-task-id") if detail.count() else None
+
+    def opens(stall: str) -> None:
+        """A pane opened while a change is held (`step.open` settles, which waits for it)."""
+        with page.expect_response(lambda r: f"/t/{made[stall]}" in r.url):
+            step.row(stall).locator(".task-row__open").click()
+        expect(page.locator(f"#pane .detail[data-task-id='{made[stall]}']")).to_be_visible()
+
+    def tick_beside(read: Held, stall: str, where: str) -> None:
+        read.wait()
+        with page.expect_response(lambda r: r.url.endswith("/complete")):
+            step.tick(stall)
+        with page.expect_response(lambda r: r.request.method == "GET"):
+            read.release()
+        settle(page)
+        assert step.row(stall).count() == 0, f"{where}: the tick wasn't drawn"
+
+    step.go(fair)
+    opened = made[stalls[11]]
+    reading = Held(page, re.compile(rf"/t/{opened}(\?.*)?$"), method="GET")
+    step.row(stalls[11]).locator(".task-row__open").click()
+    tick_beside(reading, stalls[12], "pane opening")
+    assert shown() == str(opened) and page.url.endswith(f"/t/{opened}"), (shown(), page.url)
+    ok("desk-opening", "a tick sent while a pane opens: that pane, and the row ticked")
+
+    reading = Held(page, re.compile(rf"{fair}(\?.*)?$"), method="GET")
+    page.locator("#pane .detail__close").click()
+    tick_beside(reading, stalls[13], "pane closing")
+    assert shown() is None and page.url.endswith(fair), (shown(), page.url)
+    step.mark()
+    step.held_up("pane closing")
+    ok("desk-closing", "a tick sent while the pane closes: no pane, and the row ticked")
+
+    writing = Held(page, re.compile(r"/t/\d+/complete$"))
+    step.tick(stalls[14])
+    writing.wait()
+    opens(stalls[15])
+    with page.expect_response(lambda r: r.url.endswith("/complete")):
+        writing.release()
+    step.held_up("a late answer beside another pane")
+    assert shown() == str(made[stalls[15]]), f"the late answer drew the pane {shown()}"
+    ok("desk-late-pane", "a tick answered after another pane opened: list redrawn, pane kept")
+
+    step.open(LONG)
+    uploading = Held(page, re.compile(rf"/t/{made[LONG]}/attachments$"))
+    page.set_input_files(
+        "#pane .att-upload__input",
+        files=[{"name": "plan.txt", "mimeType": "text/plain", "buffer": b"stalls\n" * 300}],
+    )
+    uploading.wait()
+    ticks: list[str] = []
+
+    def heard(request: Request) -> None:
+        if request.url.endswith("/complete"):
+            ticks.append(request.url)
+
+    page.on("request", heard)
+    step.tick(stalls[16])
+    opens(stalls[17])
+    page.wait_for_timeout(300)
+    assert not ticks, "a change didn't wait for the upload"
+    with page.expect_response(lambda r: r.url.endswith("/complete")):
+        uploading.release()
+    page.remove_listener("request", heard)
+    step.held_up("after the upload")
+    assert shown() == str(made[stalls[17]]), f"the upload's answer drew the pane {shown()}"
+    ok("desk-upload", "with an upload under way a pane opens at once; a tick waits its turn")
+
+
+def held_state(step: Step, stalls: list[str]) -> None:
+    """What the person holds and hasn't sent survives a redraw: a link's URL typed in the
+    pane (its section left open), the pane's History closed, and an open column menu where it
+    was placed."""
+    page, made = step.page, step.world.made
+    step.go(f"/p/{step.world.fair}")
+    step.open(LONG)
+    link = page.locator("#pane details.att-link")
+    link.locator("summary").click()
+    url = link.locator("input[name=url]")
+    url.fill("https://example.org/plan")
+    history = page.locator(f"#history-{made[LONG]}")
+    history.locator("summary").click()
+    assert not history.evaluate("d => d.open")
+    held = Held(page, re.compile(r"/t/\d+/complete$"))
+    step.mark()
+    step.tick(STALLS[37])  # the desk's own stalls are spoken for; this one no check ticks
+    held.wait()
+    button = page.locator(".list__col-btn").nth(1)
+    button.click()
+    menu = page.locator(f"#{button.get_attribute('popovertarget')}")
+    page.wait_for_function(f"document.getElementById({menu.get_attribute('id')!r}).style.left")
+    before = menu.evaluate("m => [m.matches(':popover-open'), m.style.left, m.style.top]")
+    print(f"      desk: the column menu [open, left, top] {before}")
+    menu.evaluate(  # every place the menu is given from here on, as it is given
+        """m => { window.cairnPlaces = [];
+          new MutationObserver(() => cairnPlaces.push([m.style.left, m.style.top]))
+            .observe(m, { attributes: true, attributeFilter: ["style"] }); }"""
+    )
+    with page.expect_response(lambda r: r.url.endswith("/complete")):
+        held.release()
+    page.wait_for_timeout(300)
+    places = page.evaluate("cairnPlaces")
+    lost = [
+        *(["the menu's place", places] if any(not left for left, _ in places) else []),
+        *(["the link's URL"] if url.input_value() != "https://example.org/plan" else []),
+        *(["the link's open form"] if not link.evaluate("d => d.open") else []),
+        *(["History closed"] if history.evaluate("d => d.open") else []),
+    ]
+    assert not lost, f"desk: the redraw undid {lost}"
+    step.held_up("held state")
+    ok("desk-held", "a typed link and its open form, History closed, a menu's place: all kept")
+
+
 def sorted_focus(step: Step, name: str, poem: str) -> None:
     """Under a sort, a title saved with Enter moves its row to its sorted place, and on the
     desk its focus goes with it. On a phone the title is the sheet's, which Enter leaves."""
@@ -586,7 +748,7 @@ def merge_time(browser: Browser, base: str, world: SimpleNamespace) -> None:
     page.evaluate(
         """() => {
           const now = () => performance.now();
-          document.addEventListener('htmx:beforeSwap', () => { window.cairnSwap = now(); });
+          document.addEventListener('htmx:beforeOnLoad', () => { window.cairnSwap = now(); });
           document.addEventListener('htmx:afterSettle', () => {
             window.cairnMerge = performance.now() - window.cairnSwap;
           });

@@ -41,7 +41,7 @@ import pytest
 from cairn.db import fields, tasks, views
 from cairn.web import filters
 from cairn.web.routes import mine as mine_routes
-from tests.test_projects import HTMX, ORIGIN, sign_in
+from tests.test_projects import HTMX, sign_in
 from tests.test_row_html import TODAY, answers_used, assert_the_rules, matrix, normalise
 from tests.test_row_rights import PAGES, counted, more_rows, statements  # noqa: F401
 from tests.test_subtask_rows import tree  # noqa: F401 (a fixture, by this name)
@@ -207,7 +207,8 @@ class Page:
         return found[1], found[2], pane
 
     def send(self, url: str, body: dict[str, str], files: dict | None = None):
-        headers = {"hx-current-url": ORIGIN + self.location}
+        pane = re.match(r"/t/\d+", self.pane_url or "")
+        headers = {"cairn-pane": pane[0] if pane else ""}
         listed = re.search(r'data-list-url="([^"]*)"', self.load()[1])
         if listed:
             headers["cairn-list"] = listed[1]
@@ -704,16 +705,15 @@ def test_a_change_beside_no_list_answers_the_pane_alone(client, browser, db, ted
     sign_in(browser, "ted")
     stray = w.tasks["stray"]
     assert "data-list-url" not in browser.get("/settings", headers=HTMX).text
-    page = Page(browser, "/settings", f"/t/{stray}")
     done = by_id(browser.get(f"/t/{stray}", headers=HTMX).text, f"detail-done-{stray}")
-    headers = {"hx-current-url": ORIGIN + page.location}
+    headers = {"cairn-pane": f"/t/{stray}"}
     answer = browser.post(done.attrs["hx-post"], done.vals(), htmx=True, headers=headers)
     assert answer.status_code == 200, answer.text
     assert answer.headers["hx-retarget"] == "#pane"
     assert answer.headers["hx-reswap"] == "morph:innerHTML" and "cairn-list" not in answer.headers
     pane = browser.get(f"/t/{stray}", headers=HTMX).text
     assert normalise(unmarked(answer.text, stray, None)) == normalise(pane)
-    headers = {"hx-current-url": ORIGIN + "/settings"}
+    headers: dict[str, str] = {}
     answer = browser.post(f"/t/{stray}/complete", {"done": "0"}, htmx=True, headers=headers)
     assert answer.status_code == 204 and not answer.text
 
@@ -725,7 +725,7 @@ def test_a_list_the_viewer_cant_see_answers_the_pane_alone(client, browser, db, 
     sign_in(browser, "ted")
     stray = w.tasks["stray"]
     headers = {
-        "hx-current-url": f"{ORIGIN}/t/{stray}",
+        "cairn-pane": f"/t/{stray}",
         "cairn-list": f"/p/{w.projects['budget']}",
     }
     answer = browser.post(f"/t/{stray}/complete", {"done": "1"}, htmx=True, headers=headers)
@@ -753,7 +753,7 @@ def test_every_page_that_names_its_list_has_a_drawer(client, browser, db, teds):
     stray = w.tasks["stray"]
     for url in urls.values():
         listed = re.search(r'data-list-url="([^"]*)"', browser.get(url, headers=HTMX).text)[1]
-        headers = {"hx-current-url": ORIGIN + url, "cairn-list": listed}
+        headers = {"cairn-list": listed}
         answer = browser.post(f"/t/{stray}/complete", {"done": "0"}, htmx=True, headers=headers)
         assert answer.headers.get("hx-retarget") == "#main", url
         assert answer.headers.get("cairn-list") == listed
@@ -817,7 +817,7 @@ def test_a_redraw_spends_the_same_statements_for_20_rows_and_200(
     ]
     assert len(ticked) >= 2, "nothing to tick"
     tick, pane = ticked[0], ticked[1]
-    headers = {"hx-current-url": f"{ORIGIN}/t/{pane}", "cairn-list": url}
+    headers = {"cairn-pane": f"/t/{pane}", "cairn-list": url}
 
     def measure(rows: int) -> tuple[int, int]:
         with statements(db, monkeypatch) as seen:
@@ -833,3 +833,64 @@ def test_a_redraw_spends_the_same_statements_for_20_rows_and_200(
     at_200 = measure(200)
     assert at_20[0] >= 1, "the rule was never asked"
     assert at_20 == at_200
+
+
+def test_a_task_added_flashes_its_new_row_alone(client, browser, db, world):
+    """The new row is marked for its motion (`is-fresh`), and no other row is."""
+    url = conference(world)
+    sign_in(browser, "uma")
+    made = next_id(db)
+    body = {"title": "Print the badges", "section": str(world.sections["program"])}
+    answer = browser.post(f"{url}/tasks", body, htmx=True, headers={"cairn-list": url})
+    assert answer.status_code == 200, answer.text
+    fresh = re.findall(r'class="task-row[^"]*\bis-fresh\b[^"]*"\s+id="task-(\d+)"', answer.text)
+    assert fresh == [str(made)]
+
+
+def test_a_pane_the_viewer_cant_see_is_not_drawn(client, browser, db, world):
+    """A change sent beside a pane on a task the viewer can't see (Tom, the private Budget's)
+    redraws the list and leaves the pane empty: nothing of that task is drawn."""
+    conf, hidden, owned = world.projects["conference"], world.tasks["hidden"], world.tasks["owned"]
+    sign_in(browser, "tom")
+    headers = {"cairn-list": f"/p/{conf}", "cairn-pane": f"/t/{hidden}"}
+    answer = browser.post(f"/t/{owned}/complete", {"done": "1"}, htmx=True, headers=headers)
+    assert answer.status_code == 200, answer.text
+    _, view, pane = split_answer(answer.text)
+    assert pane.strip() == "" and f'id="task-{owned}"' not in view
+    assert "Budget" not in answer.text and f"task-{hidden}" not in answer.text
+    assert answer.headers["cairn-pane"] == f"/t/{hidden}"
+
+
+def htmx_load(browser, list_url: str, pane_url: str | None) -> tuple[str, str]:
+    """A list's view and a pane, as htmx loads them."""
+    got = browser.get(list_url, headers=HTMX).text
+    view = re.fullmatch(r"\s*<title>(.*?)</title>(.*)<aside class=\"pane\".*", got, re.S)[2]
+    return view, browser.get(pane_url, headers=HTMX).text if pane_url else ""
+
+
+def test_a_redraw_offers_no_one_a_control_they_cant_use(client, browser, db, world):
+    """Asa, the parent's assignee and no editor of the Conference: her redraw is her load,
+    with no control she can't use, and her completed task leaves the list."""
+    conf, parent, stray = world.projects["conference"], world.tasks["parent"], world.tasks["stray"]
+    sign_in(browser, "asa")
+    headers = {"cairn-list": f"/p/{conf}"}
+    answer = browser.post(f"/t/{parent}/complete", {"done": "1"}, htmx=True, headers=headers)
+    assert answer.status_code == 200, answer.text
+    _, view, _ = split_answer(answer.text)
+    loaded, _ = htmx_load(browser, f"/p/{conf}", None)
+    assert normalise(unmarked(view, parent, None)) == normalise(loaded)
+    assert f'id="task-{stray}"' in view and f'hx-post="/t/{stray}/complete"' not in view
+    assert f'id="task-{parent}"' not in view
+
+
+def test_completing_the_open_task_hides_its_row_and_keeps_its_pane(client, browser, db, world):
+    conf, parent = world.projects["conference"], world.tasks["parent"]
+    sign_in(browser, "asa")
+    headers = {"cairn-list": f"/p/{conf}", "cairn-pane": f"/t/{parent}"}
+    answer = browser.post(f"/t/{parent}/complete", {"done": "1"}, htmx=True, headers=headers)
+    _, view, pane = split_answer(answer.text)
+    assert f'id="task-{parent}"' not in view
+    assert f'data-task-id="{parent}"' in pane and "is-checked" in pane
+    loaded_view, loaded_pane = htmx_load(browser, f"/p/{conf}", f"/t/{parent}?p={conf}")
+    assert normalise(unmarked(view, parent, parent)) == normalise(loaded_view)
+    assert normalise(unmarked(pane, parent, parent)) == normalise(loaded_pane)

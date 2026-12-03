@@ -7,8 +7,8 @@
    edge is a handle that drags its width (B21; cairn.js, cairn.css → "resize handle").
    The search palette (#palette, static/js/palette.js) opens on Cmd+K or Ctrl+K, or from a
    Search control: the sidebar's, the top bar's, and a phone task sheet's.
-   Requests from the view and the pane queue on <main> (`hx-sync`), so a change's answer, the
-   page redrawn into <main> (layouts/redraw.html), lands in order and before the next asks. #}
+   Changes take turns (cairn.js), so each answer, the page redrawn into <main>
+   (layouts/redraw.html), lands in order; a read (a pane, another view) never waits for them. #}
 {% from "components/cairn_motion.html" import cairn %}
 {% extends "base.html" %}
 {% block body %}
@@ -24,7 +24,7 @@
   </header>
   {% include "components/sidebar.html" %}
   <div class="scrim" data-close-drawer aria-hidden="true"></div>
-  <main class="main" id="main" hx-sync="#main:queue all">
+  <main class="main" id="main">
     <section class="view" id="view">
       {% block main %}{% endblock %}
     </section>

@@ -49,7 +49,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''REDRAW_PORT = 8799'' tests/browser/smoke.py && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.redraw && uv run pytest && uv run python -m tests.browser.smoke'
+  verify: '! git grep -nIP ''\b[RPQ][0-9]+\b'' -- src tests && grep -q ''REDRAW_PORT = 8799'' tests/browser/smoke.py && test -f tests/bench/redraw.py && test -f spec/list-region-refresh/MEASURED.md && uv run pytest tests/test_compression.py && sh spec/list-region-refresh/verify/gone.sh && sh spec/list-region-refresh/verify/lines.sh && uv run ruff check . && uv run ruff format --check . && uv run python -m tests.browser.redraw && uv run pytest && uv run python -m tests.browser.smoke'
 - id: P4
   name: Compressed answers, the redraw measured, and the ledger
   status: done
@@ -321,6 +321,60 @@ GOAL's five Problem cases and R2's preserved state at desktop and phone width.
     `Cairn-List` (PLAN § 6 compares the list URL and the pane URL; GOAL R1 reads "a reload").
   - The checkboxes of P3 and P4 ticked by mistake in the P2 commit are unticked here; P3's
     are ticked by this phase.
+- **Review cycle 1 remediation (2026-12-02).** The findings are in `REVIEW.md` and the ruling
+  is the foreman's. This phase was reopened for the remediation, and its `verify:` became P3's
+  gate plus P4's (compression test, gone, lines, bench and MEASURED.md present); one run covers
+  both.
+  - [x] One rule for both regions (F1). The page says what each region shows, as the request
+    goes out (`Cairn-List`, and `Cairn-Pane`, the pane's task, read from the pane itself
+    rather than the address bar). `redraw` draws the pane from `Cairn-Pane` and names both
+    back. htmx stamps headers at send time already (a queued request is issued afresh). The
+    staleness came from the page changing between the send and the answer: the swaps run in a
+    view transition, after the next request has gone. So every redraw now lands through
+    `land()` in `cairn.js`, at once and without a transition. It morphs only the regions that
+    still show what they showed when the change was sent, and drops the rest. A redraw for a
+    control that has left the page lands the same way. Before, that answer was dropped whole,
+    which would now lose a list the page still shows.
+  - [x] Changes take turns; reads never wait (F2). `<main>` loses `hx-sync`. Instead, one
+    `htmx:confirm` handler queues every change and sends it when the one before has its
+    answer (the xhr's `loadend`). The soft confirm is asked first, through the same handler.
+    Reads go straight out. An upload is a change.
+  - [x] The morph never undoes what the person holds (F3). This rule replaces the special
+    case for text and textarea fields and for the focused value. What survives:
+    - a field, box or choice that differs from its default, until a redraw draws its value;
+    - a `<details>`'s `open`;
+    - an open popover's `style` (its place);
+    - a form holding one of these is never removed or drawn twice.
+  - [x] Step 19 checks each class on the desk:
+    - a tick while a pane opens, and while it closes (the reviewer's queue probe, read held);
+    - a tick answered after another pane opened;
+    - a pane opened while an upload is held, with a tick waiting its turn;
+    - a typed link URL and its open form, History closed, and the column menu's place,
+      watched through the morph.
+  - [x] At 375 px, the drag check asserts that the grip is shown, the drag starts, the redraw
+    is held mid-drag, and the row lands at the drop (F4).
+  - [x] New tests: a pane the viewer can't see is not drawn; the API's attachment bytes are not
+    gzipped; the new row alone is marked fresh (F5). The reviewer's other two HTTP probes are
+    adopted too: a non-editor's redraw is her load, and completing the open task keeps its
+    pane.
+  - [x] `tests/bench/redraw.py` is named in `AGENTS.md`'s commands and in
+    `docs/architecture.md` (F6).
+  - [x] idiomorph 0.8.0 is 0BSD: the registry's metadata and the LICENSE at the v0.8.0 tag
+    agree. The README says so, and adds that 0BSD asks for no notice, so the vendored file is
+    unchanged (F7). GOAL's "BSD licence" is the spec's record and is left as written.
+  - Eight full-page goldens change: six by the dropped `hx-sync`, and four by the Add link
+    form's handler (below).
+  - Step 19's merge time is now timed from the answer arriving (`htmx:beforeOnLoad`), since
+    the redraw's swap now settles inside cairn.js's `htmx:beforeSwap` listener.
+  - The no-move-before check keeps STALLS[18] and [19]. The desk's held-state check ticks
+    STALLS[37], which no other check uses; the scroll checks tick the last rows.
+  - A redraw that lands through `land()` fires no `htmx:afterSwap`, so the field dialog's
+    close moved into `land()`: a redraw answer means the change landed. The whole smoke's
+    step 4 (fields added one after another) caught it.
+  - A `<details>`'s `open` is held now, so the redraw no longer closes Add link after a
+    link is sent. The form closes its own `<details>` where it already resets itself
+    (its own `after-request`), so it behaves as before. The whole smoke's step 12 caught
+    it.
 - **Verify:** the frontmatter's `verify:` (step 19 alone, the suite, the whole smoke with the
   watcher).
 - **Touches:** `tests/browser/{step10,smoke,redraw,sorting,grouping,subtasks,palette,columns}.py`,

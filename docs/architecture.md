@@ -103,13 +103,15 @@ under them come from one walk (`tasks.beneath`), and `routes/projects.py`'s `bra
 flattens each branch into open and close steps that the partial draws in one loop, so no depth
 recurses. A chevron posts to `/p/<id>/view/expanded/<task>` and gets the branch back.
 A change to a task answers with the page: `routes/tasks.py`'s `redraw` draws the list the page
-names (`Cairn-List`, the list's own URL) and the pane its URL shows (`HX-Current-URL`), by
-their GET routes' own functions, in `layouts/redraw.html`, and idiomorph merges it into
-`<main>`, which keeps focus, typing, scroll, an open picker and the pane. No route chooses what
-to draw from where the change came from, which page asked, who owns the task or "Show
-completed" (read from the list's URL alone), so what a person sees after a change is what a
-reload would show, every row. Beside a page with no list the pane comes back alone; with no
-pane either, nothing (204).
+shows as the change is sent (`Cairn-List`, the list's own URL) and the pane's task
+(`Cairn-Pane`), by their GET routes' own functions, in `layouts/redraw.html`, and names both
+back. idiomorph merges it into `<main>`, which keeps focus, scroll, the pane and whatever the
+person holds and hasn't sent (a changed field, a `<details>` opened or closed, an open menu or
+picker); a region that has moved on since the change was sent keeps what it shows. No route
+chooses what to draw from where the change came from, which page asked, who owns the task or
+"Show completed" (read from the list's URL alone), so what a person sees after a change is what
+a reload would show, every row. Beside a page with no list the pane comes back alone; with no
+pane either, nothing (204). Changes take turns (`cairn.js`); a read never waits for them.
 
 **Forms and CSRF.** htmx requests carry the CSRF token in a header (set on `<body>`); plain
 forms include `components/csrf.html`. `/api/` routes take bearer tokens and skip CSRF; their
@@ -178,8 +180,10 @@ uv run python -m tests.browser.grouping [--shots DIR] # step 15, grouping a list
 uv run python -m tests.browser.subtasks [--shots DIR] # step 16, subtasks in a list, in Chromium
 uv run python -m tests.browser.palette [--shots DIR]  # step 17, the search palette, in Chromium
 uv run python -m tests.browser.columns [--shots DIR]  # step 18, a list wider than its view, in Chromium
+uv run python -m tests.browser.redraw                 # step 19, a change morphed into the page, in Chromium
 uv run python -m tests.browser.smoke [--shots DIR]    # every step, PASS or FAIL per step
 uv run python -m tests.bench.search                   # search's timings on a full-size database
+uv run python -m tests.bench.redraw [--browser PORT] # a tick's cost at 300 rows, raw and gzipped
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn fixtures   # a made-up committee
 bin/throwaway.sh <cmd…>                               # <cmd…> against a disposable Cairn
 uv run bin/site-icons.py                              # redraw icons/<colour>/ from icons/
@@ -190,4 +194,8 @@ The browser smokes under `tests/browser/` drive a real headless Chromium through
 them. The search bench (`tests/bench/search.py`) builds a database of the size search is held
 to (25,000 tasks, 100,000 comments) in a temporary directory, times searches through the app
 for three kinds of searcher, and fails at 200 ms; it also prints what the index costs a task
-save. pytest doesn't collect it either. `AGENTS.md` holds the rules for changing any of this.
+save. The redraw bench (`tests/bench/redraw.py`) ticks a task on a list of 300 rows with a pane
+open, through the app in process, and prints the answer's server time and bytes, raw and
+gzipped, beside the list's and the pane's loads; `--browser PORT` also times the answer's swap
+in headless Chromium. It sets no bound (`spec/list-region-refresh/MEASURED.md` has its numbers
+on the cycle's base and head). pytest doesn't collect either bench. `AGENTS.md` holds the rules for changing any of this.

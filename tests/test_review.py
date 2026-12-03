@@ -31,7 +31,7 @@ from cairn.db import (
 from cairn.files import Store
 from cairn.web import http
 from tests.test_api import bearer, mint
-from tests.test_projects import HTMX, ORIGIN, PASSWORD, make_project, make_task, on_list, sign_in
+from tests.test_projects import HTMX, PASSWORD, make_project, make_task, on_list, sign_in
 
 
 @pytest.fixture
@@ -357,7 +357,7 @@ def test_file_work_runs_outside_the_write_lock(client, db, people, browser, monk
         f"/t/{task}/attachments",
         files={"file": ("poster.png", b"\x89PNG\r\n\x1a\n" + b"x" * 64, "image/png")},
         htmx=True,
-        headers={"hx-current-url": f"{ORIGIN}/t/{task}"},
+        headers={"cairn-pane": f"/t/{task}"},
     )
     assert sent.status_code == 200, sent.text
     store = Store(client.app.state.config.files)

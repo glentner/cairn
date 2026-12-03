@@ -35,6 +35,7 @@ uv run python -m tests.browser.palette [--shots DIR]    # the search palette's s
 uv run python -m tests.browser.columns [--shots DIR]    # step 18 alone, a list wider than its view
 uv run python -m tests.browser.redraw                   # step 19 alone, a change morphed into the page
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
+uv run python -m tests.bench.redraw [--browser PORT]    # a tick's cost at 300 rows, raw and gzipped
 bin/throwaway.sh <cmd…>                                 # <cmd…> against a disposable Cairn
 uv run bin/site-icons.py                                # redraw icons/<colour>/ after an icon changes
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000

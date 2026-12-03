@@ -161,11 +161,6 @@ document.addEventListener("htmx:afterSwap", (event) => {
   const target = event.detail.target;
   if (!target) return;  // a history restore (the back gesture) names no target
   if (target.id === "dialog" && !target.open) target.showModal();
-  // A dialog whose answer redrew the list (a field added) is done.
-  if (target.id === "view" || target.id === "main") {
-    const dialog = document.getElementById("dialog");
-    if (dialog && dialog.open) dialog.close();
-  }
 });
 
 // A dialog that changed what the list shows (a field's dialog) redraws it on closing.
@@ -182,20 +177,23 @@ document.addEventListener("click", (event) => {
 });
 
 // The soft confirm: an element with hx-confirm asks in #confirm, a small dialog like the
-// project's, instead of the browser's own box. Its button says `data-confirm-label` ("Delete
-// section"), or OK. A page without the dialog (sign-in) lets htmx ask the usual way.
-document.addEventListener("htmx:confirm", (event) => {
+// project's, instead of the browser's own box (`htmx:confirm`, below). Its button says
+// `data-confirm-label` ("Delete section"), or OK. A page without the dialog (sign-in) asks with
+// the browser's box.
+function ask(question, elt, send) {
   const dialog = document.getElementById("confirm");
-  if (!event.detail.question || !dialog) return;
-  event.preventDefault();
-  dialog.querySelector("#confirm-question").textContent = event.detail.question;
-  dialog.querySelector("[data-confirm-ok]").textContent = event.detail.elt.dataset.confirmLabel || "OK";
+  if (!dialog) {
+    if (window.confirm(question)) send();
+    return;
+  }
+  dialog.querySelector("#confirm-question").textContent = question;
+  dialog.querySelector("[data-confirm-ok]").textContent = elt.dataset.confirmLabel || "OK";
   dialog.returnValue = "";
   dialog.addEventListener("close", () => {
-    if (dialog.returnValue === "ok") event.detail.issueRequest(true);
+    if (dialog.returnValue === "ok") send();
   }, { once: true });
   dialog.showModal();
-});
+}
 
 document.getElementById("confirm")?.addEventListener("click", (event) => {
   if (event.target === event.currentTarget) event.currentTarget.close();  // the backdrop
@@ -327,71 +325,150 @@ function markComment() {
 
 document.addEventListener("htmx:afterSettle", markComment);
 
-// The list on screen names its own URL (`data-list-url`, "show completed" and all). Every
-// request says it (`Cairn-List`), so a change's answer redraws that list (routes/tasks.py →
-// redraw), and closing the pane returns to it.
+// What each region of <main> shows: the view its list's own URL (`data-list-url`, "show
+// completed" and all), the pane its task's. Every request says both as it is sent
+// (`Cairn-List`, `Cairn-Pane`), so a change's answer redraws them (routes/tasks.py → redraw)
+// and names them back; closing the pane returns to the list.
+const shows = {
+  view: () => document.querySelector("#view [data-list-url]")?.dataset.listUrl ?? "",
+  pane: () => {
+    const task = document.querySelector("#pane .detail[data-task-id]")?.dataset.taskId;
+    return task ? `/t/${task}` : "";
+  },
+};
+
 document.addEventListener("htmx:configRequest", (event) => {
   const button = event.detail.elt;
-  const list = document.querySelector("#view [data-list-url]");
-  if (!list) return;
-  event.detail.headers["Cairn-List"] = list.dataset.listUrl;
-  if (!button.matches?.("[data-close-pane]")) return;
-  event.detail.path = list.dataset.listUrl;
-  button.setAttribute("hx-push-url", list.dataset.listUrl);
+  event.detail.headers["Cairn-List"] = shows.view();
+  event.detail.headers["Cairn-Pane"] = shows.pane();
+  if (!shows.view() || !button.matches?.("[data-close-pane]")) return;
+  event.detail.path = shows.view();
+  button.setAttribute("hx-push-url", shows.view());
 });
 
-// A redraw is morphed into <main>, which keeps focus, typed text and caret, scroll, the pane
-// and a drag. It leaves alone what a person is in the middle of: the focused field's value, an
-// open picker (its choices load again, as opening it does, so a multi select's stays open) and
-// a form with unsent words (notes, a comment). Not idiomorph's `ignoreActiveValue`, which also
-// leaves the focused element's children as they were: a sort header just clicked would keep
-// its old arrow. A menu drawn with the page (the view's, a column's) closes on its choice, as
+// Changes take turns: each is sent once the one before has its answer, so they land in the
+// order made (a fold, then a redraw that has it). A read (opening or closing the pane, moving
+// to another view) never waits behind them. A question (`hx-confirm`) is asked first.
+const turns = [];
+let turn = null;
+
+function nextTurn() {
+  turn = null;
+  while (!turn && turns.length) {
+    turns.shift()();
+  }
+}
+
+document.addEventListener("htmx:confirm", (event) => {
+  const { verb, question, elt, issueRequest } = event.detail;
+  const read = verb.toLowerCase() === "get";
+  if (read && !question) return;
+  event.preventDefault();
+  const send = read ? () => issueRequest(true) : () => {
+    turns.push(() => {
+      turn = true;  // the change's own beforeRequest takes it, synchronously, if it goes out
+      issueRequest(true);
+      if (turn === true) turn = null;
+    });
+    if (!turn) nextTurn();
+  };
+  if (question) ask(question, elt, send);
+  else send();
+});
+
+// The turn ends when the answer has been handled, whatever it was (the xhr's own `loadend`:
+// htmx's events on a control that has left the page reach no listener here).
+document.addEventListener("htmx:beforeRequest", (event) => {
+  if (turn !== true) return;
+  turn = event.detail.xhr;
+  turn.addEventListener("loadend", nextTurn);
+});
+
+// A redraw is morphed into <main>, which keeps focus, caret, scroll, the pane and a drag. It
+// never undoes what the person holds and hasn't sent: a field, box or choice changed from what
+// was drawn (`held`, the page's value kept until one drawn agrees with it), a section opened or
+// closed (`<details>`), an open menu where it was placed, and an open picker (its choices load
+// again, as opening it does, so a multi select's stays open). A form the page now draws as
+// something else (the notes editor, read back as notes) stays while it holds something, and is
+// not drawn twice. A menu drawn with the page (the view's, a column's) closes on its choice, as
 // a single select's picker does, and is redrawn like the rest.
+const held = (node) => {
+  if (!node?.matches?.("input, textarea, select")) return false;
+  if (node.matches("select")) return [...node.options].some((o) => o.selected !== o.defaultSelected);
+  if (["checkbox", "radio"].includes(node.type)) return node.checked !== node.defaultChecked;
+  return node.value !== node.defaultValue;
+};
+const holds = (node) => node?.matches?.("form") && [...node.elements].some(held);
+const agrees = (old, drawn) =>
+  (["checkbox", "radio"].includes(old.type) ? old.checked === drawn.checked : old.value === drawn.value);
+
 Idiomorph.defaults.callbacks.beforeAttributeUpdated = (name, node) =>
-  !(name === "value" && node === document.activeElement);
-const unsent = (field) => ["text", "textarea"].includes(field.type) && field.value !== field.defaultValue;
-const drafted = (node) => node?.matches?.("form") && [...node.elements].some(unsent);
-Idiomorph.defaults.callbacks.beforeNodeMorphed = (old) => {
+  !((name === "open" && node.matches("details")) || (name === "style" && node.matches(":popover-open")));
+Idiomorph.defaults.callbacks.beforeNodeMorphed = (old, drawn) => {
   if (old.matches?.(".pop[hx-get]:popover-open")) {
     htmx.ajax("GET", old.getAttribute("hx-get"), { source: old, target: old, swap: "innerHTML" });
     return false;
   }
-  return !drafted(old);
+  return !held(old) || agrees(old, drawn);
 };
-// A draft the page now draws as something else (the notes editor, read back as notes) stays,
-// and is not drawn twice.
-Idiomorph.defaults.callbacks.beforeNodeRemoved = (old) => !drafted(old);
-Idiomorph.defaults.callbacks.beforeNodeAdded = (node) => !(node.id && drafted(document.getElementById(node.id)));
+Idiomorph.defaults.callbacks.beforeNodeRemoved = (old) => !holds(old);
+Idiomorph.defaults.callbacks.beforeNodeAdded = (node) => !(node.id && holds(document.getElementById(node.id)));
 
 document.addEventListener("htmx:beforeRequest", (event) => {
   if (event.detail.elt.closest?.(".pop--menu")) closePopover(event.detail.elt);
 });
 
 // What only the page knows is put back after a redraw: the keyboard's selection, the pane's
-// width on its handle, My Tasks' folds (kept in the browser) and a title saved with Enter. A redraw for a list no longer on
-// screen (the person went elsewhere while it was on its way) is dropped, and one that lands
-// mid-drag waits for the drop (`sortables`).
+// width on its handle, My Tasks' folds (kept in the browser) and a title saved with Enter.
+// A redraw lands only in a region that still shows what the change was sent from: a region
+// that has moved on since (the person opened another task, went to another list) keeps what
+// it shows, and the other is redrawn alone. It lands here, at once, not by htmx's own swap,
+// which a view transition would put off past this check and which can't find <main> from a
+// control that has left the page since. One that arrives mid-drag waits for the drop
+// (`sortables`). An open dialog whose change this answers (a field added) is done.
 let entered = null;
 let kept = null;
 let heldRedraw = null;
 
-document.addEventListener("htmx:beforeSwap", (event) => {
-  const drawn = event.detail.xhr.getResponseHeader("Cairn-List");
-  if (!drawn) return;
-  if (drawn !== document.querySelector("#view [data-list-url]")?.dataset.listUrl) {
-    event.detail.shouldSwap = false;
-  } else if (Sortable.dragged) {
-    event.detail.shouldSwap = false;
-    heldRedraw = event.detail.serverResponse;
-  } else {
-    keep();
+function land(xhr, html) {
+  document.getElementById("dialog")?.close();
+  const named = { view: xhr.getResponseHeader("Cairn-List"), pane: xhr.getResponseHeader("Cairn-Pane") };
+  const target = xhr.getResponseHeader("HX-Retarget").slice(1);
+  const parts = target === "main" ? ["view", "pane"] : [target];
+  const still = parts.filter((part) => named[part] === shows[part]());
+  if (still.length === parts.length) put({ target, html });
+  else if (still.length) {
+    const drawn = new DOMParser().parseFromString(html, "text/html");
+    put({ target: still[0], html: drawn.getElementById(still[0]).innerHTML });
   }
+}
+
+function put(redraw, dropped = false) {
+  if (Sortable.dragged && !dropped) {
+    heldRedraw = redraw;
+    return;
+  }
+  keep();
+  const how = { swapStyle: "morph:innerHTML", transition: false, settleDelay: htmx.config.defaultSettleDelay };
+  htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body });
+}
+
+const redrawn = (xhr) => xhr.status === 200 && xhr.getResponseHeader("Cairn-Pane") !== null;
+
+document.addEventListener("htmx:beforeSwap", (event) => {
+  if (!redrawn(event.detail.xhr)) return;
+  event.detail.shouldSwap = false;
+  land(event.detail.xhr, event.detail.serverResponse);
 });
 
-// A change whose control left the page while it was on its way (the person went elsewhere) is
-// dropped: its answer would look for <main> from outside the document. An event on a control
-// no longer in the document reaches nothing above it, so the control carries the listener.
-const stillHere = (event) => event.target.isConnected || event.preventDefault();
+// A control can leave the page while its change is on its way (the person went elsewhere).
+// htmx's events on it reach nothing here, so it carries its own listener: a redraw lands as
+// any does, and any other answer is dropped.
+const stillHere = (event) => {
+  if (event.target.isConnected) return;
+  event.preventDefault();
+  if (redrawn(event.detail.xhr)) land(event.detail.xhr, event.detail.xhr.responseText);
+};
 document.addEventListener("htmx:beforeRequest", (event) => {
   event.detail.elt.addEventListener("htmx:beforeOnLoad", stillHere);
 });
@@ -470,8 +547,8 @@ function fold(box, closed) {
   if (toggle) toggle.setAttribute("aria-expanded", String(!closed));
 }
 
-// A fold is sent from its section, so it queues on <main> with every change (app.html's
-// hx-sync): quick taps land in order, and a redraw drawn after one has the fold.
+// A fold is a change, so it takes its turn with the others: quick taps land in order, and a
+// redraw drawn after one has the fold.
 function saveFold(box, closed) {
   const project = box.closest("[data-project-id]")?.dataset.projectId;
   if (!project) return;
@@ -541,11 +618,9 @@ const DRAG = {
 // A redraw held through a drag lands at the drop, unless the drop sent a move: the move's own
 // answer is newer.
 function dropHeld(sent) {
-  const html = heldRedraw;
+  const redraw = heldRedraw;
   heldRedraw = null;
-  if (!html || sent) return;
-  keep();
-  htmx.swap("#main", html, { swapStyle: "morph:innerHTML" }, { contextElement: document.body });
+  if (redraw && !sent) put(redraw, true);
 }
 
 // A redraw keeps the lists' nodes (it is morphed in), so each list's Sortable is made again

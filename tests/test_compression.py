@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from tests.test_attachments import only_id, upload
+from tests.test_attachments import api_for, only_id, upload
 from tests.test_editing import people, world  # noqa: F401
 from tests.test_mcp import initialize, key_for
 from tests.test_projects import HTMX, sign_in
@@ -30,6 +30,12 @@ def test_attachments_and_the_mcp_go_as_they_are(client, db, people, world, brows
     shown = browser.get(f"/a/{only_id(db)}/file", headers=PACKED)
     assert shown.status_code == 200 and shown.content == words
     assert "content-encoding" not in shown.headers
+    api = api_for(client, browser, "ada")
+    through = client.get(
+        f"/api/v1/attachments/{only_id(db)}/file", headers={**api.headers, **PACKED}
+    )
+    assert through.status_code == 200 and through.content == words
+    assert "content-encoding" not in through.headers
     key_id, secret = key_for(client, browser, "bo")
     answer = initialize(client, {"Authorization": f"Bearer {key_id}.{secret}", **PACKED})
     assert answer.status_code == 200 and "content-encoding" not in answer.headers

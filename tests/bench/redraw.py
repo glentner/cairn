@@ -15,9 +15,10 @@ level 6 to say what compression would make of it.
 With `--browser PORT` it then serves the same list on 127.0.0.1:PORT and ticks five rows from
 headless Chromium at 1440 px, printing the time from each answer arriving to its swap settled.
 
-A tick is sent as both trees' pages send it (the row's form values and the list's
-`Cairn-List`), so the one file runs on either tree. Footprint: one process, a few MB in its
-temporary directory (removed after), and well under a minute. pytest doesn't collect it.
+A tick is sent as both trees' pages send it (the row's form values, the list's `Cairn-List`
+and the pane's `Cairn-Pane`, the page's URL), so the one file runs on either tree. Footprint:
+one process, a few MB in its temporary directory (removed after), and well under a minute.
+pytest doesn't collect it.
 """
 
 from __future__ import annotations
@@ -101,7 +102,8 @@ class Page:
         """One request as htmx sends it from the page: seconds, and the bytes as sent."""
         headers = {
             "hx-request": "true",
-            "hx-current-url": ORIGIN + self.pane,
+            "hx-current-url": ORIGIN + self.pane,  # the base tree's pane
+            "cairn-pane": self.pane,
             "cairn-list": self.list,
             "accept-encoding": "gzip" if packed else "identity",
         }

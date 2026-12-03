@@ -61,7 +61,7 @@
         Add link
       </summary>
       <form class="att-link__form" hx-post="{{ base }}/links" hx-target="#{{ block_id }}" hx-swap="outerHTML"
-            hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.reset()">
+            hx-on::after-request="if (event.detail.successful && event.detail.elt === this) { this.reset(); this.closest('details').open = false; }">
         <input name="url" type="url" inputmode="url" placeholder="https://…" aria-label="Link" autocomplete="off" required>
         <input name="name" type="text" placeholder="Name (optional)" aria-label="Name (optional)" autocomplete="off" maxlength="255">
         <button class="btn btn--small btn--primary" type="submit">Add</button>

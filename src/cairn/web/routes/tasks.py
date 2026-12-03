@@ -198,17 +198,18 @@ def _and(names: list[str], most: int = 3) -> str:
 def redraw(request: Request, conn: sqlite3.Connection, **marks: Any) -> Template | Response:
     """The answer to a change to a task: the page as a load draws it, morphed into `<main>`.
 
-    The list is the one the page names as its own (`Cairn-List`: cairn.js sends the list's
-    `data-list-url`, where closing the pane returns), drawn by the function its GET route
-    calls, "Show completed" from that URL alone; the pane is the task the page's URL opens
-    (`/t/<id>`), if the viewer can see it. Nothing else decides what is drawn, so the page
-    shows what a reload would, every row. `marks` name the task just acted on, for motion
-    only (`just_done`, `added`). A list the viewer can no longer see (the change is already
+    The list is the one the page shows when the change is sent (`Cairn-List`: cairn.js sends
+    the list's `data-list-url`, where closing the pane returns), drawn by the function its GET
+    route calls, "Show completed" from that URL alone; the pane is the task the pane shows
+    (`Cairn-Pane`, `/t/<id>`), if the viewer can see it. Nothing else decides what is drawn,
+    so the page shows what a reload would, every row. Both are named back, so the page morphs
+    only a region still showing them. `marks` name the task just acted on, for motion only
+    (`just_done`, `added`). A list the viewer can no longer see (the change is already
     written) or a page with no list answers with the pane alone; with no pane either, nothing.
     """
     listed = urlparse(request.headers.get("cairn-list", ""))
     kind, list_id = _named(listed.path)
-    kind_shown, shown = _named(urlparse(request.headers.get("hx-current-url", "")).path)
+    kind_shown, shown = _named(request.headers.get("cairn-pane", ""))
     pane: dict[str, Any] = {}
     if kind_shown == "t" and shown and visibility.can_see_task(conn, request.user.id, shown):
         back = list_id if kind == "p" else None
@@ -227,7 +228,13 @@ def redraw(request: Request, conn: sqlite3.Connection, **marks: Any) -> Template
         answer.headers["HX-Retarget"] = "#pane"
     else:
         return Response(None, status_code=204)
-    answer.headers.update({"HX-Reswap": "morph:innerHTML", "HX-Push-Url": "false"})
+    answer.headers.update(
+        {
+            "HX-Reswap": "morph:innerHTML",
+            "HX-Push-Url": "false",
+            "Cairn-Pane": request.headers.get("cairn-pane", ""),
+        }
+    )
     return answer
 
 

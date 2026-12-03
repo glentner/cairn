@@ -20,9 +20,9 @@ ORIGIN = "http://127.0.0.1:8000"
 
 
 def on_list(url: str, pane: str | None = None) -> dict[str, str]:
-    """The headers of a request from a page showing the list at `url`, and a pane at `pane`:
-    the list's own URL (`data-list-url`, which cairn.js adds) and the page's (htmx's)."""
-    return {"cairn-list": url, **({"hx-current-url": ORIGIN + pane} if pane else {})}
+    """The headers of a request from a page showing the list at `url`, and a pane at `pane`,
+    as cairn.js adds them: the list's own URL (`data-list-url`) and the pane's task's."""
+    return {"cairn-list": url, "cairn-pane": pane or ""}
 
 
 @pytest.fixture
