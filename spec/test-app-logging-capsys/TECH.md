@@ -3,10 +3,10 @@ slug: test-app-logging-capsys
 title: A test that starts the app or runs cairn leaves no trace on the tests after it
 kind: test
 appetite: small
-status: in_progress
+status: in_review
 branch: test/test-app-logging-capsys
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -25,7 +25,7 @@ phases:
   verify: sh spec/test-app-logging-capsys/verify/gate.sh p1
 - id: P2
   name: Workarounds gone, suite time, full suite
-  status: pending
+  status: done
   satisfies:
   - R5
   - R7
@@ -103,18 +103,18 @@ map; `tests/test_isolation.py` shows it, red on base.
 **Goal:** no test outside `conftest.py` handles this state itself; `AGENTS.md` states the suite's
 time; the full suite passes.
 
-- [ ] `tests/test_bucket.py`: drop the `cairn()` helper's `basicConfig` stub, its
+- [x] `tests/test_bucket.py`: drop the `cairn()` helper's `basicConfig` stub, its
   `Application.exceptions` copy and their comment, and the now-unused `Application` import; drop
   the "No capsys here" comment; drop the hand-attached `caplog` handler, its removal and its
   comment in `test_secret_appears_nowhere_after_failed_copies`. Its assertions stay as they are.
-- [ ] Show the bucket test leans on the fixtures: with base's `conftest.py`,
+- [x] Show the bucket test leans on the fixtures: with base's `conftest.py`,
   `test_secret_appears_nowhere_after_failed_copies` fails with `caplog.text` empty. Restore, `cmp`.
-- [ ] `AGENTS.md` Commands: `uv run pytest` line reads `# the suite (~3½ min)`.
-- [ ] Run the browser smoke once under the foreman's smoke lock, on this tree.
-- [ ] Measure: the fixture's cost on 1,000 empty tests, and the full suite's median of three on
+- [x] `AGENTS.md` Commands: `uv run pytest` line reads `# the suite (~3½ min)`.
+- [x] Run the browser smoke once under the foreman's smoke lock, on this tree.
+- [x] Measure: the fixture's cost on 1,000 empty tests, and the full suite's median of three on
   base and on this tree, back to back; report both in the hand-back (ruling Q3). No figure is
   committed.
-- [ ] Deferral ledger: walk P1 and P2's bodies and commit messages for deferral wording; each needs
+- [x] Deferral ledger: walk P1 and P2's bodies and commit messages for deferral wording; each needs
   an `issues/` seed and a `ROADMAP.md` entry. None is expected.
 - **Verify:** `sh spec/test-app-logging-capsys/verify/gate.sh p2`: P1's static checks;
   `git grep --untracked` in `tests/` outside `conftest.py` and `test_isolation.py` finds none of

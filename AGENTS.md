@@ -23,7 +23,7 @@ and the backup scheduler all assume exactly one worker on one host.
 ```sh
 uv sync --locked                                        # setup
 uv run ruff check . && uv run ruff format --check .     # lint
-uv run pytest                                           # the suite (~30 s)
+uv run pytest                                           # the suite (~3½ min)
 CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py # rewrite the goldens (§ Invariants 9)
 uv run playwright install --only-shell chromium         # once, for the smoke
 uv run python -m tests.browser.smoke [--shots DIR]      # every step in headless Chromium
