@@ -202,3 +202,82 @@ construction. Build R2 implements it from the spike's spec, with the fixes above
 - the crossing count is a sweep line, so the guard's second layout keeps the bench's layout cost
   near today's; the bench reports it beside the list for the maintainer's timing call;
 - a milestone's dotted rule starts below its own row, so no wire runs along it.
+
+## Cycle 4: builder, at 1eeec54 (2026-12-03)
+
+Remediation R2: the wiring rebuilt as the spike's "trackfall", with review 2's fixes. All layout
+work is in `timeline.py`, still pure (imports: `bisect`, `collections`, `dataclasses`,
+`datetime`, `itertools`, `math`); `_order` and its all-lane sweeps are gone.
+
+| ID | What changed | Evidence |
+|---|---|---|
+| F-1 | The guard: when the trackfall rows cross anything, the same routing over first-fit rows is laid out too, and kept if it crosses fewer (`crossings`, the count R11 names, as drawn). Never worse than first-fit, on any input. | `test_random_plans_…` (50 seeded plans like plan A) and every named plan, plan A ("realistic") included: as drawn ≤ first-fit, none run through. Guard off: killed (random plan 6). |
+| F-2 | `test_a_done_task_with_an_open_blocker_shows_no_blocked_mark`, Show completed on. | W12 (drop `completed_at is None`) killed. |
+| F-3 | Tray nodes are left and entered at their right end through the gutter (R11 amended). | `test_a_tray_node_is_left_and_entered_at_its_right_end`; starting a tray arrow at the glyph killed. |
+| D-1 | The node's accessible name reads `box.mark`, the mark `graph_mark` chose. | W12 is now killed by the name and the glyph alike. |
+| L6 | The graph opens at scrollLeft 0 when today is in view there, else with today a third in. Lane names move into a later SVG group over the grid, on their lane's ground, translated by `--graph-left`, which cairn.js sets from the scroll and again after each redraw (a morph drops the style). Still no HTML inside the `<svg>`. | Step 26: at 1440 and 1024 the concert opens at 0 (at 1024 today is past a third, so the old rule would scroll); on Long Haul the names stay in view when opened on today, scrolled 400 px on, and after a drag's redraw. Three JS mutants (the old opening rule, no follow on scroll, no follow after a redraw) killed. |
+| S-1 | Rows from in-lane links only, so the all-lane barycentre is gone. | `test_a_link_added_in_one_lane_moves_no_other_lanes_rows`: one link inside each of plan A's lanes moves no other lane's row. |
+
+**Trackfall, as built.** Per lane, dated tasks by due date then list order; a task with one
+in-lane blocker continues its track where the link runs straight, a fan-in starts its own. Each
+track is placed by its head's date below its well-dated in-lane blockers, on the first row where
+it fits and every link into it can be an L (the blocker's column clear through the rows
+between, its row clear from the column to the head); else the first row below that fits; with no
+such blocker, the first fitting row from the top. The spec's L reservations were built, then
+measured inert (identical layouts on all named plans and 300 random ones): tracks go in head
+order, so no later track starts left of an earlier head and none can reach back into an L. They
+were removed; two fixtures pin the L choice and its fallback (both mutants killed). Routing,
+first shape that fits: straight from the title's end on one clear row, L, Z or hook, stairs,
+detour, late, tray via the gutter; channel runs bundled by `(src|dst|mid|late, …, y)` over the
+slots. A vertical run on a milestone's x moves 3 px aside, its start kept on the glyph's edge,
+so no wire lies on a dotted rule (`test_no_wire_runs_along_a_milestones_rule`; off: killed).
+
+**The count.** `crossings` is a sweep across x over the drawn geometry: runs across, runs down,
+and each rounded turn as the 8-step curve the test flattens, from the printed coordinates, with
+touching included. It equals the test's pairwise oracle on every named plan and 20 random plans
+on both rowings (`test_the_count_the_layout_keeps_by_is_the_count_as_drawn`), and on 200 more
+outside the suite. Counting corner polylines instead was cheaper but disagreed with the drawn
+count (seed 193: 27 against 24), which let the guard keep a worse layout.
+
+Measured with review 2's `measure` (its path parser), first-fit under the same router → as
+drawn, 3db6b6f then this commit; "mono" is the well-dated arrows that never run leftward.
+
+| Plan | Crossings | Straight | Through | Strangers sharing | Doubling back | >40 px past | Mono | Height |
+|---|---|---|---|---|---|---|---|---|
+| fan-in | 0 → 0 | 1 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 6/6 → 6/6 | 230 → 286 |
+| interleaved | 0 → 0 | 6 → 6 | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 6/6 → 6/6 | 180 → 180 |
+| diamond | 0 → 0 | 2 → 1 | 0 → 0 | 0 → 0 | 2 → 0 | 0 → 0 | 3/4 → 4/4 | 236 → 292 |
+| cross-lane | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 4/4 → 4/4 | 412 → 412 |
+| dense (first-fit now 29) | 24 → 29 | 2 → 2 | 0 → 0 | 0 → 1 | 16 → 1 | 2 → 2 | 2/10 → 9/10 | 486 → 486 |
+| plan A (first-fit now 32) | 34 → 18 | 7 → 4 | 0 → 0 | 8 → 2 | 68 → 14 | 13 → 6 | 7/41 → 33/41 | 896 → 1456 |
+| bench 300 (first-fit now 1074) | 364 → 1026 | 41 → 22 | 0 → 0 | 189 → 450 | 24 → 17 | 22 → 44 | 43/53 → 45/53 | 3770 → 3658 |
+| bench, marks (first-fit 1329) | 422 → 1049 | 42 → 22 | 0 → 0 | 171 → 453 | 22 → 20 | 34 → 40 | 44/53 → 44/53 | 3938 → 3714 |
+
+50 random plans (seeds 1000–1049, review 2's generator): worse than first-fit 2 → 0; crossings
+in all 1379 → 1287 (first-fit 2103 → 1569, the glyph anchor helping it too). Stability, other
+nodes changing row (p50/max): plan A date ±1 0/8 → 0/4, plan A one added link 2/13 → 0/6;
+bench date ±1 55/271 → 1/182, bench one added link 130/197 → 0/34. The bench's ~180 maxima are
+moves of the first or last date, which rescale the axis. As the spike said: dense crosses more
+(cross-lane links that in-lane rows can't help; trackfall ties first-fit there), and so does
+the bench (its 364 came from the all-lane sweeps S-1 rules out); both are still at or under
+first-fit with the same router.
+
+**Bench** (R8, 300 tasks, 157 dependencies, p50 raw): graph load 18.8 → 46.0 ms / 343 → 346 KB;
+drag 19.6 → 47.8 ms; the layout alone 4.5 → 30.3 ms (p95 68.7); the list's load 43.4 ms /
+800 KB beside them. Not under the ~10 ms asked: on the bench, trackfall places in 3.6 ms,
+first-fit in 2.8, drawing takes 2.4, and the two exact counts 9.4 and 11.9 ms. Both rowings cross
+about a thousand times there, so the guard always runs; each count builds 650 to 800 turns and
+sweeps 2,500 to 3,000 events in pure Python, a few microseconds each. The
+sweep took the count from 15.5 ms to 9.4. Without the guard the layout is about 6.5 ms; plan A's
+is 2.8 ms (0.9 before). Timing is the maintainer's call.
+
+**Screens:** `.local/graph-view/shots/r2/`: plan A and the dense plan at 1440 and 1024, light and
+dark, each canvas whole, and each scrolled 500 px at 1024 (the lane names ride along); every view
+opened at scrollLeft 0. The spike's leftovers, by eye: the two Design wires into later lanes
+(Gather requirements → Data model, Write user stories → Draft the launch plan) still detour
+through the tray gutter, since Build's first rows close their blockers' columns; and Icon set →
+Design sign-off still loops right to the audit's end and back. Both are as the spike drew them,
+not changed. Design sign-off's drop no longer runs on its rule (3 px aside).
+
+**Gate:** ruff check and format clean; pytest exit 0; step 26 alone in Chromium and in WebKit;
+full smoke alone under the lock, 26 of 26 (step 26 with 15 checks).
