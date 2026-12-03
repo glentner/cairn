@@ -86,3 +86,27 @@ The remaining findings are fixed:
 
 Cycle 3 is scoped to verifying R2's remediation. The foreman reruns cycle 1's and cycle 2's
 probes, the gate and the mutants named here.
+
+## Review cycle 3: approved (2026-12-02)
+
+Scoped to verifying R2's remediation, as the cycle 2 ruling set. The foreman ran it at a05f7ca.
+
+- **Cycle 1's probes** (`.local/review1/probes/`):
+  - the wedge probes, at default settings and with keep=60, and the Admin and prune probe all pass: a later good run reaches the bucket, and the last copy stays in view.
+  - The concurrent probe stops at its own barrier, because its precondition (two runs both recorded good before either copies) can no longer happen: with a bucket set, runs take turns whole. The same holds for cycle 2's `probe_race.py`.
+  - The behaviour both probes aimed at is pinned by `test_copy_two_runs_at_once_keeping_one_both_copy` and `test_copy_back_up_now_waits_for_the_scheduler`, which fail on 3339fe1.
+- **Cycle 2's findings:**
+  - F6: AGENTS.md § Invariants 5 now names the lock.
+  - F7: `docs/deploy.md` names no provider's default.
+  - F8: the whole run holds the lock when a bucket is set; with none, no lock is taken and no file is made, which the no-bucket test asserts.
+  - F9: M4, M19, M21, M23 and M27, each run again on the final tree, are all killed (`.local/object-storage/r2mut/results.txt`).
+- **Gate at a05f7ca:** ruff and the format check are clean. pytest: `tests=5039`, 0 failures, 1 skip (`systemd-analyze`). `gate.sh hygiene` and `gate.sh docs` pass. The smoke passes all 18 steps.
+
+**Left for a human, from P4:**
+- the Admin line at phone and desktop widths;
+- the restore drill read as an operator;
+- a first copy against a real S3 service.
+
+These go to the first deployment.
+
+Verdict: approved.
