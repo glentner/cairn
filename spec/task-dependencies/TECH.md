@@ -3,7 +3,7 @@ slug: task-dependencies
 title: Tasks that block other tasks
 kind: feature
 appetite: big
-status: in_progress
+status: done
 branch: feature/task-dependencies
 base: main
 current_phase: P4
