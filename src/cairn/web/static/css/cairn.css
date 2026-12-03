@@ -335,8 +335,11 @@ input.code {
 
 /* Pills, chips, avatars ----------------------------------------------------------------- */
 
+/* A pill is a block, so a label longer than its room ends in an ellipsis (`text-overflow` passes
+   a flex box by). A block that clips sits on its bottom edge; `top` keeps it level with the text
+   beside it, where a flex box sat. */
 .pill {
-  display: inline-flex; align-items: center; gap: var(--s1);
+  display: inline-block; vertical-align: top;
   max-width: 100%;
   padding: 2px var(--s2);
   border-radius: var(--r-pill);
@@ -631,7 +634,7 @@ input.code {
 .project__header h1 { overflow-wrap: anywhere; }
 .project__icon { font-size: 24px; line-height: 1; }
 .project__dot { width: 14px; height: 14px; }
-.pill .lock { width: 11px; height: 11px; color: currentColor; }
+.pill .lock { width: 11px; height: 11px; margin-right: var(--s1); vertical-align: -1px; color: currentColor; }
 .project__archived { margin-bottom: var(--s4); }
 
 /* The list: sticky column names, sections, rows. No grid lines, only hairlines. ---------- */
@@ -776,11 +779,7 @@ input.code {
 .list:has(.section__grip) .lane__toggle { padding-left: calc(var(--lane-inset) + 10px + var(--s1)); }
 .lane.is-folded .lane__chev { transform: rotate(-90deg); }
 .lane__value { display: flex; min-width: 0; overflow: hidden; }
-.lane__value .pill {
-  display: inline-block; max-width: 100%;
-  font-size: 13px; padding: 2px 10px;
-  overflow: hidden; text-overflow: ellipsis;
-}
+.lane__value .pill { font-size: 13px; padding: 2px 10px; }
 .pill--none { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-2); }
 .lane__count { flex: none; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .lane.is-folded .lane__body { display: none; }
@@ -1049,6 +1048,9 @@ textarea.detail__title:focus { background: var(--surface-2); }
 }
 .fields dt, .fields dt label { margin: 0; font-size: 13px; font-weight: 500; color: var(--ink-2); }
 .fields dd { margin: 0; min-width: 0; }
+/* The pane shows a value whole: a pill too long for one line wraps inside its colour (a value
+   picker's choices, opened from the pane, still end in an ellipsis). */
+.fields .pill:not(.picker .pill) { white-space: normal; overflow-wrap: anywhere; }
 .fields dt.fields__top { align-self: start; padding-top: 7px; }
 .fields select, .fields input { padding: 6px var(--s2); background: transparent; border-color: transparent; }
 .fields select:hover, .fields input:hover { background: var(--hover); }
@@ -1099,7 +1101,7 @@ select.chip-add {
 select.chip-add:hover { background: var(--hover); color: var(--ink); }
 
 /* The team field: a select dressed as the team's pill. */
-.fields select.pill-select { width: auto; max-width: 100%; border-radius: var(--r-pill); padding: 4px var(--s3); }
+.fields select.pill-select { width: auto; max-width: 100%; border-radius: var(--r-pill); padding: 4px var(--s3); text-overflow: ellipsis; }
 .fields select.pill-select.has-value { background: var(--tint); color: var(--tint-ink); font-weight: 560; }
 .fields select.pill-select.has-value:hover { filter: brightness(0.97); }
 
@@ -1141,9 +1143,11 @@ select.chip-add:hover { background: var(--hover); color: var(--ink); }
 .team-form fieldset { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
 .team-form__row { display: flex; gap: var(--s3); flex-wrap: wrap; }
 .team-form__row .field { margin: 0; min-width: 200px; }
-.team-list { display: grid; gap: var(--s3); }
+.team-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 .team-card { padding: var(--s4) var(--s5); }
 .team-card > * + * { margin-top: var(--s3); }
+/* A long name keeps to the card: its pill ends in an ellipsis, its handle wraps below it. */
+.team-card__name { min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
 .team-card__name .pill { font-size: 13px; padding: 3px var(--s3); }
 .team-card__about { margin-bottom: 0; }
 .team-card__members { padding: 0; align-items: center; }
@@ -1454,9 +1458,6 @@ input.fval__input { min-width: 0; text-overflow: ellipsis; }
 .fval__btn:hover, .fval__pick:hover, .fval__pick:popover-open { background: var(--hover); }
 .fval__pick { color: var(--ink); }
 .fval__pick .pill { flex: 0 1 auto; min-width: 1.5em; }
-/* A value's pill holds only text: a block, so a label longer than its cell ends in an ellipsis
-   (`text-overflow` passes a flex box by). */
-.fcell .pill { display: inline-block; }
 .pill--more { flex: none !important; background: var(--hover); color: var(--ink-2); }
 
 /* A row's date sits under its words; the button opens the browser's own picker. */
@@ -1704,6 +1705,7 @@ input.option-row__label:hover { background: var(--hover); }
 .editors .detail__label { margin-top: 0 !important; }
 .editors p { margin: var(--s1) 0 0; }
 .editors__team { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; }
+.editors__name { overflow: hidden; text-overflow: ellipsis; }
 .editors__team .person-chip__btn { opacity: 0.7; width: 18px; margin-left: 0; color: currentColor; }
 
 /* A task's comments, in the pane. ------------------------------------------------------- */
@@ -1736,7 +1738,6 @@ input.option-row__label:hover { background: var(--hover); }
 .view-only .lock { width: 11px; height: 11px; color: var(--ink-3); }
 .locked { display: inline-flex; align-items: center; gap: 4px; cursor: default; }
 .locked .lock { width: 10px; height: 10px; color: var(--ink-3); }
-.project__readonly { display: inline-flex; align-items: center; gap: 4px; }
 .project__readonly .lock { color: currentColor; }
 /* A checkbox that isn't one: a faint dotted outline, no hover. */
 .tick--still, .tick--still:hover {
@@ -1770,7 +1771,7 @@ input.option-row__label:hover { background: var(--hover); }
 @container view (max-width: 720px) {
   /* Beside the pane: narrower assignee and due columns, so the title keeps the room. */
   .list--mine { --cols: 0 28px minmax(0, 1fr) [task-end] 84px 104px 28px; }
-  .list--mine .task-row__team { display: inline-block; max-width: 72px; }  /* block, to ellipsize */
+  .list--mine .task-row__team { max-width: 72px; }
 }
 .list--mine .task-row__name { container-type: inline-size; }
 .list--mine input.task-row__title, .list--mine .task-row__title--text { flex: 1 1 auto; min-width: min(16ch, 60%); }
@@ -2027,7 +2028,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 }
 @container view (max-width: 640px) {
   .list:not(.list--mine) { --assignee-w: 104px; --due-w: 84px; --title-floor: 280px; }
-  .list:not(.list--mine) .task-row__team { display: inline-block; max-width: 72px; }
+  .list:not(.list--mine) .task-row__team { max-width: 72px; }
   .project__header { flex-wrap: wrap; row-gap: var(--s2); }
 }
 /* Dropping a file to upload is a wide-screen, mouse gesture; the hint says so only there. */
@@ -2290,9 +2291,11 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .sidebar__close { display: inline-grid; }
   .sidebar__brand { min-height: 44px; padding-bottom: var(--s1); }
   .nav-item { min-height: 44px; }
+  /* A button, so a tap clicks it in WebKit too; it keeps none of a button's own look. */
   .scrim {
     display: block;
     position: fixed; inset: 0; z-index: 45;
+    margin: 0; padding: 0; border: 0; appearance: none; -webkit-tap-highlight-color: transparent;
     background: rgba(0, 0, 0, 0.24);
     opacity: 0; pointer-events: none;
     transition: opacity var(--mid) var(--ease);

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from cairn.db import activity, fields, sections, tasks, views
+from cairn.db import activity, dependencies, fields, sections, tasks, views
 from tests.test_editing import db, edit_controls, main_part, people  # noqa: F401
 from tests.test_group_view import board  # noqa: F401
 from tests.test_projects import HTMX, make_project, make_task, on_list, sign_in
@@ -350,6 +350,31 @@ def test_a_card_opens_its_task_and_shows_what_its_row_shows(db, people, board, b
     assert "fval--still" in card and "<input" not in card and "popovertarget" not in card
     assert 'name="title"' not in page and "data-quick-add" not in page
     assert browser.get(url, headers=HTMX).status_code == 200
+
+
+def piece(page: str, task: int) -> str:
+    """One task's row or card, up to the next one's."""
+    start = page.index(f'id="task-{task}"')
+    after = re.search(r'id="task-\d+"', page[start + 1 :])
+    return page[start : start + 1 + after.start()] if after else page[start:]
+
+
+def test_a_completed_task_shows_no_hourglass(db, people, board, browser):
+    """While an open task blocks it, a task's row and its card show the hourglass; once it is
+    completed (shown with "Show completed"), neither does, though the blocker is still open."""
+    b = board
+    blocked, blocker = b.ids["Sign the lease"], b.ids["Find chairs"]
+    with db.write() as conn:
+        dependencies.add(conn, activity.Actor(b.who["bo"]), blocked, blocker)
+    sign_in(browser, "bo")
+    for done in (False, True):
+        with db.write() as conn:
+            tasks.set_done(conn, blocked, done)
+        for layout in ("list", "board"):
+            pick(browser, b.project, layout=layout)
+            shown = piece(page_of(browser, b.project, "?completed=1"), blocked)
+            assert ("task-row__blocked" in shown) is not done, (layout, done)
+    assert tasks.get(db.read, blocker)["completed_at"] is None
 
 
 def test_a_viewer_reads_the_board_with_nothing_to_change(db, people, board, browser):

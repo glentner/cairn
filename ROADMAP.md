@@ -138,6 +138,15 @@ A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are
 - 2026-12-02: a field value's pills, in a list cell and in the pane, now end in an ellipsis; the
   row's owning-team pill in a wide view still clips.
 
+### End a long team name on a person's page in an ellipsis
+
+*Appetite: small*
+
+A person's page lists their teams as coloured chips, flex boxes that cut a long team name off
+mid-letter, with no title: the same defect the team pills had, in a chip.
+
+**Seed:** [`issues/person-team-chip-ellipsis.md`](issues/person-team-chip-ellipsis.md)
+
 ### Leave out a row's team pill under its team's own heading
 
 *Appetite: small*
@@ -185,6 +194,16 @@ A test that builds the app or runs the CLI in-process under `capsys` leaves late
 into a closed stream, and drops `caplog`'s handler. One shared fixture should put logging back.
 
 **Seed:** [`issues/test-app-logging-capsys.md`](issues/test-app-logging-capsys.md)
+
+### Close the drawer on a tap on its scrim, in WebKit too
+
+*Appetite: small*
+
+WebKit on touch fires a tap's click only on a control or an element with a listener of its own,
+and the drawer's scrim is a plain element closed through the document's listener, so in Linux's
+WebKit (and likely on an iPhone) a tap beside the open drawer does nothing.
+
+**Seed:** [`issues/scrim-tap-closes-drawer.md`](issues/scrim-tap-closes-drawer.md)
 
 ## Part II: next
 

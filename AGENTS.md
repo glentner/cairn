@@ -37,6 +37,7 @@ uv run python -m tests.browser.redraw                   # step 19 alone, a chang
 uv run python -m tests.browser.dependencies [--shots DIR]  # step 20 alone, what a task waits on
 uv run python -m tests.browser.milestones [--shots DIR]    # step 21 alone, milestones
 uv run python -m tests.browser.widths [--shots DIR]     # step 22 alone, a list's column widths
+uv run python -m tests.browser.pills [--shots DIR]      # step 23 alone, long names in pills
 uv run python -m tests.browser.board [--shots DIR]      # step 24 alone, a project's board
 uv run python -m tests.browser.graph [--shots DIR]      # step 25 alone, a project's graph
 uv run python -m tests.bench.search                     # search's timings at full size (< 200 ms)
@@ -46,7 +47,7 @@ uv run bin/site-icons.py                                # redraw icons/<colour>/
 CAIRN_MODE=development CAIRN_DATA=./data uv run cairn serve   # a dev server on 127.0.0.1:8000
 ```
 
-The smoke binds 127.0.0.1:8791–8802, 8804 and 8805. `cairn fixtures` fills a development database with a made-up
+The smoke binds 127.0.0.1:8791–8806. `cairn fixtures` fills a development database with a made-up
 committee.
 
 ## Factory
@@ -353,7 +354,8 @@ never remove the old entry. Skills and templates cite this list and never copy i
   change came from, which page asked, who owns the task or "Show completed".
 - **Built for every width from the start** (B18): one set of templates; touch targets at least 44
   px, form inputs at 16 px or more, nothing reachable only by hover or a key, safe-area insets at
-  every edge.
+  every edge. An element a document-level click listener reaches through a `data-*` hook is a
+  `<button>` or an `<a href>`, or a tap never clicks it in WebKit (`tests/test_click_targets.py`).
 - **The service worker precaches only `assets.shell(…)`, by `assets.VERSION`,** and never a page, a
   fragment or an API answer. `/a/` (attachments) is left to the network.
 - **The search palette reads the search only through `/palette`** (`routes/palette.py`), which
