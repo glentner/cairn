@@ -167,6 +167,16 @@ empties the choices. The morph's held-state rule should keep them, as it reloads
 
 **Seed:** [`issues/held-search-choices.md`](issues/held-search-choices.md)
 
+### Keep a held control's newest ask through a second redraw
+
+*Appetite: small*
+
+A redraw that settles over a held search or picker with an ask in flight drops that ask from
+htmx's records, so a newer ask can't replace it and an older answer can show last. Read from
+htmx's source; reproduce first.
+
+**Seed:** [`issues/held-request-reprocessed.md`](issues/held-request-reprocessed.md)
+
 ### Restore logging after a test that builds the app
 
 *Appetite: small*
