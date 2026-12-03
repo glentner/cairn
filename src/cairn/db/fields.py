@@ -410,19 +410,27 @@ def of_task(
     The project `first` (the list beside the pane) leads; then the homes in the order their
     chips show, each in its column order.
     """
+    return of_tasks(conn, user_id, [task_id], first=first)[task_id]
+
+
+def of_tasks(
+    conn: sqlite3.Connection, user_id: int, task_ids: list[int], *, first: int | None = None
+) -> dict[int, list[Field]]:
+    """`of_task` for many tasks in one query, by task id."""
     rows = conn.execute(
-        "SELECT f.id, f.name, f.type, f.settings FROM task_home h"
+        "SELECT h.task_id, f.id, f.name, f.type, f.settings FROM task_home h"
         " JOIN project p ON p.id = h.project_id"
         " JOIN project_field pf ON pf.project_id = p.id"
         " JOIN field f ON f.id = pf.field_id"
-        f" WHERE h.task_id = :task AND {project_visible('p')} AND f.archived_at IS NULL"
-        " ORDER BY p.id IS NOT :first, p.archived_at IS NOT NULL, p.id, pf.position",
-        {"task": task_id, "me": user_id, "first": first},
+        " WHERE h.task_id IN (SELECT value FROM json_each(:tasks))"
+        f" AND {project_visible('p')} AND f.archived_at IS NULL"
+        " ORDER BY h.task_id, p.id IS NOT :first, p.archived_at IS NOT NULL, p.id, pf.position",
+        {"tasks": json.dumps(task_ids), "me": user_id, "first": first},
     )
-    seen: dict[int, Field] = {}
+    seen: dict[int, dict[int, Field]] = {t: {} for t in task_ids}
     for row in rows:
-        seen.setdefault(row["id"], Field.from_row(row))
-    return list(seen.values())
+        seen[row["task_id"]].setdefault(row["id"], Field.from_row(row))
+    return {t: list(found.values()) for t, found in seen.items()}
 
 
 # Values ------------------------------------------------------------------------------------

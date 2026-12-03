@@ -111,12 +111,19 @@ as made through the API.
 A task carries `id`, `title`, `notes` (Markdown), `parent_id`, `assignee` and `team` (each
 `{id, name}` or null), `start_date`, `due_date`, `due_time`, `completed`, `completed_at`,
 `milestone` (`true` for a task that marks the end of a stretch of work), `homes` (`{project_id, project, section_id, section}`), and its custom fields as
-`fields: {name: value}` with `field_ids: {name: id}`. In a project's list, `section_id` and
+`fields: {key: value}` with `field_ids: {key: id}`. In a project's list, `section_id` and
 `section` are its place there, and `fields` are that project's columns; elsewhere they are the
 columns of every home you can see. A select's value is `{id, label}` (a list for multi
 select), a person's or a team's `{id, name}`, a date `YYYY-MM-DD`; unset is null (or `[]`). A
 team field's value is a team by reference, not the task's owning `team`, so a renamed team reads
 with its new name.
+
+A field's key is its name, unless that doesn't pick it out among the task's fields you can
+see: another of them has the same name, the name is digits that are another one's id, or the
+name is the `Name #<id>` key shown for another one. Then the key is `Name #<id>`, for every
+field of that name. A field has the same key on every read of the task (the task, any home's
+list, My Tasks), and a write takes it back as it reads. Earlier versions keyed the first of two fields that share a name by the bare name;
+none is now.
 
 `GET /tasks/{id}` (and every write that answers with a task in full) also carries
 `blocked_by`, the tasks it waits on, and `blocking`, the tasks waiting on it, each
@@ -136,8 +143,8 @@ your library, is a 404; adding a field the project already shows changes nothing
 `POST /fields` takes `project_id`, `name` and `type`, and optionally a number's `precision` (0
 to 6) and `unit` (8 characters at most), or a select's `options` in order. Each option is a
 label or `{"label", "colour"}`; a colour is one of `sky`, `lilac`, `rose`, `peach`, `butter`,
-`mint`, `sage`, `teal`, `lavender`, `coral`, `sand` and `slate`, and an option without one
-takes the next round the wheel, as the web's dialog does. It answers 201 with the new field:
+`mint`, `sage`, `teal`, `lavender`, `coral`, `sand` and `slate`, and an option without one, or
+with `null`, takes the next round the wheel, as the web's dialog does. It answers 201 with the new field:
 
 ```sh
 curl -s https://cairn.example.org/api/v1/fields \
@@ -310,13 +317,13 @@ curl -s -X PATCH https://cairn.example.org/api/v1/tasks/41 \
 `due_date` and `milestone` (`true` or `false`, default `false`). `PATCH` takes the same, all
 optional, plus `completed` and `fields`; a key left out is left alone and `null` clears it,
 except `completed` and `milestone`, which are `true` or `false` and refuse `null`. `fields` sets custom-field values, each keyed by a
-field's id or its name exactly as the task's own `field_ids` shows it (`GET /tasks/{id}`, and
-this PATCH's answer, not a project's list, which shows only that project's fields): a second
-field of one name is `Name #<id>`, and digits that are one of the task's fields' ids name that
-field first, even when another field is named with those digits (reach that one by its id).
-Any other key `field_ids` shows reaches its field, but a bare name two of the task's fields
-share is a 400 naming a key for each that does work (`Name #<id>`, or the id), so give one of
-those. A field in a project you can't see is none of the task's fields, by name or by id. Values
+field's id or its name exactly as a read of the task shows it in `field_ids` (`GET /tasks/{id}`,
+a project's list, My Tasks, or this PATCH's answer; keys are above). A key is read in this
+order: digits that are one of the task's fields' ids name that field; a key `field_ids` shows
+names the field it is shown for; a field's own name names it, and a bare name two of the task's
+fields share is a 400 naming the key of each; only text that is no field's name is read as
+`Name #<id>`, a field of that name and id. **A key a read shows always writes the field it was shown for; past that, a literal name beats a parsed `#<id>`.** Keys can change when a task gains or loses a home, so read before you write. A field in a project you can't see is none
+of the task's fields, by name or by id. Values
 are typed as a task reads them: text, a number, `YYYY-MM-DD`, a person's id (or the `{id, name}`
 object a task reads back), an option's id or its label (case and extra spaces aside; or the
 `{id, label}` object), a list of them for a multi select (which replaces the set), or a
