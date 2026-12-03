@@ -186,6 +186,16 @@ into a closed stream, and drops `caplog`'s handler. One shared fixture should pu
 
 **Seed:** [`issues/test-app-logging-capsys.md`](issues/test-app-logging-capsys.md)
 
+### Close the drawer on a tap on its scrim, in WebKit too
+
+*Appetite: small*
+
+WebKit on touch fires a tap's click only on a control or an element with a listener of its own,
+and the drawer's scrim is a plain element closed through the document's listener, so in Linux's
+WebKit (and likely on an iPhone) a tap beside the open drawer does nothing.
+
+**Seed:** [`issues/scrim-tap-closes-drawer.md`](issues/scrim-tap-closes-drawer.md)
+
 ## Part II: next
 
 Features a team will want soon, most of them small.
