@@ -139,6 +139,13 @@ the foreman re-runs or pushes again for WARM, and reports both run ids. **Run B*
   cold green and saved; the warm hits all fell back because `--no-download` refuses local files.
   Amendment 2026-12-04 (PLAN § 2): apt runs with an empty source list instead. Gate red; attempts
   recorded for both pairs.
+- [x] Third CI pair (cold 47288405886/1, warm 47381819178/1, head `11d7e60`): every warm job hit and
+  installed from the cache with the miss's packages and no mirror contact (Chromium 13.6 s, WebKit
+  24.6 and 23.6 s, key to install). The gate had counted apt's `Need to get 0 B/…` as mirror
+  traffic; it now flags only a non-zero amount, and retries a failed `gh` call once. Red only on
+  R7: WebKit 1-17's smoke failed at its step 10 (the drawer's project tap left the title "My
+  Tasks"), after a good install; the other WebKit half, with the same set, passed. A smoke flake,
+  not this cycle's; no attempt recorded. Re-run that job for Run B.
 - [ ] Run B: `verify/ci_evidence.py COLD WARM` green: both runs' smoke jobs pass under 15 minutes;
   cold installs from the mirror, keeps a set and saves it; warm installs from the cache, matches the
   miss's package list, fetches nothing from a mirror, and is no slower than today's median. Quote

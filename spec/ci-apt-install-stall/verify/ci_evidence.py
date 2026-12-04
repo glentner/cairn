@@ -14,7 +14,8 @@ Each check prints `ok <label>` or `FAIL <label>: why`; exit 1 on any FAIL.
   the time the cache adds to a miss, the key step and keeping the files, is under 10 s (R2, R6);
 - warm: each job whose key (printed by its key step) the cold run saved installed from the cache,
   changed the packages the miss changed (the script's in-band diff), and fetched nothing from an
-  apt mirror, no index either; its key, restore and install steps together took no longer than
+  apt mirror, no index either (apt's "Get:" lines for the local files and its "Need to get 0 B/"
+  are not mirror traffic); its key, restore and install steps together took no longer than
   today's median install for the browser, 18.7 s for Chromium and 36.1 s for WebKit (R1, R6). A
   warm job on a runner image the cold run never saw misses honestly: it is reported, not graded,
   and each browser needs at least one graded hit, or the gate asks for another warm run.
@@ -28,6 +29,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime
 
 MEDIAN = {"chromium": 18.7, "webkit": 36.1}
@@ -43,7 +45,14 @@ def check(label: str, ok: bool, why: str = "") -> None:
 
 
 def gh(*args: str) -> str:
-    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+    # One more try: a lone `gh` call sometimes fails on the network, and the gate shouldn't.
+    for last in (False, True):
+        done = subprocess.run(["gh", *args], capture_output=True, text=True)
+        if done.returncode == 0 or last:
+            done.check_returncode()
+            return done.stdout
+        time.sleep(5)
+    raise AssertionError
 
 
 def when(text: str) -> datetime:
@@ -141,7 +150,7 @@ def main() -> int:
                     s
                     for _, lines in parts[key[0] : install[0] + 1]
                     for _, s in lines
-                    if re.match(r"(Get|Hit|Ign):\d+ https?://", s) or "Need to get" in s
+                    if re.match(r"(Get|Hit|Ign):\d+ https?://|Need to get (?!0 B/)", s)
                 ]
                 check(
                     f"{kind} {name} installed from the cache, matching the miss's packages",
