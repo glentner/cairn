@@ -17,6 +17,11 @@
    control after the pills names it, and every viewer's column names sort by their column,
    the sorted one with an arrow. While it is sorted (`list_sorted`) nothing drags but sections:
    rows have no grip and their containers no Sortable.
+   Each named column has a menu (`column_menu`): its two sorts, the one shown ticked, "Clear
+   sort" while it is the sort, and for an editor a field's actions. Each name is drawn twice
+   (`names`): the button that sorts, and the button that opens the menu; cairn.css shows the
+   first with a mouse, beside an editor's chevron to the same menu, and the second alone by
+   touch, so a fingertip's tap has one target between the handles.
    The head's second cell (`.list__lead`) is the chevrons' column, laid out only while a row
    has one (cairn.css). While "Show completed" is on, the list's `hx-vals` say so, so a
    chevron's answer draws the completed subtasks too: the page's URL can't, once a pane has
@@ -30,14 +35,60 @@
 <span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the {{ name }} column"
       aria-valuemin="{{ low }}" aria-valuemax="{{ high }}" data-col="{{ key }}" data-var="{{ col_var(key) }}"></span>
 {%- endmacro %}
-{% macro sort_button(key, name, title=None) -%}
+{% macro menu_id(key) %}col-{{ key | replace("field:", "") }}{% endmacro %}
+{% macro names(key, name, title=None, field=None) -%}
 {% set on = sort.key == key %}
 {% set posts = key ~ (":desc" if on and sort.direction == "asc" else ":asc") %}
+{% set arrow %}{% if on %}<span class="list__arrow" aria-hidden="true">{{ "↑" if sort.direction == "asc" else "↓" }}</span>{% endif %}{% endset %}
 <button class="list__sort{% if on %} is-sorted{% endif %}" type="button" hx-post="/p/{{ project.id }}/view" hx-vals='{"sort": "{{ posts }}"}'
         hx-target="#view" hx-swap="innerHTML" aria-label="Sort by {{ name }}, {{ 'descending' if posts.endswith(':desc') else 'ascending' }}"{% if title %} title="{{ title }}"{% endif %}>
-  {{- caller() if caller else name -}}
-  {%- if on %}<span class="list__arrow" aria-hidden="true">{{ "↑" if sort.direction == "asc" else "↓" }}</span>{% endif -%}
+  {%- if field %}<span class="list__col-name">{{ name }}</span>{% else %}{{ name }}{% endif -%}
+  {{- arrow -}}
 </button>
+{%- if field and can_edit(project.id, "project") %}
+<button class="list__col-btn" type="button" popovertarget="{{ menu_id(key) }}" aria-label="{{ name }} column menu" title="{{ name }} column">
+  <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+{%- endif %}
+<button class="list__name{% if on %} is-sorted{% endif %}" type="button" popovertarget="{{ menu_id(key) }}" aria-label="{{ name }} column menu"{% if title %} title="{{ title }}"{% endif %}>
+  <span>{{ name }}</span>{{- arrow -}}
+</button>
+{%- endmacro %}
+{% macro column_menu(key, name, field=None, first=True, last=True) -%}
+{% set on = sort.key == key %}
+{% set view_url = "/p/%d/view" % project.id %}
+<div class="pop pop--menu" popover id="{{ menu_id(key) }}" aria-label="{{ name }} column">
+  <div class="picker">
+    {% for value, words in (("asc", "Sort ascending"), ("desc", "Sort descending")) %}
+    <button class="picker__item{% if on and sort.direction == value %} is-on{% endif %}" type="button" hx-post="{{ view_url }}" hx-vals='{"sort": "{{ key }}:{{ value }}"}'
+            hx-target="#view" hx-swap="innerHTML"><span class="picker__label">{{ words }}</span>
+      <svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>
+    </button>
+    {% endfor %}
+    {% if on %}
+    <button class="picker__item" type="button" hx-post="{{ view_url }}" hx-vals='{"sort": "manual"}'
+            hx-target="#view" hx-swap="innerHTML">Clear sort</button>
+    {% endif %}
+    {% if field and can_edit(project.id, "project") %}
+    <div class="picker__foot picker">
+      {% if can_edit(field.id, "field") %}
+      <button class="picker__item" type="button" hx-get="/f/{{ field.id }}/edit" hx-target="#dialog" hx-swap="innerHTML"
+              hx-on::after-request="closePopover(this)">Edit field…</button>
+      {% endif %}
+      {% if not first %}
+      <button class="picker__item" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/move" hx-vals='{"to": "left"}'
+              hx-target="#view" hx-swap="innerHTML">Move left</button>
+      {% endif %}
+      {% if not last %}
+      <button class="picker__item" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/move" hx-vals='{"to": "right"}'
+              hx-target="#view" hx-swap="innerHTML">Move right</button>
+      {% endif %}
+      <button class="picker__item picker__item--danger" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/remove"
+              hx-target="#view" hx-swap="innerHTML" title="Its values stay with the tasks">Remove from project</button>
+    </div>
+    {% endif %}
+  </div>
+</div>
 {%- endmacro %}
 {% extends layout %}
 {% from "components/empty.html" import empty %}
@@ -91,36 +142,15 @@
        {%- for field in columns %}{{ ' --fields-w: calc(' if loop.first else ' + ' }}var({{ col_var('field:%d' % field.id) }}){% endfor %} + {{ 8 * columns | length }}px){% endif %}"{% endif %}>
     <div class="list__head">
       <span class="list__task"><span></span><span class="list__lead"></span><span></span>
-      <span class="list__col">{{ sort_button("title", "Task name") }}</span>{{ handle("title", "Task name") }}</span>
-      <span class="list__col">{{ sort_button("due", "Due date") }}{{ handle("due", "Due date") }}</span>
-      <span class="list__col">{{ sort_button("assignee", "Assignee") }}{{ handle("assignee", "Assignee") }}</span>
+      <span class="list__col">{{ names("title", "Task name") }}{{ column_menu("title", "Task name") }}</span>{{ handle("title", "Task name") }}</span>
+      <span class="list__col">{{ names("due", "Due date") }}{{ column_menu("due", "Due date") }}{{ handle("due", "Due date") }}</span>
+      <span class="list__col">{{ names("assignee", "Assignee") }}{{ column_menu("assignee", "Assignee") }}{{ handle("assignee", "Assignee") }}</span>
       {% for field in columns %}
+      {% set key = "field:%d" % field.id %}
       <span class="list__col list__col--{{ field.type }}">
-        {% call sort_button("field:%d" % field.id, field.name, "%s · %s" % (field.name, field.type_label)) %}<span class="list__col-name">{{ field.name }}</span>{% endcall %}
-        {% if may_change %}
-        <button class="list__col-btn" type="button" popovertarget="col-{{ field.id }}" aria-label="{{ field.name }} column menu" title="{{ field.name }} column">
-          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <div class="pop pop--menu" popover id="col-{{ field.id }}" aria-label="{{ field.name }} column">
-          <div class="picker">
-            {% if can_edit(field.id, "field") %}
-            <button class="picker__item" type="button" hx-get="/f/{{ field.id }}/edit" hx-target="#dialog" hx-swap="innerHTML"
-                    hx-on::after-request="closePopover(this)">Edit field…</button>
-            {% endif %}
-            {% if not loop.first %}
-            <button class="picker__item" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/move" hx-vals='{"to": "left"}'
-                    hx-target="#view" hx-swap="innerHTML">Move left</button>
-            {% endif %}
-            {% if not loop.last %}
-            <button class="picker__item" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/move" hx-vals='{"to": "right"}'
-                    hx-target="#view" hx-swap="innerHTML">Move right</button>
-            {% endif %}
-            <button class="picker__item picker__item--danger" type="button" hx-post="/p/{{ project.id }}/fields/{{ field.id }}/remove"
-                    hx-target="#view" hx-swap="innerHTML" title="Its values stay with the tasks">Remove from project</button>
-          </div>
-        </div>
-        {% endif %}
-        {{ handle("field:%d" % field.id, field.name) }}
+        {{ names(key, field.name, "%s · %s" % (field.name, field.type_label), field) }}
+        {{ column_menu(key, field.name, field, loop.first, loop.last) }}
+        {{ handle(key, field.name) }}
       </span>
       {% endfor %}
       {% if may_change %}

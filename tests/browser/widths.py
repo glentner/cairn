@@ -25,17 +25,25 @@ import argparse
 import re
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.parse import parse_qs
 
-from playwright.sync_api import Browser, BrowserContext, Page, Request, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    BrowserContext,
+    Locator,
+    Page,
+    Request,
+    expect,
+    sync_playwright,
+)
 
 from cairn.auth import passwords
 from cairn.db import Database, fields, projects, tasks, users, views
 from tests.browser import engine, step10
 from tests.browser.redraw import Held
-from tests.browser.sorting import choose, phone, settle
+from tests.browser.sorting import choose, gather_sorts, phone, settle
 from tests.browser.subtasks import shoot
 
 PORT = 8802
@@ -184,29 +192,41 @@ def handle(page: Page, col: str):
 
 # A head cell's three zones, with touch: what a tap reaches at each point across it, at three
 # heights. Each edge's 18 px must reach a handle and nothing else, and hold no button's box; the
-# middle, its own sort button or menu chevron (or the 2 px between them), never a handle.
+# middle, the column's name (the button that opens its menu) and nothing else. The name is the
+# only button drawn.
 _ZONES = """(cell) => {
   const b = cell.getBoundingClientRect(), edge = [], middle = [];
   for (const dy of [-6, 0, 6]) {
     const y = b.top + b.height / 2 + dy;
     for (let x = Math.ceil(b.left) + 1; x < b.right - 1; x++) {
       const hit = document.elementFromPoint(x, y), at = x - b.left;
-      const own = hit && cell.contains(hit) ? hit.closest('.list__sort, .list__col-btn') : null;
+      const own = hit && cell.contains(hit) ? hit.closest('button') : null;
       const kind = hit?.closest('.list__handle') ? 'handle'
-        : own ? (own.matches('.list__sort') ? 'sort' : 'menu')
+        : own ? (own.matches('.list__name') ? 'name' : own.className)
         : hit === cell ? 'between' : 'other ' + (hit?.className || hit?.tagName);
       if ((at < 18 || at > b.width - 18) && kind !== 'handle') edge.push(`${kind} at ${at | 0}`);
-      if (at > 19 && at < b.width - 19 && !['sort', 'menu', 'between'].includes(kind))
-        middle.push(`${kind} at ${at | 0}`);
+      if (at > 19 && at < b.width - 19 && kind !== 'name') middle.push(`${kind} at ${at | 0}`);
     }
   }
-  for (const button of cell.querySelectorAll(':scope > button')) {  // and no box enters an edge
+  const drawn = [...cell.querySelectorAll(':scope > button')]
+    .filter((e) => e.getClientRects().length);
+  for (const button of drawn) {  // and no box enters an edge
     const r = button.getBoundingClientRect();
     if (r.left < b.left + 17.5 || r.right > b.right - 17.5)
       edge.push(`${button.className} box ${(r.left - b.left) | 0}-${(r.right - b.left) | 0}`);
   }
-  const sort = cell.querySelector('.list__sort').getBoundingClientRect().width;
-  return {edge, middle, width: Math.round(b.width), sort: Math.round(sort)};
+  const name = cell.querySelector(':scope > .list__name').getBoundingClientRect().width;
+  return {edge, middle, width: Math.round(b.width), name: Math.round(name),
+          drawn: drawn.map((e) => e.className)};
+}"""
+
+# An open menu's place against the name that opened it: under it (or above it, flipped), from
+# its left edge (or kept inside the window).
+_UNDER_NAME = """([menu, name]) => {
+  const m = menu.getBoundingClientRect(), n = name.getBoundingClientRect();
+  return {below: m.top >= n.bottom - 1 || m.bottom <= n.top + 1,
+          left: Math.abs(m.left - n.left) <= 1 || m.right >= innerWidth - 9,
+          menu: [m.left | 0, m.top | 0, m.right | 0], name: [n.left | 0, n.bottom | 0]};
 }"""
 
 # Scroll the view so a head cell shows whole, clear of the pinned task column.
@@ -216,31 +236,6 @@ _SHOW = """(cell) => {
   const past = cell.getBoundingClientRect().right - v.getBoundingClientRect().right;
   v.scrollLeft = Math.max(0, past + 24);
 }"""
-
-
-# An editor's head cell with touch: how many px across its middle a tap reaches its name (the
-# sort button) and its menu chevron, each by its ring, along the cell's centre line.
-_SPLIT = """(cell) => {
-  const b = cell.getBoundingClientRect(), y = b.top + b.height / 2, got = [0, 0];
-  for (let x = Math.floor(b.left) + 0.5; x < b.right; x++) {
-    const hit = document.elementFromPoint(x, y)?.closest('.list__sort, .list__col-btn');
-    if (hit && cell.contains(hit)) got[hit.matches('.list__sort') ? 0 : 1] += 1;
-  }
-  return got;
-}"""
-
-
-def split(width: int) -> tuple[int, int]:
-    """The middle zone's split for an editor, name first (cairn.css): each starts at 44 px, the
-    name takes what's left over, and where there's too little the chevron gives way first, down
-    to 24 px, and only then the name."""
-    middle = width - 2 * 18 - 2  # less the two handle zones and the 2 px between the buttons
-    chevron = min(44, max(24, middle - 44))
-    return middle - chevron, chevron
-
-
-def near(got, want) -> bool:
-    return all(abs(g - w) <= 1 for g, w in zip(got, want, strict=True))
 
 
 def touch_drag(page: Page, at: tuple[float, float], dx: float) -> None:
@@ -258,6 +253,36 @@ def touch_drag(page: Page, at: tuple[float, float], dx: float) -> None:
 def point(locator) -> tuple[float, float]:
     box = locator.bounding_box()
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def menu_of(page: Page, cell: Locator, sorts: list[str]) -> Locator:
+    """With touch, tap a head cell's name, shown whole: its column's menu, open under it, having
+    posted no sort (`sorts` gathers what the page posts)."""
+    cell.evaluate(_SHOW)
+    name = cell.locator(":scope > .list__name")
+    n = len(sorts)
+    page.touchscreen.tap(*point(name))
+    menu = page.locator(f"#{name.get_attribute('popovertarget')}")
+    menu.wait_for()
+    assert menu.evaluate("(m) => m.matches(':popover-open')"), name.get_attribute("aria-label")
+    menu.evaluate("(e) => Promise.all(e.getAnimations().map((a) => a.finished))")
+    placed = page.evaluate(_UNDER_NAME, [menu.element_handle(), name.element_handle()])
+    assert placed["below"] and placed["left"], placed
+    settle(page)
+    assert sorts[n:] == [], sorts[n:]
+    return menu
+
+
+def pick(page: Page, menu: Locator, words: str, sorts: list[str]) -> str:
+    """Tap an open menu's item by its words: the one sort it posted, the menu closed."""
+    n = len(sorts)
+    with page.expect_request(lambda r: r.url.endswith("/view") and r.method == "POST"):
+        menu.locator(".picker__item", has_text=words).tap()
+    settle(page)
+    page.evaluate(_TRANSITIONS)
+    expect(page.locator(".pop:popover-open")).to_have_count(0)
+    assert len(sorts) == n + 1, sorts[n:]
+    return sorts[-1]
 
 
 def press(page: Page, col: str, x: float = 0) -> tuple[float, float]:
@@ -661,26 +686,13 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         resets.append(f"{col} {own} → {back}")
     ok("reset-one", "; ".join(resets) + " (the project's, then the starting width)")
 
-    # With touch, at 1024 px, an editor's middle zone split name first: a number column at its
-    # starting width (under 126 px, where the chevron gives way) and a text column at its own
-    # (over it, room for both at 44 px); the narrowest below.
-    page = open_as(browser.new_context(base_url=base, viewport=NARROW, has_touch=True), "ada")
-    splits = []
-    for col in (f"field:{m[NUMBER]}", sixth):
-        cell = handle(page, col).locator("xpath=..")
-        cell.evaluate(_SHOW)
-        width = drawn(page)[col]
-        got = tuple(cell.evaluate(_SPLIT))
-        assert near(got, split(width)), (col, width, got, split(width))
-        splits.append(f"{width} px: name {got[0]}, chevron {got[1]}")
-    page.context.close()
-    ok("split", "an editor's name first: " + "; ".join(splits))
-
     # With touch, at 1024 px, every kind of column at its narrowest (Assignee, Due date, a text
     # field, a number field), for an editor and for a viewer: each edge's 18 px reaches the
-    # column's handle and nothing else, the middle its sort button and an editor's menu chevron,
-    # split name first; a tap on the name sorts by it; a tap on an editor's chevron opens its
-    # menu; a finger dragged from the handle's line widens the column and opens no menu.
+    # column's handle and nothing else, and the middle is one target, the column's name. A tap
+    # on it opens the column's menu under it and sorts nothing; the menu sorts either way and
+    # clears the sort, ticks the sort it shows, and holds an editor's field actions in a field's
+    # column, none for a viewer. A finger dragged from the handle's line widens the column and
+    # opens no menu.
     kinds = {
         "Assignee": "assignee",
         "Due date": "due",
@@ -695,37 +707,30 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     for who, desk_page in (("ada", ada), ("oz", oz)):
         page = open_as(browser.new_context(base_url=base, viewport=NARROW, has_touch=True), who)
         assert page.evaluate("matchMedia('(pointer: coarse)').matches")
-        editor = page.locator(".list__head .list__col-btn").count() > 0
-        assert editor == (who == "ada"), (who, editor)
+        sorts: list[str] = []
+        page.on("request", partial(gather_sorts, sorts))
         for kind, col in kinds.items():
             cell = handle(page, col).locator("xpath=..")
             cell.evaluate(_SHOW)
             got = cell.evaluate(_ZONES)
             assert got["width"] == MIN and not got["edge"] and not got["middle"], (who, kind, got)
-            zones.append(f"{who} {kind} {got['sort']}")
-            chevron = cell.locator(":scope > .list__col-btn")
-            if chevron.count():
-                assert near(cell.evaluate(_SPLIT), split(MIN)), (kind, cell.evaluate(_SPLIT))
-            name = cell.locator(":scope > .list__sort")
-            with page.expect_request(
-                lambda r: r.url.endswith("/view") and r.method == "POST"
-            ) as by:
-                page.touchscreen.tap(*point(name))
-            settle(page)
-            sorted_by = parse_qs(by.value.post_data or "").get("sort", [""])[0]
-            assert sorted_by.startswith(f"{col}:"), (kind, sorted_by)
-            choose(page, "Clear sort", tap=True)
-            settle(page)
-            page.evaluate(_TRANSITIONS)
-            cell.evaluate(_SHOW)  # the redraws put the view back at its left end
-            if chevron.count():
-                page.touchscreen.tap(*point(chevron))
-                page.locator(".pop:popover-open").wait_for()
-                page.keyboard.press("Escape")
-                page.locator(".pop:popover-open").wait_for(state="detached")
-            n = len(posts)
+            assert got["drawn"] == ["list__name"] and got["name"] >= MIN - 2 * 18 - 1, got
+            zones.append(f"{who} {kind} {got['name']}")
+            menu = menu_of(page, cell, sorts)
+            items = [" ".join(t.split()) for t in menu.locator(".picker__item").all_inner_texts()]
+            field = col.startswith("field:")
+            assert items[:2] == ["Sort ascending", "Sort descending"], (who, kind, items)
+            assert (who == "ada" and field) == ("Remove from project" in items), (who, kind, items)
+            assert pick(page, menu, "Sort descending", sorts) == f"{col}:desc", (who, kind, sorts)
+            name = cell.locator(":scope > .list__name")
+            assert "↓" in name.inner_text(), (who, kind, name.inner_text())
+            menu = menu_of(page, cell, sorts)
+            ticked = menu.locator(".picker__item.is-on").all_inner_texts()
+            assert [t.strip() for t in ticked] == ["Sort descending"], (who, kind, ticked)
+            assert pick(page, menu, "Clear sort", sorts) == "manual", (who, kind, sorts)
             if not by_cdp:
                 continue
+            cell.evaluate(_SHOW)  # the redraws put the view back at its left end
             touch_drag(page, point(handle(page, col)), 48)
             settle(page)
             widened = drawn(page)[col]
@@ -739,9 +744,10 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         assert drawn(desk_page) != {}  # the desk page still draws its handles
     ok(
         "touch",
-        f"at {MIN} px, each edge's 18 px a handle's alone; sort targets {', '.join(zones)} px,"
-        f" each sorting by a tap; {len(drags)} touch drags from the handle's line each widened"
-        f" to {MIN + 48} px; the editor's chevrons open their menus by a tap",
+        f"at {MIN} px, each edge's 18 px a handle's alone and the middle one name:"
+        f" {', '.join(zones)} px, each opening its menu by a tap, sorting nothing until a pick"
+        f" (descending, then clear); the field actions for the editor alone;"
+        f" {len(drags)} touch drags from the handle's line each widened to {MIN + 48} px",
     )
 
     # On a phone: no handles, and Ada's list, with widths of her own, draws Oz's boxes.

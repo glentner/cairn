@@ -3,15 +3,15 @@ slug: touch-head-one-target
 title: One touch target per column name in the list's head
 kind: feature
 appetite: small
-status: in_progress
+status: in_review
 branch: touch-head-one-target
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Each column's name opens its menu by touch
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -73,26 +73,26 @@ column's menu (sorts, and an editor's field actions); with a mouse the head is a
 the chevron's menu gains the sorts at its top. Step 22 measures it; steps 14 and 18 read the
 name as drawn.
 
-- [ ] Red first, on the base: `tests/test_list_view.py::test_each_column_name_opens_its_menu_by_touch`
+- [x] Red first, on the base: `tests/test_list_view.py::test_each_column_name_opens_its_menu_by_touch`
   (no touch name), `tests.browser.widths` (step 22's `touch`: no `.list__name` in the cell) and
   `tests.browser.sorting` (step 14's 1024 px touch run: no `.list__name`), logs under
   `.local/touch-head-one-target/`.
-- [ ] `projects/list.html`: the `names` and `column_menu` macros (PLAN § 2) replace
+- [x] `projects/list.html`: the `names` and `column_menu` macros (PLAN § 2) replace
   `sort_button` and the inline field menu; every named column calls both; the header comment
   says the rule.
-- [ ] `cairn.css`: `.list__name` shares `.list__sort`'s look and is hidden outside the
+- [x] `cairn.css`: `.list__name` shares `.list__sort`'s look and is hidden outside the
   coarse-pointer block; in it the head's sort buttons and chevrons are hidden and the name fills
   the middle zone; the split's rules and the touch chevron-glyph rule are deleted.
-- [ ] `cairn.js` `place`: the drawn opener. Keep clear of the `DRAG` block (another cycle).
-- [ ] Tests: `test_editing.py`'s "column menu" means the field actions; `test_list_view.py`'s
+- [x] `cairn.js` `place`: the drawn opener. Keep clear of the `DRAG` block (another cycle).
+- [x] Tests: `test_editing.py`'s "column menu" means the field actions; `test_list_view.py`'s
   menu test and its editor/viewer chevron test; step 22 (`widths.py`) `touch` in place, `split`
   and its helpers gone; step 14 (`sorting.py`) and step 18 (`columns.py`) read the drawn name.
   Before rewording any user-facing text, grep `tests/` for the phrase.
-- [ ] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in this phase's
+- [x] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in this phase's
   commit (the foreman's ruling, PLAN § 3).
-- [ ] For a human: screenshots of the 1024 px touch head, a column's menu open, light and dark,
+- [x] For a human: screenshots of the 1024 px touch head, a column's menu open, light and dark,
   under `.local/touch-head-one-target/shots/` for the PR.
-- [ ] Ledger: walk this phase for "do not fix here", "known limitation", "follow-up"; each has
+- [x] Ledger: walk this phase for "do not fix here", "known limitation", "follow-up"; each has
   an `issues/` file and a `ROADMAP.md` entry, or there are none.
 - **Verify:** the frontmatter `verify:` (the spec-id gate reads the index: stage first, per
   code-build's staging rule).

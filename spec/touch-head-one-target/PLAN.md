@@ -90,7 +90,7 @@ Walked before and after the design: § 2 (editing), § 8 (the interface), § 9 (
 - § 8: one template for every width; touch targets at least 44 px (the zone is the point of the
   cycle); nothing reachable only by hover. The new opener is a `<button>`.
 - § 9: goldens under `tests/golden/rows/` change on purpose and are rewritten with
-  `CAIRN_GOLDEN=write`; see the deviation below.
+  `CAIRN_GOLDEN=write`, in a commit of their own right after the phase's.
 - § Conventions: no spec ids in `src/` or `tests/`; no user doc describes the head's taps
   (README, `docs/` grepped), so no doc changes.
 
@@ -98,7 +98,6 @@ Walked before and after the design: § 2 (editing), § 8 (the interface), § 9 (
 
 | Deviation | Why needed | Simpler alternative rejected because |
 |-----------|-----------|--------------------------------------|
-| The goldens change in the phase's own commit, not "in a commit of its own" (§ 9). | The foreman's ruling, 2026-12-03: goldens are committed with the change that moves them. | A goldens-only commit leaves the code commit red on `test_row_html.py`. |
 | Each column's name is in the markup twice (a sort button and a menu button), one hidden per pointer. | Each button has one job and an honest label, and the pointer switch is two CSS rules; screen readers see only the drawn one. | One button switching role at run time (JS on `pointer: coarse`) needs its label and `popovertarget` rewritten after every morph, or a click intercepted ahead of htmx; an invisible overlay over the name leaves a screen reader announcing "Sort by…" on a control that opens a menu. |
 
 ## 4. Rabbit holes (resolved)

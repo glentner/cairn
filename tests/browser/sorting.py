@@ -35,11 +35,12 @@ import json
 import re
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs
 
-from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page, Request, expect, sync_playwright
 
 from cairn.db import Database, fields, projects, sections, tasks, users
 from tests.browser import engine, step10
@@ -237,8 +238,11 @@ def shoot(page: Page, shots: Path | None, name: str) -> None:
 # Each column of the list's head: its grid track (from the head's resolved columns, in
 # viewport px), the tracks beside it, and the boxes of the buttons drawn in it; and every point
 # of the head's row, a pixel apart at five heights, that a tap or a click on would reach a
-# button of another column than the one whose track holds it (a touch ring included).
+# button of another column than the one whose track holds it (a touch ring included); and
+# whether each field column's name is cut short. Only what is drawn counts: by touch a name
+# opens its menu and the sort button and the chevron are not drawn; with a mouse, the reverse.
 _HEAD = """() => {
+  const drawn = (e) => e.getClientRects().length > 0;
   const head = document.querySelector('.list__head');
   const style = getComputedStyle(head);
   const gap = parseFloat(style.columnGap);
@@ -274,36 +278,73 @@ _HEAD = """() => {
     track: tracks[i],
     before: i > 0 ? tracks[i - 1][1] : -Infinity,
     after: i + 1 < tracks.length ? tracks[i + 1][0] : Infinity,
-    buttons: [...item.querySelectorAll(':scope > button')].map((b) => {
+    buttons: [...item.querySelectorAll(':scope > button')].filter(drawn).map((b) => {
       const r = b.getBoundingClientRect();
       return {name: b.getAttribute('aria-label'), left: r.left, right: r.right};
     }),
   })).filter((column) => column.buttons.length);
-  return {columns, stolen};
+  const cut = [...head.querySelectorAll(':scope > .list__col[class*="list__col--"]')].map((c) => {
+    const text = [...c.querySelectorAll(':scope > button')].find(drawn).firstElementChild;
+    return text.scrollWidth > text.clientWidth;
+  });
+  return {columns, stolen, cut};
 }"""
 
 
+# The kinds of button the head draws (by its first class).
+_DRAWN_IN_HEAD = """() => [...document.querySelectorAll('.list__head button')]
+  .filter((e) => e.getClientRects().length).map((e) => e.classList[0])"""
+
+
 def heads_take_their_own_clicks(page: Page, fields_shown: int, touch: bool = False) -> int:
-    """A real click (a tap, with touch) at the centre of each column name posts that column's
-    sort, whatever is drawn beside it; answers how many were pressed."""
+    """A real click at the centre of each column name posts that column's sort, whatever is
+    drawn beside it. With touch, a tap there opens that column's menu and posts nothing, and its
+    "Sort ascending" posts the column's sort. Answers how many were pressed."""
     heads = page.locator(".list__head .list__sort")
     count = heads.count()
     assert count == 3 + fields_shown, count  # the three built-in columns and the fields
+    drawn = set(page.evaluate(_DRAWN_IN_HEAD))
+    not_drawn = {"list__sort", "list__col-btn"} if touch else {"list__name"}
+    assert not drawn & not_drawn, f"drawn {'by touch' if touch else 'with a mouse'}: {drawn}"
+    posted: list[str] = []
+    listener = partial(gather_sorts, posted)
+    page.on("request", listener)
     wrong = []
     for i in range(count):
         head = heads.nth(i)
-        head.scroll_into_view_if_needed()
-        meant, name = head.get_attribute("hx-vals"), head_name(head)
-        box = head.bounding_box()
+        meant, name = json.loads(head.get_attribute("hx-vals"))["sort"], head_name(head)
+        pressed = head.locator("xpath=..").locator(":scope > .list__name") if touch else head
+        pressed.scroll_into_view_if_needed()
+        box = pressed.bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-        with page.expect_request(lambda r: r.url.endswith("/view") and r.method == "POST") as sent:
-            page.touchscreen.tap(x, y) if touch else page.mouse.click(x, y)
+        if touch:
+            page.touchscreen.tap(x, y)
+            menu = page.locator(".pop:popover-open")
+            expect(menu).to_have_count(1)
+            settle(page)
+            opened = menu.get_attribute("id")
+            if opened != pressed.get_attribute("popovertarget") or posted:
+                wrong.append(f"{name}: a tap at its centre opened {opened}, posted {posted}")
+            meant = meant.rsplit(":", 1)[0] + ":asc"
+            item = menu.locator(".picker__item", has_text="Sort ascending")
+            with page.expect_request(lambda r: r.url.endswith("/view") and r.method == "POST"):
+                item.tap()
+        else:
+            with page.expect_request(lambda r: r.url.endswith("/view") and r.method == "POST"):
+                page.mouse.click(x, y)
         settle(page)
-        posted = parse_qs(sent.value.post_data or "").get("sort", [""])[0]
-        if posted != json.loads(meant)["sort"]:
-            wrong.append(f"{name}: a {'tap' if touch else 'click'} at its centre posted {posted!r}")
+        if posted != [meant]:
+            wrong.append(f"{name}: a {'tap' if touch else 'click'} at its centre posted {posted}")
+        posted.clear()
+    page.remove_listener("request", listener)
     assert not wrong, wrong
     return count
+
+
+def gather_sorts(sorts: list[str], request: Request) -> None:
+    """A request listener's body: the sort each POST to a view route sends."""
+    if request.method == "POST" and request.url.endswith("/view"):
+        sorts.append(parse_qs(request.post_data or "").get("sort", [""])[0])
 
 
 def head_name(head) -> str:
@@ -333,8 +374,7 @@ def heads_stay_in_their_columns(page: Page, long: bool = True) -> None:
     if head["stolen"]:
         out.append(f"{len(head['stolen'])} points of other columns: {head['stolen'][:4]}")
     assert not out, out
-    names = page.locator(".list__head .list__col-name")
-    cut = names.evaluate_all("els => els.map((e) => e.scrollWidth > e.clientWidth)")
+    cut = head["cut"]
     if long:
         assert len(cut) == 2 and all(cut), f"a long column name isn't cut short: {cut}"
     else:
@@ -361,12 +401,14 @@ _NUMBERS = """() => {
     .map((item, i) => [item, ends[i]])
     .filter(([item]) => item.classList.contains('list__col--number'))
     .map(([item, end]) => {
-      const sort = item.querySelector('.list__sort');
+      const buttons = [...item.querySelectorAll(':scope > button')]
+        .filter((e) => e.getClientRects().length);
+      const sort = buttons[0];
       const s = getComputedStyle(sort);
       const box = sort.getBoundingClientRect();
       const inner = box.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth);
       const drawn = Math.max(...[...sort.children].map((c) => c.getBoundingClientRect().right));
-      const last = [...item.querySelectorAll(':scope > button')].pop().getBoundingClientRect();
+      const last = buttons[buttons.length - 1].getBoundingClientRect();
       return {name: sort.getAttribute('aria-label'), slack: inner - drawn, short: end - last.right};
     });
 }"""
@@ -374,9 +416,9 @@ _NUMBERS = """() => {
 
 def numbers_end_at_their_column_end(page: Page) -> None:
     """A number column's name is drawn at its column's end, over its values, with a mouse or
-    with touch: it ends where its sort button's content ends, and the column's last button (the
-    chevron for an editor, else the sort button) ends at its track's end; with touch, where the
-    handle's 18 px zone at that end begins (cairn.css)."""
+    with touch: it ends where its button's content ends, and the column's last button drawn (with
+    a mouse, the chevron for an editor, else the sort button; by touch, the name) ends at its
+    track's end; with touch, where the handle's 18 px zone at that end begins (cairn.css)."""
     numbers = page.evaluate(_NUMBERS)
     assert numbers, "no number column in the head"
     reach = 18 if page.evaluate("matchMedia('(pointer: coarse)').matches") else 0
@@ -524,7 +566,7 @@ def short_names(browser, base, world, who: str, session, ok, errors: list) -> No
         choose(page, "Clear sort", tap=True)
         ok(
             f"short-heads-{who}-{width}-touch",
-            f"{tapped} short column names each take their own tap, inside their columns",
+            f"{tapped} short column names each open their own menu by a tap, inside their columns",
         )
         context.close()
     if who != "ada":
@@ -572,7 +614,8 @@ def long_names(browser: Browser, base: str, world: SimpleNamespace, ok, errors: 
             choose(page, "Clear sort")
             ok(
                 f"long-heads-{who}-{width}{'-touch' if touch else ''}",
-                f"{clicked} column names each take their own click, inside their columns",
+                f"{clicked} column names each take their own {'tap' if touch else 'click'},"
+                f" inside their columns",
             )
             context.close()
         for size in ({"width": 1440, "height": 900}, *PHONES):
