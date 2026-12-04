@@ -6,7 +6,7 @@ appetite: small
 status: in_progress
 branch: smoke-waits-for-state
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-04'
 phases:
 - id: P1
@@ -22,7 +22,7 @@ phases:
   verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400
 - id: P2
   name: Checks wait for their state, say what they saw, and match their own request
-  status: pending
+  status: done
   satisfies:
   - R2
   - R3
@@ -33,7 +33,7 @@ phases:
   - P1
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400 && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/mutants.py && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/repro.py
 review:
   last_reviewed_commit: ''
@@ -76,22 +76,6 @@ atomic code+state commit.
 - `verify`: the exact command that proves the phase. A gate carrying `$( )` or quoting the
   calling shell would mangle is set with `set_phase.py --verify-file PATH`, not `--verify`.
 - `review.cycle`: completed review passes, auto-incremented by every `set_phase.py --verdict …`.
-
-## Conventions (apply to every phase)
-
-- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
-  is the constitution. Walk the sections of its § Invariants that this change touches; that is the
-  curated footgun checklist.
-- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
-  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
-  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
-  `landing`. Trailers follow the profile's `branch commits`.
-- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8).
-  No earlier cycle's last phase carried a project-level obligation this cycle inherits.
-- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
-  harness, model, and variant.
-- A change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the docs it
-  names change **in the same commit**.
 
 ## Conventions (apply to every phase)
 
@@ -168,28 +152,71 @@ under it in both engines.
 whether a transition ran; the loose predicates match a method and a whole path; steps 18, 24 and 26
 pass every injection the probe has, and still fail every one-line regression.
 
-- [ ] `until` at the five reads, `answered` at the acts, `sent` at the predicates, as PLAN § 2.3
+- [x] `until` at the five reads, `answered` at the acts, `sent` at the predicates, as PLAN § 2.3
       says.
-- [ ] `verify/probe.py`: the shaping probe, cleaned for the repo (no host paths; ports
+- [x] `verify/probe.py`: the shaping probe, cleaned for the repo (no host paths; ports
       8911–8920 by default; Chromium). `--starts` and `--held` hook `waits.still` where it
       exists and `getAnimations` evaluates on base, start or release just as the wait looks, and
       print each run's injected count and the page's `started`.
-- [ ] `verify/repro.py`: the matrix of PLAN § 6, one probe at a time (two at once for the load
+- [x] `verify/repro.py`: the matrix of PLAN § 6, one probe at a time (two at once for the load
       runs), red unless every run passes and every injected run injected; its log under
       `.local/smoke-waits-for-state/`. Base's results for the same runs recorded in the
       amendments (shaping's and new).
-- [ ] `verify/mutants.py`: three one-line mutants under `src/` (the header's `h1` covered; the
+- [x] `verify/mutants.py`: three one-line mutants under `src/` (the header's `h1` covered; the
       board's scroll reset when the tick's redraw lands; the graph's drop sending nothing), each
       graded by its step alone under the probe with no injection, killed when the step fails;
       the file restored in an EXIT path and compared byte for byte.
-- [ ] R7: the gate's Chromium smoke, step times summed, against 416.6 s and P1's; said against
+- [x] R7: the gate's Chromium smoke, step times summed, against 416.6 s and P1's; said against
       the 15-minute envelope (CI's Chromium job ≈9.8 min before).
-- [ ] Deferral ledger: walk P1 and this phase's bodies, the PLAN and the commit bodies after the
+- [x] Deferral ledger: walk P1 and this phase's bodies, the PLAN and the commit bodies after the
       plan for deferral words ("defer", "later", "follow-up", "not fixed here", "known
       limitation"); each names an `issues/` seed with a `ROADMAP.md` entry
       (`issues/input-lost-during-transition.md` is the one expected), or there are none.
 - **Verify:** the frontmatter's `verify:`; each smoke under the lock.
 - **Touches:** `tests/browser/*.py`, `spec/smoke-waits-for-state/verify/`.
+- **Amendments (build):**
+  - `origin/main` hadn't moved since P1; nothing merged.
+  - `sent` also replaces redraw's `asked` (a named `"/blockers/choices" in r.url`, the same
+    shape the sweep missed as it read only inline lambdas). `redraw.py`, `step10.py` and
+    `graph.py` call it as `waits.sent` or rename a local `sent` (graph's two drags now say
+    `posted`), so no local name shadows it.
+  - The probe's `--starts` starts one transition per wait on the branch (at its first look,
+    and again only after a wait has ended): started before every poll, it never let `still`
+    end (`injected=426`, a 10 s timeout), which proves nothing about the step.
+  - `probe.py` prints each run's injected count, not the page's `started` (PLAN § 4): the
+    tracker's counting is proved instead by P1's fail-once (step 26 red under `--late 400`
+    with the count removed) and by the `--late-transitions` smokes.
+  - R4 on the branch (`verify/repro.py`, `.local/smoke-waits-for-state/p2/repro.txt`): every
+    row green, 5/5 for steps 18, 24 and 26 under `--starts`, `--held` and `--late 400`, every
+    injected run injected; step 24 10/10 under `--cpu 6 --hogs 3`, two at once.
+  - R4 on the base, the same runs with the same probe on cc06a95
+    (`.local/smoke-waits-for-state/base-matrix.log*`): step 18 0/5 under `--starts`
+    (`columns.py:571`, `.project__header h1`, CI's error), 5/5 under `--held` and
+    `--late 400`; step 24 5/5 under each injection, 9/10 under load (one "the board wasn't
+    scrolled sideways", `board.py:377`, CI's error; shaping's runs: 4/10 on 03096f5, 1/10 on
+    cc06a95); step 26 0/5 under each: `board.py:162` (the `opened` press, CI's error) under
+    `--starts`, `graph.py:386` (the date drag sent nothing) under `--held` and `--late 400`.
+  - R5 (`verify/mutants.py`, `p2/mutants.txt`): all three killed, the files restored and
+    compared: `h1-covered` at step 18's header wait ("last saw [True, False]"),
+    `board-scroll-reset` at step 24 ("moved the board from 120 px to 0 px"),
+    `drop-sends-nothing` at step 26's first date drag, whose failure now carries `answered`'s
+    report (the press and click landed on the node's `circle`, no view transition running,
+    none started since): R2's report, shown on a real lost answer.
+  - Gate: no-spec-ids, ruff, format, pytest (5549 tests, 256 s), `mutants.py` and `repro.py` as
+    above, and the four smokes alone under the lock (Chromium, WebKit, each under
+    `--late-transitions 400`), all exit 0 (`.local/smoke-waits-for-state/p2/`).
+  - R7: the Chromium smoke's step times sum to 472.6 s at this phase, against 416.6 s on
+    cc06a95 (+56.0 s, +13.4 %) and 481.4 s at P1; the growth is in the steps that settle most
+    after swaps (14: +14.4 s, 19: +11.1 s, 22: +5.0 s, 16: +4.3 s, 26: +3.3 s), each settle now
+    waiting out a running view transition. CI's *Browser smoke (§5)* job ran 9 min 34 s to
+    9 min 51 s before; the same proportion on the whole job would be about 10.9 to 11.2 min,
+    inside the 15-minute envelope. The pull request's own CI run is the measurement that
+    counts (the foreman's).
+  - Deferral ledger: the only deferral is the app's side of input lost during a view
+    transition (PLAN § 3, "the deferred seed"), recorded as
+    `issues/input-lost-during-transition.md` with its ROADMAP Part I entry (both at the
+    rulings commit). No other deferral words in P1's or P2's bodies, the PLAN, or the commit
+    bodies after the plan.
 
 ---
 

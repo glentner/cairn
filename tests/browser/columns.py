@@ -39,7 +39,7 @@ from tests.browser import engine, step10
 from tests.browser.grouping import drag, hold
 from tests.browser.sorting import phone
 from tests.browser.subtasks import no_sideways, shoot
-from tests.browser.waits import settle, still
+from tests.browser.waits import settle, still, until
 
 PORT = 8798
 DESK = {"width": 1280, "height": 900}
@@ -559,8 +559,13 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     # The header stays in view too; its right-hand controls lie under the pane, as unscrolled.
     still(ada)
     for part in (".project__header h1", ".project__header .view-sort"):
-        assert ada.locator(part).evaluate(_IN_VIEW), part
-        assert ada.locator(part).evaluate(_ON_TOP), part
+        shown = ada.locator(part)
+        until(
+            ada,
+            lambda shown=shown: [shown.evaluate(_IN_VIEW), shown.evaluate(_ON_TOP)],
+            all,
+            f"{part} in view and on top, [in view, on top]",
+        )
     ok(
         "heads-in-view",
         f"{count} section names and add rows in view, scrolled and with the pane; the project's"

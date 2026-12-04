@@ -45,7 +45,7 @@ from tests.browser import engine, step10
 from tests.browser.redraw import Held
 from tests.browser.sorting import choose, gather_sorts, phone
 from tests.browser.subtasks import shoot
-from tests.browser.waits import settle, still
+from tests.browser.waits import answered, settle, still, until
 
 PORT = 8802
 DESK = {"width": 1280, "height": 900}
@@ -256,9 +256,10 @@ def menu_of(page: Page, cell: Locator, sorts: list[str]) -> Locator:
     cell.evaluate(_SHOW)
     name = cell.locator(":scope > .list__name")
     n = len(sorts)
-    page.touchscreen.tap(*point(name))
     menu = page.locator(f"#{name.get_attribute('popovertarget')}")
-    menu.wait_for()
+    with answered(page, f"a tap on {name.get_attribute('aria-label')}"):
+        page.touchscreen.tap(*point(name))
+        menu.wait_for()
     assert menu.evaluate("(m) => m.matches(':popover-open')"), name.get_attribute("aria-label")
     still(page)
     placed = page.evaluate(_UNDER_NAME, [menu.element_handle(), name.element_handle()])
@@ -324,8 +325,12 @@ def clear_of_pin(page: Page, selector: str) -> int:
     before = target.evaluate(_CLEAR)
     assert before["left"] < before["pin"], (selector, before)
     page.keyboard.press("Shift+Tab")
-    after = target.evaluate(_CLEAR)
-    assert after["focused"] and after["left"] >= after["pin"] and after["on"], (before, after)
+    until(
+        page,
+        lambda: target.evaluate(_CLEAR),
+        lambda after: after["focused"] and after["left"] >= after["pin"] and after["on"],
+        f"{selector} focused, clear of the pin and on top after Shift+Tab (before: {before})",
+    )
     return before["left"] - before["pin"]
 
 

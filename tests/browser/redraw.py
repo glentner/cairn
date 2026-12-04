@@ -47,7 +47,7 @@ from types import SimpleNamespace
 from playwright.sync_api import Browser, Page, Request, Route, expect, sync_playwright
 
 from cairn.db import Database, fields, projects, sections, tasks, views
-from tests.browser import engine, step10
+from tests.browser import engine, step10, waits
 from tests.browser.sorting import desk, phone
 from tests.browser.waits import holding, settle, still
 
@@ -246,7 +246,7 @@ class Step:
     def open(self, title: str) -> None:
         """A task's pane, from its row: its Details link on the desk, a tap on a phone."""
         task = self.world.made[title]
-        with self.page.expect_response(lambda r: f"/t/{task}" in r.url):
+        with self.page.expect_response(waits.sent("GET", f"/t/{task}")):
             if self.phone:
                 self.row(title).locator(".task-row__name").tap()
             else:
@@ -338,7 +338,7 @@ def problems(browser: Browser, base: str, world: SimpleNamespace) -> None:
 
     step.go("/")
     step.open(PRINTER)
-    with page.expect_response(lambda r: f"/t/{m[QUOTES]}" in r.url):
+    with page.expect_response(waits.sent("GET", f"/t/{m[QUOTES]}")):
         step.line(QUOTES).locator(".subtask__title").click()
     settle(page)
     title = page.locator(f"#detail-title-{m[QUOTES]}")
@@ -354,7 +354,7 @@ def problems(browser: Browser, base: str, world: SimpleNamespace) -> None:
 
     step.go(f"/p/{world.fair}")
     step.open(TALKS)
-    with page.expect_response(lambda r: f"/t/{m[SPEAKER]}" in r.url):
+    with page.expect_response(waits.sent("GET", f"/t/{m[SPEAKER]}")):
         step.line(SPEAKER).locator(".subtask__title").click()
     settle(page)
     cell = page.locator(f"#fv-pane-{m[SPEAKER]}-{world.notes_field} input")
@@ -449,7 +449,7 @@ def preserved(step: Step, name: str, stalls: list[str]) -> None:
     ok(f"{name}-pane", f"the pane and its scroll ({top}) kept across a list tick")
 
     notes = page.locator(f"#notes-{world.made[LONG]}")
-    with page.expect_response(lambda r: "/notes" in r.url):
+    with page.expect_response(waits.sent("GET", f"/t/{world.made[LONG]}/notes")):
         notes.click()
     settle(page)
     draft = page.locator(f"#notes-{world.made[LONG]} textarea")
@@ -630,7 +630,7 @@ def regions(step: Step, stalls: list[str]) -> None:
 
     def opens(stall: str) -> None:
         """A pane opened while a change is held (`step.open` settles, which waits for it)."""
-        with page.expect_response(lambda r: f"/t/{made[stall]}" in r.url):
+        with page.expect_response(waits.sent("GET", f"/t/{made[stall]}")):
             step.row(stall).locator(".task-row__open").click()
         expect(page.locator(f"#pane .detail[data-task-id='{made[stall]}']")).to_be_visible()
 
@@ -809,7 +809,7 @@ def held_search(step: Step, name: str) -> None:
     box = page.locator("#pane .dep-add__choices")
     choices = box.locator(".picker__item")
     labels = box.locator(".picker__label")
-    asked = lambda r: "/blockers/choices" in r.url  # noqa: E731
+    asked = waits.sent("GET", f"/t/{task}/blockers/choices")
     done = lambda r: r.url.endswith(f"/t/{task}/complete")  # noqa: E731
     heard: list[str] = []
     page.on("request", lambda r: asked(r) and heard.append(r.url))
@@ -952,7 +952,8 @@ def picker_kept(step: Step) -> None:
     page, world = step.page, step.world
     step.go(f"/p/{world.picnic}")
     pop = page.locator(f"#pop-row-{world.made[PICNIC[2]]}-{world.gear}")
-    with page.expect_response(lambda r: "/pick" in r.url):
+    picker = f"/t/{world.made[PICNIC[2]]}/fields/{world.gear}/pick"
+    with page.expect_response(waits.sent("GET", picker)):
         page.locator(f"[popovertarget='{pop.get_attribute('id')}']").click()
     still(page)
     items = pop.locator(".picker__item")
@@ -988,7 +989,7 @@ def dialog_kept(step: Step) -> None:
     held = Held(page, re.compile(r"/t/\d+/complete$"))
     step.tick(PICNIC[4])
     held.wait()
-    with page.expect_response(lambda r: f"/p/{world.picnic}/fields/new" in r.url):
+    with page.expect_response(waits.sent("GET", f"/p/{world.picnic}/fields/new")):
         page.locator(".list__add-field").click()
     dialog, name = page.locator("#dialog"), page.locator("#field-name")
     expect(name).to_be_visible()

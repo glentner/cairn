@@ -34,7 +34,7 @@ from cairn.db.activity import Actor
 from tests.browser import engine, step10
 from tests.browser.dependencies import ring
 from tests.browser.sorting import phone
-from tests.browser.waits import settle
+from tests.browser.waits import sent, settle
 
 PORT = 8801
 DESK = {"width": 1440, "height": 960}
@@ -172,7 +172,7 @@ class Conference:
     def add(self, title: str, typed: str) -> None:
         """Type the start of a title in the pane's add control, and pick the task it finds."""
         field = self.page.locator("#pane .dep-add input")
-        with self.page.expect_response(lambda r: "/blockers/choices" in r.url):
+        with self.page.expect_response(sent("GET", r"/t/\d+/blockers/choices")):
             field.fill(typed)
         choice = self.page.locator("#pane .dep-add__choices .picker__item", has_text=title)
         expect(choice).to_have_count(1)

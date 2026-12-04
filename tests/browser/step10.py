@@ -476,7 +476,8 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     assert size >= 16, f"the sheet's fields are {size}px"
     budget.tap()
     budget.fill("1350")
-    with page.expect_response(lambda r: f"/fields/{world.budget}" in r.url) as answer:
+    saved = waits.sent("POST", f"/t/{world.hall}/fields/{world.budget}")
+    with page.expect_response(saved) as answer:
         budget.press("Enter")
     assert answer.value.ok, answer.value.status
     ok("edited a custom field in the sheet")
@@ -484,7 +485,7 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     # The team field's picker in the sheet: every team as its pill, each row a touch target.
     team = page.locator(f"#fv-pane-{world.hall}-{world.reviewed} .fval__pick")
     expect(team.locator(".pill", has_text="Program committee")).to_be_visible()
-    with page.expect_response(lambda r: f"/fields/{world.reviewed}/pick" in r.url):
+    with page.expect_response(waits.sent("GET", f"/t/{world.hall}/fields/{world.reviewed}/pick")):
         team.tap()
     items = page.locator(".pop:popover-open .picker__item")
     expect(items.first).to_be_visible()

@@ -33,7 +33,7 @@ from tests.browser import engine, step10
 from tests.browser.grouping import hold
 from tests.browser.redraw import Held
 from tests.browser.sorting import desk, phone
-from tests.browser.waits import settle, still
+from tests.browser.waits import answered, sent, settle, still, until
 
 PORT = 8804
 DESK = {"width": 1440, "height": 960}
@@ -160,7 +160,7 @@ def shoot(browser: Browser, base: str, state: dict, errors: list, fair: str, sho
 
 def opened(page: Page, action) -> str:
     """Do `action`, which opens a task; the title the pane (or the sheet) then shows."""
-    with page.expect_response(lambda r: "/t/" in r.url and r.request.method == "GET"):
+    with answered(page, "the act that opens a task"), page.expect_response(sent("GET", r"/t/\d+")):
         action()
     settle(page)
     expect(page.locator("#pane .detail")).to_be_visible()
@@ -197,11 +197,12 @@ def drag(page: Page, grip, to: tuple[float, float], midway=None) -> None:
     box = grip.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y)
-    page.mouse.down()
-    for n in range(1, 4):
-        page.mouse.move(x + n * 4, y + n * 2)
-        page.wait_for_timeout(25)
-    assert page.evaluate("!!Sortable.dragged"), "the drag didn't start"
+    with answered(page, "a press and pull on a grip"):
+        page.mouse.down()
+        for n in range(1, 4):
+            page.mouse.move(x + n * 4, y + n * 2)
+            page.wait_for_timeout(25)
+        until(page, lambda: page.evaluate("!!Sortable.dragged"), bool, "the drag started")
     if midway:
         midway()
     for n in range(1, 13):
