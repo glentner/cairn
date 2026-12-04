@@ -3,7 +3,7 @@ slug: mcp-uploads-order
 title: File uploads and a task's place in its section, through the MCP and /api/v1
 kind: feature
 appetite: small
-status: in_review
+status: done
 branch: mcp-uploads-order
 base: main
 current_phase: P2
