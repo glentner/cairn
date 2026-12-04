@@ -48,7 +48,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  attempts: 2
+  attempts: 3
   verify: uv run --no-project python -I spec/ci-apt-install-stall/verify/ci_evidence.py "$COLD_RUN" "$WARM_RUN" && uv run ruff check . && uv run ruff format --check . && uv run pytest -q
 review:
   last_reviewed_commit: ''
@@ -146,6 +146,13 @@ the foreman re-runs or pushes again for WARM, and reports both run ids. **Run B*
   R7: WebKit 1-17's smoke failed at its step 10 (the drawer's project tap left the title "My
   Tasks"), after a good install; the other WebKit half, with the same set, passed. A smoke flake,
   not this cycle's; no attempt recorded. Re-run that job for Run B.
+- [x] Fourth grading (cold 47288405886/1, warm 47381819178/2, the WebKit 1-17 job re-run): all
+  smoke jobs green, but the re-run job did not hit. Its runner had the same image version
+  (20261129.15.1) on another cloud (AWS, where the others ran on Azure), without
+  `libjson-glib-1.0-0` preinstalled; the set, built where it was, lacks it, so apt's dry run
+  refused ("Reached two conflicting assignments") and the job fell back to the mirror (37.7 s,
+  196 packages, not 194). The fallback held; the key is short. Gate red; attempt recorded.
+  Stopped for a ruling: the key does not name the runner's base packages.
 - [ ] Run B: `verify/ci_evidence.py COLD WARM` green: both runs' smoke jobs pass under 15 minutes;
   cold installs from the mirror, keeps a set and saves it; warm installs from the cache, matches the
   miss's package list, fetches nothing from a mirror, and is no slower than today's median. Quote
