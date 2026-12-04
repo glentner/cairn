@@ -26,6 +26,7 @@ import argparse
 import re
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -267,6 +268,36 @@ def drag(page: Page, title: str, target, edge: str = "top") -> bool:
     settle(page)
     page.remove_listener("request", watch)
     return bool(moves)
+
+
+def hold(page: Page, grip, points: list[tuple[float, float]], read: Callable[[], object]) -> list:
+    """Lift an item by `grip` and hold it at each of `points` in turn for a second, then let it
+    go at the last; `read()` once at the end of each hold. While held, the pointer moves a pixel
+    to and fro, as a hand does: a drag's autoscroll runs on pointer events, and a still pointer
+    sends none."""
+    grip.scroll_into_view_if_needed()
+    box = grip.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for step in range(1, 4):
+        page.mouse.move(x + step * 4, y)
+        page.wait_for_timeout(25)
+    assert page.evaluate("!!Sortable.dragged"), "the drag didn't start"
+    readings = []
+    for to_x, to_y in points:
+        for step in range(1, 13):
+            page.mouse.move(x + (to_x - x) * step / 12, y + (to_y - y) * step / 12)
+            page.wait_for_timeout(30)
+        for step in range(20):
+            page.mouse.move(to_x + step % 2, to_y)
+            page.wait_for_timeout(50)
+        readings.append(read())
+        x, y = to_x, to_y
+    page.mouse.up()
+    page.wait_for_timeout(400)
+    settle(page)
+    return readings
 
 
 def line_of(page: Page, lane_locator, name: str) -> dict:
