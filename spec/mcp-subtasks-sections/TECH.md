@@ -3,7 +3,7 @@ slug: mcp-subtasks-sections
 title: Subtasks and sections through the MCP and /api/v1
 kind: feature
 appetite: small
-status: in_review
+status: done
 branch: mcp-subtasks-sections
 base: main
 current_phase: done
