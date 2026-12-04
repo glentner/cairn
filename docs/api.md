@@ -394,7 +394,9 @@ read from the URL alone: **Cairn never fetches a link**.
 - **Uploads** are `multipart/form-data` with the file in `file` (one per request) and an
   optional `name` (the file's own name otherwise). Past the size cap (25 MB unless the
   server sets `CAIRN_MAX_UPLOAD`) the upload is refused with **413** as soon as it passes the
-  cap; nothing of it is kept. The same content uploaded twice is stored once.
+  cap; nothing of it is kept. The same content uploaded twice is stored once. The MCP's
+  `upload_file` takes a file whole in one call instead (up to about 3 MB, `docs/mcp.md`)
+  and makes the same attachment from the same bytes and name.
 - **Links** take `http://` or `https://` URLs only, up to 2,000 characters.
 - **Downloads** answer the bytes as an attachment (`Content-Disposition: attachment`), with
   the detected type and `X-Content-Type-Options: nosniff`. HTML, SVG and anything Cairn

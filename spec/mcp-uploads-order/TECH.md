@@ -3,7 +3,7 @@ slug: mcp-uploads-order
 title: File uploads and a task's place in its section, through the MCP and /api/v1
 kind: feature
 appetite: small
-status: in_progress
+status: in_review
 branch: mcp-uploads-order
 base: main
 current_phase: P2
@@ -24,7 +24,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -p no:cacheprovider && uv run pytest -p no:cacheprovider tests/test_task_place_tools.py && sh spec/mcp-uploads-order/verify/web_drops.sh && grep -q 'after_id?, before_id?' docs/mcp.md && grep -q 'before_id' docs/api.md && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke
 - id: P2
   name: Uploads through the MCP, one function with multipart; the whole gate
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -115,22 +115,22 @@ the web's drop leaves the same rows as base.
 **Goal:** `upload_file` attaches a file from base64 or text, through the same function as the
 multipart upload once the bytes are in hand; § 6 amended; then the profile's whole `verify`.
 
-- [ ] `routes/attachments.py`: `attach_file` lifted from `upload`'s `keep` and `finally`;
+- [x] `routes/attachments.py`: `attach_file` lifted from `upload`'s `keep` and `finally`;
   `upload` calls it in a worker thread.
-- [ ] `api/attachments.py`: `file_on` as PLAN § 2 says (target and rule before the content;
+- [x] `api/attachments.py`: `file_on` as PLAN § 2 says (target and rule before the content;
   strict base64 with whitespace removed; the cap before `incoming`).
-- [ ] `mcp.py`: `Caller.config`; `tool()` catches `Refused`; `upload_file` (not destructive),
+- [x] `mcp.py`: `Caller.config`; `tool()` catches `Refused`; `upload_file` (not destructive),
   its description (who, what it answers, about 3 MB, the multipart routes); `INSTRUCTIONS`.
-- [ ] Tests: `tests/test_upload_tools.py` from the drafts (red on base: 19 of 20; the
+- [x] Tests: `tests/test_upload_tools.py` from the drafts (red on base: 19 of 20; the
   transport's 413 is green on base and pins R3); `tests/test_mcp.py::TOOLS` gains
   `upload_file`; `tests/browser/smoke.py` step 13 counts 22.
-- [ ] Docs, same commit: `docs/mcp.md` row `upload_file(name, task_id or project_id,
+- [x] Docs, same commit: `docs/mcp.md` row `upload_file(name, task_id or project_id,
   content_base64 or text)` and its size paragraph; `docs/api.md`'s Uploads line naming
   `upload_file`; AGENTS.md § 6's bullet gains "An upload through the MCP …" (PLAN § 2's words).
-- [ ] Deferral ledger: walk P1 and P2 for "not fixed here", "later", "follow-up", "deferred"
+- [x] Deferral ledger: walk P1 and P2 for "not fixed here", "later", "follow-up", "deferred"
   and confirm each names a seed with a ROADMAP entry (the rest of the parity work is
   `issues/mcp-parity.md`).
-- [ ] For a person, once: read `upload_file`'s and `update_task`'s descriptions in the tool list
+- [x] For a person, once: read `upload_file`'s and `update_task`'s descriptions in the tool list
   as a model would see them (no gate reads them as a whole).
 - **Verify:** the frontmatter's `verify:`: ruff, the whole suite, both new files by name, the
   drop differential, the doc and AGENTS greps, then both smokes, each alone under the lock.

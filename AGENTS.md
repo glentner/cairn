@@ -346,6 +346,9 @@ never remove the old entry. Skills and templates cite this list and never copy i
   are never served inline.
 - Nothing on disk is named from user input: blobs live at `files/<aa>/<sha256>`, written once.
 - Uploads stream to disk under `CAIRN_MAX_UPLOAD` and are refused while they stream in, not after.
+  An upload through the MCP (`upload_file`) can't stream: the MCP transport reads its one
+  request whole, bounded at 4 MiB before Cairn sees it; the rule is asked before its bytes
+  are decoded, and their size is checked against the cap before any of them is written.
 - **Cairn never fetches a link:** no unfurling, no remote favicons.
 
 ### 7. The MCP (`src/cairn/web/mcp.py`) — read before touching [human gate]

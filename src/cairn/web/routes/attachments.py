@@ -51,7 +51,8 @@ from pygments.lexers import (
 from pygments.util import ClassNotFound
 
 from cairn import files
-from cairn.db import attachments, editing
+from cairn.db import Database, attachments, editing
+from cairn.db.activity import Actor
 from cairn.db.attachments import Target
 from cairn.db.editing import Action
 from cairn.db.users import User
@@ -245,26 +246,40 @@ async def upload(request: Request, target: Target, *, live: bool = False) -> tup
     store = Store(config.files)
     sent = await receive_form(request, store, config.max_upload)
     name = attachments.clean_name(sent.fields.get("name"), sent.filename or "Untitled")
+    attachment_id = await anyio.to_thread.run_sync(
+        attach_file, db, store, me, actor(request), target, sent.received, name
+    )
+    return attachment_id, sent
 
-    def keep() -> int:
+
+def attach_file(
+    db: Database,
+    store: Store,
+    me: User,
+    who: Actor,
+    target: Target,
+    received: files.Received,
+    name: str,
+) -> int:
+    """An upload once its bytes are in the store's partials, however they came (a multipart
+    stream, or the MCP's decoded argument): the rule asked again and the rows made, and the
+    partial dropped whatever happens. Returns the new attachment's id. Runs in a worker thread.
+    """
+    try:
         # The file goes into place (written, fsync'd, renamed) before the write lock; only the
         # rows are made inside it. A crash between leaves an unreferenced blob for upkeep.
-        store.keep(sent.received)
+        store.keep(received)
         with db.write() as conn:
             require_attach(conn, me, target)
-            made = attachments.add_file(conn, actor(request), target, sent.received, name)
-            if not store.has(sent.received.sha256):
+            made = attachments.add_file(conn, who, target, received, name)
+            if not store.has(received.sha256):
                 # Upkeep removed the stored copy of these bytes since `keep`: put ours back.
-                if not sent.received.partial.exists():
+                if not received.partial.exists():
                     raise Refused(503, "That upload crossed a clean-up. Try it again.")
-                store.keep(sent.received)
+                store.keep(received)
             return made
-
-    try:
-        attachment_id = await anyio.to_thread.run_sync(keep)
     finally:
-        store.drop(sent.received)  # the copy of bytes already stored, if one is left
-    return attachment_id, sent
+        store.drop(received)  # the copy of bytes already stored, if one is left
 
 
 def _refusal(error: Refused) -> Response:

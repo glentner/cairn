@@ -39,6 +39,7 @@ TOOLS = {
     "add_comment",
     "list_attachments",
     "add_link",
+    "upload_file",
     "list_fields",
     "add_field_to_project",
     "create_field",

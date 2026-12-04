@@ -48,6 +48,7 @@ from starlette.applications import Starlette
 
 from cairn import __version__, ids
 from cairn.auth import limits
+from cairn.config import Settings
 from cairn.db import Database, api_keys, users
 from cairn.db.activity import Actor
 from cairn.db.attachments import Target
@@ -60,6 +61,7 @@ from cairn.web.api import fields as custom
 from cairn.web.api import search as finding
 from cairn.web.filters import COLOURS
 from cairn.web.http import client_ip
+from cairn.web.routes.attachments import Refused
 from cairn.web.routes.projects import project_or_404, section_or_404
 
 # The MCP SDK logs "Terminating session" at INFO for every stateless request; keep the
@@ -83,6 +85,8 @@ The model:
 - My Tasks is every open task assigned to you or owned by a team you are in.
 - Tasks have subtasks, comments, people involved or interested, custom fields, and
   attachments (stored files, or links to things kept elsewhere, which Cairn never fetches).
+  upload_file sends a file of up to about 3 MB in the call itself; a bigger one goes as
+  multipart to the /api/v1 upload its description names.
   create_task(parent_id=…) makes a subtask: it lives in its parent's projects and sections,
   and whoever may change the parent may add one.
 - A task can wait on other tasks: get_task's blocked_by (what must finish first) and
@@ -135,10 +139,12 @@ server = FastMCP(
 
 @dataclass(frozen=True)
 class Caller:
-    """Who a request is from (the key's owner), and the database to answer from."""
+    """Who a request is from (the key's owner), the database to answer from, and the
+    server's settings (an upload's cap and the file store)."""
 
     db: Database
     user: User
+    config: Settings
 
     @property
     def who(self) -> Actor:
@@ -247,6 +253,8 @@ def tool(
                 raise ToolError(NOT_FOUND) from None
             except PermissionDeniedException as refused:
                 raise ToolError(refused.detail) from None
+            except Refused as refused:  # an upload's: past the cap, or crossed a clean-up
+                raise ToolError(refused.message) from None
             except Invalid as error:
                 raise ToolError(str(error)) from None
             except msgspec.ValidationError as error:
@@ -710,6 +718,41 @@ def add_link(
     return plain(attachments.link_on(c.db, c.user, c.who, target, link))
 
 
+@tool
+def upload_file(
+    name: Annotated[
+        str,
+        Field(
+            description="The file's name, with its extension (report.pdf, notes.md). Its type "
+            "comes from its bytes first, then from this."
+        ),
+    ],
+    task_id: Annotated[int | None, Field(description="A task's id; or give project_id.")] = None,
+    project_id: Annotated[int | None, Field(description="A project's id; or task_id.")] = None,
+    content_base64: Annotated[
+        str | None, Field(description="The file's bytes in base64; or give text.")
+    ] = None,
+    text: Annotated[
+        str | None,
+        Field(description="The file's content as text, kept as UTF-8; or give content_base64."),
+    ] = None,
+) -> dict[str, Any]:
+    """Upload a file to one task or one project (give exactly one id), its content as text or
+    as base64 (give exactly one). A task's files are for whoever may change the task; a
+    project's for its editors. A file sent here stops at about 3 MB, since the call carries it
+    encoded and a call stops at 4 MB; send a bigger one as multipart to
+    POST /api/v1/tasks/{id}/attachments or /api/v1/projects/{id}/attachments, up to the
+    server's limit. Returns the attachment as list_attachments gives it."""
+    c = caller()
+    target = _target(task_id, project_id)
+    if (content_base64 is None) == (text is None):
+        raise ToolError("Give exactly one of content_base64 or text.")
+    made = attachments.file_on(
+        c.db, c.config, c.user, c.who, target, name, content_base64=content_base64, text=text
+    )
+    return plain(made)
+
+
 @tool(as_sent=True)
 def create_field(
     project_id: Annotated[ProjectId, Raw],
@@ -881,7 +924,7 @@ def authenticate(request: Request) -> Caller | tuple[int, str]:
     user = users.get(db.read, key["user_id"])
     if user is None or user.disabled:  # verify() already refuses these; belt and braces
         return 401, token.NO_MATCH
-    return Caller(db, user)
+    return Caller(db, user, request.app.state.config)
 
 
 def endpoint(mcp_app: Starlette) -> ASGIRouteHandler:
