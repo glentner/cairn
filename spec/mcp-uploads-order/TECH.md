@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: mcp-uploads-order
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-04'
 phases:
 - id: P1
   name: A task's place through one function, on every surface
-  status: pending
+  status: done
   satisfies:
   - R4
   - R5
@@ -85,23 +85,23 @@ checklists below are the work. `code-build` executes the next actionable phase, 
 /api/v1/tasks/{id}` and `update_task`, through the one function the web's drop now calls too;
 the web's drop leaves the same rows as base.
 
-- [ ] `db/tasks.py`: `section_order(conn, project_id, section_id)`.
-- [ ] `routes/tasks.py`: `TASK_ORDER`; `move_task` keeps its checks and their order, then calls
+- [x] `db/tasks.py`: `section_order(conn, project_id, section_id)`.
+- [x] `routes/tasks.py`: `TASK_ORDER`; `move_task` keeps its checks and their order, then calls
   `write.place_task` with the page's pair in one write; `Invalid` → `_refuse`.
-- [ ] `schemas.py`: `TaskChanges.after_id`, `TaskChanges.before_id`.
-- [ ] `write.py`: `place_task`; `_move` rewritten as PLAN § 2 steps 1–9; `change_task`'s
+- [x] `schemas.py`: `TaskChanges.after_id`, `TaskChanges.before_id`.
+- [x] `write.py`: `place_task`; `_move` rewritten as PLAN § 2 steps 1–9; `change_task`'s
   `project_id`-alone sentence names `after_id` and `before_id` too (its prefix, which
   `tests/test_api.py` matches, unchanged).
-- [ ] `mcp.py`: `update_task`'s `after_id` and `before_id` (`Raw`, `MISSING` default,
+- [x] `mcp.py`: `update_task`'s `after_id` and `before_id` (`Raw`, `MISSING` default,
   `as_sent`), descriptions; `INSTRUCTIONS`.
-- [ ] Measure: `after_id` as a digit string through `PATCH` and through `update_task`; make the
+- [x] Measure: `after_id` as a digit string through `PATCH` and through `update_task`; make the
   MCP answer as the API does, and pin it in the test file.
-- [ ] Tests: `tests/test_task_place_tools.py` from the drafts (red on base: 47 of 61, each for
+- [x] Tests: `tests/test_task_place_tools.py` from the drafts (red on base: 47 of 61, each for
   the missing argument, field, function or refusal; PLAN § 6).
-- [ ] Docs, same commit: `docs/mcp.md`'s `update_task(task_id, title?, notes?, section_id?,
+- [x] Docs, same commit: `docs/mcp.md`'s `update_task(task_id, title?, notes?, section_id?,
   project_id?, after_id?, before_id?, …)` and a paragraph on a place; `docs/api.md`'s `PATCH`
   paragraph on `after_id` / `before_id`.
-- [ ] Show the drop gate's teeth once: plant a change in the web's drop (pass `below` as
+- [x] Show the drop gate's teeth once: plant a change in the web's drop (pass `below` as
   `None`), see `verify/web_drops.sh` go red, restore, confirm with `cmp`.
 - **Verify:** the frontmatter's `verify:` (ruff, the suite, the place tests by name, the
   drop differential, two doc greps, the Chromium smoke under the lock). `tests/test_upload_tools.py`

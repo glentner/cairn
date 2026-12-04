@@ -542,6 +542,18 @@ def move_to_end(
     )
 
 
+def section_order(conn: sqlite3.Connection, project_id: int, section_id: int | None) -> list[int]:
+    """A section's live top-level tasks in its manual order (the completed ones keep their
+    place), as the list draws them; `None` is the project's tasks in no section."""
+    rows = conn.execute(
+        "SELECT h.task_id FROM task_home h JOIN task t ON t.id = h.task_id"
+        " WHERE h.project_id = ? AND h.section_id IS ? AND t.parent_id IS NULL"
+        " AND t.deleted_at IS NULL ORDER BY h.position",
+        (project_id, section_id),
+    )
+    return [r[0] for r in rows]
+
+
 def _neighbour(
     conn: sqlite3.Connection, task_id: int | None, project_id: int, section_id: int | None
 ) -> float | None:

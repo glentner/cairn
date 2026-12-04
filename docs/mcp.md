@@ -63,7 +63,7 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `list_teams()` | Teams, with their members' ids. |
 | `list_people()` | Active people; your own entry carries `"you": true`. |
 | `create_task(project_id or parent_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?, milestone?)` | Add a task to a project; `milestone=true` makes it a milestone. With `parent_id` instead, a subtask of that task, living in its projects and sections (so no `project_id` or `section_id`); whoever may change the parent may add one. |
-| `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, milestone?, clear?, fields?)` | Change what you give; `milestone` marks it a milestone or unmarks it; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `fields` sets custom-field values. |
+| `update_task(task_id, title?, notes?, section_id?, project_id?, after_id?, before_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, milestone?, clear?, fields?)` | Change what you give; `milestone` marks it a milestone or unmarks it; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `after_id` or `before_id` puts it in its place (below); `fields` sets custom-field values. |
 | `complete_task(task_id, completed=True)` | Complete a task, or reopen it with `completed=false`. |
 | `add_comment(task_id, body)` | Comment on a task. |
 | `list_attachments(task_id or project_id)` | A task's or a project's files and links. |
@@ -98,6 +98,17 @@ library on another project with `add_field_to_project`. Both are for the project
 case, is refused with that field's id, so you add that one instead; a blank or repeated label is
 refused too.
 
+**A task's place.** `update_task` puts a task where it belongs in its section's order, as a
+drag in the list does: `after_id` names the task it goes right after and `before_id` the one it
+goes right before, in that task's section (so it can move there too); `after_id: null` puts it
+first and `before_id: null` last, in its own section or in `section_id`'s. Give one of the two.
+`section_id` alone still moves it to the end of that section. A task in several projects has
+an order in each: a neighbour fixes the project, and otherwise `project_id` says which (a task
+with several homes and none named is refused). A neighbour that isn't a task in that section,
+the task itself, or a subtask is refused, and so is placing a subtask, which lives where its
+parent does. The order counts completed tasks, which keep their place whether shown or not. It
+is for the project's editors, and a place the task already has changes nothing.
+
 `update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
 exactly as `get_task`'s `field_ids` shows it (`list_tasks` and `my_tasks` show the same keys:
 its name, or `Name #<id>` when the name doesn't pick it out alone; `docs/api.md` → Routes), and
@@ -115,9 +126,9 @@ shape its field doesn't take, is refused too, and changes nothing. It takes what
 `PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).
 
 `list_fields`, `add_field_to_project`, `create_field`, `add_dependency`, `remove_dependency`,
-`update_task`'s `fields` and `search`'s `kind`, `limit` and `cursor` take their
-arguments exactly as their routes do, and refuse the rest in the routes' words: a body's
-values are converted as the API converts its body (digits are a number, `true` is not, `null`
+`update_task`'s `fields`, `after_id` and `before_id`, and `search`'s `kind`, `limit` and
+`cursor` take their arguments exactly as their routes do, and refuse the rest in the routes'
+words: a body's values are converted as the API converts its body (digits are a number, `true` is not, `null`
 is null, an unknown argument is refused), and a project's id as its route's path takes it
 (a number or its digits; anything else is `not found`). A number too large for SQLite to
 store (2^63 or more), as a number or its digits, names nothing: the tool answers `not found`,

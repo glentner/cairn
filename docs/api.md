@@ -352,7 +352,15 @@ and left out a new section goes at the end and a changed one stays where it is. 
 A name or a place it already has changes nothing.
 `section_id` moves the task to the end of that section (in one of
 the task's projects); `"section_id": null` with `"project_id"` takes it out of its section
-there. Unknown keys, wrong types, dates not `YYYY-MM-DD`, and people, teams or sections that
+there. `after_id` puts it right after another task, and `before_id` right before one, in that
+task's section (which can move it there); `"after_id": null` puts it first and
+`"before_id": null` last, in its own section or in `section_id`'s. Give one of the two. A task
+in several projects has an order in each: a neighbour fixes the project, otherwise
+`project_id` names it (several homes and none named is a 400). A neighbour that isn't a live
+top-level task in that section, or is the task itself, is a 400 ("That task isn't in that
+section."), whether it is missing or hidden; placing a subtask is a 400 ("A subtask lives where
+its parent does."). The order counts completed tasks. A place it already has changes nothing.
+Placing is for the project's editors, as dragging is. Unknown keys, wrong types, dates not `YYYY-MM-DD`, and people, teams or sections that
 aren't there get a 400 with the reason, and nothing is changed.
 
 ## Attachments
