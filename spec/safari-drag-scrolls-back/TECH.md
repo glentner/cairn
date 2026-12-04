@@ -3,7 +3,7 @@ slug: safari-drag-scrolls-back
 title: Keep a list's sideways scroll while a row is dragged, in Safari as in Chromium
 kind: fix
 appetite: small
-status: in_review
+status: done
 branch: safari-drag-scrolls-back
 base: main
 current_phase: done
