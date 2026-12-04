@@ -2562,6 +2562,9 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
     width: 44px; height: 44px; transform: translate(-50%, -50%);
     border-radius: 50%;
   }
+  /* A milestone's diamond sits on a half pixel (its 2.5 px margin), which some engines round
+     away from the 44 px ring's edge; a little more keeps 22 px around its centre. */
+  button.tick.tick--milestone::before { width: 48px; height: 48px; }
   .view-sort { min-width: 44px; }
   .lane { --lane-inset: 12px; }
   .lane__toggle { min-height: 44px; }
