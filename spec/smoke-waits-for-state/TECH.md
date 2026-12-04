@@ -36,10 +36,10 @@ phases:
   hill: downhill
   verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400 && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/mutants.py && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/repro.py
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: f7ab558
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — The smoke waits for the state it checks
