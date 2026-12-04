@@ -913,6 +913,12 @@ input.task-row__title:focus { background: var(--surface); }
 .is-ghost { opacity: 0.35; --row-bg: var(--selected); }
 .is-chosen { cursor: grabbing; }
 .is-dragging { box-shadow: var(--shadow-3); --row-bg: var(--surface); }
+/* While a list's row or section is dragged (SortableJS sets its ghost class when a drag starts,
+   never on a press), the view doesn't scroll sideways: hidden on that axis, it keeps where it is
+   scrolled, and neither SortableJS's autoscroll (Safari's) nor the browser's own (Chromium's)
+   moves it; a long list still scrolls up and down. A board's columns scroll sideways by design
+   and keep both. */
+.view:has(.list .is-ghost) { overflow-x: hidden; }
 
 /* Add a task, add a section: quiet rows that read like a hint until focused. */
 .add-task, .add-section {
