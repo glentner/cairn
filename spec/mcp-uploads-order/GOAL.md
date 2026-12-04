@@ -137,7 +137,7 @@ changes" means nothing is written, stored or logged.
   this project's editors can change the order of its tasks.". IF the task is a subtask, THEN
   "A subtask lives where its parent does." (Q10). IF the neighbour named isn't a live, visible,
   top-level task in that section of that project, or is the task itself, or the place is named
-  two ways, or the project isn't clear (Q7), THEN it SHALL be refused with the reason (Q8). In
+  two ways, or the project isn't clear (Q7: several homes and none named), THEN it SHALL be refused with the reason (Q8). In
   each case nothing changes.
 
 **Both**
@@ -145,9 +145,10 @@ changes" means nothing is written, stored or logged.
 - **R6** — The web's uploads (the pane's *Attach file*, a file dropped on the pane, a project's
   attachments sheet), `/api/v1`'s multipart uploads and the web's drops of a task (list and
   board, within and between sections, stale and crossed neighbours included) SHALL behave
-  exactly as they do today, refusals and activity rows included (Q10 names the one exception
-  under consideration), and SHALL make their change through the same function as the matching
-  MCP tool (Q9).
+  exactly as they do today, refusals and activity rows included, and SHALL make their change
+  through the same function as the matching MCP tool (Q9). The one exception: a crafted
+  `POST /t/{id}/move` for a subtask, which the page never sends, is refused ("A subtask lives
+  where its parent does.") and changes nothing (Q10).
 - **R7** — The MCP's tool list SHALL describe `upload_file` and every new `update_task`
   argument well enough to use them without the docs: what each takes, who may call it, what it
   answers, and the largest file. `upload_file` SHALL be annotated as changing data but not
@@ -190,21 +191,40 @@ changes" means nothing is written, stored or logged.
   its own gate. The plan runs research (`mcp.py` and `files.py` are high-blast-radius). A later
   cycle adds compact write answers: not designed here.
 
-Open questions, each with options and a recommendation:
+- **The foreman's rulings (2026-12-04).** Both items stay in this cycle. Q1 (b); Q2 (a), with
+  no reaching inside FastMCP; Q3 (a), § 6 amended narrowly in this cycle as Q3 (a) words it, and
+  the plan says it amends an invariant, which the maintainer sees at merge; Q4 (a); Q5 (a); Q6
+  (a); Q7 a simplified (a), below; Q8 (a), a hidden neighbour worded as a missing one; Q9 (a),
+  the web's drop byte-for-byte as today, probed against the base as the prior cycle's review
+  did; Q10 (a), R6 naming the crafted post as its one exception.
+  - *Q7 as ruled.* A named neighbour fixes the section, and so the project: its own. For first
+    or last, the project is `section_id`'s, else `project_id`'s, else the task's only home; a
+    task with several homes and neither given is refused (400) with a sentence asking for one.
+    No inference from projects the task and the neighbour share; a project the caller can't
+    see never counts.
+  - *Sub-note (the shaper, 2026-12-04), a code fact the ruling met.* A neighbour can itself
+    live in several projects, with a section in each. Its "own section" is then its section in
+    the project `section_id` or `project_id` names; with neither, its only home the caller can
+    see; a neighbour with several such homes and neither given is refused with the same
+    sentence. The ruling's two readings agree (no shared-project inference), so this is a
+    sub-note, not a new question. A task not in the project so fixed is refused, as `section_id`
+    refuses it today ("The task isn't in that project.").
+
+Shaping's questions, as asked and ruled:
 
 - **Q1 (2026-12-04): How an MCP client sends the bytes.**
-  [NEEDS CLARIFICATION: base64 only, or text too?]
+  **Ruled (b), by the foreman, 2026-12-04.**
   - **(a)** `content_base64` (standard base64, padded) and a required `name`, the file's name
     with its extension, as the multipart upload's file name. Exactly the order's words.
-  - **(b) Recommended.** As (a), or `text` instead of `content_base64`: the file's contents as
+  - **(b) Recommended, ruled.** As (a), or `text` instead of `content_base64`: the file's contents as
     a string, stored as its UTF-8 bytes; exactly one of the two. A model attaching a Markdown
     note, a CSV or a script it wrote sends it as is, rather than base64-encoding it by hand
     (costly in output tokens and easy to get wrong). The bytes then go the same way, type
     detection included; `/api/v1`'s multipart route already takes text files as bytes, so it
     needs no counterpart.
 - **Q2 (2026-12-04): The size an MCP upload can reach.**
-  [NEEDS CLARIFICATION: keep the transport's 4 MiB?]
-  - **(a) Recommended.** Keep the transport's 4 MiB request limit: about 3 MB of file through
+  **Ruled (a), by the foreman, 2026-12-04.**
+  - **(a) Recommended, ruled.** Keep the transport's 4 MiB request limit: about 3 MB of file through
     the MCP, `CAIRN_MAX_UPLOAD` still checked on the decoded bytes (it decides when an operator
     sets it lower). `upload_file`'s description, the instructions and `docs/mcp.md` say so and
     send larger files to the multipart route. A larger request gets the transport's 413
@@ -218,23 +238,23 @@ Open questions, each with options and a recommendation:
 - **Q3 (2026-12-04): AGENTS.md § 6, "uploads stream … and are refused while they stream in".**
   An MCP upload arrives whole, already read by the transport (bounded by Q2's limit), and is
   decoded in memory before it is written.
-  [NEEDS CLARIFICATION: amend the invariant, or record a deviation?]
-  - **(a) Recommended.** Amend § 6 in this cycle (a human-gated invariant): multipart uploads
+  **Ruled (a), by the foreman, 2026-12-04.**
+  - **(a) Recommended, ruled.** Amend § 6 in this cycle (a human-gated invariant): multipart uploads
     stream as now; an MCP upload is bounded by the transport's request limit, its decoded size
     checked against the cap before any of it is written, and the rule asked before it is
     decoded.
   - **(b)** Leave § 6 as written and record the MCP path as a deviation in the plan.
 - **Q4 (2026-12-04): The `/api/v1` route matching `upload_file`.**
-  [NEEDS CLARIFICATION: the multipart routes, or a JSON body too?]
-  - **(a) Recommended.** The existing multipart routes (`POST /api/v1/tasks/{id}/attachments`,
+  **Ruled (a), by the foreman, 2026-12-04.**
+  - **(a) Recommended, ruled.** The existing multipart routes (`POST /api/v1/tasks/{id}/attachments`,
     `/projects/{id}/attachments`) are its match: same target, rights, refusals, answer and
     activity, through the same function once the bytes are in hand. No new route.
   - **(b)** Those routes also take a JSON body `{name, content_base64}`. Matches the tool's
     arguments, but adds a second way to send a file to REST and a body that, near the cap, is
     a third larger than the router's limit.
 - **Q5 (2026-12-04): Where a place is named.**
-  [NEEDS CLARIFICATION: `update_task` arguments, or a tool of its own?]
-  - **(a) Recommended.** `update_task` and `PATCH /api/v1/tasks/{id}` take `after_id` and
+  **Ruled (a), by the foreman, 2026-12-04.**
+  - **(a) Recommended, ruled.** `update_task` and `PATCH /api/v1/tasks/{id}` take `after_id` and
     `before_id` (Q6), beside `section_id` and `project_id`, which already move a task. One call
     says "into section Two, right after X", as a drop does; `update_section`'s `after_id` set
     the shape. The rule is the one `section_id` already asks.
@@ -242,8 +262,8 @@ Open questions, each with options and a recommendation:
     `POST /api/v1/tasks/{id}/move`, the web's path under `/api/v1`. `update_task` stays about
     content; a 23rd tool to learn, and two ways to change a task's section.
 - **Q6 (2026-12-04): How first, last, before and after are said.**
-  [NEEDS CLARIFICATION: neighbours with null edges, or a position word?]
-  - **(a) Recommended.** A neighbour names the place: `after_id: X` puts it right after X and
+  **Ruled (a), by the foreman, 2026-12-04.**
+  - **(a) Recommended, ruled.** A neighbour names the place: `after_id: X` puts it right after X and
     `before_id: X` right before X, in X's section; `after_id: null` puts it first and
     `before_id: null` last, in `section_id`'s section when given, else the one it is in. At
     most one of the two; with `section_id`, a named neighbour must be in that section.
@@ -251,8 +271,8 @@ Open questions, each with options and a recommendation:
   - **(b)** `position: "first" | "last"`, or `after_id` / `before_id` naming a task (never
     null); exactly one of the three. Plainer words for the edges, a third argument.
 - **Q7 (2026-12-04): Whose order, for a task with several homes.**
-  [NEEDS CLARIFICATION: infer the project when it is clear, or always name it?]
-  - **(a) Recommended.** The project is `section_id`'s when it is given (as today), else
+  **Ruled (a, simplified), by the foreman, 2026-12-04: see "Q7 as ruled" above.**
+  - **(a) Recommended; ruled in a simpler form.** The project is `section_id`'s when it is given (as today), else
     `project_id`'s, else the one project the task (and the neighbour named) is in among those
     the caller can see; when that is more than one, refused (400, "This task is in several
     projects: send project_id to say which one's order."). A home the caller can't see never
@@ -260,8 +280,8 @@ Open questions, each with options and a recommendation:
   - **(b)** Any order argument needs `project_id` or `section_id`. One rule, and every call
     longer for the common one-home task.
 - **Q8 (2026-12-04): A neighbour that isn't there.**
-  [NEEDS CLARIFICATION: refuse, or land somewhere as the web does?]
-  - **(a) Recommended.** Refused (400, "That task isn't in that section."), whether it is
+  **Ruled (a), by the foreman, 2026-12-04.**
+  - **(a) Recommended, ruled.** Refused (400, "That task isn't in that section."), whether it is
     missing, hidden, in the trash, a subtask, in another section or project, or the task
     itself: a hidden one answers like a missing one (§ 1), as `update_section`'s `after_id`
     does. Nothing changes.
@@ -270,8 +290,8 @@ Open questions, each with options and a recommendation:
 - **Q9 (2026-12-04): The web's drop through the shared function.**
   The prior cycle's F1: its web drop went through a one-neighbour action and a stale neighbour
   moved a section to the top.
-  [NEEDS CLARIFICATION: which form the shared function takes]
-  - **(a) Recommended.** The shared function takes the pair of neighbours `db.tasks.move`
+  **Ruled (a), by the foreman, 2026-12-04.**
+  - **(a) Recommended, ruled.** The shared function takes the pair of neighbours `db.tasks.move`
     already takes (above, below, either empty) and does the rule, the move and the `position`
     row. The web passes the page's pair untouched, so every drop keeps base's meaning by
     construction; the API and the MCP turn `after_id` / `before_id` into a checked pair (Q8)
@@ -279,8 +299,8 @@ Open questions, each with options and a recommendation:
   - **(b)** The shared function takes one neighbour, and the web works out which one its pair
     means, as F1's fix did for sections: a second reading of `tasks.move` to keep in step.
 - **Q10 (2026-12-04): A subtask's place.**
-  [NEEDS CLARIFICATION: refuse on every surface, or leave the web's route alone?]
-  - **(a) Recommended.** The shared function refuses a subtask ("A subtask lives where its
+  **Ruled (a), by the foreman, 2026-12-04.**
+  - **(a) Recommended, ruled.** The shared function refuses a subtask ("A subtask lives where its
     parent does.", 400), on the web's route too. The page never sends one (a top-level row
     drags with its subtasks), so no drop the page makes changes; a crafted post stops putting a
     subtask in a section its parent isn't in.
