@@ -2615,13 +2615,13 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
      one target, the column's name, which opens the column's menu: the name that sorts and an
      editor's chevron aren't drawn. Its ring fills the zone and is 44 px tall, so at the 80 px
      minimum it is 44 px wide. It draws no side padding, and a number's ends where the zone
-     does. The task column's left edge has no handle, and its name never reaches its right one. */
+     does. The task column's name cell has no handle at its left edge, so its zone starts there. */
   .list__head .list__sort, .list__head .list__col-btn { display: none; }
-  .list__name { display: inline-flex; position: relative; }
-  .list__task .list__name { min-width: 44px; }
-  .list__head > .list__col > .list__name {
-    display: flex; width: calc(100% - 36px); max-width: none; margin: 0 18px; padding-inline: 0;
+  .list__head .list__col > .list__name {
+    display: flex; position: relative; width: calc(100% - 36px); max-width: none;
+    margin: 0 18px; padding-inline: 0;
   }
+  .list__head .list__task .list__col > .list__name { width: calc(100% - 18px); margin-left: 0; }
   .list__head > .list__col--number > .list__name { justify-content: flex-end; }
   .list__name::before, .list__handle::before {
     content: ""; position: absolute; top: 50%; left: 50%;

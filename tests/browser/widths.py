@@ -190,13 +190,15 @@ def handle(page: Page, col: str):
     return page.locator(f'.list__head .list__handle[data-col="{col}"]')
 
 
-# A head cell's three zones, with touch: what a tap reaches at each point across it, at three
-# heights. Each edge's 18 px must reach a handle and nothing else, and hold no button's box; the
-# middle, the column's name (the button that opens its menu) and nothing else. The name is the
-# only button drawn.
+# A head cell's three zones, with touch: what a tap reaches at each point across it, at five
+# heights, the outer two 20 px off the centre line, inside the 44 px-tall rings. Each edge's
+# 18 px must reach a handle and nothing else, and hold no button's box; the middle, the column's
+# name (the button that opens its menu) and nothing else. The name is the only button drawn.
+# The task column's name cell has no handle at its left edge, so its middle starts there.
 _ZONES = """(cell) => {
   const b = cell.getBoundingClientRect(), edge = [], middle = [];
-  for (const dy of [-6, 0, 6]) {
+  const left = cell.closest('.list__task') ? 0 : 18;
+  for (const dy of [-20, -6, 0, 6, 20]) {
     const y = b.top + b.height / 2 + dy;
     for (let x = Math.ceil(b.left) + 1; x < b.right - 1; x++) {
       const hit = document.elementFromPoint(x, y), at = x - b.left;
@@ -204,15 +206,16 @@ _ZONES = """(cell) => {
       const kind = hit?.closest('.list__handle') ? 'handle'
         : own ? (own.matches('.list__name') ? 'name' : own.className)
         : hit === cell ? 'between' : 'other ' + (hit?.className || hit?.tagName);
-      if ((at < 18 || at > b.width - 18) && kind !== 'handle') edge.push(`${kind} at ${at | 0}`);
-      if (at > 19 && at < b.width - 19 && kind !== 'name') middle.push(`${kind} at ${at | 0}`);
+      const where = `${kind} at ${at | 0}, ${dy}`;
+      if ((at < left || at > b.width - 18) && kind !== 'handle') edge.push(where);
+      if (at > left + 1 && at < b.width - 19 && kind !== 'name') middle.push(where);
     }
   }
   const drawn = [...cell.querySelectorAll(':scope > button')]
     .filter((e) => e.getClientRects().length);
   for (const button of drawn) {  // and no box enters an edge
     const r = button.getBoundingClientRect();
-    if (r.left < b.left + 17.5 || r.right > b.right - 17.5)
+    if ((left && r.left < b.left + 17.5) || r.right > b.right - 17.5)
       edge.push(`${button.className} box ${(r.left - b.left) | 0}-${(r.right - b.left) | 0}`);
   }
   const name = cell.querySelector(':scope > .list__name').getBoundingClientRect().width;
@@ -687,13 +690,15 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     ok("reset-one", "; ".join(resets) + " (the project's, then the starting width)")
 
     # With touch, at 1024 px, every kind of column at its narrowest (Assignee, Due date, a text
-    # field, a number field), for an editor and for a viewer: each edge's 18 px reaches the
+    # field, a number field) and the task column as drawn, for an editor and for a viewer: each
+    # edge's 18 px (the task column's right edge only) reaches the
     # column's handle and nothing else, and the middle is one target, the column's name. A tap
     # on it opens the column's menu under it and sorts nothing; the menu sorts either way and
     # clears the sort, ticks the sort it shows, and holds an editor's field actions in a field's
     # column, none for a viewer. A finger dragged from the handle's line widens the column and
     # opens no menu.
     kinds = {
+        "Task name": "title",
         "Assignee": "assignee",
         "Due date": "due",
         "text": first,
@@ -701,7 +706,8 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     }
     for page in (ada, oz):
         for col in kinds.values():
-            assert set_to(page, col, MIN) == MIN, (col, drawn(page)[col])
+            if col != "title":
+                assert set_to(page, col, MIN) == MIN, (col, drawn(page)[col])
     zones, drags = [], []
     by_cdp = engine.only("chromium", "touch drag", "its touches are CDP's, which only Chromium has")
     for who, desk_page in (("ada", ada), ("oz", oz)):
@@ -711,10 +717,14 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         page.on("request", partial(gather_sorts, sorts))
         for kind, col in kinds.items():
             cell = handle(page, col).locator("xpath=..")
+            if col == "title":  # its handle is the pinned cell's; its name has a cell of its own
+                cell = cell.locator(":scope > .list__col")
             cell.evaluate(_SHOW)
             got = cell.evaluate(_ZONES)
-            assert got["width"] == MIN and not got["edge"] and not got["middle"], (who, kind, got)
-            assert got["drawn"] == ["list__name"] and got["name"] >= MIN - 2 * 18 - 1, got
+            assert not got["edge"] and not got["middle"], (who, kind, got)
+            zone = got["width"] - (18 if col == "title" else 2 * 18)
+            assert got["drawn"] == ["list__name"] and got["name"] >= zone - 1, (who, kind, got)
+            assert col == "title" or got["width"] == MIN, (who, kind, got)
             zones.append(f"{who} {kind} {got['name']}")
             menu = menu_of(page, cell, sorts)
             items = [" ".join(t.split()) for t in menu.locator(".picker__item").all_inner_texts()]
@@ -731,23 +741,25 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
             if not by_cdp:
                 continue
             cell.evaluate(_SHOW)  # the redraws put the view back at its left end
+            before = drawn(page)[col]
             touch_drag(page, point(handle(page, col)), 48)
             settle(page)
             widened = drawn(page)[col]
-            assert widened == MIN + 48 and page.locator(".pop:popover-open").count() == 0, (
+            assert widened == before + 48 and page.locator(".pop:popover-open").count() == 0, (
                 who,
                 kind,
                 widened,
             )
-            drags.append(widened)
+            drags.append(f"{before} → {widened}")
         page.context.close()
         assert drawn(desk_page) != {}  # the desk page still draws its handles
     ok(
         "touch",
-        f"at {MIN} px, each edge's 18 px a handle's alone and the middle one name:"
+        f"at {MIN} px (the task column as drawn), each edge's 18 px a handle's alone and the"
+        f" middle one name:"
         f" {', '.join(zones)} px, each opening its menu by a tap, sorting nothing until a pick"
         f" (descending, then clear); the field actions for the editor alone;"
-        f" {len(drags)} touch drags from the handle's line each widened to {MIN + 48} px",
+        f" touch drags from the handle's line each widened by 48 px: {', '.join(drags)}",
     )
 
     # On a phone: no handles, and Ada's list, with widths of her own, draws Oz's boxes.

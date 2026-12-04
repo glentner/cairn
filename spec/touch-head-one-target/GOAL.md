@@ -35,6 +35,11 @@ split hurts only an editor's field columns below 126 px; Task name, Due date, As
 viewer's column already have one target, the whole middle zone (43–44 px at 80 px, the 1 px
 being the edges' rounding).
 
+> **Note (2026-12-03, review cycle 1, F1).** That is wrong for Task name. Its name was one
+> target, but not its whole middle zone: by touch it reached only as far as its text (75 px of
+> a 200 px cell, the rest reaching nothing), since the rule that stretches a name never applied
+> to the task column's cell. R1 holds it to the whole zone like every other column.
+
 Where the split came from: it is not a regression but the meeting of three shipped designs.
 The chevron and its menu are pre-factory (custom fields, 7b71a68); `list-sort` (#11, e2b054b,
 its R7) put a sort button on each name beside the chevron; `list-column-widths` (#34, 53e6290)

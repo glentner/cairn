@@ -13,14 +13,15 @@ column) right after the due date and a text (drawn at the start), serves Cairn o
 Grips are counted in the DOM, not by sight: they are transparent until hovered.
 
 On the long-named project it also checks, for Ada (an editor) and Bo (who only sees it), that
-every column name takes a real click at its centre and posts its own sort, and stays inside
-its column, at 1440 and 800 px with a mouse and at 1024 px with touch; and that every ↑ and ↓
-in the sort menu is inside the open menu and is what a tap at its centre reaches, at 1440, 393
-and 375 px. A third project's fields have names of one to four letters, of both alignments, the
-last a person: there the same head checks run with touch at 1440, 1024 and 800 px, and a
-number's name sits at its column's end. A value picker opened from the last column, by the
-window's right edge (that person, and a fourth project's select), keeps its own width and its
-8 px from the edge, and stays put as the page scrolls, at 1440 and 1024 px.
+every column name takes a real click at its centre and posts its own sort at 1440 and 800 px
+with a mouse, and at 1024 px with touch a tap there opens its own column's menu, posting
+nothing, whose "Sort ascending" posts its sort; that each name stays inside its column; and that
+every ↑ and ↓ in the sort menu is inside the open menu and is what a tap at its centre reaches,
+at 1440, 393 and 375 px. A third project's fields have names of one to four letters, of both
+alignments, the last a person: there the same head checks run with touch at 1440, 1024 and 800
+px, and a number's name sits at its column's end. A value picker opened from the last column, by
+the window's right edge (that person, and a fourth project's select), keeps its own width and
+its 8 px from the edge, and stays put as the page scrolls, at 1440 and 1024 px.
 
 With --shots it photographs the sectioned workshop sorted by due date at both widths, light
 and dark (`sort-desk-light`, `sort-desk-dark`, `sort-phone-light`, `sort-phone-dark`).
