@@ -13,6 +13,7 @@ from __future__ import annotations
 import sqlite3
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
@@ -461,6 +462,11 @@ def unarchive_project(request: Request, db: DB, project_id: FromPath[int]) -> Re
 
 
 # Sections ---------------------------------------------------------------------------------
+#
+# Each change is made by its action in `cairn.web.api.write`, the one `/api/v1` and the MCP
+# call; a route here only reads its form the forgiving way a page wants (a blank name does
+# nothing, a long one is cut, a drop's stray neighbour is ignored). `write` imports this
+# module, so it is imported inside each handler.
 
 
 def _section_name(data: dict[str, str]) -> str:
@@ -470,70 +476,52 @@ def _section_name(data: dict[str, str]) -> str:
 @post("/p/{project_id:int}/sections")
 def create_section(request: Request, db: DB, project_id: FromPath[int], data: Form) -> Template:
     """Add a section at the end; the list comes back whole with its add-task row focused."""
+    from cairn.web.api import write
+
     project = project_or_404(db.read, request.user, project_id)
-    editing.require(db.read, request.user, project_id, Action.PROJECT, SECTIONS)
-    name = _section_name(data)
-    if not name:
+    try:
+        section_id = write.add_section(
+            db, request.user, actor(request), project, _section_name(data)
+        )
+    except tasks.Invalid:  # a blank name: nothing to add
         return project_page(request, db.read, project)
-    with db.write() as conn:
-        section_id = sections.create(conn, project_id, name)
-        activity.project(conn, actor(request), project_id, "section", None, _ref(section_id, name))
     return project_page(request, db.read, project, focus_section=section_id)
 
 
 @post("/s/{section_id:int}")
 def rename_section(request: Request, db: DB, section_id: FromPath[int], data: Form) -> Response:
+    from cairn.web.api import write
+    from cairn.web.api.schemas import SectionChanges
+
     section = section_or_404(db.read, request.user, section_id)
-    editing.require(db.read, request.user, section["project_id"], Action.PROJECT, SECTIONS)
-    if name := _section_name(data):
-        with db.write() as conn:
-            sections.rename(conn, section_id, name)
-            activity.project(
-                conn,
-                actor(request),
-                section["project_id"],
-                "section",
-                _ref(section_id, section["name"]),
-                _ref(section_id, name),
-            )
+    changes = SectionChanges(name=_section_name(data))
+    with suppress(tasks.Invalid):  # a blank name: the old one stays
+        write.change_section(db, request.user, actor(request), section, changes)
     return Response(None, status_code=204)
 
 
 @post("/s/{section_id:int}/delete")
 def delete_section(request: Request, db: DB, section_id: FromPath[int]) -> Template:
     """Delete a section; its tasks move to the top of the project rather than vanish."""
+    from cairn.web.api import write
+
     section = section_or_404(db.read, request.user, section_id)
-    editing.require(db.read, request.user, section["project_id"], Action.PROJECT, SECTIONS)
-    with db.write() as conn:
-        sections.delete(conn, section_id)
-        views.forget_section(conn, section["project_id"], section_id)
-        activity.project(
-            conn,
-            actor(request),
-            section["project_id"],
-            "section",
-            _ref(section_id, section["name"]),
-        )
+    write.delete_section(db, request.user, actor(request), section)
     return project_page(request, db.read, projects.get(db.read, section["project_id"]))
 
 
 @post("/s/{section_id:int}/move")
 def move_section(request: Request, db: DB, section_id: FromPath[int], data: Form) -> Response:
+    """A drop: right after the section above it, or first when none of the project's others
+    is above."""
+    from cairn.web.api import write
+    from cairn.web.api.schemas import SectionChanges
+
     section = section_or_404(db.read, request.user, section_id)
-    editing.require(db.read, request.user, section["project_id"], Action.PROJECT, SECTIONS)
-    siblings = {s["id"] for s in sections.of_project(db.read, section["project_id"])}
-    above, below = (_sibling(data.get(key), siblings) for key in ("above", "below"))
-    with db.write() as conn:
-        order = [s["id"] for s in sections.of_project(conn, section["project_id"])]
-        sections.move(conn, section_id, above=above, below=below)
-        activity.project(
-            conn,
-            actor(request),
-            section["project_id"],
-            "section_order",
-            order,
-            [s["id"] for s in sections.of_project(conn, section["project_id"])],
-        )
+    others = {s["id"] for s in sections.of_project(db.read, section["project_id"])} - {section_id}
+    changes = SectionChanges(after_id=_sibling(data.get("above"), others))
+    with suppress(tasks.Invalid):  # the section above went meanwhile: as a stray drop, nothing
+        write.change_section(db, request.user, actor(request), section, changes)
     return Response(None, status_code=204)
 
 
@@ -544,11 +532,6 @@ def _sibling(value: str | None, allowed: set[int]) -> int | None:
 
 
 SECTIONS = "its sections"
-
-
-def _ref(id_: int, name: str) -> dict[str, object]:
-    """A section, as the activity log keeps it: its id and the name it had."""
-    return {"id": id_, "name": name}
 
 
 # Editors (B19) ------------------------------------------------------------------------------

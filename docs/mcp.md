@@ -73,6 +73,9 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `list_fields(project_id?)` | Your field library by name; with `project_id`, that project's fields in column order. Each has its id, name, type, a number's `precision` and `unit`, and a select's live `options` (`{id, label, colour}`). |
 | `add_field_to_project(project_id, field_id)` | Show a field from your library as the project's last column; one it already shows changes nothing. Returns the project's fields. |
 | `create_field(project_id, name, type, options?, precision?, unit?)` | Make a field on a project, as its last column. Returns the field as `list_fields` gives it. |
+| `create_section(project_id, name, after_id?)` | Add a section at the end, or right after the section `after_id` names (`null`: first). Returns the section. |
+| `update_section(section_id, name?, after_id?)` | Rename a section, move it (`after_id` as above; left out, it stays where it is), or both. Returns the section. |
+| `delete_section(section_id)` | Delete a section; its tasks move to the end of the project's tasks in no section. Returns the project as `list_projects` gives one. |
 | `search(query, kind?, limit?, cursor?)` | Find the tasks, projects, people, teams and comments you can see by the words they start with; grouped by kind, or one `kind` a page at a time. |
 
 **Search.** `search` answers exactly what `GET /api/v1/search` answers for you, in the same

@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: mcp-subtasks-sections
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Sections through one action each, on every surface
-  status: pending
+  status: done
   satisfies:
   - R3
   - R4
@@ -81,27 +81,27 @@ checklists below are the work. `code-build` executes the next actionable phase, 
 **Goal:** create (at the end, after a section, or first), rename, move and delete a section
 through `/api/v1` and the MCP, each through the one action the web's route now calls too.
 
-- [ ] `schemas.py`: `NewSection.after_id` (`int | None | UNSET`); `SectionChanges(name,
+- [x] `schemas.py`: `NewSection.after_id` (`int | None | UNSET`); `SectionChanges(name,
   after_id)`, both `forbid_unknown_fields`.
-- [ ] `write.py`: `section_name`, `_place`, `add_section(…, after=UNSET)`, `change_section`,
+- [x] `write.py`: `section_name`, `_place`, `add_section(…, after=UNSET)`, `change_section`,
   `delete_section` as PLAN § 2 says, each asking `require(PROJECT, SECTIONS)` first, inside its
   write; the module docstring names them.
-- [ ] `write.py` routes: `POST /projects/{id}/sections` passes `after_id`; `PATCH
+- [x] `write.py` routes: `POST /projects/{id}/sections` passes `after_id`; `PATCH
   /sections/{id}` and `DELETE /sections/{id}` (`section_or_404`), in `ROUTES`.
-- [ ] `routes/projects.py`: `create_section`, `rename_section`, `move_section`,
+- [x] `routes/projects.py`: `create_section`, `rename_section`, `move_section`,
   `delete_section` call the actions (handler-local `from cairn.web.api import write`), keeping
   their forgiving form reading (blank: nothing; long: cut to 120; stray or self neighbour:
   ignored) and their answers.
-- [ ] `mcp.py`: `create_section`, `update_section`, `delete_section` (`as_sent=True`;
+- [x] `mcp.py`: `create_section`, `update_section`, `delete_section` (`as_sent=True`;
   annotations per PLAN), descriptions saying who may call, how a place is named (`after_id`,
   `null` = first, left out = the end / where it is), and what each answers; `INSTRUCTIONS` names
   the three tools.
-- [ ] Tests: `tests/test_section_tools.py` (drafted at plan, red on base: 65 of the drafted 76
+- [x] Tests: `tests/test_section_tools.py` (drafted at plan, red on base: 65 of the drafted 76
   across both files; the 11 green on base are API refusals base already answers alike, a missing
   route's "not found" or POST's blank name); `tests/test_mcp.py::TOOLS` gains the three tools;
   `test_every_write_route_asks_can_edit` gains bodies for `PATCH` and `DELETE /sections/{id}` and
   asserts it reached them.
-- [ ] Docs, same commit: `docs/mcp.md` (three tool rows with the literal signatures
+- [x] Docs, same commit: `docs/mcp.md` (three tool rows with the literal signatures
   `create_section(project_id, name, after_id?)`, `update_section(section_id, name?, after_id?)`,
   `delete_section(section_id)`), `docs/api.md` (routes table: `` `PATCH /sections/{id}` ``,
   `` `DELETE /sections/{id}` ``, the POST row's `` `after_id` ``; a short Writing paragraph).

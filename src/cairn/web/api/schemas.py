@@ -59,6 +59,14 @@ class ProjectChanges(Struct, forbid_unknown_fields=True):
 
 class NewSection(Struct, forbid_unknown_fields=True):
     name: str
+    # Right after this section of the project; `null`: first; left out: at the end.
+    after_id: int | UnsetType | None = UNSET
+
+
+class SectionChanges(Struct, forbid_unknown_fields=True):
+    name: str | UnsetType = UNSET
+    # Right after this section of the project; `null`: first; left out: where it is.
+    after_id: int | UnsetType | None = UNSET
 
 
 class NewHome(Struct, forbid_unknown_fields=True):

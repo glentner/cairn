@@ -80,7 +80,9 @@ as made through the API.
 | `GET /projects/{id}` | One project, with its sections. |
 | `GET /projects/{id}/tasks` | Its top-level tasks in list order; `?completed=true` adds done ones, `?sort=` orders them and `?group=` puts them in lanes (below). |
 | `PATCH /projects/{id}` | Rename, restyle, archive it, or make it public or private (403 unless allowed). |
-| `POST /projects/{id}/sections` | Add a section at the end (201; project editors). |
+| `POST /projects/{id}/sections` | Add a section: `{name, after_id?}`, at the end, or right after the section `after_id` names (`null`: first); answers with the section (201; project editors). |
+| `PATCH /sections/{id}` | Rename a section, move it, or both: `{name?, after_id?}`; answers with the section (project editors). |
+| `DELETE /sections/{id}` | Delete a section; its tasks move to the end of the project's tasks in no section; answers with the project (project editors). |
 | `POST /projects/{id}/tasks` | Add a task (201; project editors). |
 | `GET /fields` | Your field library, by name: the fields you made and those a project you can see shows. |
 | `POST /fields` | Make a field on a project, as its last column (201; project editors; 409 for a name already in your library). |
@@ -342,6 +344,11 @@ or `true` for text or a date) is a 400 naming the key (`fields: Stage: no option
 then), an id no team has (`That team isn't here.`), and for a team field `""`, `true`, `1.5`
 or a list.
 `PATCH /projects/{id}` takes `name`, `icon`, `colour`, `visibility` and `archived`.
+A section's `name` has its spaces folded; a blank one, or one over 120 characters, is a 400. Its
+`after_id` names the section it goes right after, one of the same project's; `null` puts it first,
+and left out a new section goes at the end and a changed one stays where it is. Any other
+`after_id`, the section's own id included, is a 400 ("That section isn't in this project.").
+A name or a place it already has changes nothing.
 `section_id` moves the task to the end of that section (in one of
 the task's projects); `"section_id": null` with `"project_id"` takes it out of its section
 there. Unknown keys, wrong types, dates not `YYYY-MM-DD`, and people, teams or sections that
