@@ -72,3 +72,16 @@ Changes requested, for N1 only.
   mid-list scroll the list in real Safari?
 - The fix is to a test only: the foreman checks it (cycle 3), by step 24 run repeatedly in WebKit
   under load.
+
+## Cycle 3: the foreman's check, at 193d1c3 (2026-12-04)
+
+The fix (dd0dab1..193d1c3) changes `tests/browser/board.py` and the spec only. Step 24's
+`drag-sideways` now lifts twice, once per direction, asserts each lift started a drag, that the
+board was still scrolled before the second lift, and that every column ends with its own cards.
+Step 24 alone passed 10 of 10 in WebKit and once in Chromium, each run scrolling 333 px out and
+all the way back; a board hidden sideways during a drag fails it in both engines,
+`(333, 0, 0, 0)`. The full gate is green: pytest 5,547, the smoke 26 of 26 in both engines.
+
+## Foreman ruling (2026-12-04)
+
+Approved.
