@@ -3,7 +3,7 @@ slug: touch-head-one-target
 title: One touch target per column name in the list's head
 kind: feature
 appetite: small
-status: in_review
+status: done
 branch: touch-head-one-target
 base: main
 current_phase: done
