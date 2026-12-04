@@ -128,7 +128,7 @@ def add_subtask(
     editors. A project or a section is refused: a subtask lives where its parent does."""
     with db.write() as conn:
         editing.require(conn, me, parent["id"], Action.TASK, SUBTASKS)
-        if getattr(new, "project_id", UNSET) is not UNSET or new.section_id is not None:
+        if getattr(new, "project_id", None) not in (UNSET, None) or new.section_id is not None:
             raise Invalid("A subtask lives where its parent does.")
         sub_id = tasks.create(conn, title=new.title, created_by=me.id, parent_id=parent["id"])
         sub = tasks.get(conn, sub_id)

@@ -530,3 +530,84 @@ def test_the_web_keeps_its_forgiving_section_controls(db, world, browser):
         ("section_order", False),
         ("section", False),
     ]
+
+
+def test_a_name_is_stored_with_its_spaces_folded(db, world, surface):
+    """Runs of spaces fold to one, and the 120-character cap is on the folded name."""
+    w = world
+    ada = surface("ada")
+    made = ada.create_section(w.conference, name="  Load   in \t and  out ")
+    assert made.ok, made.error
+    assert made.data["name"] == "Load in and out"
+    renamed = ada.update_section(w.later, name="Wrap    up")
+    assert renamed.ok, renamed.error
+    assert renamed.data["name"] == "Wrap up"
+    full = "x" * 60 + "    " + "y" * 59  # 123 as sent, 120 folded
+    longest = ada.create_section(w.conference, name=full)
+    assert longest.ok, longest.error
+    assert longest.data["name"] == "x" * 60 + " " + "y" * 59
+    assert order(db, w.conference) == [
+        "Program",
+        "Wrap up",
+        "Load in and out",
+        "x" * 60 + " " + "y" * 59,
+    ]
+
+
+# A drop on the page sends the sections drawn above and below the dropped one, either of
+# which may have gone meanwhile (deleted by someone else, or a stale page). The page keeps the
+# meaning those two neighbours always had: each case's order, moving C among A to E, is the
+# order the drop gave before the shared action took over.
+DROPS = {
+    "between A and B": ("A", "B", "ACBDE"),
+    "top (below A)": ("", "A", "CABDE"),
+    "end (above E)": ("E", "", "ABDEC"),
+    "same place (above B, below D)": ("B", "D", "ABCDE"),
+    "above deleted meanwhile, below B": ("GONE", "B", "ACBDE"),
+    "above A, below deleted meanwhile": ("A", "GONE", "ABCDE"),
+    "above deleted meanwhile, below E": ("GONE", "E", "ABCDE"),
+    "neither": ("", "", "ACBDE"),
+    "nothing sent": (None, None, "ACBDE"),
+    "above itself, below D": ("C", "D", "ABCDE"),
+    "stale page: above A, below E": ("A", "E", "ABCDE"),
+    "above another project's section, below B": ("OTHER", "B", "ACBDE"),
+    "only below B": (None, "B", "ACBDE"),
+    "only above D": ("D", None, "ABDCE"),
+    # Positions an earlier drop left: C first at 0 (below A), so A is 1, B 2, C 0.
+    "a tie goes to the older section": ("GONE", "B", "ACBDE", ("C", None, "A")),
+    # A tied with B at 2 (moved with only C below it): no room between them until renumbered.
+    "neighbours too close are spread first": ("A", "B", "ACBDE", ("A", None, "C")),
+}
+
+
+@pytest.mark.parametrize("case", list(DROPS))
+def test_a_drop_keeps_what_its_two_neighbours_meant(db, people, browser, case):
+    ada = people[0]
+    above, below, expected, *earlier = DROPS[case]
+    project = make_project(db, ada, "Drops")
+    elsewhere = make_project(db, ada, "Elsewhere")
+    with db.write() as conn:
+        ids = {name: sections.create(conn, project, name) for name in "ABCDE"}
+        ids["GONE"] = sections.create(conn, project, "Gone")
+        sections.delete(conn, ids["GONE"])  # deleted while the page was open
+        ids["OTHER"] = sections.create(conn, elsewhere, "Other")
+        for moved, lo, hi in earlier:
+            sections.move(conn, ids[moved], above=lo and ids[lo], below=hi and ids[hi])
+    names = {i: n for n, i in ids.items()}
+    start = "".join(names[s["id"]] for s in sections.of_project(db.read, project))
+    data = {}
+    for key, name in (("above", above), ("below", below)):
+        if name is not None:
+            data[key] = str(ids[name]) if name else ""
+    sign_in(browser, "ada")
+    assert browser.post(f"/s/{ids['C']}/move", data, htmx=True).status_code == 204
+    got = "".join(names[s["id"]] for s in sections.of_project(db.read, project))
+    assert got == expected
+    rows = [r for r in project_rows(db, project) if r[0] == "section_order"]
+    if expected == start:
+        assert rows == []
+    else:
+        ((_, via_api, before, after),) = rows
+        assert not via_api
+        assert "".join(names[i] for i in before) == start
+        assert "".join(names[i] for i in after) == expected

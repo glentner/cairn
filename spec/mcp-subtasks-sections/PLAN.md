@@ -62,11 +62,14 @@ cycle: `write` imports these modules). What each keeps is reading its form the f
 - `create_section`: `_section_name` (fold, cut to 120) as now; calls `write.add_section`;
   `Invalid` (a blank name, after the rule passed) → the page unchanged, as now.
 - `rename_section`: calls `write.change_section(SectionChanges(name=…))`; `Invalid` → 204.
-- `move_section`: `_sibling` against the project's other sections; calls
-  `write.change_section(SectionChanges(after_id=above))`: the section lands right after the one
-  above the drop, or first when nothing valid is above (deviation row 1). An `Invalid` (the
-  section above deleted between the read and the write) answers 204, as a stray drop does
-  today; an `Invalid` that escapes a web route would be a 500, since only the API maps it.
+- `move_section`: `_dropped_after` turns the page's `above` and `below` into the section the
+  moved one then follows, or no move, by working out the order today's two-neighbour drop makes
+  (the midpoint of the neighbours still in the project, renumbered first when they are too
+  close, ties to the older section) and reading the predecessor off it; it calls
+  `write.change_section(SectionChanges(after_id=…))`, or with no change. Every drop keeps the
+  order it makes today (deviation row 1, amended at review 1). An `Invalid` (the section
+  deleted between the read and the write) answers 204, as a stray drop does today; an
+  `Invalid` that escapes a web route would be a 500, since only the API maps it.
 - `delete_section`: calls `write.delete_section`, then draws the page.
 - `add_subtask`: `task_or_404` as now (the trash quirk stays, seeded); calls
   `write.add_subtask(NewTask(title=…))`; `Invalid` → `_refuse`, as now.
@@ -159,8 +162,8 @@ Walked before research (from the GOAL) and again on this design.
 
 | Deviation | Why needed | Simpler alternative rejected because |
 |-----------|-----------|--------------------------------------|
-| 1. The web's section drag becomes "right after the section above the drop, else first" (the action takes one neighbour), where today it places between the `above` and `below` it is sent. | One construction: the web's move goes through the same `change_section` as the API's. For every drop the page sends, `above` and `below` are adjacent, so the result is the same order (R7). Only requests the page never sends land differently: two sections that aren't adjacent; a stale `above` with a valid `below` (first, where today just before `below`); `above` naming the section itself (first, where today it stays); no valid neighbour (first, where today a position of 1.0 that can tie). | A second, two-neighbour entry into the action would keep a web-only path beside the API's, the copy the GOAL removes. |
-| 2. `POST /tasks/{id}/subtasks` takes `NewSubtask`, a `NewTask` with a `project_id` the action always refuses. | R2 asks both surfaces to refuse a named project with the reason, after the 404 and 403; an unknown key would answer msgspec's "unknown field" on REST and the sentence on the MCP. | Leaving `project_id` an unknown key: two answers for one request across the surfaces. |
+| 1. The web's section drag goes through the action, which takes one neighbour (`after_id`), where today it places between the `above` and `below` it is sent. Amended at review 1: the route's `_dropped_after` works out the order today's drop makes from both neighbours (stale, deleted, stray and the section itself included) and names the predecessor in it, so every drop lands where it does today; the 16 pinned cases match base's own code. What still differs is the stored positions, never the order a drop makes from them: the action writes the midpoint of the new neighbours, and a drop that changes no order writes nothing. | One construction: the web's move goes through the same `change_section` as the API's. | A second, two-neighbour entry into the action would keep a web-only path beside the API's, the copy the GOAL removes. |
+| 2. `POST /tasks/{id}/subtasks` takes `NewSubtask`, a `NewTask` with a `project_id` the action refuses when it names a project (`null`, as left out, names none: review 1). | R2 asks both surfaces to refuse a named project with the reason, after the 404 and 403; an unknown key would answer msgspec's "unknown field" on REST and the sentence on the MCP. | Leaving `project_id` an unknown key: two answers for one request across the surfaces. |
 
 ## 4. Rabbit holes (resolved)
 

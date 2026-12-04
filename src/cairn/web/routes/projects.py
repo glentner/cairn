@@ -30,6 +30,7 @@ from cairn.db import (
     fields,
     grouping,
     ordering,
+    positions,
     projects,
     sections,
     tasks,
@@ -512,23 +513,50 @@ def delete_section(request: Request, db: DB, section_id: FromPath[int]) -> Templ
 
 @post("/s/{section_id:int}/move")
 def move_section(request: Request, db: DB, section_id: FromPath[int], data: Form) -> Response:
-    """A drop: right after the section above it, or first when none of the project's others
-    is above."""
+    """A drop between the two sections drawn above and below it (`_dropped_after`), made by
+    the action the API and the MCP call."""
     from cairn.web.api import write
     from cairn.web.api.schemas import SectionChanges
 
     section = section_or_404(db.read, request.user, section_id)
-    others = {s["id"] for s in sections.of_project(db.read, section["project_id"])} - {section_id}
-    changes = SectionChanges(after_id=_sibling(data.get("above"), others))
-    with suppress(tasks.Invalid):  # the section above went meanwhile: as a stray drop, nothing
+    rows = sections.of_project(db.read, section["project_id"])
+    after = _dropped_after(rows, section_id, data.get("above"), data.get("below"))
+    # The section it would follow deleted between this read and the action's write: the
+    # action refuses, and the drop answers 204 with nothing moved.
+    with suppress(tasks.Invalid):
+        changes = SectionChanges() if after is NO_MOVE else SectionChanges(after_id=after)
         write.change_section(db, request.user, actor(request), section, changes)
     return Response(None, status_code=204)
 
 
-def _sibling(value: str | None, allowed: set[int]) -> int | None:
-    """A neighbour id from a drop, if it names one of the allowed rows."""
-    found = ids.read(value)
-    return found if found in allowed else None
+NO_MOVE = object()
+
+
+def _dropped_after(
+    rows: Sequence[sqlite3.Row], section_id: int, above: str | None, below: str | None
+) -> int | object | None:
+    """Where a drop puts a section, as the section it then follows (`None`: first), or
+    `NO_MOVE` when it stays where it is.
+
+    The page sends the sections drawn above and below the drop; either may name none of the
+    project's sections by now (deleted meanwhile, a stale page, the section itself counts).
+    A drop has always meant the midpoint of the two neighbours' positions that still are the
+    project's (`positions.between`, the next or previous whole step past a missing one), ties
+    going to the older section, as the list orders them; this reads that order off and names
+    the section before it, so the shared action makes the order the drop always made.
+    """
+    position = {row["id"]: row["position"] for row in rows}
+    lo, hi = (position.get(ids.read(value)) for value in (above, below))
+    if positions.crowded(lo, hi):  # as `sections.move` would, renumbered 1, 2, 3, … first
+        position = {row["id"]: float(i) for i, row in enumerate(rows, start=1)}
+        lo, hi = (position.get(ids.read(value)) for value in (above, below))
+    position[section_id] = positions.between(lo, hi)
+    now = [row["id"] for row in rows]
+    then = sorted(now, key=lambda i: (position[i], i))
+    if then == now:
+        return NO_MOVE
+    at = then.index(section_id)
+    return then[at - 1] if at else None
 
 
 SECTIONS = "its sections"

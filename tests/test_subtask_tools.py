@@ -20,7 +20,7 @@ from fastmcp.exceptions import ToolError
 from cairn.db import tasks
 from cairn.web import mcp
 from cairn.web.api import write
-from tests.test_editing import db, people, world  # noqa: F401
+from tests.test_editing import api_for, db, people, world  # noqa: F401
 from tests.test_mcp import history, session_for, unchanged
 from tests.test_projects import make_project, make_task, sign_in
 from tests.test_section_tools import NOT_FOUND, surface  # noqa: F401
@@ -250,3 +250,21 @@ def test_the_web_makes_a_subtask_as_it_did(db, people, world, browser):
     assert history(db, sub["id"])[0] == ("created", False, True)
     assert created_project(db, sub["id"]) is None
     assert history(db, w.owned)[-1] == ("subtask", False, {"id": sub["id"], "title": "Web made"})
+
+
+def test_a_null_project_is_no_project(db, people, world, client, browser):
+    """On the API's subtask route, `"project_id": null` is as if it were left out, as
+    `"section_id": null` is and as the MCP's create_task takes it; a project is refused."""
+    w = world
+    api = api_for(client, browser, "ada")
+    made = api("POST", f"/tasks/{w.stray}/subtasks", {"title": "Nulls", "project_id": None,
+                                                        "section_id": None})  # fmt: skip
+    assert made.status_code == 201, made.text
+    assert made.json()["parent_id"] == w.stray
+    before = unchanged(db)
+    refused = api("POST", f"/tasks/{w.stray}/subtasks", {"title": "x", "project_id": w.conference})
+    assert (refused.status_code, refused.json()) == (
+        400,
+        {"error": "A subtask lives where its parent does."},
+    )
+    assert unchanged(db) == before

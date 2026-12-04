@@ -31,9 +31,10 @@ class NewTask(Struct, forbid_unknown_fields=True):
 
 
 class NewSubtask(NewTask, forbid_unknown_fields=True):
-    # A subtask lives where its parent does: a project here is always refused, by the action,
-    # with that reason (as `section_id` is), never as an unknown key.
-    project_id: int | UnsetType = UNSET
+    # A subtask lives where its parent does: a project here is refused, by the action, with
+    # that reason (as a `section_id` is), never as an unknown key; `null`, like a `null`
+    # `section_id`, names none.
+    project_id: int | UnsetType | None = UNSET
 
 
 class TaskChanges(Struct, forbid_unknown_fields=True):

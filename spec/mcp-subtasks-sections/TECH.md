@@ -7,7 +7,7 @@ status: in_review
 branch: mcp-subtasks-sections
 base: main
 current_phase: done
-last_updated: '2026-12-03'
+last_updated: '2026-12-04'
 phases:
 - id: P1
   name: Sections through one action each, on every surface
@@ -23,7 +23,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
-  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -p no:cacheprovider --ignore=tests/test_subtask_tools.py && uv run pytest -p no:cacheprovider tests/test_section_tools.py tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py tests/test_projects.py tests/test_group_folds.py && grep -q 'update_section(section_id, name?, after_id?)' docs/mcp.md && grep -q 'PATCH /sections/{id}' docs/api.md
+  verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -p no:cacheprovider && uv run pytest -p no:cacheprovider tests/test_subtask_tools.py tests/test_section_tools.py tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py tests/test_subtask_rows.py && grep -q 'POST /tasks/{id}/subtasks' docs/api.md && grep -q 'create_task(project_id or parent_id, title,' docs/mcp.md && test -f issues/subtask-under-trashed-parent.md && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke --engine webkit && grep -q 'update_section(section_id, name?, after_id?)' docs/mcp.md && grep -q 'PATCH /sections/{id}' docs/api.md
 - id: P2
   name: Subtasks through one action, on every surface; the whole gate
   status: done
@@ -144,6 +144,14 @@ profile's whole `verify`.
   (`tests/browser/smoke.py`, 18). P1 added three and its gate runs no smoke, so P2's first run
   went red there (attempt 1, the cycle's own work); the count is now 21 and the gate was rerun
   from the start, green.
+- **Amendment (2026-12-03, remediation R1 of review 1):** P1 and P2 reopened and bundled into
+  one commit, since the findings land in files both phases touch. F1 (P1): the web's drop keeps
+  today's two-neighbour meaning by construction, through `_dropped_after` in
+  `routes/projects.py`; 16 pinned drops in `tests/test_section_tools.py`, the oracle's 14 plus
+  a tie and a renumber, each also green on base's code. F2 (P1): a name with runs of spaces is
+  stored folded, and one that folds to 120 is accepted. O1 (P2): an explicit `null`
+  `project_id` on `POST /tasks/{id}/subtasks` is no project. P1's gate was retuned to P2's plus
+  its own doc greps; one run of that combined gate on the final tree stands in for both.
 
 ---
 
