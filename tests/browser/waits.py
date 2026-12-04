@@ -168,6 +168,27 @@ def until[T](
     return seen
 
 
+class Unanswered(AssertionError):
+    """An act whose answer never came. `report` says where the page's last inputs landed and
+    what lies there now: whoever prints the failure shows it whole (`report_of`), however long
+    what wraps it."""
+
+    def __init__(self, act: str, first: str, report: str) -> None:
+        super().__init__(f"{act} got no answer ({first}); {report}")
+        self.report = report
+
+
+def report_of(error: BaseException | None) -> str:
+    """The report of the `Unanswered` in `error` or in what it was raised from, or ""."""
+    seen: set[int] = set()
+    while error is not None and id(error) not in seen:
+        if isinstance(error, Unanswered):
+            return error.report
+        seen.add(id(error))
+        error = error.__cause__ or error.__context__
+    return ""
+
+
 @contextmanager
 def answered(page: Page, act: str) -> Iterator[None]:
     """Around `act` and the wait for its answer: if it never comes, the failure also says where
@@ -182,7 +203,7 @@ def answered(page: Page, act: str) -> Iterator[None]:
             inputs = page.evaluate(_INPUTS, since)
         except Error as unread:
             inputs = f"its inputs unread ({str(unread).splitlines()[0]})"
-        raise AssertionError(f"{act} got no answer ({first}); {inputs}") from error
+        raise Unanswered(act, first, inputs) from error
 
 
 def sent(method: str, path: str) -> Callable[[Request | Response], bool]:
@@ -191,7 +212,7 @@ def sent(method: str, path: str) -> Callable[[Request | Response], bool]:
     pattern = re.compile(path)
 
     def matches(each: Request | Response) -> bool:
-        request = each.request if isinstance(each, Response) else each
+        request = getattr(each, "request", each)  # a response's request; a request itself
         return request.method == method and bool(pattern.fullmatch(urlsplit(request.url).path))
 
     return matches

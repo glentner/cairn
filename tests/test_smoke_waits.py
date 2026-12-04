@@ -12,18 +12,27 @@ method and path.
 from __future__ import annotations
 
 import ast
+import time
+import uuid
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from tests.browser import smoke, waits
 
 BROWSER = Path(__file__).parent / "browser"
 SHARED = BROWSER / "waits.py"
 REQUEST_EVENTS = ("request", "response", "requestfinished", "requestfailed")
 
 
-def offences(path: Path) -> list[str]:
-    """Each place in `path` that waits on animations outside the shared wait, or arms a
-    one-shot request listener (in the page's script or in Playwright's)."""
+def offences(path: Path, text: str | None = None) -> list[str]:
+    """Each place in `path` (its `text`, read from it unless given) that waits on animations
+    outside the shared wait, or arms a one-shot request listener (in the page's script or in
+    Playwright's)."""
     found = []
-    for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+    source = path.read_text() if text is None else text
+    for node in ast.walk(ast.parse(source, filename=str(path))):
         where = f"{path.name}:{getattr(node, 'lineno', '?')}"
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             text = node.value
@@ -62,3 +71,108 @@ def test_the_guard_sees_both(tmp_path: Path) -> None:
         "arms a {once: true} htmx listener",
         "arms a one-shot 'request' listener",
     ]
+
+
+WAIT = 'WAIT = "Promise.all(document.getAnimations().map((a) => a.finished))"\n'
+
+
+def test_only_waits_py_may_look_at_animations() -> None:
+    """The exemption is `waits.py` itself: a file beside it in `tests/browser/` that looks at
+    animations is caught, and the same text in `waits.py` is not."""
+    beside = BROWSER / f"guard_sample_{uuid.uuid4().hex}.py"
+    beside.write_text(WAIT)
+    try:
+        assert [f.split(" ", 1)[1] for f in offences(beside)] == [
+            "waits on getAnimations() outside waits.py"
+        ]
+    finally:
+        beside.unlink()
+    assert offences(SHARED, WAIT) == []
+    assert offences(SHARED, SHARED.read_text()) == []
+
+
+# `sent` and `until`, without a browser ------------------------------------------------------
+
+
+def request(method: str, url: str) -> SimpleNamespace:
+    return SimpleNamespace(method=method, url=url)
+
+
+def test_sent_matches_the_method_and_the_whole_path() -> None:
+    tick = waits.sent("POST", r"/t/\d+/complete")
+    assert tick(request("POST", "http://127.0.0.1:8791/t/12/complete"))
+    assert tick(request("POST", "http://127.0.0.1:8791/t/12/complete?from=board"))
+    assert tick(SimpleNamespace(request=request("POST", "http://127.0.0.1:8791/t/7/complete")))
+    assert not tick(request("GET", "http://127.0.0.1:8791/t/12/complete"))
+    assert not tick(request("POST", "http://127.0.0.1:8791/t/12/complete/undo"))
+    assert not tick(request("POST", "http://127.0.0.1:8791/p/3/t/12/complete"))
+    task = waits.sent("GET", "/t/12")
+    assert task(request("GET", "http://127.0.0.1:8791/t/12"))
+    assert not task(request("GET", "http://127.0.0.1:8791/t/123"))
+    assert not task(request("GET", "http://127.0.0.1:8791/t/12/notes"))
+
+
+class Clock:
+    """A page's `wait_for_timeout`, slept for real, counted."""
+
+    def __init__(self) -> None:
+        self.waits = 0
+
+    def wait_for_timeout(self, ms: float) -> None:
+        self.waits += 1
+        time.sleep(ms / 1000)
+
+
+def test_until_polls_until_the_state_arrives() -> None:
+    page, seen = Clock(), iter(["no", "no", "no", "yes", "late"])
+    reads = []
+
+    def read() -> str:
+        reads.append(next(seen))
+        return reads[-1]
+
+    assert waits.until(page, read, lambda value: value == "yes", "a yes") == "yes"
+    assert reads == ["no", "no", "no", "yes"] and page.waits == 3
+
+
+def test_until_fails_with_what_it_last_saw() -> None:
+    page, count = Clock(), [0]
+
+    def read() -> str:
+        count[0] += 1
+        return f"no {count[0]}"
+
+    with pytest.raises(AssertionError) as failed:
+        waits.until(page, read, lambda value: value == "yes", "a yes", timeout=200)
+    said = str(failed.value)
+    assert said.startswith("a yes: not so in 0.2 s; last saw 'no ") and count[0] > 1
+    assert said.endswith(f"last saw 'no {count[0]}'")
+
+
+# The smoke's FAIL line ----------------------------------------------------------------------
+
+
+def test_the_fail_line_carries_the_report_whole() -> None:
+    """However long what precedes it (the step's last check, Playwright's timeout line), the
+    FAIL line ends with the report of the act that got no answer."""
+    report = (
+        "its last inputs: pointerdown at (412, 318) on html, during 1 view transition(s); "
+        "2 view transition(s) started since; at (412, 318) now: button#col-due.list__name"
+    )
+    playwright = "Page.expect_request: Timeout 30000ms exceeded while waiting for event " + (
+        '"request"' + " =" * 200
+    )
+    try:
+        try:
+            raise TimeoutError(playwright)
+        except TimeoutError as timeout:
+            raise waits.Unanswered("a tap on Due date", playwright, report) from timeout
+    except waits.Unanswered as lost:
+        try:
+            raise smoke.StepFailed(f"after 9 checks ({'x' * 500}): {lost}") from lost
+        except smoke.StepFailed as error:
+            line, wrapped = smoke.failed_line(22, error), error
+    assert line.startswith("FAIL 22  StepFailed: after 9 checks (xxx")
+    assert line.endswith(f" … the act: {report}"), line[-300:]
+    assert waits.report_of(wrapped) == report
+    assert waits.report_of(TimeoutError("plain")) == ""

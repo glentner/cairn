@@ -19,7 +19,7 @@ phases:
   parallel: false
   hammerable: false
   hill: downhill
-  verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400
+  verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400 && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/mutants.py && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/repro.py && sh spec/smoke-waits-for-state/remediation/C1-guards.sh
 - id: P2
   name: Checks wait for their state, say what they saw, and match their own request
   status: done
@@ -34,7 +34,7 @@ phases:
   parallel: false
   hammerable: false
   hill: downhill
-  verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400 && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/mutants.py && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/repro.py
+  verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400 && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/mutants.py && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/repro.py && sh spec/smoke-waits-for-state/remediation/C1-guards.sh
 review:
   last_reviewed_commit: f7ab558
   verdict: changes-requested
@@ -146,6 +146,9 @@ under it in both engines.
     (+64.8 s, +15.6 %), most in step 14 (+15.9 s) and step 19 (+13.5 s), whose settles now
     wait out a view transition (≈300 ms) where they didn't.
 
+- **Remediation, review cycle 1 (2026-12-04):** reopened for F2 (R6) and closed with P2's
+  combined run; see P2's remediation entry. The gate it ran is P2's, retuned.
+
 ## Phase P2 — Checks wait for their state, say what they saw, and match their own request
 **Satisfies:** R2, R3, R4, R5, R7 · **Depends on:** P1
 **Goal:** the five reads wait; a tap, press or drag that gets no answer says what lay under it and
@@ -217,6 +220,37 @@ pass every injection the probe has, and still fail every one-line regression.
     `issues/input-lost-during-transition.md` with its ROADMAP Part I entry (both at the
     rulings commit). No other deferral words in P1's or P2's bodies, the PLAN, or the commit
     bodies after the plan.
+
+- **Remediation, review cycle 1 (2026-12-04; `REVIEW.md`, the foreman's ruling):** one commit
+  for F1 to F3, which share `tests/test_smoke_waits.py`.
+  - F1 (R2): `answered()` now raises `waits.Unanswered`, which carries its report apart;
+    `waits.report_of` finds it anywhere in a failure's chain; and the smoke prints every FAIL
+    line through `smoke.failed_line`, which cuts the message to 400 characters as before, then
+    adds the report whole (" … the act: …") when the cut dropped it. Pinned by
+    `test_the_fail_line_carries_the_report_whole` (a 500-character prior reason and a long
+    Playwright line). Evidence end to end: the `drop-sends-nothing` mutant of `cairn.js` through
+    the whole Chromium smoke, alone under the lock, failed step 26 with the cut at "; i" and
+    then the report whole ("its last inputs: pointerdown at (1236, 176) on circle; … 0 view
+    transition(s) started since; at (1260, 175) now: text"); `cairn.js` restored and compared
+    (`.local/smoke-waits-for-state/r1/mutant-s26-nosend.txt`).
+  - F2 (R6): `offences` takes the text apart from the path, and
+    `test_only_waits_py_may_look_at_animations` writes a sample beside `waits.py` in
+    `tests/browser/` (caught, then removed) and checks the same text as `waits.py` (not caught).
+  - F3 (R2, R3): browser-free tests of `sent` (method; the whole path, with a query kept apart;
+    a response's request) and `until` (polls until the state arrives; fails naming what it
+    expected and the last answer). `sent` reads a response's request by attribute (a Playwright
+    `Request` has none), so plain stand-ins serve the test.
+  - Fail-once (`.local/smoke-waits-for-state/r1/mutate.txt`): the guard's exemption widened to
+    `tests/browser/`, `fullmatch` → `search`, the method check dropped, `until` reading once,
+    and the FAIL line's report dropped: each turns `tests/test_smoke_waits.py` red, then
+    restored.
+  - Checker `remediation/C1-guards.sh` finds each of the five new tests PASSED; both phases'
+    `verify:` is P2's gate plus it.
+  - The run (the foreman's gate for this fix): no-spec-ids, ruff, format, pytest (5554 tests,
+    258 s), the checker, and the Chromium and WebKit smokes alone under the lock, both 26 of 26
+    (Chromium's steps sum to 477.5 s). Not re-run, per the ruling: `repro.py` (R4, accepted on
+    P2's record), `mutants.py` and the `--late-transitions` smokes; nothing a step runs changed
+    but the FAIL line's text and the failure's type.
 
 ---
 

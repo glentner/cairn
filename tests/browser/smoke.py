@@ -294,6 +294,16 @@ def where(error: Exception) -> str:
     return f" (smoke.py:{' → '.join(lines)})" if lines else ""
 
 
+def failed_line(number: int, error: Exception) -> str:
+    """A step's FAIL line: its error cut to 400 characters, and then whole, whatever came
+    before it, the report of an act that got no answer (`waits.answered`): where its inputs
+    landed, whether a view transition ran, and what lies there now."""
+    message = " ".join(str(error).split())[:400]
+    if (report := " ".join(waits.report_of(error).split())) and report not in message:
+        message += f" … the act: {report}"
+    return f"FAIL {number:>2}  {type(error).__name__}: {message}{where(error)}"
+
+
 # The run ------------------------------------------------------------------------------------
 
 
@@ -1912,10 +1922,7 @@ def main() -> int:
                             failed = True
                             if number in CHAIN:
                                 broke.update(CHAIN)
-                            message = " ".join(str(error).split())[:400]
-                            print(
-                                f"FAIL {number:>2}  {type(error).__name__}: {message}{where(error)}"
-                            )
+                            print(failed_line(number, error))
                             for name, page in list(smoke.pages.items()):
                                 if not page.is_closed():
                                     smoke.shoot(page, f"{number:02d}-FAILED-{name}")
