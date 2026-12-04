@@ -14,7 +14,7 @@
 <link rel="icon" href="/static/icons/favicon.ico" sizes="32x32">
 <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
-<meta name="htmx-config" content='{"defaultSwapStyle": "outerHTML", "globalViewTransitions": true, "scrollIntoViewOnBoost": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
+<meta name="htmx-config" content='{"defaultSwapStyle": "outerHTML", "globalViewTransitions": false, "scrollIntoViewOnBoost": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
 <title>Conference · Cairn</title>
 <link rel="preload" href="/static/fonts/nunito-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/cairn.css?v=">
@@ -79,7 +79,7 @@
 <span class="avatar c-rose">TE</span>
 <span class="nav-item__label">Tom Example</span>
 </a>
-<div class="sidebar__links" hx-target="#view" hx-swap="innerHTML show:#view:top" hx-push-url="true">
+<div class="sidebar__links" hx-target="#view" hx-swap="innerHTML show:#view:top transition:true" hx-push-url="true">
 <a class="nav-item" href="/" hx-get="/" data-nav="/" >
 <span class="emoji">✅</span>
 <span class="nav-item__label">My Tasks</span>
@@ -827,7 +827,7 @@
 <dd>
 <div class="chips">
 <span class="chip c-sky">
-<a class="chip__link" href="/p/9" hx-get="/p/9" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/9">
+<a class="chip__link" href="/p/9" hx-get="/p/9" hx-target="#view" hx-swap="innerHTML transition:true" hx-push-url="/p/9">
 <span class="dot">
 </span>
 <span>Conference</span>
