@@ -30,6 +30,12 @@ class NewTask(Struct, forbid_unknown_fields=True):
     milestone: bool = False
 
 
+class NewSubtask(NewTask, forbid_unknown_fields=True):
+    # A subtask lives where its parent does: a project here is always refused, by the action,
+    # with that reason (as `section_id` is), never as an unknown key.
+    project_id: int | UnsetType = UNSET
+
+
 class TaskChanges(Struct, forbid_unknown_fields=True):
     title: str | UnsetType = UNSET
     notes: str | UnsetType = UNSET

@@ -564,24 +564,23 @@ def moved(
     activity.task(conn, who, task_id, "position", before, after, project_id=project_id)
 
 
+SUBTASKS = "this task's subtasks"
+
+
 @post("/t/{task_id:int}/subtasks")
 def add_subtask(
     request: Request, db: DB, task_id: FromPath[int], data: Form
 ) -> Template | Response:
-    """A subtask joins its parent's projects, from the pane or the list's "Add subtask…" row."""
-    task_or_404(db.read, request.user, task_id)
-    editing.require(db.read, request.user, task_id, Action.TASK, "this task's subtasks")
-    who = actor(request)
+    """A subtask joins its parent's projects, from the pane or the list's "Add subtask…" row;
+    made by the action `/api/v1` and the MCP call (`write` imports this module, so it is
+    imported here)."""
+    from cairn.web.api import write
+    from cairn.web.api.schemas import NewTask
+
+    task = task_or_404(db.read, request.user, task_id)
+    new = NewTask(title=data.get("title", ""))
     try:
-        with db.write() as conn:
-            sub_id = tasks.create(
-                conn, title=data.get("title", ""), created_by=request.user.id, parent_id=task_id
-            )
-            sub = tasks.get(conn, sub_id)
-            activity.task(conn, who, sub_id, "created", None, True)
-            activity.task(
-                conn, who, task_id, "subtask", None, {"id": sub_id, "title": sub["title"]}
-            )
+        sub_id = write.add_subtask(db, request.user, actor(request), task, new)
     except tasks.Invalid as error:
         return _refuse(error)
     return redraw(request, db.read, added=sub_id)

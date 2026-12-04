@@ -3,10 +3,10 @@ slug: mcp-subtasks-sections
 title: Subtasks and sections through the MCP and /api/v1
 kind: feature
 appetite: small
-status: in_progress
+status: in_review
 branch: mcp-subtasks-sections
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
@@ -26,7 +26,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -p no:cacheprovider --ignore=tests/test_subtask_tools.py && uv run pytest -p no:cacheprovider tests/test_section_tools.py tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py tests/test_projects.py tests/test_group_folds.py && grep -q 'update_section(section_id, name?, after_id?)' docs/mcp.md && grep -q 'PATCH /sections/{id}' docs/api.md
 - id: P2
   name: Subtasks through one action, on every surface; the whole gate
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -37,6 +37,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -p no:cacheprovider && uv run pytest -p no:cacheprovider tests/test_subtask_tools.py tests/test_section_tools.py tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py tests/test_subtask_rows.py && grep -q 'POST /tasks/{id}/subtasks' docs/api.md && grep -q 'create_task(project_id or parent_id, title,' docs/mcp.md && test -f issues/subtask-under-trashed-parent.md && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke --engine webkit
 review:
   last_reviewed_commit: ''
@@ -117,28 +118,32 @@ through `/api/v1` and the MCP, each through the one action the web's route now c
 `create_task(parent_id=…)`, through the action the web's "Add subtask…" now calls too; then the
 profile's whole `verify`.
 
-- [ ] `routes/tasks.py`: a `SUBTASKS` constant ("this task's subtasks"); `add_subtask` calls
+- [x] `routes/tasks.py`: a `SUBTASKS` constant ("this task's subtasks"); `add_subtask` calls
   `write.add_subtask(NewTask(title=…))` after `task_or_404` (the trash isn't asked there: seeded
   as `issues/subtask-under-trashed-parent.md`, not fixed here), `Invalid` → `_refuse`.
-- [ ] `write.py`: `add_subtask` as PLAN § 2 says; `POST /tasks/{id}/subtasks`
+- [x] `write.py`: `add_subtask` as PLAN § 2 says; `POST /tasks/{id}/subtasks`
   (`live_task_or_404`, 201, `shape.task_detail`), in `ROUTES`.
-- [ ] `mcp.py`: `create_task` takes `parent_id`, `project_id` optional, exactly one; the two
+- [x] `mcp.py`: `create_task` takes `parent_id`, `project_id` optional, exactly one; the two
   refusals' sentences ("A subtask lives where its parent does.", "Give project_id, or parent_id
   for a subtask."); its description says how a subtask is made; `INSTRUCTIONS` says so too
   (`parent_id`).
-- [ ] Tests: `tests/test_subtask_tools.py` (drafted at plan); the walk gains `POST
+- [x] Tests: `tests/test_subtask_tools.py` (drafted at plan); the walk gains `POST
   /tasks/{id}/subtasks`'s body and asserts it reached it.
-- [ ] Docs, same commit: `docs/mcp.md`'s `create_task` row reads `create_task(project_id or
+- [x] Docs, same commit: `docs/mcp.md`'s `create_task` row reads `create_task(project_id or
   parent_id, title, …)`; `docs/api.md` gains `` `POST /tasks/{id}/subtasks` ``.
-- [ ] Deferral ledger: walk P1 and P2 for "not fixed here", "later", "follow-up", "deferred" and
+- [x] Deferral ledger: walk P1 and P2 for "not fixed here", "later", "follow-up", "deferred" and
   confirm each names a seed with a ROADMAP entry: `issues/subtask-under-trashed-parent.md`
   (filed at the rulings) and `issues/mcp-parity.md` (reparenting with item 6).
-- [ ] For a person, once: read the three section tools' and `create_task`'s descriptions in the
+- [x] For a person, once: read the three section tools' and `create_task`'s descriptions in the
   tool list as a model would see them (no gate reads them as a whole).
 - **Verify:** the frontmatter's `verify:`: ruff, the whole suite, the subtask and section tests
   by name, the doc greps, the seed's file, then both smokes, each alone under the shared lock.
 - **Touches:** `src/cairn/web/api/write.py`, `src/cairn/web/routes/tasks.py`,
   `src/cairn/web/mcp.py`, `docs/{api,mcp}.md`, `tests/test_{subtask_tools,editing}.py`.
+- **Amendment (2026-12-03, at P2's gate):** the browser smoke's step 13 counts the MCP's tools
+  (`tests/browser/smoke.py`, 18). P1 added three and its gate runs no smoke, so P2's first run
+  went red there (attempt 1, the cycle's own work); the count is now 21 and the gate was rerun
+  from the start, green.
 
 ---
 

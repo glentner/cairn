@@ -62,7 +62,7 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `get_task(task_id)` | One task with subtasks, people, fields, comments, attachments, its visible homes, and what it waits on (`blocked_by`) and what waits on it (`blocking`). |
 | `list_teams()` | Teams, with their members' ids. |
 | `list_people()` | Active people; your own entry carries `"you": true`. |
-| `create_task(project_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?, milestone?)` | Add a task to a project; `milestone=true` makes it a milestone. |
+| `create_task(project_id or parent_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?, milestone?)` | Add a task to a project; `milestone=true` makes it a milestone. With `parent_id` instead, a subtask of that task, living in its projects and sections (so no `project_id` or `section_id`); whoever may change the parent may add one. |
 | `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, milestone?, clear?, fields?)` | Change what you give; `milestone` marks it a milestone or unmarks it; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `fields` sets custom-field values. |
 | `complete_task(task_id, completed=True)` | Complete a task, or reopen it with `completed=false`. |
 | `add_comment(task_id, body)` | Comment on a task. |

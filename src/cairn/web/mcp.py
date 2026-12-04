@@ -83,6 +83,8 @@ The model:
 - My Tasks is every open task assigned to you or owned by a team you are in.
 - Tasks have subtasks, comments, people involved or interested, custom fields, and
   attachments (stored files, or links to things kept elsewhere, which Cairn never fetches).
+  create_task(parent_id=…) makes a subtask: it lives in its parent's projects and sections,
+  and whoever may change the parent may add one.
 - A task can wait on other tasks: get_task's blocked_by (what must finish first) and
   blocking (what waits on it). add_dependency and remove_dependency change what a task
   waits on; a change that would make a task wait on itself, at any distance, is refused.
@@ -511,10 +513,18 @@ def _given(**values: Any) -> dict[str, Any]:
 
 @tool
 def create_task(
-    project_id: ProjectId,
     title: Annotated[str, Field(description="The task's title.")],
+    project_id: Annotated[
+        int | None, Field(description="The project's id (from list_projects); or parent_id.")
+    ] = None,
+    parent_id: Annotated[
+        int | None,
+        Field(description="Make it a subtask of this task, living where that task does."),
+    ] = None,
     notes: Annotated[str | None, Field(description="Notes, in Markdown.")] = None,
-    section_id: Annotated[int | None, Field(description="A section of this project.")] = None,
+    section_id: Annotated[
+        int | None, Field(description="A section of the project (not for a subtask).")
+    ] = None,
     assignee_id: Annotated[int | None, Field(description="A person's id.")] = None,
     team_id: Annotated[int | None, Field(description="The owning team's id.")] = None,
     due_date: Day = None,
@@ -522,21 +532,28 @@ def create_task(
     milestone: Milestone = None,
 ) -> dict[str, Any]:
     """Add a task to a project (its editors only), at the end of a section or of the tasks in
-    none. Returns the new task as get_task does."""
+    none. Or, with parent_id instead of project_id, add a subtask under that task: whoever may
+    change the parent may, and it lives in the parent's projects and sections, so it takes no
+    project_id or section_id. An assignee or team on a new subtask needs one of its projects'
+    editors. Returns the new task as get_task does."""
     c = caller()
-    new = msgspec.convert(
-        _given(
-            title=title,
-            notes=notes,
-            section_id=section_id,
-            assignee_id=assignee_id,
-            team_id=team_id,
-            due_date=due_date,
-            start_date=start_date,
-            milestone=milestone,
-        ),
-        schemas.NewTask,
+    given = _given(
+        title=title,
+        notes=notes,
+        section_id=section_id,
+        assignee_id=assignee_id,
+        team_id=team_id,
+        due_date=due_date,
+        start_date=start_date,
+        milestone=milestone,
     )
+    if parent_id is not None:  # POST /tasks/{id}/subtasks: the parent in the path
+        new = msgspec.convert({**given, **_given(project_id=project_id)}, schemas.NewSubtask)
+        parent = read.live_task_or_404(c.db.read, c.user, parent_id)
+        return _detail(c, write.add_subtask(c.db, c.user, c.who, parent, new))
+    if project_id is None:
+        raise ToolError("Give project_id, or parent_id for a subtask.")
+    new = msgspec.convert(given, schemas.NewTask)
     project = project_or_404(c.db.read, c.user, project_id)
     task_id = write.add_task(c.db, c.user, c.who, project, new)
     return _detail(c, task_id)

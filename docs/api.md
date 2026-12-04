@@ -84,6 +84,7 @@ as made through the API.
 | `PATCH /sections/{id}` | Rename a section, move it, or both: `{name?, after_id?}`; answers with the section (project editors). |
 | `DELETE /sections/{id}` | Delete a section; its tasks move to the end of the project's tasks in no section; answers with the project (project editors). |
 | `POST /projects/{id}/tasks` | Add a task (201; project editors). |
+| `POST /tasks/{id}/subtasks` | Add a subtask under it, living in its projects and sections: `POST /projects/{id}/tasks`'s body, without `section_id` (201; who may change the task; an assignee or team needs one of its projects' editors). |
 | `GET /fields` | Your field library, by name: the fields you made and those a project you can see shows. |
 | `POST /fields` | Make a field on a project, as its last column (201; project editors; 409 for a name already in your library). |
 | `GET /projects/{id}/fields` | A project's fields, in column order. |
