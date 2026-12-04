@@ -37,8 +37,9 @@ from playwright.sync_api import Browser, Page, sync_playwright
 from cairn.db import Database, fields, projects, sections, tasks, teams, users, views
 from tests.browser import engine, step10
 from tests.browser.grouping import drag, hold
-from tests.browser.sorting import phone, settle
+from tests.browser.sorting import phone
 from tests.browser.subtasks import no_sideways, shoot
+from tests.browser.waits import settle, still, until
 
 PORT = 8798
 DESK = {"width": 1280, "height": 900}
@@ -268,15 +269,6 @@ _IN_VIEW = """(e) => {
   return r.width > 0 && r.left >= v.left - 0.5 && r.right <= v.right + 0.5;
 }"""
 
-# Every view transition and the pane's own animations, finished: while a transition runs every
-# point hit-tests to <html>.
-_TRANSITIONS = (
-    "() => Promise.all(document.getAnimations().filter((a) =>"
-    " a.effect?.pseudoElement?.startsWith('::view-transition')"
-    " || document.getElementById('pane')?.contains(a.effect?.target))"
-    ".map((a) => a.finished.catch(() => null)))"
-)
-
 # What lies at an element's centre is the element, or inside it: nothing is drawn over it.
 _ON_TOP = """(e) => {
   const r = e.getBoundingClientRect();
@@ -380,7 +372,7 @@ def menu_beside(page: Page) -> None:
     menu = page.locator(".pop:popover-open")
     assert menu.count() == 1, menu.count()
     page.wait_for_function("() => document.querySelector('.pop:popover-open').style.top")
-    menu.evaluate("(m) => Promise.all(m.getAnimations().map((a) => a.finished))")
+    still(page)
     at, opened = control.bounding_box(), menu.bounding_box()
     below = opened["y"] - (at["y"] + at["height"])
     assert 0 <= below <= 8 and near(opened["x"], at["x"]), (at, opened)
@@ -565,10 +557,15 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     scroll_to(ada)
     heads_in_view(ada)
     # The header stays in view too; its right-hand controls lie under the pane, as unscrolled.
-    ada.evaluate(_TRANSITIONS)
+    still(ada)
     for part in (".project__header h1", ".project__header .view-sort"):
-        assert ada.locator(part).evaluate(_IN_VIEW), part
-        assert ada.locator(part).evaluate(_ON_TOP), part
+        shown = ada.locator(part)
+        until(
+            ada,
+            lambda shown=shown: [shown.evaluate(_IN_VIEW), shown.evaluate(_ON_TOP)],
+            all,
+            f"{part} in view and on top, [in view, on top]",
+        )
     ok(
         "heads-in-view",
         f"{count} section names and add rows in view, scrolled and with the pane; the project's"

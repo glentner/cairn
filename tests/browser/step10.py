@@ -36,7 +36,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 from cairn.auth import passwords
 from cairn.db import Database, fields, projects, sections, tasks, teams, users
 from cairn.db.migrate import migrate
-from tests.browser import engine
+from tests.browser import engine, waits
 
 PASSWORD = "a long enough passphrase"
 IPHONE = (
@@ -212,7 +212,8 @@ VIEW_KEPT = """document.addEventListener("htmx:afterSettle", () => {
 def watch(browser: Browser) -> None:
     """Watch every context `browser.new_context` makes from now on (each step's second people
     too): htmx's swap and target errors, a failed answer, an exception in the morph, any
-    uncaught error, and a `#main` left without `#view`. Called once per browser."""
+    uncaught error, and a `#main` left without `#view`. Each page counts its view transitions
+    for `waits.still`. Called once per browser."""
     if getattr(browser, "watched", False):
         return
     make = browser.new_context
@@ -220,6 +221,8 @@ def watch(browser: Browser) -> None:
     def new_context(*args, **kwargs) -> BrowserContext:
         context = make(*args, **kwargs)
         context.add_init_script(VIEW_KEPT)
+        for script in waits.scripts():
+            context.add_init_script(script)
         context.on(
             "console",
             lambda m: m.type == "error" and heard(m.text, m.page, m.location.get("url", "")),
@@ -347,9 +350,7 @@ def tap_row(page: Page, title: str) -> None:
     with page.expect_response(lambda r: "/t/" in r.url and r.request.method == "GET"):
         row.locator(".task-row__name").tap()
     expect(page.locator("#pane .detail")).to_be_visible()
-    page.evaluate(
-        "Promise.all(document.getElementById('pane').getAnimations().map((a) => a.finished))"
-    )
+    waits.still(page)
 
 
 # Step 10 ---------------------------------------------------------------------------------
@@ -475,7 +476,8 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     assert size >= 16, f"the sheet's fields are {size}px"
     budget.tap()
     budget.fill("1350")
-    with page.expect_response(lambda r: f"/fields/{world.budget}" in r.url) as answer:
+    saved = waits.sent("POST", f"/t/{world.hall}/fields/{world.budget}")
+    with page.expect_response(saved) as answer:
         budget.press("Enter")
     assert answer.value.ok, answer.value.status
     ok("edited a custom field in the sheet")
@@ -483,14 +485,11 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     # The team field's picker in the sheet: every team as its pill, each row a touch target.
     team = page.locator(f"#fv-pane-{world.hall}-{world.reviewed} .fval__pick")
     expect(team.locator(".pill", has_text="Program committee")).to_be_visible()
-    with page.expect_response(lambda r: f"/fields/{world.reviewed}/pick" in r.url):
+    with page.expect_response(waits.sent("GET", f"/t/{world.hall}/fields/{world.reviewed}/pick")):
         team.tap()
     items = page.locator(".pop:popover-open .picker__item")
     expect(items.first).to_be_visible()
-    page.evaluate(  # measured once the popover's opening scale has run
-        "Promise.all(document.querySelector('.pop:popover-open')"
-        ".getAnimations({subtree: true}).map((a) => a.finished.catch(() => null)))"
-    )
+    waits.still(page)  # measured once the popover's opening scale has run
     expect(page.locator(".pop:popover-open .picker__item .pill")).to_have_text(
         ["Program committee"]
     )
@@ -512,10 +511,7 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
         )
     kind = page.locator("#dialog label.kind:has(input[value=team])")
     expect(kind).to_be_visible()
-    page.evaluate(
-        "Promise.all(document.getElementById('dialog').getAnimations({subtree: true})"
-        ".map((a) => a.finished.catch(() => null)))"
-    )
+    waits.still(page)
     expect(kind).to_contain_text("Team")
     box = kind.bounding_box()
     assert box["height"] >= 44, f"the Team kind is {box}"
@@ -579,9 +575,7 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     page.locator(".project__header [aria-label='Project settings']").tap()
     dialog = page.locator("#dialog")
     expect(dialog).to_be_visible()
-    page.evaluate(
-        "Promise.all(document.getElementById('dialog').getAnimations().map((a) => a.finished))"
-    )
+    waits.still(page)
     box = dialog.bounding_box()
     assert box["width"] >= PHONE["width"] - 1, box
     assert box["y"] + box["height"] >= PHONE["height"] - 1, box
@@ -657,9 +651,7 @@ def step10(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     page.keyboard.press("Escape")
     expect(page.locator("#sidebar")).to_be_hidden()
     expect(menu, "focus not back on the menu button").to_be_focused()
-    page.evaluate(
-        "Promise.all(document.getElementById('pane').getAnimations().map((a) => a.finished))"
-    )
+    waits.still(page)
     box = page.locator("#pane").bounding_box()
     assert box["x"] > 0 and box["width"] <= 480 and box["x"] + box["width"] <= 900, box
     no_sideways(page, "900 px")

@@ -33,7 +33,8 @@ from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from cairn.db import Database, fields, projects, sections, tasks, views
 from tests.browser import engine, step10
-from tests.browser.sorting import phone, settle
+from tests.browser.sorting import phone
+from tests.browser.waits import sent, settle
 
 PORT = 8796
 DESK = {"width": 1280, "height": 900}
@@ -149,7 +150,7 @@ def toggle(page: Page, task_id: int, tap: bool = False) -> None:
         # the focus away), and the checks after a click are that the redraw keeps the focus
         # where a click puts it: so the chevron is focused and pressed, as a keyboard opens it.
         engine.instead("chevron focus", "focused and pressed: Safari doesn't focus a click")
-    with page.expect_response(lambda r: f"/view/expanded/{task_id}" in r.url) as got:
+    with page.expect_response(sent("POST", rf"/p/\d+/view/expanded/{task_id}")) as got:
         if tap:
             chevron(page, task_id).tap()
         elif keys:
@@ -264,7 +265,7 @@ def subtasks(browser: Browser, base: str, world: SimpleNamespace, shots: Path | 
         title.press("Enter")
     cell = ada.locator(f"#fv-row-{m[KIDS[2]]}-{world.notes} input.fval__input")
     cell.fill("Ask the scouts")
-    with ada.expect_response(lambda r: f"/t/{m[KIDS[2]]}/fields/" in r.url):
+    with ada.expect_response(sent("POST", f"/t/{m[KIDS[2]]}/fields/{world.notes}")):
         cell.press("Enter")
     settle(ada)
     ada.goto(fair)  # the list itself: a title edit pushes its task's URL, as on any row
