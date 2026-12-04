@@ -18,6 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from tests.browser import smoke, waits
@@ -148,6 +149,38 @@ def test_until_fails_with_what_it_last_saw() -> None:
     said = str(failed.value)
     assert said.startswith("a yes: not so in 0.2 s; last saw 'no ") and count[0] > 1
     assert said.endswith(f"last saw 'no {count[0]}'")
+
+
+NAVIGATED = "Page.evaluate: Execution context was destroyed, most likely because of a navigation"
+
+
+class Navigating(Clock):
+    """A page whose document is replaced by a navigation for the first `reads` reads."""
+
+    def __init__(self, reads: int, message: str = NAVIGATED) -> None:
+        super().__init__()
+        self.reads, self.message, self.loads = reads, message, 0
+
+    def evaluate(self, script: str, *args: object) -> list[str]:
+        if self.reads:
+            self.reads -= 1
+            raise PlaywrightError(self.message)
+        return []
+
+    def wait_for_load_state(self, state: str) -> None:
+        self.loads += 1
+
+
+def test_still_waits_through_a_navigation() -> None:
+    """A Back that reloads the page mid-read is busy until the new document loads, not a fail."""
+    page = Navigating(reads=2)
+    waits.still(page)
+    assert page.loads == 2 and page.reads == 0
+
+
+def test_still_raises_what_is_not_a_navigation() -> None:
+    with pytest.raises(PlaywrightError, match="Target page"):
+        waits.still(Navigating(reads=1, message="Target page, context or browser has been closed"))
 
 
 # The smoke's FAIL line ----------------------------------------------------------------------
