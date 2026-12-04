@@ -88,8 +88,8 @@ name as drawn.
   menu test and its editor/viewer chevron test; step 22 (`widths.py`) `touch` in place, `split`
   and its helpers gone; step 14 (`sorting.py`) and step 18 (`columns.py`) read the drawn name.
   Before rewording any user-facing text, grep `tests/` for the phrase.
-- [x] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in this phase's
-  commit (the foreman's ruling, PLAN § 3).
+- [x] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in a commit of
+  their own right after the phase's (AGENTS.md § Invariants, Goldens).
 - [x] For a human: screenshots of the 1024 px touch head, a column's menu open, light and dark,
   under `.local/touch-head-one-target/shots/` for the PR.
 - [x] Ledger: walk this phase for "do not fix here", "known limitation", "follow-up"; each has
