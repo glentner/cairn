@@ -120,17 +120,74 @@
 </span>
 <span class="list__col">
 <button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "title:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Task name, ascending">Task name</button>
+<button class="list__name" type="button" popovertarget="col-title" aria-label="Task name column menu">
+<span>Task name</span>
+</button>
+<div class="pop pop--menu" popover id="col-title" aria-label="Task name column">
+<div class="picker">
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "title:asc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort ascending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "title:desc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort descending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+</div>
+</div>
 </span>
 <span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Task name column" aria-valuemin="288" aria-valuemax="1200" data-col="title" data-var="--w-title">
 </span>
 </span>
 <span class="list__col">
 <button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Due date, ascending">Due date</button>
+<button class="list__name" type="button" popovertarget="col-due" aria-label="Due date column menu">
+<span>Due date</span>
+</button>
+<div class="pop pop--menu" popover id="col-due" aria-label="Due date column">
+<div class="picker">
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:asc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort ascending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "due:desc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort descending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+</div>
+</div>
 <span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Due date column" aria-valuemin="80" aria-valuemax="480" data-col="due" data-var="--w-due">
 </span>
 </span>
 <span class="list__col">
 <button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Assignee, ascending">Assignee</button>
+<button class="list__name" type="button" popovertarget="col-assignee" aria-label="Assignee column menu">
+<span>Assignee</span>
+</button>
+<div class="pop pop--menu" popover id="col-assignee" aria-label="Assignee column">
+<div class="picker">
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:asc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort ascending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "assignee:desc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort descending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+</div>
+</div>
 <span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Assignee column" aria-valuemin="80" aria-valuemax="480" data-col="assignee" data-var="--w-assignee">
 </span>
 </span>
@@ -138,6 +195,25 @@
 <button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:1:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Venue, ascending" title="Venue · Text">
 <span class="list__col-name">Venue</span>
 </button>
+<button class="list__name" type="button" popovertarget="col-1" aria-label="Venue column menu" title="Venue · Text">
+<span>Venue</span>
+</button>
+<div class="pop pop--menu" popover id="col-1" aria-label="Venue column">
+<div class="picker">
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:1:asc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort ascending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:1:desc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort descending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+</div>
+</div>
 <span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Venue column" aria-valuemin="80" aria-valuemax="480" data-col="field:1" data-var="--w-field-1">
 </span>
 </span>
@@ -145,6 +221,25 @@
 <button class="list__sort" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:asc"}' hx-target="#view" hx-swap="innerHTML" aria-label="Sort by Stage, ascending" title="Stage · Single select">
 <span class="list__col-name">Stage</span>
 </button>
+<button class="list__name" type="button" popovertarget="col-2" aria-label="Stage column menu" title="Stage · Single select">
+<span>Stage</span>
+</button>
+<div class="pop pop--menu" popover id="col-2" aria-label="Stage column">
+<div class="picker">
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:asc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort ascending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+<button class="picker__item" type="button" hx-post="/p/9/view" hx-vals='{"sort": "field:2:desc"}' hx-target="#view" hx-swap="innerHTML">
+<span class="picker__label">Sort descending</span>
+<svg class="picker__tick" viewBox="0 0 14 14" aria-hidden="true">
+<path d="M3 7.5l2.5 2.5L11 4.5"/>
+</svg>
+</button>
+</div>
+</div>
 <span class="list__handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the Stage column" aria-valuemin="80" aria-valuemax="480" data-col="field:2" data-var="--w-field-2">
 </span>
 </span>
