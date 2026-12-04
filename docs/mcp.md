@@ -62,7 +62,7 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `get_task(task_id)` | One task with subtasks, people, fields, comments, attachments, its visible homes, and what it waits on (`blocked_by`) and what waits on it (`blocking`). |
 | `list_teams()` | Teams, with their members' ids. |
 | `list_people()` | Active people; your own entry carries `"you": true`. |
-| `create_task(project_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?, milestone?)` | Add a task to a project; `milestone=true` makes it a milestone. |
+| `create_task(project_id or parent_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?, milestone?)` | Add a task to a project; `milestone=true` makes it a milestone. With `parent_id` instead, a subtask of that task, living in its projects and sections (so no `project_id` or `section_id`); whoever may change the parent may add one. |
 | `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, milestone?, clear?, fields?)` | Change what you give; `milestone` marks it a milestone or unmarks it; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `fields` sets custom-field values. |
 | `complete_task(task_id, completed=True)` | Complete a task, or reopen it with `completed=false`. |
 | `add_comment(task_id, body)` | Comment on a task. |
@@ -73,6 +73,9 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `list_fields(project_id?)` | Your field library by name; with `project_id`, that project's fields in column order. Each has its id, name, type, a number's `precision` and `unit`, and a select's live `options` (`{id, label, colour}`). |
 | `add_field_to_project(project_id, field_id)` | Show a field from your library as the project's last column; one it already shows changes nothing. Returns the project's fields. |
 | `create_field(project_id, name, type, options?, precision?, unit?)` | Make a field on a project, as its last column. Returns the field as `list_fields` gives it. |
+| `create_section(project_id, name, after_id?)` | Add a section at the end, or right after the section `after_id` names (`null`: first). Returns the section. |
+| `update_section(section_id, name?, after_id?)` | Rename a section, move it (`after_id` as above; left out, it stays where it is), or both. Returns the section. |
+| `delete_section(section_id)` | Delete a section; its tasks move to the end of the project's tasks in no section. Returns the project as `list_projects` gives one. |
 | `search(query, kind?, limit?, cursor?)` | Find the tasks, projects, people, teams and comments you can see by the words they start with; grouped by kind, or one `kind` a page at a time. |
 
 **Search.** `search` answers exactly what `GET /api/v1/search` answers for you, in the same

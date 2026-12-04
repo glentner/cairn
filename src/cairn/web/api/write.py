@@ -1,11 +1,13 @@
-"""The API's writes: change a project, add a section, add a task to a project, change a task
-(its fields, custom-field values, section, completion), give it a home or take one away, say
-what it waits on, comment on it, and edit or delete a comment.
+"""The API's writes: change a project, add, change or delete a section, add a task to a
+project, change a task (its fields, custom-field values, section, completion), give it a home
+or take one away, say what it waits on, comment on it, and edit or delete a comment.
 
-Each write is one small action function (`change_project`, `add_section`, `add_task`,
-`change_task`, `add_home`, `remove_home`, `add_dependency`, `remove_dependency`,
-`comment_on`) that its route goes through, and that the MCP's tools (`cairn.web.mcp`) call
-too; the task pane's dependency routes call the dependency pair as well. The route has already
+Each write is one small action function (`change_project`, `add_section`, `change_section`,
+`delete_section`, `add_task`, `add_subtask`, `change_task`, `add_home`, `remove_home`,
+`add_dependency`, `remove_dependency`, `comment_on`) that its route goes through, and that the
+MCP's tools (`cairn.web.mcp`) call too; the web's section, subtask and dependency routes call
+theirs as well, so a change is made one way whichever surface asks. An action asks the rule
+before it reads the request's values, as the pages always have. The route has already
 answered 404 for anything the caller can't see; the action asks B19's rule
 (`cairn.db.editing`) inside its transaction, exactly as the pages do, and a refusal answers
 `403 {"error": …}` with the same sentence a page shows. An API key carries exactly its
@@ -50,6 +52,7 @@ from cairn.db import (
     sections,
     tasks,
     teams,
+    views,
     visibility,
 )
 from cairn.db.activity import Actor
@@ -60,8 +63,16 @@ from cairn.web.api import read, schemas, shape
 from cairn.web.api.read import live_task_or_404
 from cairn.web.http import DB, FromPath, actor, delete, patch, post
 from cairn.web.routes.fields import VALUES
-from cairn.web.routes.projects import ARCHIVING, LOOK, SECTIONS, clean_project, project_or_404
-from cairn.web.routes.tasks import TASKS, created, moved, place, require_changes
+from cairn.web.routes.projects import (
+    ARCHIVING,
+    LOOK,
+    NAME_MAX,
+    SECTIONS,
+    clean_project,
+    project_or_404,
+    section_or_404,
+)
+from cairn.web.routes.tasks import SUBTASKS, TASKS, created, moved, place, require_changes
 
 Invalid = tasks.Invalid
 WAITS_ON = "what this task waits on"
@@ -76,6 +87,10 @@ def _edits(body: schemas.NewTask | schemas.TaskChanges) -> dict[str, Any]:
         if value is not UNSET:
             edits[name] = value.isoformat() if hasattr(value, "isoformat") else value
     return edits
+
+
+# A new task's parts as `NewTask` has them when none is given: none of them is a change.
+_UNGIVEN = _edits(schemas.NewTask(title=""))
 
 
 # The actions ----------------------------------------------------------------------------
@@ -102,6 +117,29 @@ def add_task(db: Database, me: User, who: Actor, project: sqlite3.Row, new: sche
         before = tasks.get(conn, task_id)
         activity.task_edits(conn, who, before, tasks.update(conn, task_id, edits))
     return task_id
+
+
+def add_subtask(
+    db: Database, me: User, who: Actor, parent: sqlite3.Row, new: schemas.NewTask
+) -> int:
+    """A subtask of a task the caller may change, living in each of its parent's homes, as the
+    web's "Add subtask…" makes one; returns its id. Each other part given is set under the rule
+    for changing it on the new subtask, so an assignee or a team needs one of its projects'
+    editors. A project or a section is refused: a subtask lives where its parent does."""
+    with db.write() as conn:
+        editing.require(conn, me, parent["id"], Action.TASK, SUBTASKS)
+        if getattr(new, "project_id", None) not in (UNSET, None) or new.section_id is not None:
+            raise Invalid("A subtask lives where its parent does.")
+        sub_id = tasks.create(conn, title=new.title, created_by=me.id, parent_id=parent["id"])
+        sub = tasks.get(conn, sub_id)
+        activity.task(conn, who, sub_id, "created", None, True)
+        made = {"id": sub_id, "title": sub["title"]}
+        activity.task(conn, who, parent["id"], "subtask", None, made)
+        edits = {k: v for k, v in _edits(new).items() if k != "title" and v != _UNGIVEN[k]}
+        if edits:
+            require_changes(conn, me, sub_id, edits)
+            activity.task_edits(conn, who, sub, tasks.update(conn, sub_id, edits))
+    return sub_id
 
 
 def change_task(
@@ -368,17 +406,86 @@ def change_project(
                 activity.project(conn, who, project["id"], "archived", was, changes.archived)
 
 
-def add_section(db: Database, me: User, who: Actor, project: sqlite3.Row, name: str) -> int:
-    """A new section at the end of a project."""
+def add_section(
+    db: Database,
+    me: User,
+    who: Actor,
+    project: sqlite3.Row,
+    name: str,
+    after: int | object | None = UNSET,
+) -> int:
+    """A new section at the end of a project, or right after one of its sections (`None`:
+    first)."""
     with db.write() as conn:
         editing.require(conn, me, project["id"], Action.PROJECT, SECTIONS)
-        name = " ".join(name.split())
-        if not name:
-            raise Invalid("A section needs a name.")
+        name = section_name(name)
         section_id = sections.create(conn, project["id"], name)
-        after = {"id": section_id, "name": name}
-        activity.project(conn, who, project["id"], "section", None, after)
+        if after is not UNSET:
+            _place(conn, section_id, project["id"], after)
+        activity.project(conn, who, project["id"], "section", None, _ref(section_id, name))
     return section_id
+
+
+def change_section(
+    db: Database, me: User, who: Actor, section: sqlite3.Row, changes: schemas.SectionChanges
+) -> None:
+    """Rename a section, put it right after another of its project's (`None`: first), or both;
+    a name or a place it already has changes nothing."""
+    project_id = section["project_id"]
+    with db.write() as conn:
+        editing.require(conn, me, project_id, Action.PROJECT, SECTIONS)
+        if changes.name is not UNSET:
+            name = section_name(changes.name)
+            if name != section["name"]:
+                sections.rename(conn, section["id"], name)
+                before, after = _ref(section["id"], section["name"]), _ref(section["id"], name)
+                activity.project(conn, who, project_id, "section", before, after)
+        if changes.after_id is not UNSET:
+            order = [s["id"] for s in sections.of_project(conn, project_id)]
+            _place(conn, section["id"], project_id, changes.after_id)
+            now = [s["id"] for s in sections.of_project(conn, project_id)]
+            activity.project(conn, who, project_id, "section_order", order, now)
+
+
+def delete_section(db: Database, me: User, who: Actor, section: sqlite3.Row) -> None:
+    """Delete a section; its tasks move, in their order, to the end of the project's tasks in
+    no section, and no one's folds keep it."""
+    project_id = section["project_id"]
+    with db.write() as conn:
+        editing.require(conn, me, project_id, Action.PROJECT, SECTIONS)
+        sections.delete(conn, section["id"])
+        views.forget_section(conn, project_id, section["id"])
+        activity.project(conn, who, project_id, "section", _ref(section["id"], section["name"]))
+
+
+def section_name(name: str) -> str:
+    """A section's name with its spaces folded, or a refusal."""
+    name = " ".join(name.split())
+    if not name:
+        raise Invalid("A section needs a name.")
+    if len(name) > NAME_MAX:
+        raise Invalid(f"Section names stop at {NAME_MAX} characters.")
+    return name
+
+
+def _place(conn: sqlite3.Connection, section_id: int, project_id: int, after: int | None) -> None:
+    """Put a section right after another of its project's, or first (`None`). Any other
+    neighbour, the section itself included, is refused. A place it has already writes nothing."""
+    order = [s["id"] for s in sections.of_project(conn, project_id)]
+    others = [i for i in order if i != section_id]
+    if after is not None and after not in others:
+        raise Invalid("That section isn't in this project.")
+    at = 0 if after is None else others.index(after) + 1
+    if [*others[:at], section_id, *others[at:]] == order:
+        return
+    above = others[at - 1] if at else None
+    below = others[at] if at < len(others) else None
+    sections.move(conn, section_id, above=above, below=below)
+
+
+def _ref(section_id: int, name: str) -> dict[str, object]:
+    """A section, as the activity log keeps it: its id and the name it had."""
+    return {"id": section_id, "name": name}
 
 
 def add_home(db: Database, me: User, who: Actor, task: sqlite3.Row, new: schemas.NewHome) -> None:
@@ -452,8 +559,38 @@ def create_section(
     request: Request, db: DB, project_id: FromPath[int], data: JSONBody[schemas.NewSection]
 ) -> schemas.Section:
     project = project_or_404(db.read, request.user, project_id)
-    section_id = add_section(db, request.user, actor(request), project, data.name)
-    return schemas.Section(id=section_id, name=sections.get(db.read, section_id)["name"])
+    section_id = add_section(db, request.user, actor(request), project, data.name, data.after_id)
+    return section_shape(db.read, section_id)
+
+
+@patch("/sections/{section_id:int}")
+def update_section(
+    request: Request, db: DB, section_id: FromPath[int], data: JSONBody[schemas.SectionChanges]
+) -> schemas.Section:
+    section = section_or_404(db.read, request.user, section_id)
+    change_section(db, request.user, actor(request), section, data)
+    return section_shape(db.read, section_id)
+
+
+@delete("/sections/{section_id:int}")
+def remove_section(request: Request, db: DB, section_id: FromPath[int]) -> schemas.Project:
+    """Delete a section; answers with its project, as `GET /projects/{id}` gives it."""
+    section = section_or_404(db.read, request.user, section_id)
+    delete_section(db, request.user, actor(request), section)
+    return read.one_project_shape(db.read, section["project_id"])
+
+
+def section_shape(conn: sqlite3.Connection, section_id: int) -> schemas.Section:
+    return schemas.Section(id=section_id, name=sections.get(conn, section_id)["name"])
+
+
+@post("/tasks/{task_id:int}/subtasks")
+def create_subtask(
+    request: Request, db: DB, task_id: FromPath[int], data: JSONBody[schemas.NewSubtask]
+) -> schemas.TaskDetail:
+    parent = live_task_or_404(db.read, request.user, task_id)
+    sub_id = add_subtask(db, request.user, actor(request), parent, data)
+    return shape.task_detail(db.read, request.user, sub_id)
 
 
 @post("/tasks/{task_id:int}/homes")
@@ -585,7 +722,10 @@ def delete_comment(request: Request, db: DB, comment_id: FromPath[int]) -> schem
 ROUTES = [
     update_project,
     create_section,
+    update_section,
+    remove_section,
     create_task,
+    create_subtask,
     update_task,
     create_home,
     delete_home,

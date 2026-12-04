@@ -1689,7 +1689,7 @@ class Smoke:
             return refused.is_error, refused.content[0].text
 
         seen = self.mcp(f"{key_id}.{secret}", work)
-        check(len(seen["tools"]) == 18, f"the tools: {sorted(seen['tools'])}")
+        check(len(seen["tools"]) == 21, f"the tools: {sorted(seen['tools'])}")
         made = seen["made"]
         check(made["title"] == BADGES and made["due_date"] == "2026-12-18", f"made: {made}")
         check(made["assignee"] == {"id": me, "name": ADMIN["name"]}, f"its assignee: {made}")

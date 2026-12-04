@@ -244,6 +244,27 @@ smoke job out. The install step should have its own bound and one retry.
 
 **Seed:** [`issues/ci-apt-install-stall.md`](issues/ci-apt-install-stall.md)
 
+### Don't add a subtask under a task in the trash
+
+*Appetite: small*
+
+The web's "Add subtask…" takes a task in the trash as a parent, and stores a live subtask no
+list shows; a trashed task's pane still offers the row. Found shaping `mcp-subtasks-sections`.
+
+**Seed:** [`issues/subtask-under-trashed-parent.md`](issues/subtask-under-trashed-parent.md)
+
+### Everything the web can do to a project's structure, the MCP can do
+
+*Appetite: big, in several cycles*
+
+A caller loading a whole plan over the MCP (2026-12-03) had no tool for subtasks, sections, file
+uploads, a task's place in its section, or projects, and fell back to the web pages. The
+maintainer's order: those five first, then homes, people on a task, project settings, a select's
+options and teams, and cleanup, each with a matching `/api/v1` route; and a compact answer for
+writes, so a bulk load doesn't spend its context on echoes.
+
+**Seed:** [`issues/mcp-parity.md`](issues/mcp-parity.md)
+
 ## Part II: next
 
 Features a team will want soon, most of them small.
