@@ -26,10 +26,10 @@ phases:
   hill: uphill
   verify: sh spec/touch-head-one-target/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py tests/test_editing.py tests/test_row_html.py && uv run python -m tests.browser.widths --port 8852 && uv run python -m tests.browser.sorting --port 8853 && uv run python -m tests.browser.columns --port 8854 && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit
 review:
-  last_reviewed_commit: 61564b7
-  verdict: changes-requested
+  last_reviewed_commit: 469334d
+  verdict: approved
   blocked_reason: ''
-  cycle: 1
+  cycle: 2
 ---
 
 # TECH.md — One touch target per column name in the list's head
