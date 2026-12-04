@@ -146,7 +146,8 @@ class School:
 
 def ring(page: Page, locator, where: str) -> None:
     """A small glyph's touch target: the points 21 px from its centre still find it."""
-    locator.scroll_into_view_if_needed()
+    # Centred, so each probe 21 px away lies inside the viewport, not past its edge.
+    locator.evaluate("(el) => el.scrollIntoView({block: 'center', inline: 'center'})")
     box = locator.bounding_box()
     middle = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     missed = locator.evaluate(
