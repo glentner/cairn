@@ -29,9 +29,10 @@ stall, a corrupt restore).
 - `install BROWSER DIR` first records the installed package list (`dpkg-query`: name, version,
   state; `LC_ALL=C` sorted) and sets a deadline two tries away (240 s).
 - A **hit** (DIR holds `SHA256SUMS`, `changed.txt` and exactly the `.deb` files the sums list,
-  all intact): `sudo dpkg --install DIR/*.deb`, no apt at all, and once more after `dpkg
-  --configure -a` if the first pass refused (dpkg defers a package whose pre-dependency is in the
-  same set). Then the lines the install changed in the package list are diffed against
+  all intact): `sudo apt-get install --yes --no-download --no-install-recommends DIR/*.deb`, from
+  the files alone, no index and no mirror, after the same command's `--simulate` dry run has
+  passed (so a set apt can't install leaves the system untouched for the mirror's install). apt,
+  not dpkg, so the files go in in dependency order (amended 2026-12-04, below). Then the lines the install changed in the package list are diffed against
   `changed.txt`, the lines the miss's `--with-deps` install changed on the same image version. Only
   the change is compared, so a runner that differs in an unrelated package still hits. Then
   `playwright install BROWSER` fetches the browser alone (Playwright's CDN, as today).
@@ -158,7 +159,7 @@ No high-blast-radius path is touched, and no `src/` file.
     someone deleted the entry. Now it falls back to the mirror with a warning, and the comparison
     is of what the install changed, not the whole system (a runner differing in an unrelated
     package no longer trips it).
-  - Pre-dependencies inside the set: a second dpkg pass. A refused or unusable set used to fall
+  - Pre-dependencies inside the set: a second dpkg pass (superseded by apt, amendment below). A refused or unusable set used to fall
     to the mirror silently; it now warns with the entry's `gh cache delete` line, and a miss that
     kept nothing writes no entry.
   - R5's sum left out the key step, the runner's grace to stop a timed-out restore, the
@@ -174,6 +175,40 @@ No high-blast-radius path is touched, and no `src/` file.
   - Not changed: WebKit's slowest non-stalled install (119 s) sits 1 s under a try's bound, so a
     slow but moving mirror will now and then cost a warning and a retry, which reuses what was
     already downloaded.
+
+### Amendment 2026-12-04: the hit installs through apt (P3, first CI pair)
+
+On PR #51's warm run (47285237622, attempt 2) the Chromium hit failed and its fallback failed too:
+
+- **What ran.** The restore hit. `dpkg --install DIR/*.deb` took the files in name order, so
+  `libasound2-data` 1.3 came before `libasound2t64` 1.3. dpkg refused it ("libasound2-data breaks
+  libasound2t64 (<< 1.3)", the image's 1.2 still installed) and left `libasound2t64` 1.3 unpacked
+  and unconfigured. `dpkg --configure -a` failed on that, so the second pass never ran. The set fell
+  back to the mirror with a warning. Both mirror tries then failed within seconds ("Unmet
+  dependencies") on the half-installed state, and the script reported each as "did not install
+  within 120 s".
+- **Not version skew.** The cold run's apt fetched the same versions (`1.2.15.3-1ubuntu1.3` of both)
+  on the same image (`20261129.15.1`, 1.2 installed), and installed them in the order apt chose:
+  the library, then the data package. Keying on the image version holds: a hit installs the
+  versions the miss fetched for that image, a snapshot of that hour, and its in-band check compares
+  against that miss, not against today's mirror. The defect was the hit installing with dpkg in
+  name order, which only apt's ordering avoids by construction (dpkg alone would need
+  `--auto-deconfigure` and passes).
+- **Fix.** The hit runs `apt-get install --no-download` on the files: one transaction in apt's
+  order, still no index and no mirror (Q2 holds as ruled). Its `--simulate` dry run first, so a set
+  apt can't install changes nothing and the mirror's install starts from a clean system. The
+  two-pass dpkg is gone. A try that fails rather than times out now says "failed (exit N)", and the
+  final error no longer claims a timeout. Tests: the stand-in dpkg refuses the data package before
+  its library, as real dpkg did, and the stand-in apt orders them; a mirror failure is reported as a
+  failure. Both were red on the shipped script.
+- **Measured on that pair** (`verify/ci_evidence.py 47285237622/1 47285237622/2`): the WebKit hits
+  took 24.3 and 25.5 s for key, restore and install (today's median 36.1 s) and fetched nothing
+  from a mirror; the cold run's cache added 0.3–0.5 s for the key, 0.3–1.1 s to keep the files and
+  1.0–2.6 s to save. Chromium's hit is the case above; WebKit 1-17's cold install met a real mirror
+  stall and failed at 4 minutes with the install named, as R3 asks.
+- **Residual:** an apt failure partway through its dpkg run (after a dry run that passed) would
+  still leave the system half done for the mirror's tries. Not seen; the fallback then fails with
+  apt's own message, not a timeout.
 
 ## 5. Risks & open questions
 

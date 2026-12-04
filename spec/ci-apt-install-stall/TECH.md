@@ -129,6 +129,11 @@ the foreman re-runs or pushes again for WARM, and reports both run ids. **Run B*
 `COLD_RUN`/`WARM_RUN` and runs the gate.
 
 - [x] Run A: hand back with the branch ready to push; phase stays `in_progress`.
+- [x] First CI pair (PR #51, run 47285237622, attempts 1 and 2): the Chromium hit failed on dpkg's
+  name order and its fallback misreported the failure as a timeout. Amendment 2026-12-04 (PLAN
+  § 2): the hit installs through `apt-get --no-download` after a dry run, and a failed try says
+  so. Tests added, red on the shipped script. The gate now takes RUN/ATTEMPT and ignores apt's
+  `Get:` lines for local files.
 - [ ] Run B: `verify/ci_evidence.py COLD WARM` green: both runs' smoke jobs pass under 15 minutes;
   cold installs from the mirror, keeps a set and saves it; warm installs from the cache, matches the
   miss's package list, fetches nothing from a mirror, and is no slower than today's median. Quote

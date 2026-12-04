@@ -6,10 +6,10 @@
 # crawled at tens of kB/s for a whole job. So a job that installs from the mirror keeps the `.deb`
 # files apt downloaded, their checksums and the packages the install changed, and CI caches them,
 # keyed on the runner image, Playwright and the browser. A later job on that image installs those
-# files with dpkg and never meets the mirror, then checks that the install changed exactly the
-# packages the mirror's did, so the fonts the smoke measures are the ones `--with-deps` gives. A
-# set that is incomplete, corrupt, refused by dpkg or that changes other packages is not used: the
-# job installs from the mirror instead, with a warning, and the job stays green.
+# files with apt, from the files alone, and never meets the mirror, then checks that the install
+# changed exactly the packages the mirror's did, so the fonts the smoke measures are the ones
+# `--with-deps` gives. A set that is incomplete, corrupt, refused by apt or that changes other
+# packages is not used: the job installs from the mirror instead, with a warning, and stays green.
 #
 # The install step takes at most two tries' time (plus a few seconds to stop the last), whatever
 # happens: time a refused set spends comes out of the mirror's tries.
@@ -56,32 +56,41 @@ from_cache() {  # DIR BEFORE: install DIR's .deb files if all are there and inta
   [[ -s $dir/SHA256SUMS && -s $dir/changed.txt ]] || return 1
   (cd "$dir" && sha256sum --check --quiet SHA256SUMS) || return 1
   [[ $(find "$dir" -name '*.deb' | wc -l) -eq $(wc -l <"$dir/SHA256SUMS") ]] || return 1
-  # dpkg defers a package whose pre-dependency is in the same set; a second pass installs it.
-  sudo dpkg --install "$dir"/*.deb >/dev/null ||
-    { sudo dpkg --configure -a && sudo dpkg --install "$dir"/*.deb >/dev/null; } || return 1
+  # apt, not dpkg, so the files go in in dependency order (a library upgraded before the data
+  # package that Breaks its old version), from the files alone. Its dry run first leaves the system
+  # untouched when the set can't go in, so the mirror's install still can.
+  local apt=(sudo apt-get install --yes --no-download --no-install-recommends)
+  "${apt[@]}" --simulate "$dir"/*.deb >/dev/null || return 1
+  "${apt[@]}" "$dir"/*.deb || return 1
   changed "$before" | diff "$dir/changed.txt" - >&2 || return 1
 }
 
 from_mirror() {  # DIR BEFORE: install with --with-deps, then keep what apt downloaded in DIR
-  local dir=$1 before=$2 listing try bound
+  local dir=$1 before=$2 listing try bound status
   listing=$(ls "$ARCHIVES")
   for try in 1 2; do
     bound=$((deadline - SECONDS < ATTEMPT_SECONDS ? deadline - SECONDS : ATTEMPT_SECONDS))
     ((bound > 0)) || break
     stop_apt
     # The clean-up runs inside the try's bound: dpkg can be left half done by a stopped try.
-    if timeout --kill-after=5 "$bound" bash -c \
+    status=0
+    timeout --kill-after=5 "$bound" bash -c \
       'sudo dpkg --configure -a; exec uv run playwright install --with-deps "$@"' \
-      _ "${browser[@]}"; then
+      _ "${browser[@]}" || status=$?
+    if ((status == 0)); then
       keep "$dir" "$listing" "$before"
       return 0
+    elif ((status == 124 || status == 137)); then  # timeout's own: stopped, or killed after
+      echo "::warning::Try $try: the browser's system packages did not install from the apt" \
+        "mirror within $bound s."
+    else
+      echo "::warning::Try $try: installing the browser's system packages from the apt mirror" \
+        "failed (exit $status; apt's output above)."
     fi
-    echo "::warning::Try $try: the browser's system packages did not install from the apt" \
-      "mirror within $bound s."
   done
   stop_apt
-  echo "::error::The browser's system packages did not install from the apt mirror in two" \
-    "tries of at most $ATTEMPT_SECONDS s."
+  echo "::error::The browser's system packages did not install from the apt mirror: no try" \
+    "succeeded (the warnings above say why)."
   return 1
 }
 

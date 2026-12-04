@@ -21,34 +21,59 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / ".github" / "browser-deps.sh"
 
-# The runner image before the install, and the files the mirror's install downloads.
-BASE = ["libc6 2.43 ii", "libdrm2 2.4.120 ii"]
-MIRROR = ["fonts-unifont_16_all.deb", "libdrm2_2.4.134_amd64.deb"]
-CHANGED = ["fonts-unifont 16 ii", "libdrm2 2.4.134 ii"]
+# The runner image before the install, and the files the mirror's install downloads: new fonts,
+# and upgrades, among them a library and its data package, the data one breaking the old library.
+BASE = ["libasound2-data 1.2 ii", "libasound2t64 1.2 ii", "libc6 2.43 ii", "libdrm2 2.4.120 ii"]
+MIRROR = [
+    "fonts-unifont_16_all.deb",
+    "libasound2-data_1.3_all.deb",
+    "libasound2t64_1.3_amd64.deb",
+    "libdrm2_2.4.134_amd64.deb",
+]
+CHANGED = [
+    "fonts-unifont 16 ii",
+    "libasound2-data 1.3 ii",
+    "libasound2t64 1.3 ii",
+    "libdrm2 2.4.134 ii",
+]
 
 STANDINS = {
     "sudo": 'exec "$@"\n',
     "pkill": 'echo "pkill $*" >>"$FAKE/calls"; exit 1\n',
     "dpkg-query": 'sort "$FAKE/state"\n',
-    # --install takes NAME_VERSION_ARCH.deb files into the state. With a file "refuse" holding a
-    # path, it refuses files under that path: after N seconds when "refuse-after" holds N, and on
-    # the first pass only when "refuse-once" exists.
+    # --install takes NAME_VERSION_ARCH.deb files into the state, in the order given. Like real
+    # dpkg, it refuses a libasound2-data that Breaks the libasound2t64 installed before it.
     "dpkg": """
 echo "dpkg $*" >>"$FAKE/calls"
 [ "$1" = --install ] || exit 0
 shift
-if [ -e "$FAKE/refuse" ]; then
-  case "$1" in "$(cat "$FAKE/refuse")"/*)
-    [ -e "$FAKE/refuse-after" ] && sleep "$(cat "$FAKE/refuse-after")"
-    if [ -e "$FAKE/refuse-once" ]; then mv "$FAKE/refuse-once" "$FAKE/refused"; exit 1; fi
-    [ -e "$FAKE/refused" ] || exit 1 ;;
-  esac
-fi
 for deb in "$@"; do
   name=$(basename "$deb" .deb); pkg=${name%%_*}; rest=${name#*_}; version=${rest%%_*}
+  if [ "$pkg" = libasound2-data ] && ! grep -q "^libasound2t64 $version " "$FAKE/state"; then
+    echo "dpkg: installing libasound2-data would break libasound2t64" >&2; exit 1
+  fi
   grep -v "^$pkg " "$FAKE/state" >"$FAKE/state.new" || true
   echo "$pkg $version ii" >>"$FAKE/state.new"; mv "$FAKE/state.new" "$FAKE/state"
 done
+""",
+    # install --no-download FILES: the files only, in dependency order (here: libasound2t64 before
+    # libasound2-data), through dpkg. With a file "refuse" holding a path, it refuses files under
+    # that path, after N seconds when "refuse-after" holds N; --simulate changes nothing.
+    "apt-get": """
+echo "apt-get $*" >>"$FAKE/calls"
+for arg in "$@"; do case "$arg" in --no-download) local=1 ;; --simulate) simulate=1 ;; esac; done
+[ "$local" = 1 ] || exit 99
+while [ "${1#-}" != "$1" ] || [ "$1" = install ]; do shift; done
+if [ -e "$FAKE/refuse" ]; then
+  case "$1" in "$(cat "$FAKE/refuse")"/*)
+    [ -e "$FAKE/refuse-after" ] && sleep "$(cat "$FAKE/refuse-after")"
+    echo "E: Unmet dependencies." >&2; exit 100 ;;
+  esac
+fi
+[ "$simulate" = 1 ] && exit 0
+ordered=$(for deb in "$@"; do echo "$deb"; done | sort -t_ -k1,1 | sed -n '/libasound2t64/p')
+rest=$(for deb in "$@"; do echo "$deb"; done | grep -v libasound2t64 || true)
+exec dpkg --install $ordered $rest
 """,
     "uv": """
 echo "uv $*" >>"$FAKE/calls"
@@ -57,11 +82,13 @@ case "$*" in
   "run playwright install --with-deps "*)
     tries=$(($(cat "$FAKE/tries" 2>/dev/null || echo 0) + 1)); echo $tries >"$FAKE/tries"
     if [ "$tries" -le "$(cat "$FAKE/stalls" 2>/dev/null || echo 0)" ]; then sleep 30; fi
-    for deb in fonts-unifont_16_all.deb libdrm2_2.4.134_amd64.deb; do
+    if [ -e "$FAKE/mirror-fails" ]; then echo "E: Unmet dependencies." >&2; exit 100; fi
+    for deb in libasound2t64_1.3_amd64.deb libasound2-data_1.3_all.deb \\
+      fonts-unifont_16_all.deb libdrm2_2.4.134_amd64.deb; do
       echo "contents of $deb" >"$BROWSER_DEPS_ARCHIVES/$deb"
     done
-    dpkg --install "$BROWSER_DEPS_ARCHIVES/fonts-unifont_16_all.deb" \\
-      "$BROWSER_DEPS_ARCHIVES/libdrm2_2.4.134_amd64.deb" ;;
+    cd "$BROWSER_DEPS_ARCHIVES" && dpkg --install libasound2t64_1.3_amd64.deb \\
+      libasound2-data_1.3_all.deb fonts-unifont_16_all.deb libdrm2_2.4.134_amd64.deb ;;
   "run playwright install "*) ;;
   *) exit 99 ;;
 esac
@@ -142,7 +169,7 @@ def test_a_miss_installs_from_the_mirror_and_keeps_what_apt_downloaded(tmp_path:
     assert sorted(p.name for p in deps.glob("*.deb")) == MIRROR  # not the image's own
     assert len((deps / "SHA256SUMS").read_text().splitlines()) == len(MIRROR)
     assert (deps / "changed.txt").read_text().splitlines() == CHANGED
-    assert "Kept 2 .deb files for the cache, changing 2 packages." in done.stdout
+    assert "Kept 4 .deb files for the cache, changing 4 packages." in done.stdout
     assert "::warning::" not in done.stdout
 
 
@@ -155,20 +182,43 @@ def test_a_hit_changes_the_same_packages_without_the_mirror(tmp_path: Path, cach
     assert not any(c.startswith("pkill") for c in runner.calls)
     assert "uv run playwright install webkit" in runner.calls
     assert runner.packages() == sorted([*CHANGED, "libc6 2.43 ii", "zlib1g 1.3 ii"])
+    installs = [c for c in runner.calls if c.startswith(("apt-get", "dpkg --install"))]
+    assert installs[0].startswith("apt-get install --yes --no-download --no-install-recommends")
+    assert "--simulate" in installs[0] and "--simulate" not in installs[1]
+    assert installs[1].count(".deb") == len(MIRROR)  # one transaction, apt's order
     assert "from the cache, not the apt mirror" in done.stdout
     assert "::warning::" not in done.stdout
 
 
-def test_a_hit_takes_a_second_dpkg_pass_for_a_deferred_package(
+def test_a_hit_upgrades_a_library_before_the_data_package_that_breaks_it(
     tmp_path: Path, cached: Path
 ) -> None:
+    # The files in name order put libasound2-data first, which dpkg refuses while the old
+    # libasound2t64 is installed (CI, a warm run); apt orders them.
+    assert sorted(p.name for p in cached.glob("*.deb"))[1].startswith("libasound2-data")
     runner = Runner(tmp_path / "second")
-    runner.refuse(cached, once=True)
     done = runner.run("install", "webkit", str(cached))
     assert done.returncode == 0, done.stdout + done.stderr
+    assert "would break" not in done.stderr
+    assert "libasound2-data 1.3 ii" in runner.packages()
     assert mirror_installs(runner.calls) == []
-    assert len([c for c in runner.calls if c.startswith("dpkg --install")]) == 2
-    assert "from the cache, not the apt mirror" in done.stdout
+
+
+def test_a_mirror_install_that_fails_says_so_not_that_it_ran_out_of_time(tmp_path: Path) -> None:
+    runner = Runner(tmp_path / "runner")
+    (runner.fake / "mirror-fails").write_text("")
+    start = time.monotonic()
+    done = runner.run("install", "chromium", str(tmp_path / "deps"), bound=30)
+    assert done.returncode != 0
+    assert time.monotonic() - start < 10  # it didn't wait for the bound
+    assert (
+        "::warning::Try 1: installing the browser's system packages from the apt mirror failed"
+        " (exit 100" in done.stdout
+    )
+    assert "within" not in done.stdout
+    assert "::error::The browser's system packages did not install from the apt mirror" in (
+        done.stdout
+    )
 
 
 @pytest.mark.parametrize(
@@ -198,6 +248,10 @@ def test_an_unusable_set_falls_back_to_the_mirror(
     assert "gh cache delete browser-deps-ubuntu26-1.2-playwright-1.65.2-webkit" in done.stdout
     assert sorted(p.name for p in cached.glob("*.deb")) == MIRROR
     assert (tmp_path / "deps.unused").is_dir()
+    if damage == "refused":  # apt's dry run refused, so nothing of the set went in
+        assert [c for c in runner.calls if c.startswith("apt-get")] == [
+            c for c in runner.calls if c.startswith("apt-get") and "--simulate" in c
+        ]
 
 
 def test_a_stalled_mirror_is_stopped_and_tried_once_more(tmp_path: Path) -> None:
@@ -231,8 +285,8 @@ def test_a_mirror_that_stalls_twice_fails_naming_the_install(tmp_path: Path) -> 
 
 def test_time_a_refused_set_spends_comes_out_of_the_tries(tmp_path: Path, cached: Path) -> None:
     runner = Runner(tmp_path / "second")
-    # Each of dpkg's two passes takes 2.5 s of the 8 s two 4 s tries may take, then refuses.
-    runner.refuse(cached, after=2.5)
+    # apt's dry run takes 5 s of the 8 s two 4 s tries may take, then refuses.
+    runner.refuse(cached, after=5)
     runner.stall(2)
     start = time.monotonic()
     done = runner.run("install", "webkit", str(cached), bound=4)

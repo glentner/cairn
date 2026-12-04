@@ -2,9 +2,9 @@
 
     uv run --no-project python -I spec/ci-apt-install-stall/verify/ci_evidence.py COLD WARM
 
-COLD and WARM are CI run ids on this cycle's pull request: COLD the first run (an empty cache for
-this branch, so every smoke job installs from the mirror and saves), WARM a later run (or re-run)
-on the same pull request (every smoke job hits). It reads the latest attempt's jobs with `gh`.
+COLD and WARM are CI runs on this cycle's pull request, each a run id or RUN/ATTEMPT: COLD the
+first (an empty cache for this branch, so every smoke job installs from the mirror and saves),
+WARM a later run or attempt on the same pull request (its jobs hit). It reads them with `gh`.
 Each check prints `ok <label>` or `FAIL <label>: why`; exit 1 on any FAIL.
 
 - both runs: the three smoke jobs passed, and the run ended under 15 minutes from its creation
@@ -75,9 +75,11 @@ def main() -> int:
     repo = gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").strip()
     saved_keys: set[str] = set()
     graded: dict[str, int] = {"chromium": 0, "webkit": 0}
-    for kind, run_id in (("cold", sys.argv[1]), ("warm", sys.argv[2])):
-        run = json.loads(gh("api", f"repos/{repo}/actions/runs/{run_id}"))
-        jobs = json.loads(gh("api", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=50"))["jobs"]
+    for kind, which in (("cold", sys.argv[1]), ("warm", sys.argv[2])):
+        run_id, _, attempt = which.partition("/")
+        base = f"repos/{repo}/actions/runs/{run_id}" + (f"/attempts/{attempt}" if attempt else "")
+        run = json.loads(gh("api", base))
+        jobs = json.loads(gh("api", f"{base}/jobs?per_page=50"))["jobs"]
         smoke = [j for j in jobs if j["name"].startswith("Browser smoke")]
         check(f"{kind} has three smoke jobs", len(smoke) == 3, f"{len(smoke)}")
         # From this attempt's start, so a re-run counts its own time, queueing included.
@@ -139,7 +141,7 @@ def main() -> int:
                     s
                     for _, lines in parts[key[0] : install[0] + 1]
                     for _, s in lines
-                    if re.match(r"(Get|Hit|Ign):\d+ ", s) or "Need to get" in s
+                    if re.match(r"(Get|Hit|Ign):\d+ https?://", s) or "Need to get" in s
                 ]
                 check(
                     f"{kind} {name} installed from the cache, matching the miss's packages",
