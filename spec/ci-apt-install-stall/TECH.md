@@ -6,7 +6,7 @@ appetite: small
 status: in_progress
 branch: ci-apt-install-stall
 base: main
-current_phase: P2
+current_phase: P3
 last_updated: '2026-12-04'
 phases:
 - id: P1
@@ -23,7 +23,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && bash -n .github/browser-deps.sh && git ls-files -s .github/browser-deps.sh | grep -q '^100755 ' && uv run pytest tests/test_browser_deps.py -q -rs
 - id: P2
   name: The smoke jobs install through the script; AGENTS.md
-  status: pending
+  status: done
   satisfies:
   - R2
   - R4
@@ -107,13 +107,13 @@ per-phase checklists below are the work.
 **Satisfies:** R2, R4, R5, R8 · **Depends on:** P1
 **Goal:** both smoke job definitions run key → restore → install → save; WebKit's timeout is 14.
 
-- [ ] In `.github/workflows/ci.yml`, replace each `uv run playwright install --with-deps …` line
+- [x] In `.github/workflows/ci.yml`, replace each `uv run playwright install --with-deps …` line
   with PLAN § 2's four steps (restore: `timeout-minutes: 1`, `continue-on-error: true`; save:
   `if: steps.restore.outputs.cache-hit != 'true'`), and the comments on both job timeouts; WebKit
   `timeout-minutes: 14`.
-- [ ] AGENTS.md § Invariants → 9. Tests: the cache bullet, with `.github/browser-deps.sh`,
+- [x] AGENTS.md § Invariants → 9. Tests: the cache bullet, with `.github/browser-deps.sh`,
   `gh cache list` and `gh cache delete` (the gate checks those three phrases).
-- [ ] See `verify/workflow.py` red on base (5 FAILs) and on a planted mutant (restore without
+- [x] See `verify/workflow.py` red on base (5 FAILs) and on a planted mutant (restore without
   `continue-on-error`), then revert.
 - **Verify:** `verify/workflow.py` (every step, the timeouts, the worst case recomputed from the
   script's bound and the YAML), `tests.shards`, actionlint, ruff, the script's tests.
