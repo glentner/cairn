@@ -15,8 +15,9 @@
    row (cairn.js); like those rows, it is only there for the project's editors.
    The list is drawn in the order its viewer sees it (`sort`, from `list_context`): the sort
    control after the pills names it, and every viewer's column names sort by their column,
-   the sorted one with an arrow. While it is sorted (`list_sorted`) nothing drags but sections:
-   rows have no grip and their containers no Sortable.
+   the sorted one with an arrow. While it is sorted (`list_sorted`) a row drags only to another
+   section or lane, where the sort places it (components/section.html); the control's name for
+   the sort is why a drag within one changes nothing.
    Each named column has a menu (`column_menu`): its two sorts, the one shown ticked, "Clear
    sort" while it is the sort, and for an editor a field's actions. Each name is drawn twice
    (`names`): the button that sorts, and the button that opens the menu; cairn.css shows the

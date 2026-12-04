@@ -9,8 +9,9 @@ canonical form.
 Sorting is a stable Python sort over the rows the list query already returns, in their manual
 order: rows with a value are sorted by it (ascending, or with `reverse=True`, which is stable
 too), and rows with none follow in their manual order, both ways. Ties keep the manual order,
-and sorting the flat rows before grouping them by section keeps sections in their own order
-with no task leaving its own; the list query, its index and its order stay as they are.
+but a milestone ends the run of tasks it ties with (`_key`). Sorting the flat rows before
+grouping them by section keeps sections in their own order with no task leaving its own; the
+list query, its index and its order stay as they are.
 
 Which sort a person sees is `current`'s answer, and nothing else turns a stored value into one,
 so the list, a row redrawn on its own and the API can't disagree.
@@ -158,7 +159,29 @@ def _key(
     columns: Sequence[Field],
     values: dict[int, dict[int, Value]] | None,
 ) -> Callable[[sqlite3.Row], Any]:
-    """What a row is compared by under this sort; None for a row with no value."""
+    """What a row is compared by under this sort; None for a row with no value.
+
+    A milestone marks the end of the work that shares its value, so it sorts after the tasks
+    it ties with; a reversed sort is stable too, which puts it before them descending, the end
+    read in the sort's direction. A milestone with no value stays where it was.
+    """
+    value = _value(conn, rows, sort, columns, values)
+
+    def key(row: sqlite3.Row) -> Any:
+        v = value(row)
+        return None if v is None else (v, bool(row["milestone"]))
+
+    return key
+
+
+def _value(
+    conn: sqlite3.Connection,
+    rows: Sequence[sqlite3.Row],
+    sort: Sort,
+    columns: Sequence[Field],
+    values: dict[int, dict[int, Value]] | None,
+) -> Callable[[sqlite3.Row], Any]:
+    """A row's own value under this sort; None for none."""
     match sort.key:
         case "due":
             # By date; on one date, timed tasks by time before the untimed ones (My Tasks).

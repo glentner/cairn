@@ -532,7 +532,8 @@ def test_only_an_editor_drags_a_card(db, people, board, browser):
 
 def test_the_list_draws_the_same_drop_targets(db, people, board, browser):
     """The list's rows post their drops the way the board's columns do: one path, the
-    section in the values; a sorted list's rows don't drag."""
+    section in the values; sorted, they keep no order of their own, as a sorted board's
+    columns."""
     b = board
     sign_in(browser, "bo")
     page = page_of(browser, b.project)
@@ -542,7 +543,7 @@ def test_the_list_draws_the_same_drop_targets(db, people, board, browser):
     )
     assert targets[f"rows-{b.where['Venue']}"].values["section"] == str(b.where["Venue"])
     page = pick(browser, b.project, sort="title:asc")
-    assert not any(t.sortable for t in drops(page, "rows").values())
+    assert all(t.sortable and not t.reorders for t in drops(page, "rows").values())
 
 
 # Columns by the view's grouping ------------------------------------------------------------

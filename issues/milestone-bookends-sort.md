@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:sorted-list-fixes
 kind: feature
 appetite: small
 lane: public

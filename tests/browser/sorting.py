@@ -12,6 +12,10 @@ column) right after the due date and a text (drawn at the start), serves Cairn o
 (port 8794 unless --port), and drives Chromium at 1440 by 960 and at 375 by 812 with touch.
 Grips are counted in the DOM, not by sight: they are transparent until hovered.
 
+Sorted, Ada's rows keep their grips: a drag within the Program posts nothing and changes
+nothing, a drag to the bottom of the Venue moves the row there and draws it in its sorted place,
+and on a phone a finger drags it back the same way (step 25's touches).
+
 On the long-named project it also checks, for Ada (an editor) and Bo (who only sees it), that
 every column name takes a real click at its centre and posts its own sort at 1440 and 800 px
 with a mouse, and at 1024 px with touch a tap there opens its own column's menu, posting
@@ -61,6 +65,7 @@ PROGRAM_DUE = [CALL, SCHEDULE, KEYNOTE]
 PROGRAM_DUE_DESC = [SCHEDULE, CALL, KEYNOTE]
 PROGRAM_TITLE = [SCHEDULE, CALL, KEYNOTE]  # Build, Draft, Invite
 COFFEE = "Order coffee and pastries"
+HALL = "Book the lecture hall"
 
 LONG_PROJECT = "The Northern Regional Workshop on Collaborative Methods for Field Research"
 LONG_FIELD = "Estimated travel budget for each invited speaker, in dollars"  # a number
@@ -196,6 +201,14 @@ def grips(page: Page) -> int:
 
 def no_sortable_rows(page: Page) -> bool:
     return page.evaluate("[...document.querySelectorAll('.rows')].every((el) => !Sortable.get(el))")
+
+
+def rows_keep_no_order(page: Page) -> bool:
+    """Every list of rows has a Sortable that takes a row from another and doesn't reorder."""
+    return page.evaluate(
+        "[...document.querySelectorAll('.rows')]"
+        ".every((el) => Sortable.get(el)?.option('sort') === false)"
+    )
 
 
 def arrows(page: Page) -> list[tuple[str, str]]:
@@ -678,28 +691,66 @@ def sorting(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     assert arrows(ada) == [["Due date", "↓"]], arrows(ada)
     ok("header-click-reverses", "a click on Due date reverses it")
 
-    assert grips(ada) == 0, f"{grips(ada)} task grips while sorted"
-    assert ada.locator("[data-sortable-tasks]").count() == 0
-    assert no_sortable_rows(ada), "a Sortable on rows while sorted"
+    # The drags come from the steps that own them, which import this module.
+    from tests.browser.grouping import drag
+    from tests.browser.touch import finger, path
+
+    assert grips(ada) == rows, f"{grips(ada)} of {rows} task grips while sorted"
+    assert rows_keep_no_order(ada), "a sorted list's rows reorder"
     assert ada.locator(".section__grip").count() == 2, "section grips gone"
     assert ada.locator("[data-sortable-sections]").count() == 1
+    assert not drag(ada, CALL, step10.task_row(ada, KEYNOTE), "bottom"), "a drag within posted"
+    assert titles(ada, "Program") == PROGRAM_DUE_DESC, titles(ada, "Program")
+    ok("no-reorder-while-sorted", "every row has its grip; a drag within a section posts nothing")
+
+    venue = step10.task_row(ada, COFFEE)
+    assert drag(ada, SCHEDULE, venue, "bottom"), "a drag to the Venue posted none"
+    assert titles(ada, "Venue") == [SCHEDULE, HALL, COFFEE], titles(ada, "Venue")
+    assert titles(ada, "Program") == [CALL, KEYNOTE], titles(ada, "Program")
+    ok("drag-to-another-section", "dropped last in the Venue, drawn first there, by due date ↓")
+
+    hand = step10.phone(browser, base).new_page()
+    hand.on("pageerror", lambda error: errors.append(str(error)))
+    step10.sign_in(hand, "ada")
+    hand.goto(workshop)
+    settle(hand)
+    moves: list[str] = []
+    hand.on("request", lambda r: r.url.endswith("/move") and moves.append(r.url))
+    row = step10.task_row(hand, SCHEDULE)
+    row.scroll_into_view_if_needed()
+    box = row.locator(".task-row__grip").bounding_box()
+    grip = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    under = step10.task_row(hand, KEYNOTE).bounding_box()
+    made = finger(hand, path(grip, (grip[0], under["y"] + under["height"] * 0.75)))
+    hand.wait_for_timeout(800)
+    settle(hand)
+    assert len(moves) == 1, f"{made}: {moves}"
+    assert titles(hand, "Program") == PROGRAM_DUE_DESC, f"{made}: {titles(hand, 'Program')}"
+    assert titles(hand, "Venue") == [HALL, COFFEE], f"{made}: {titles(hand, 'Venue')}"
+    hand.context.close()
+    ada.reload()
+    settle(ada)
+    ok("touch-drag-to-another-section", f"back to Program, drawn first there ({made})")
+
     coffee = step10.task_row(ada, COFFEE)
     with ada.expect_response(lambda r: r.url.endswith("/complete")):
         coffee.locator("button.tick").click()
     settle(ada)
     expect(step10.task_row(ada, COFFEE)).to_have_count(0)  # "Show completed" is off: it leaves
-    assert grips(ada) == 0, "the redrawn list came back with a grip"
+    assert grips(ada) == len(titles(ada)), "the redrawn list came back without its grips"
+    assert rows_keep_no_order(ada), "the redrawn list reorders"
     ada.goto(f"{workshop}?completed=1")
     settle(ada)
     with ada.expect_response(lambda r: r.url.endswith("/complete")):
         step10.task_row(ada, COFFEE).locator("button.tick").click()
     settle(ada)
     expect(step10.task_row(ada, COFFEE)).not_to_have_class(re.compile(r"\bis-done\b"))
-    assert grips(ada) == 0, "a reopened row came back with a grip"
+    assert grips(ada) == len(titles(ada)), "a reopened row came back without its grip"
+    assert rows_keep_no_order(ada), "the reopened list reorders"
     expect(ada.locator("#pane .detail")).to_have_count(0)
     ada.goto(workshop)
     settle(ada)
-    ok("drag-off-while-sorted", "no task grip or Sortable, sections still drag, redrawn lists too")
+    ok("redrawn-sorted-lists", "keep their grips and their no-reorder drag")
 
     stage = ada.locator(".list__col-btn").first
     target = stage.get_attribute("popovertarget")
@@ -791,7 +842,7 @@ def sorting(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
 
     choose(page, "Due date", tap=True)
     assert titles(page) == LONG_DUE, titles(page)
-    assert grips(page) == 0 and no_sortable_rows(page), "grips on a sorted phone list"
+    assert grips(page) == len(LONG_DUE) and rows_keep_no_order(page), "a sorted phone list"
     choose(page, LONG_FIELD, tap=True)
     assert titles(page) == [
         "Charter the coaches",
