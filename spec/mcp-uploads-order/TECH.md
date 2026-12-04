@@ -38,10 +38,10 @@ phases:
   hill: uphill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -p no:cacheprovider && uv run pytest -p no:cacheprovider tests/test_upload_tools.py tests/test_task_place_tools.py && sh spec/mcp-uploads-order/verify/web_drops.sh && grep -q 'upload_file(name, task_id or project_id, content_base64 or text)' docs/mcp.md && grep -q 'after_id?, before_id?' docs/mcp.md && grep -q 'upload_file' docs/api.md && grep -q 'An upload through the MCP' AGENTS.md && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke --engine webkit
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 56e4876
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — File uploads and a task's place in its section, through the MCP and /api/v1
