@@ -200,7 +200,8 @@ document.getElementById("confirm")?.addEventListener("click", (event) => {
 });
 
 // Popovers: a picker's choices, a column's menu. Each opens under the button that names it
-// (popovertarget), flips above when there is no room below, and follows it as the page scrolls.
+// (popovertarget; of a column's two, the one drawn), flips above when there is no room below,
+// and follows it as the page scrolls.
 
 function closePopover(element) {
   const pop = element.closest("[popover]");
@@ -208,7 +209,8 @@ function closePopover(element) {
 }
 
 function place(pop) {
-  const opener = document.querySelector(`[popovertarget="${pop.id}"]`);
+  const opener = [...document.querySelectorAll(`[popovertarget="${pop.id}"]`)]
+    .find((button) => button.getClientRects().length);
   if (!opener) return;
   const at = opener.getBoundingClientRect();
   const edge = 8;
