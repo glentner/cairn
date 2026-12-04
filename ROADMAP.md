@@ -215,6 +215,16 @@ WebKit (and likely on an iPhone) a tap beside the open drawer does nothing.
 
 **Seed:** [`issues/scrim-tap-closes-drawer.md`](issues/scrim-tap-closes-drawer.md)
 
+### Keep a tap, a drag or a scroll made during a view transition
+
+*Appetite: small*
+
+While a swap's view transition runs, about 300 ms, a click is replayed but a press that starts a
+drag is lost, and a board scrolled meanwhile is put back when it ends. Found by the smoke's
+waits (smoke-waits-for-state); the maintainer sets its priority.
+
+**Seed:** [`issues/input-lost-during-transition.md`](issues/input-lost-during-transition.md)
+
 ### Split CI's tests into parallel shards
 
 *Appetite: small*

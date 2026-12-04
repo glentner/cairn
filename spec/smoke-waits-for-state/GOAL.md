@@ -124,11 +124,11 @@ regression and green on a slow runner.
 - **R4** — On the branch, steps 18, 24 and 26 SHALL pass 5 runs of 5 under each of the
   probe's injections (`--starts`, `--late 400`, `--held`), and step 24 SHALL pass 10 of 10 under
   `--cpu 6 --hogs 3`, two at once; base's failures under the same runs are recorded beside them.
-  [NEEDS CLARIFICATION: Q3, where the injection lives]
+  The whole smoke SHALL pass in both engines under the smoke's `--late-transitions` option (Q3).
 - **R5** — Real regressions SHALL still fail: with the header's `h1` truly covered, the board's
   scroll truly reset by the tick, or the graph's drop truly sending nothing (each made by a
   one-line mutation), steps 18, 24 and 26 SHALL each fail.
-- **R6** — [NEEDS CLARIFICATION: Q2, the guard] The suite SHALL fail when `tests/browser/` waits on
+- **R6** — The suite SHALL fail when `tests/browser/` waits on
   `getAnimations()` outside the shared wait, or arms a `{once: true}` request listener.
 - **R7** — The whole Chromium smoke's time SHALL be measured alone under the smoke lock on one
   machine, as the sum of its steps' own times, base cc06a95 (416.6 s) against the branch's head,
@@ -138,9 +138,8 @@ regression and green on a slow runner.
 
 ## Non-goals (no-gos)
 
-- No change under `src/`. Whether a press, drag or tap that lands during a view transition should
-  be replayed, as a click already is (`cairn.js`, "View transitions"), is the app's question,
-  asked in Q4, not answered here.
+- No change under `src/`. Input lost during a view transition is the app's question, filed as
+  `issues/input-lost-during-transition.md` (Q4).
 - No retries: no rerun-on-failure, no raised timeouts, no `--retries` in CI.
 - The checks that assert, after a fixed wait, that nothing happened (a held redraw, a refused
   key, a swipe that lifted nothing) keep their wait: absence has no state to wait for.
@@ -148,8 +147,8 @@ regression and green on a slow runner.
   (`columns.py` step 18's drag, `board.py`'s `drag-sideways`, `grouping.py`'s `hold`) landed in
   cc06a95 and are merged here; they keep their sampling during a hold, and only their settles
   change, through R1.
-- Steps 22 and 16 are fixed only by the shared wait (R1); they get no repro of their own unless
-  Q1 says so.
+- Steps 22 and 16 are fixed only by the shared wait (R1) and reported by R2; they get no repro of
+  their own.
 
 ## Clarifications
 
@@ -158,34 +157,29 @@ regression and green on a slow runner.
   four pull requests overnight (steps 18 twice, 24, 26), and three red pushes on `main` (steps
   24 twice, 22, and WebKit's 16). A second hit of a class is fixed by construction, so the class
   is fixed now, not the one check (the foreman, 2026-12-04).
-- **Q1 (scope)** [NEEDS CLARIFICATION: how much of the sweep this cycle converts] — (a) the three
-  named checks only, each made to wait; (b) the root by construction: R1's one wait under every
-  settle and the sixteen animation waits, plus R3's listener and the substring predicates a
-  request in flight can actually meet, plus the five positive one-shot reads; (c) (b), plus
-  every one of the sweep's 44 candidates rewritten to a wait. **Recommended: (b).** The fix
-  lives in one place and covers all 251 settles, which is what "by construction" means here;
-  (a) leaves the next check to fall in, and (c) rewrites 39 reads that aren't races.
-- **Q2 (guard)** [NEEDS CLARIFICATION: what stops the pattern coming back] — (a) none: the shared
-  wait and its docstring; (b) a small test that fails on the two mechanical forms, a
-  `getAnimations()` wait outside the shared wait and a `{once: true}` request listener in
-  `tests/browser/`; (c) (b) plus an AST lint that flags any read of the page right after an
-  action. **Recommended: (b).** Both forms are greppable and were the bug; (c) is the sweep's
-  heuristic, and its 39 hits that aren't races say it can't be a gate.
-- **Q3 (reproducing)** [NEEDS CLARIFICATION: where the injected load lives] — (a) the probe stays
-  in `.local/` and its results go in the PLAN, rerun by the builder and the reviewer from the
-  run line; (b) the smoke gains an option (`--late-transitions MS`, an init script, Chromium and
-  WebKit alike) that holds every view transition, so anyone can run the whole smoke the way a
-  slow runner draws it, and the branch passes the whole smoke under it; (c) (b), plus a CI job
-  that runs it. **Recommended: (b), without (c).** A whole-smoke run under the injection is the
-  regression test for the class and the honest sweep; it costs CI nothing until someone asks.
-  (c) adds a ten-minute job to a 15-minute envelope.
-- **Q4 (the app)** [NEEDS CLARIFICATION: is input lost during a transition a defect] — A click
-  that lands on `<html>` during a view transition is replayed (`cairn.js`, "View transitions");
-  a press that starts a drag, a tap, and a pointer drag on the graph or board are not, and a
-  board scrolled while the pane's transition runs is put back when it ends (step 24's trace). A
-  person fast enough on a slow device loses the input or the scroll. (a) out of scope here: file
-  a `fix` seed for each, and the smoke waits for a still page, as a person's eye does; (b) fix
-  them in this cycle (kind `fix`, appetite big). **Recommended: (a).**
+- **Q1 (scope):** how much of the sweep this cycle converts? — **A:** (b), the root by
+  construction. One "still page" wait (no htmx request out, swapping or settling, and no view
+  transition pending or running), defined once and used by `smoke.py`'s `settle`, `sorting.py`'s
+  copy (folded into the one, not kept as a second), `redraw.quiet` and the sixteen animation
+  waits; plus R3's `{once: true}` listener filtered by URL, the loose
+  `expect_response`/`expect_request` predicates tightened, and the five positive one-shot reads
+  made into waits. The sweep's other 39 reads stay (the foreman, 2026-12-04).
+- **Q2 (guard):** what stops the pattern coming back? — **A:** (b), one small test that fails on
+  a `getAnimations()` wait outside the shared wait, or on an unfiltered `{once: true}` request
+  listener, in `tests/browser/` (the foreman, 2026-12-04).
+- **Q3 (reproducing):** where does the injected load live? — **A:** (b), a `--late-transitions
+  MS` option on the smoke (an init script, both engines). This branch's gate runs the whole smoke
+  under it in both engines, and the three reproductions (steps 18, 24 and 26) go red on base and
+  green on the branch. No CI job for it (the foreman, 2026-12-04).
+- **Q4 (the app):** is input lost during a transition a defect to fix here? — **A:** (a), out of
+  scope. One seed, `issues/input-lost-during-transition.md` (kind fix, appetite small, unshaped),
+  carries the evidence, with a ROADMAP Part I entry; the maintainer sets its priority (the
+  foreman, 2026-12-04).
+- **Q:** R2's report of what lay under a lost tap's point? — **A:** Welcome: it is how the next
+  step-22 failure tells the test's race from the app's (the foreman, 2026-12-04).
+- **Q:** Wall time? — **A:** Measure the smoke before and after as the sum of its step times,
+  and report it against the CI envelope; a still-page wait should cost little, but show it (the
+  foreman, 2026-12-04). The escape is recorded as `pre-factory`.
 
 ## Related materials
 
