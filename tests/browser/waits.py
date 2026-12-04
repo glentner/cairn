@@ -134,12 +134,24 @@ def still(page: Page, timeout: float = 10_000) -> None:
     cairn loops forever). Polled by `evaluate` on a timer: `wait_for_function`'s animation frames
     stall while a transition is pending."""
     deadline = time.monotonic() + timeout / 1000
-    while busy := page.evaluate(_BUSY, getattr(page, "cairn_holding", 0) > 0):
+    while busy := _busy(page):
         if time.monotonic() > deadline:
             raise AssertionError(
                 f"the page never came still in {timeout / 1000:g} s: {'; '.join(busy)}"
             )
         page.wait_for_timeout(20)
+
+
+def _busy(page: Page) -> list[str]:
+    """What keeps the page from being still. A navigation that replaces the document while it is
+    read (a Back that reloads the page) keeps it busy until the new document has loaded."""
+    try:
+        return page.evaluate(_BUSY, getattr(page, "cairn_holding", 0) > 0)
+    except Error as error:
+        if "Execution context was destroyed" not in str(error):
+            raise
+        page.wait_for_load_state("load")
+        return ["a navigation replaced the page"]
 
 
 def settle(page: Page) -> None:
