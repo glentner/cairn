@@ -215,6 +215,16 @@ WebKit (and likely on an iPhone) a tap beside the open drawer does nothing.
 
 **Seed:** [`issues/scrim-tap-closes-drawer.md`](issues/scrim-tap-closes-drawer.md)
 
+### Keep a tap, a drag or a scroll made during a view transition
+
+*Appetite: small*
+
+While a swap's view transition runs, about 300 ms, a click is replayed but a press that starts a
+drag is lost, and a board scrolled meanwhile is put back when it ends. Found by the smoke's
+waits (smoke-waits-for-state); the maintainer sets its priority.
+
+**Seed:** [`issues/input-lost-during-transition.md`](issues/input-lost-during-transition.md)
+
 ### Split CI's tests into parallel shards
 
 *Appetite: small*
@@ -233,6 +243,27 @@ A slow apt mirror once took 12½ minutes to install the smoke's system packages 
 smoke job out. The install step should have its own bound and one retry.
 
 **Seed:** [`issues/ci-apt-install-stall.md`](issues/ci-apt-install-stall.md)
+
+### Don't add a subtask under a task in the trash
+
+*Appetite: small*
+
+The web's "Add subtask…" takes a task in the trash as a parent, and stores a live subtask no
+list shows; a trashed task's pane still offers the row. Found shaping `mcp-subtasks-sections`.
+
+**Seed:** [`issues/subtask-under-trashed-parent.md`](issues/subtask-under-trashed-parent.md)
+
+### Everything the web can do to a project's structure, the MCP can do
+
+*Appetite: big, in several cycles*
+
+A caller loading a whole plan over the MCP (2026-12-03) had no tool for subtasks, sections, file
+uploads, a task's place in its section, or projects, and fell back to the web pages. The
+maintainer's order: those five first, then homes, people on a task, project settings, a select's
+options and teams, and cleanup, each with a matching `/api/v1` route; and a compact answer for
+writes, so a bulk load doesn't spend its context on echoes.
+
+**Seed:** [`issues/mcp-parity.md`](issues/mcp-parity.md)
 
 ## Part II: next
 

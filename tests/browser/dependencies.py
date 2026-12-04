@@ -30,7 +30,8 @@ from cairn.db import Database, projects, tasks
 from cairn.db import dependencies as waits
 from cairn.db.activity import Actor
 from tests.browser import engine, step10
-from tests.browser.sorting import phone, settle
+from tests.browser.sorting import phone
+from tests.browser.waits import sent, settle
 
 PORT = 8800
 DESK = {"width": 1440, "height": 960}
@@ -122,7 +123,7 @@ class School:
     def add(self, title: str, typed: str) -> None:
         """Type the start of a title in the pane's add control, and pick the task it finds."""
         field = self.page.locator("#pane .dep-add input")
-        with self.page.expect_response(lambda r: "/blockers/choices" in r.url):
+        with self.page.expect_response(sent("GET", r"/t/\d+/blockers/choices")):
             field.fill(typed)
         choice = self.page.locator("#pane .dep-add__choices .picker__item", has_text=title)
         expect(choice).to_have_count(1)
@@ -206,7 +207,7 @@ def dependencies(browser: Browser, base: str, world: SimpleNamespace, shots: Pat
     toast = ada.page.locator("#toast")
     with step10.expect_refusal(400):
         field = ada.page.locator("#pane .dep-add input")
-        with ada.page.expect_response(lambda r: "/blockers/choices" in r.url):
+        with ada.page.expect_response(sent("GET", r"/t/\d+/blockers/choices")):
             field.fill("send the wel")
         choice = ada.page.locator("#pane .dep-add__choices .picker__item", has_text=LETTERS)
         with ada.page.expect_response(lambda r: r.request.method == "POST") as answer:
@@ -235,7 +236,7 @@ def dependencies(browser: Browser, base: str, world: SimpleNamespace, shots: Pat
     given("phone-targets", f"the rooms' remove button is {remove.bounding_box()['width']}px wide")
     ring(small.page, remove, "the remove button")
     field = small.page.locator("#pane .dep-add input")
-    with small.page.expect_response(lambda r: "/blockers/choices" in r.url):
+    with small.page.expect_response(sent("GET", r"/t/\d+/blockers/choices")):
         field.fill("print")
     choice = small.page.locator("#pane .dep-add__choices .picker__item", has_text=TIMETABLE)
     height = choice.bounding_box()["height"]

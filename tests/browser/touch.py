@@ -32,7 +32,7 @@ from types import SimpleNamespace
 from playwright.sync_api import Browser, Page, sync_playwright
 
 from tests.browser import engine, redraw, step10
-from tests.browser.sorting import settle
+from tests.browser.waits import settle
 
 PORT = 8803
 MOVED, BELOW = "Stall 02", "Stall 05"
