@@ -7,7 +7,7 @@ status: in_review
 branch: safari-drag-scrolls-back
 base: main
 current_phase: done
-last_updated: '2026-12-03'
+last_updated: '2026-12-04'
 phases:
 - id: P1
   name: Hold a list's sideways scroll while one of its items is dragged
@@ -27,8 +27,8 @@ phases:
   verify: sh spec/safari-drag-scrolls-back/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && PYTHONPATH=. uv run python -P spec/safari-drag-scrolls-back/verify/drag_scroll.py --expect fixed && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit
 review:
   verdict: changes-requested
-  cycle: 1
-  last_reviewed_commit: 4dfa279
+  cycle: 2
+  last_reviewed_commit: a00b14b
 ---
 
 # TECH.md — Keep a list's sideways scroll while a row is dragged, in Safari as in Chromium
