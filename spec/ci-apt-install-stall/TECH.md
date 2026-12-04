@@ -37,7 +37,7 @@ phases:
   verify: uv run --no-project --with pyyaml python -I spec/ci-apt-install-stall/verify/workflow.py && uv run python -m tests.shards && uvx --from actionlint-py actionlint .github/workflows/ci.yml && uv run ruff check . && uv run pytest tests/test_browser_deps.py -q
 - id: P3
   name: CI evidence, a cold run and a warm one
-  status: pending
+  status: in_progress
   satisfies:
   - R1
   - R2
@@ -128,7 +128,7 @@ push the branch and open a draft PR for CI; the first run is COLD (no entry for 
 the foreman re-runs or pushes again for WARM, and reports both run ids. **Run B** sets
 `COLD_RUN`/`WARM_RUN` and runs the gate.
 
-- [ ] Run A: hand back with the branch ready to push; phase stays `in_progress`.
+- [x] Run A: hand back with the branch ready to push; phase stays `in_progress`.
 - [ ] Run B: `verify/ci_evidence.py COLD WARM` green: both runs' smoke jobs pass under 15 minutes;
   cold installs from the mirror, keeps a set and saves it; warm installs from the cache, matches the
   miss's package list, fetches nothing from a mirror, and is no slower than today's median. Quote
