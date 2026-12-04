@@ -149,12 +149,19 @@ def ring(page: Page, locator, where: str) -> None:
     locator.scroll_into_view_if_needed()
     box = locator.bounding_box()
     middle = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    found = locator.evaluate(
-        """(el, [x, y]) => [[-21, 0], [21, 0], [0, -21], [0, 21]].every(
-             ([dx, dy]) => el.contains(document.elementFromPoint(x + dx, y + dy)))""",
+    missed = locator.evaluate(
+        """(el, [x, y]) => [[-21, 0], [21, 0], [0, -21], [0, 21]].flatMap(([dx, dy]) => {
+             const hit = document.elementFromPoint(x + dx, y + dy);
+             if (el.contains(hit)) return [];
+             const name = hit ? hit.tagName.toLowerCase() + (hit.className ? '.' +
+               String(hit.className).trim().split(/\\s+/).join('.') : '') : 'nothing';
+             return [`(${dx}, ${dy}) on ${name}`];
+           })""",
         list(middle),
     )
-    assert found, f"{where}: a point 21 px from its centre misses it"
+    assert not missed, (
+        f"{where}: a point 21 px from its centre misses it: {'; '.join(missed)}; its box {box}"
+    )
 
 
 def same_height(school: School, marked: str, plain: str, where: str) -> None:
