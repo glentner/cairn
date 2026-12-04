@@ -1,0 +1,183 @@
+---
+slug: smoke-waits-for-state
+title: The smoke waits for the state it checks
+kind: test
+appetite: small
+status: in_progress
+branch: smoke-waits-for-state
+base: main
+current_phase: P1
+last_updated: '2026-12-04'
+phases:
+- id: P1
+  name: One wait for a still page, and a guard that keeps it the only one
+  status: pending
+  satisfies:
+  - R1
+  - R6
+  depends_on: []
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400
+- id: P2
+  name: Checks wait for their state, say what they saw, and match their own request
+  status: pending
+  satisfies:
+  - R2
+  - R3
+  - R4
+  - R5
+  - R7
+  depends_on:
+  - P1
+  parallel: false
+  hammerable: false
+  hill: uphill
+  verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400 && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/mutants.py && PYTHONPATH=. uv run python -P spec/smoke-waits-for-state/verify/repro.py
+review:
+  last_reviewed_commit: ''
+  verdict: none
+  blocked_reason: ''
+  cycle: 0
+---
+
+# TECH.md — The smoke waits for the state it checks
+
+The **context engine and finite-state machine** for building this cycle. The YAML frontmatter
+above is the resume ground-truth (read it from the cycle worktree with
+`uv run --no-project --with pyyaml python "$KB/bin/factory/next_phase.py" spec/smoke-waits-for-state/TECH.md`);
+the per-phase checklists below are the work. `code-build` executes the next actionable phase,
+runs its `verify:` command, updates state via
+`uv run --no-project --with pyyaml python "$KB/bin/factory/set_phase.py" …`, and makes one
+atomic code+state commit.
+
+- **Vision / requirements (locked):** [`GOAL.md`](GOAL.md) — R-IDs are the contract.
+- **Authoritative design:** [`PLAN.md`](PLAN.md).
+- **Backing research:** none (lean path); the shaping probe becomes [`verify/probe.py`](verify/probe.py) at P2.
+
+## Frontmatter field reference
+
+- `status` (top): `planned | in_progress | blocked | in_review | done` (`done` is stamped by
+  `code-publish` after confirmation, just before landing — the terminal state of the retained record)
+- `appetite`: `small | big` — caps phase count and build-iteration budget (circuit breaker).
+- `branch`, `base`: the cycle's branch (prefix per GOAL `kind`, from the profile's `branches`) and the
+  profile's `base`.
+- phase `status`: `pending | in_progress | done | blocked`
+- `satisfies`: GOAL R-IDs this phase delivers (traceability anchor for `code-review`).
+- `depends_on`: phase ids that must be `done` first (a phase is actionable only when met).
+- `parallel`: `true` only for genuinely independent, non-coupled work. Any phase touching the
+  profile's `coupled core` is always `false`.
+- `hammerable`: `false` marks a correctness/security phase that scope-hammering must **never** cut.
+- `hill`: `uphill` (still figuring it out) → `crest` (unknowns resolved) → `downhill` (just
+  executing). A phase stuck `uphill` across builds is a raised hand → escalate to the human.
+- `attempts`: durable failed-verify counter (absent = 0), bumped by `set_phase.py --phase P<n>
+  --record-attempt` on every red verify gate; `next_phase.py` warns at ≥3.
+- `verify`: the exact command that proves the phase. A gate carrying `$( )` or quoting the
+  calling shell would mangle is set with `set_phase.py --verify-file PATH`, not `--verify`.
+- `review.cycle`: completed review passes, auto-incremented by every `set_phase.py --verdict …`.
+
+## Conventions (apply to every phase)
+
+- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
+  is the constitution. Walk the sections of its § Invariants that this change touches; that is the
+  curated footgun checklist.
+- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
+  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
+  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
+  `landing`. Trailers follow the profile's `branch commits`.
+- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8).
+  No earlier cycle's last phase carried a project-level obligation this cycle inherits.
+- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
+  harness, model, and variant.
+- A change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the docs it
+  names change **in the same commit**.
+
+## Conventions (apply to every phase)
+
+- Commit conventions, code style, and load-bearing invariants come from the repo's `AGENTS.md` — it
+  is the constitution. Walk the sections of its § Invariants that this change touches; that is the
+  curated footgun checklist.
+- One phase per `code-build` invocation by default; one atomic commit containing **both** the code and
+  the `TECH.md` state change. The branch commit subject is code-build's (`$KB/skill/code-build.md` →
+  Step 6), not restated here; branch commits are squashed away at `code-publish` per the profile's
+  `landing`. Trailers follow the profile's `branch commits`.
+- The last phase carries the standing last-phase items: the deferral ledger (`code-plan` Step 6.8).
+  No earlier cycle's last phase carried a project-level obligation this cycle inherits.
+- A PR body (when the profile's `landing` opens one) ends with an attribution naming the actual
+  harness, model, and variant.
+- A change obeys the profile's `same-commit rules` (§ Conventions in `AGENTS.md`): the docs it
+  names change **in the same commit**.
+- Every smoke run in a gate runs alone under the shared smoke lock, after the gate's other steps
+  (the foreman's brief); the probe and the mutants use ports 8911–8920.
+
+---
+
+## Phase P1 — One wait for a still page, and a guard that keeps it the only one
+**Satisfies:** R1, R6 · **Depends on:** —
+**Goal:** every settle, quiet and animation wait in the smoke is `waits.still`, which counts view
+transitions from the moment one is asked for; the guard test fails on a `getAnimations()` wait
+outside it or a one-shot request listener; the smoke takes `--late-transitions MS` and passes
+under it in both engines.
+
+- [ ] Tests first: `tests/test_smoke_waits.py` (PLAN § 4's guard). Red on base, saved as
+      `.local/smoke-waits-for-state/red/guard-base.txt`: 16 `getAnimations()` waits and step
+      24's listener. The `--late-transitions` red on base is step 26 under the probe's
+      `--late 400` (the same init script), 0 of 2 on cc06a95 at `graph.py:386`
+      (`.local/smoke-waits-for-state/red/late400-graph-cc06.txt`).
+- [ ] `tests/browser/waits.py` as PLAN § 2.1 says (`TRACKER`, `still`, `settle`, `LATE`, `late`;
+      `until`, `answered` and `sent` may land here or in P2).
+- [ ] Wiring and removals as PLAN § 2.2 says: `step10.watch` adds the scripts; one `settle`;
+      `quiet` and every inline animation wait become `still`; step 24's listener filtered to the
+      tick's request; `smoke.py --late-transitions MS` with its docstring lines.
+- [ ] Check WebKit has `document.startViewTransition` (one `evaluate` in a probe page); say which
+      in the amendments.
+- [ ] Fail-once: delete the tracker's `transitions += 1` and see the `--late-transitions` smoke
+      (or step 26 alone under it) go red; plant a `getAnimations` wait in a step module and see
+      the guard go red. Restore both.
+- [ ] R7's first reading: the gate's Chromium smoke, its step times summed, against 416.6 s.
+- **Verify:** the frontmatter's `verify:`; each smoke under the lock.
+- **Touches:** `tests/browser/waits.py` (new), `tests/browser/*.py`, `tests/test_smoke_waits.py`
+  (new).
+
+## Phase P2 — Checks wait for their state, say what they saw, and match their own request
+**Satisfies:** R2, R3, R4, R5, R7 · **Depends on:** P1
+**Goal:** the five reads wait; a tap, press or drag that gets no answer says what lay under it and
+whether a transition ran; the loose predicates match a method and a whole path; steps 18, 24 and 26
+pass every injection the probe has, and still fail every one-line regression.
+
+- [ ] `until` at the five reads, `answered` at the acts, `sent` at the predicates, as PLAN § 2.3
+      says.
+- [ ] `verify/probe.py`: the shaping probe, cleaned for the repo (no host paths; ports
+      8911–8920 by default; Chromium). `--starts` and `--held` hook `waits.still` where it
+      exists and `getAnimations` evaluates on base, start or release just as the wait looks, and
+      print each run's injected count and the page's `started`.
+- [ ] `verify/repro.py`: the matrix of PLAN § 6, one probe at a time (two at once for the load
+      runs), red unless every run passes and every injected run injected; its log under
+      `.local/smoke-waits-for-state/`. Base's results for the same runs recorded in the
+      amendments (shaping's and new).
+- [ ] `verify/mutants.py`: three one-line mutants under `src/` (the header's `h1` covered; the
+      board's scroll reset when the tick's redraw lands; the graph's drop sending nothing), each
+      graded by its step alone under the probe with no injection, killed when the step fails;
+      the file restored in an EXIT path and compared byte for byte.
+- [ ] R7: the gate's Chromium smoke, step times summed, against 416.6 s and P1's; said against
+      the 15-minute envelope (CI's Chromium job ≈9.8 min before).
+- [ ] Deferral ledger: walk P1 and this phase's bodies, the PLAN and the commit bodies after the
+      plan for deferral words ("defer", "later", "follow-up", "not fixed here", "known
+      limitation"); each names an `issues/` seed with a `ROADMAP.md` entry
+      (`issues/input-lost-during-transition.md` is the one expected), or there are none.
+- **Verify:** the frontmatter's `verify:`; each smoke under the lock.
+- **Touches:** `tests/browser/*.py`, `spec/smoke-waits-for-state/verify/`.
+
+---
+
+## How `code-build` drives this
+
+1. `next_phase.py` prints the next actionable phase (statuses are authoritative; the
+   `current_phase` pointer is reconciled against them).
+2. Pre-flight: the cycle worktree is clean, on `branch`, and `base` is reachable.
+3. Execute every `[ ]` in the phase (consult `PLAN.md` for detail).
+4. Run the phase's `verify:` command — never advance on a checkbox alone.
+5. Amend this file freely if reality diverges (regenerate frontmatter with `set_phase.py`; note the
+   amendment in the commit body). STOP and escalate only on a **`GOAL.md` contradiction**.
+6. Mark the phase `done`, advance `current_phase`, `--touch`; one `[test]` commit; stop and report.
