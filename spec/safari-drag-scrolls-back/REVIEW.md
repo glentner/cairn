@@ -38,3 +38,37 @@ Changes requested.
 - **O1:** pin it. Step 18 checks that a grip pressed without moving leaves the view's
   `overflow-x` as it was.
 - **Step 26's timeout:** not this cycle's; noted. If it recurs, it joins the smoke-flake seed.
+
+## Cycle 2: blind fix check, at a00b14b (2026-12-04)
+
+A fresh reviewer checked the fix (c74504c..7287c60) and the merge of main (03096f5) against cycle
+1's findings and the ruling, in both engines and both scrollbar modes. Gate green (pytest
+5,547); the smoke alone under the lock: Chromium 26 of 26; WebKit failed once at step 24 (N1),
+then 26 of 26. Evidence is in `.local/review2/`.
+
+- **D1, F1:** carried out. One rule is left; the jump-end probe snaps back 0 px in both engines
+  and both modes, and putting cycle 1's `::after` rules back brings the 24 px and 9 px snaps
+  back (positive control). The amended no-jump line holds: overlay, nothing moves; bars that take
+  room, a list at its bottom moves by the bar's 15 px as a drag starts.
+- **O1:** carried out. `press-holds` kills M3 and M8 in both engines.
+- **The merge** touched nothing the drag rule or its checks rely on.
+
+| ID | Grade | Where | Finding |
+|---|---|---|---|
+| N1 | MEDIUM, CONFIRMED | `tests/browser/board.py`, `drag-sideways` | The cycle's own board check turns round within one lift; in WebKit SortableJS's autoscroll often doesn't (the cycle's `drag_down` already works around it with two lifts). Under load the first full WebKit smoke failed `(333, 333, 243)`: back 90 px against a 100 px bound. Alone it passed 6 of 6. |
+| N2 | LOW, coverage | the no-jump line | Nothing under `tests/` checks it: mutant M9 (cycle 1's `::after` rules back) survives steps 18 and 24. |
+| O | OBSERVATION | Playwright WebKit, base and built alike | A row that swaps place mid-view scrolls the list up 100–120 px; Chromium never moves. Predates this cycle. |
+
+## Foreman ruling (2026-12-04)
+
+Changes requested, for N1 only.
+
+- **N1:** the board check lifts twice, once per direction, as `drag_down` does. A check that can
+  fail under load is the class the smoke-flake seed is about; this cycle doesn't add one.
+- **N2:** accepted as is. The no-jump line is checked by the cycle's gate
+  (`verify/drag_scroll.py`, whose `no-jump` kills the `phantom-room` mutant); it isn't a smoke
+  check because only an injected scrollbar style shows the room-taking case.
+- **O:** not this cycle's. It goes on the maintainer's Safari check list: does a row swapped
+  mid-list scroll the list in real Safari?
+- The fix is to a test only: the foreman checks it (cycle 3), by step 24 run repeatedly in WebKit
+  under load.
