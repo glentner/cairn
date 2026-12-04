@@ -74,3 +74,5 @@ title, section, and what changed), and consider a batch form of `create_task` an
 - Order: the maintainer's, 2026-12-03. Items 1–4 first; each cycle sized by the foreman.
 - The milestone marker and its look are out of scope.
 - Fixtures stay invented.
+- Cycle `mcp-subtasks-sections` (2026-12-03) takes items 1 (subtasks) and 2 (sections); the
+  rest stay here for later cycles.
