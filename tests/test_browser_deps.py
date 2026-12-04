@@ -250,8 +250,12 @@ def test_an_unusable_set_falls_back_to_the_mirror(
     done = runner.run("install", "webkit", str(cached), ImageOS="ubuntu26", ImageVersion="1.2")
     assert done.returncode == 0, done.stdout + done.stderr
     assert len(mirror_installs(runner.calls)) == 1
-    assert "::warning::The cached set for this runner image could not be used" in done.stdout
-    assert "gh cache delete browser-deps-ubuntu26-1.2-playwright-1.65.2-webkit" in done.stdout
+    if damage in ("refused", "other-packages"):  # sound, but not for this runner's base packages
+        assert "::warning::The cached set does not fit this runner's base packages" in done.stdout
+        assert "gh cache delete" not in done.stdout
+    else:
+        assert "::warning::The cached set for this runner image could not be used" in done.stdout
+        assert "gh cache delete browser-deps-ubuntu26-1.2-playwright-1.65.2-webkit" in done.stdout
     assert sorted(p.name for p in cached.glob("*.deb")) == MIRROR
     assert (tmp_path / "deps.unused").is_dir()
     if damage == "refused":  # apt's dry run refused, so nothing of the set went in

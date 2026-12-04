@@ -18,7 +18,11 @@ Each check prints `ok <label>` or `FAIL <label>: why`; exit 1 on any FAIL.
   are not mirror traffic); its key, restore and install steps together took no longer than
   today's median install for the browser, 18.7 s for Chromium and 36.1 s for WebKit (R1, R6). A
   warm job on a runner image the cold run never saw misses honestly: it is reported, not graded,
-  and each browser needs at least one graded hit, or the gate asks for another warm run.
+  and each browser needs at least one graded hit, or the gate asks for another warm run. A
+  warm job whose runner's base packages differ from the set's (apt's dry run refused it on unmet
+  dependencies: runners of one image differ by cloud) is a "fallback: base differs", correct
+  behaviour: it passes when its smoke passed and its install step ended within the step's two
+  mirror tries (240 s).
 
 Footprint: one process and a few `gh` calls; no local load.
 """
@@ -34,6 +38,8 @@ from datetime import datetime
 
 MEDIAN = {"chromium": 18.7, "webkit": 36.1}
 SAVE = 10  # seconds; the save step's allowance in verify/workflow.py's worst case
+BUDGET = 240  # seconds; the install step's two mirror tries (the script's deadline)
+UNFIT = re.compile(r"E: Unable to satisfy dependencies|unmet dependencies")
 STAMP = re.compile(r"^\ufeff?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+)Z (.*)$")
 failures = 0
 
@@ -144,6 +150,14 @@ def main() -> int:
                 check(f"{kind} {name} saved within {SAVE} s", save_s <= SAVE, f"{save_s}")
             elif cache_key not in saved_keys:
                 print(f"   {kind} {name}: {cache_key} is an image the cold run never saw; a miss")
+            elif UNFIT.search(text) and "from the cache, not the apt mirror" not in text:
+                spent = (parts[install[0] + 1][1][0][0] - install[1][0][0]).total_seconds()
+                print(
+                    f"   {kind} {name}: fallback: base differs (apt refused the set), {spent:.1f} s"
+                )
+                check(
+                    f"{kind} {name} fallback installed within budget", spent <= BUDGET, f"{spent}"
+                )
             else:
                 graded[browser] += 1
                 mirror = [

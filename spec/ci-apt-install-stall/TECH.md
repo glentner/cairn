@@ -3,10 +3,10 @@ slug: ci-apt-install-stall
 title: A slow apt mirror never times out the browser smoke
 kind: test
 appetite: small
-status: in_progress
+status: in_review
 branch: ci-apt-install-stall
 base: main
-current_phase: P3
+current_phase: done
 last_updated: '2026-12-04'
 phases:
 - id: P1
@@ -37,7 +37,7 @@ phases:
   verify: uv run --no-project --with pyyaml python -I spec/ci-apt-install-stall/verify/workflow.py && uv run python -m tests.shards && uvx --from actionlint-py actionlint .github/workflows/ci.yml && uv run ruff check . && uv run pytest tests/test_browser_deps.py -q
 - id: P3
   name: CI evidence, a cold run and a warm one
-  status: in_progress
+  status: done
   satisfies:
   - R1
   - R2
@@ -153,14 +153,24 @@ the foreman re-runs or pushes again for WARM, and reports both run ids. **Run B*
   refused ("Reached two conflicting assignments") and the job fell back to the mirror (37.7 s,
   196 packages, not 194). The fallback held; the key is short. Gate red; attempt recorded.
   Stopped for a ruling: the key does not name the runner's base packages.
-- [ ] Run B: `verify/ci_evidence.py COLD WARM` green: both runs' smoke jobs pass under 15 minutes;
-  cold installs from the mirror, keeps a set and saves it; warm installs from the cache, matches the
-  miss's package list, fetches nothing from a mirror, and is no slower than today's median. Quote
-  its timings in the report, before/after against the GOAL's table.
-- [ ] Human checklist (no gate sees these): R2's sharing from `main` to other branches (visible on
-  the first pull request after landing: its first run hits); a live stall's kill on a runner.
-- [ ] Deferral ledger: walk P1–P3 for deferral phrases; each has an `issues/` seed and a ROADMAP
-  entry, or there are none.
+- [x] Ruling 2026-12-04 (foreman, option b, on budget): the key stays image + Playwright + browser.
+  A runner whose base packages differ from the set's falls back to the mirror, and that is correct
+  behaviour. The script now says so when apt refuses a sound set (no `gh cache delete` advice,
+  which stays for a damaged set); the gate grades such a job "fallback: base differs", passing
+  when its smoke passed and its install step ended within the two mirror tries (240 s).
+- [x] Run B: `verify/ci_evidence.py 47288405886/1 47381819178/2` green (37 ok). Cold, all three
+  saved: key 0.4–0.7 s, keep 0.2–1.5 s, save 0.7–2.7 s; wall 616 s. Warm, wall 373 s (the re-run):
+  Chromium hit, 13.6 s key to install (median 18.7 s); WebKit 18-26 hit, 24.6 s (median 36.1 s);
+  WebKit 1-17 fallback, base differs (AWS runner), 35.9 s. Against attempt 1 (every job hit, WebKit
+  1-17 23.6 s) the gate is red only on that job's smoke flake (step 10, after a good install).
+- [x] Human checklist (no gate sees these), handed to the maintainer:
+  1. R2's sharing from `main` to other branches: the first pull request after landing should hit.
+  2. A live stall's kill on a runner: the next stall should end the try at 120 s, then retry once.
+  3. Runners of one image differ by cloud; expect a "does not fit" warning, then the mirror, there.
+- [x] Deferral ledger, walked P1–P3: one deferral. Option (a) of the ruling, a hash of the runner's
+  installed packages in the key, so each base gets its own set: a later improvement, recorded
+  here only (not seeded, per the ruling). The WebKit drawer-tap smoke flake is not this cycle's;
+  reported to the foreman.
 - **Verify:** the evidence gate, ruff, the full suite.
 - **Touches:** none beyond `spec/ci-apt-install-stall/TECH.md` (and a fix to the gate's own parsing
   if the first real logs show one, named in the commit body).

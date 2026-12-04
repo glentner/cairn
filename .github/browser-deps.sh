@@ -51,7 +51,8 @@ stop_apt() {
   sudo pkill -KILL -x 'apt-get|dpkg' || true
 }
 
-from_cache() {  # DIR BEFORE: install DIR's .deb files if all are there and intact
+from_cache() {  # DIR BEFORE: install DIR's .deb files if all are there and intact; 2 if they
+  # are, but don't fit this runner's base packages (runners of one image can differ, by cloud)
   local dir=$1 before=$2
   [[ -s $dir/SHA256SUMS && -s $dir/changed.txt ]] || return 1
   (cd "$dir" && sha256sum --check --quiet SHA256SUMS) || return 1
@@ -63,9 +64,9 @@ from_cache() {  # DIR BEFORE: install DIR's .deb files if all are there and inta
   # in, so the mirror's install still can.
   local apt=(sudo apt-get install --yes --no-install-recommends
     -o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=/dev/null)
-  "${apt[@]}" --simulate "$dir"/*.deb >/dev/null || return 1
-  "${apt[@]}" "$dir"/*.deb || return 1
-  changed "$before" | diff "$dir/changed.txt" - >&2 || return 1
+  "${apt[@]}" --simulate "$dir"/*.deb >/dev/null || return 2
+  "${apt[@]}" "$dir"/*.deb || return 2
+  changed "$before" | diff "$dir/changed.txt" - >&2 || return 2
 }
 
 from_mirror() {  # DIR BEFORE: install with --with-deps, then keep what apt downloaded in DIR
@@ -126,13 +127,18 @@ case $1 in
   install)
     dir=${3:?usage: $0 install BROWSER DIR}
     before=$(installed)
-    if from_cache "$dir" "$before"; then
+    status=0; from_cache "$dir" "$before" || status=$?
+    if ((status == 0)); then
       echo "Installed the browser's system packages from the cache, not the apt mirror. The" \
         "install changed the packages the mirror's did ($(($(wc -l <"$dir/changed.txt"))))."
       uv run playwright install "${browser[@]}"
       exit 0
     fi
-    if [[ -e $dir ]]; then
+    if ((status == 2)); then
+      echo "::warning::The cached set does not fit this runner's base packages (apt above), so" \
+        "the browser's system packages come from the apt mirror. Runners of one image can" \
+        "differ; the set is still good for those it was built on."
+    elif [[ -e $dir ]]; then
       echo "::warning::The cached set for this runner image could not be used (above), so the" \
         "browser's system packages come from the apt mirror. Delete the entry for the cache to" \
         "fill again: gh cache delete $(key "${ImageOS:-?}" "${ImageVersion:-?}" "$2")"
