@@ -31,24 +31,43 @@ research group, a club, a volunteer organisation, a small company, the committee
 It does what such a team would otherwise rent a hosted tracker for, and runs as one container on a
 server you control, with nothing sent anywhere else.
 
-It has projects (public or private), sections, tasks that live in more than one project, teams
-that own work together, custom fields of eight types, lists each person can sort their own way
-and split into lanes inside each section, by owning team, assignee or a single-select, person or
-team field, folding away any section or lane, opening a task to show its subtasks beneath it
-as rows of their own, to any depth, dragging any column to the width they want, and drawing as
-a board, a column of cards per section, or per value when grouped, that a card drags between, or, on a
-wide screen, as a graph, the tasks on a timeline by due date with arrows for what waits on what, a task dragged to another day (all remembered for each person across devices, with a
-default view, widths and List, Board or Graph included, the project's editors set), tasks that wait on other tasks (what blocks a task and what it blocks, in its
-pane), milestones (a task marked as the end of a stretch of work, drawn with a diamond for its
-checkbox and how much of the work it waits on is done), scoped editing with
-an activity log,
-attachments and links, a search palette (Cmd/Ctrl+K, or the Search control) that finds tasks,
-projects, people, teams and comments as you type, a page for each person with their teams and
-open tasks, invite links bound to an email, scheduled backups, a JSON API and an MCP
-server for assistants. It works on a phone and installs to the home screen.
-
 Cairn began as the tracker for one conference's organising committee, which is still a fine use
 for it; nothing in it is specific to conferences.
+
+## Features
+
+**Plan the work**
+
+- Projects, public or private, split into sections; a task can live in more than one project
+- Subtasks to any depth, opened as rows beneath their task
+- Dependencies: what blocks a task and what it blocks, in its pane
+- Milestones: a task that ends a stretch of work, drawn as a diamond that shows how much of what
+  it waits on is done
+- Custom fields of eight types
+
+**See it your way**
+
+- **List:** sort it your own way, split each section into lanes by team, assignee or a field,
+  fold any section or lane away, drag columns to the width you want
+- **Board:** a column of cards per section, or per value when grouped; drag a card between columns
+- **Graph** (wide screens): tasks on a timeline by due date, arrows for what waits on what, drag a
+  task to another day
+- Your view follows you across devices; a project's editors set its default
+
+**Work together**
+
+- Teams that own work together, and a page for each person
+- Scoped editing rights, and an activity log of every change
+- Attachments and links on tasks and projects
+- A search palette (Cmd/Ctrl+K) across tasks, projects, people, teams and comments
+- Invite links bound to an email
+- Works on a phone and installs to the home screen
+
+**Run it, connect it**
+
+- One container or a systemd unit; one SQLite file
+- Scheduled backups, copied to an S3-compatible bucket if you give it one
+- A JSON API and an MCP server for programs and AI assistants
 
 ## Run it locally
 
