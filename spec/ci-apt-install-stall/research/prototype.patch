@@ -1,0 +1,502 @@
+diff --git a/.github/browser-deps.sh b/.github/browser-deps.sh
+new file mode 100755
+index 0000000..c1f32f5
+--- /dev/null
++++ b/.github/browser-deps.sh
+@@ -0,0 +1,133 @@
++#!/usr/bin/env bash
++# The browser smoke's system packages in CI: from the cache when it holds this runner image's
++# set, else from the apt mirror, in tries of at most two minutes.
++#
++# `playwright install --with-deps` fetches its packages from the runner's Ubuntu mirror, which has
++# crawled at tens of kB/s for a whole job. So a job that installs from the mirror keeps the `.deb`
++# files apt downloaded, their checksums and the packages the install changed, and CI caches them,
++# keyed on the runner image, Playwright and the browser. A later job on that image installs those
++# files with dpkg and never meets the mirror, then checks that the install changed exactly the
++# packages the mirror's did, so the fonts the smoke measures are the ones `--with-deps` gives. A
++# set that is incomplete, corrupt, refused by dpkg or that changes other packages is not used: the
++# job installs from the mirror instead, with a warning, and the job stays green.
++#
++# The install step takes at most two tries' time (plus a few seconds to stop the last), whatever
++# happens: time a refused set spends comes out of the mirror's tries.
++#
++#   .github/browser-deps.sh key BROWSER           print the cache key, as key=...
++#   .github/browser-deps.sh install BROWSER DIR   install, from DIR when it holds a good set
++#
++# BROWSER is chromium (the headless shell) or webkit.
++set -euo pipefail
++export LC_ALL=C  # one sort order for the package lists `comm` and `diff` compare
++
++ATTEMPT_SECONDS=${BROWSER_DEPS_ATTEMPT_SECONDS:-120}  # one try from the mirror; normal is 15-40 s
++ARCHIVES=${BROWSER_DEPS_ARCHIVES:-/var/cache/apt/archives}
++deadline=$((SECONDS + 2 * ATTEMPT_SECONDS))
++
++case ${2:-} in
++  chromium) browser=(--only-shell chromium) ;;
++  webkit) browser=(webkit) ;;
++  *) echo "usage: $0 key|install chromium|webkit [DIR]" >&2; exit 2 ;;
++esac
++
++key() {
++  local version
++  version=$(uv run playwright --version)  # "Version 1.65.2"
++  echo "browser-deps-$1-$2-playwright-${version#Version }-$3"
++}
++
++installed() {  # every installed package, with its version and state
++  dpkg-query -W -f '${binary:Package} ${Version} ${db:Status-Abbrev}\n' | sort
++}
++
++changed() {  # BEFORE: the installed packages' lines that are not in BEFORE
++  comm -13 <(printf '%s\n' "$1") <(installed)
++}
++
++stop_apt() {
++  # A stopped try can leave apt-get running under sudo (a signal to sudo's shell doesn't reach the
++  # root apt-get), holding apt's locks and the step's output.
++  sudo pkill -KILL -x 'apt-get|dpkg' || true
++}
++
++from_cache() {  # DIR BEFORE: install DIR's .deb files if all are there and intact
++  local dir=$1 before=$2
++  [[ -s $dir/SHA256SUMS && -s $dir/changed.txt ]] || return 1
++  (cd "$dir" && sha256sum --check --quiet SHA256SUMS) || return 1
++  [[ $(find "$dir" -name '*.deb' | wc -l) -eq $(wc -l <"$dir/SHA256SUMS") ]] || return 1
++  # dpkg defers a package whose pre-dependency is in the same set; a second pass installs it.
++  sudo dpkg --install "$dir"/*.deb >/dev/null ||
++    { sudo dpkg --configure -a && sudo dpkg --install "$dir"/*.deb >/dev/null; } || return 1
++  changed "$before" | diff "$dir/changed.txt" - >&2 || return 1
++}
++
++from_mirror() {  # DIR BEFORE: install with --with-deps, then keep what apt downloaded in DIR
++  local dir=$1 before=$2 listing try bound
++  listing=$(ls "$ARCHIVES")
++  for try in 1 2; do
++    bound=$((deadline - SECONDS < ATTEMPT_SECONDS ? deadline - SECONDS : ATTEMPT_SECONDS))
++    ((bound > 0)) || break
++    stop_apt
++    # The clean-up runs inside the try's bound: dpkg can be left half done by a stopped try.
++    if timeout --kill-after=5 "$bound" bash -c \
++      'sudo dpkg --configure -a; exec uv run playwright install --with-deps "$@"' \
++      _ "${browser[@]}"; then
++      keep "$dir" "$listing" "$before"
++      return 0
++    fi
++    echo "::warning::Try $try: the browser's system packages did not install from the apt" \
++      "mirror within $bound s."
++  done
++  stop_apt
++  echo "::error::The browser's system packages did not install from the apt mirror in two" \
++    "tries of at most $ATTEMPT_SECONDS s."
++  return 1
++}
++
++keep() {  # DIR LISTING BEFORE: the .deb files not in LISTING, their sums, the packages changed
++  local dir=$1 listing=$2 before=$3 deb kept
++  # A set that could not be used is set aside. A hit's key is never saved again, so even a partial
++  # set kept here after a refused hit never reaches the cache.
++  if [[ -e $dir ]]; then mv "$dir" "$dir.unused"; fi
++  kept=$(mktemp -d)
++  for deb in "$ARCHIVES"/*.deb; do
++    [[ -e $deb ]] || continue
++    grep -qxF "$(basename "$deb")" <<<"$listing" || cp "$deb" "$kept/"
++  done
++  if [[ -z $(ls "$kept") ]]; then
++    echo "::warning::apt kept no .deb files, so there is nothing to cache."
++    return 0
++  fi
++  (cd "$kept" && sha256sum -- *.deb >SHA256SUMS)
++  changed "$before" >"$kept/changed.txt"
++  mv "$kept" "$dir"
++  echo "Kept $(($(wc -l <"$dir/SHA256SUMS"))) .deb files for the cache," \
++    "changing $(($(wc -l <"$dir/changed.txt"))) packages."
++}
++
++case $1 in
++  key)
++    : "${ImageOS:?}" "${ImageVersion:?}"  # set on every GitHub-hosted runner
++    echo "key=$(key "$ImageOS" "$ImageVersion" "$2")"
++    ;;
++  install)
++    dir=${3:?usage: $0 install BROWSER DIR}
++    before=$(installed)
++    if from_cache "$dir" "$before"; then
++      echo "Installed the browser's system packages from the cache, not the apt mirror. The" \
++        "install changed the packages the mirror's did ($(($(wc -l <"$dir/changed.txt"))))."
++      uv run playwright install "${browser[@]}"
++      exit 0
++    fi
++    if [[ -e $dir ]]; then
++      echo "::warning::The cached set for this runner image could not be used (above), so the" \
++        "browser's system packages come from the apt mirror. Delete the entry for the cache to" \
++        "fill again: gh cache delete $(key "${ImageOS:-?}" "${ImageVersion:-?}" "$2")"
++    else
++      echo "The cache holds no set for this runner image: installing from the apt mirror."
++    fi
++    from_mirror "$dir" "$before"
++    ;;
++  *) echo "usage: $0 key|install chromium|webkit [DIR]" >&2; exit 2 ;;
++esac
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 238f9d3..7034582 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -46,13 +46,35 @@ jobs:
+   smoke:
+     name: Browser smoke (§5)
+     runs-on: ubuntu-latest
++    # Room for the smoke and the install's worst case: a minute's restore and two tries of the apt
++    # mirror (browser-deps.sh).
+     timeout-minutes: 15
+     steps:
+       - uses: actions/checkout@v4
+       - uses: astral-sh/setup-uv@v6
+       - run: uv python install
+       - run: uv sync --locked
+-      - run: uv run playwright install --with-deps --only-shell chromium
++      - name: The cache key for the browser's system packages
++        id: deps
++        shell: bash  # with pipefail, so a failed key fails the step
++        run: .github/browser-deps.sh key chromium | tee -a "$GITHUB_OUTPUT"
++      # A restore past its minute, or a partial one, is a miss: the next step checks the files.
++      - name: Restore the browser's system packages from the cache
++        id: restore
++        uses: actions/cache/restore@v4
++        timeout-minutes: 1
++        continue-on-error: true
++        with:
++          path: ${{ runner.temp }}/browser-deps
++          key: ${{ steps.deps.outputs.key }}
++      - name: Install the browser and its system packages (the cache, else the apt mirror)
++        run: .github/browser-deps.sh install chromium "$RUNNER_TEMP/browser-deps"
++      - name: Save the browser's system packages to the cache
++        if: steps.restore.outputs.cache-hit != 'true'
++        uses: actions/cache/save@v4
++        with:
++          path: ${{ runner.temp }}/browser-deps
++          key: ${{ steps.deps.outputs.key }}
+       - run: uv run python -m tests.browser.smoke --shots .local/smoke
+       - name: Keep the screenshots of a failed smoke
+         if: failure()
+@@ -66,8 +88,9 @@ jobs:
+     name: Browser smoke (§5), WebKit, steps ${{ matrix.steps }}
+     runs-on: ubuntu-latest
+     # The whole smoke in WebKit runs past 12 minutes on a runner, so it runs in two halves of
+-    # about equal time, each well inside the 15-minute envelope.
+-    timeout-minutes: 13
++    # about equal time, each well inside the 15-minute envelope. 14 minutes leaves room for the
++    # install's worst case: a minute's restore and two tries of the apt mirror (browser-deps.sh).
++    timeout-minutes: 14
+     strategy:
+       fail-fast: false
+       matrix:
+@@ -77,7 +100,27 @@ jobs:
+       - uses: astral-sh/setup-uv@v6
+       - run: uv python install
+       - run: uv sync --locked
+-      - run: uv run playwright install --with-deps webkit
++      - name: The cache key for the browser's system packages
++        id: deps
++        shell: bash  # with pipefail, so a failed key fails the step
++        run: .github/browser-deps.sh key webkit | tee -a "$GITHUB_OUTPUT"
++      # A restore past its minute, or a partial one, is a miss: the next step checks the files.
++      - name: Restore the browser's system packages from the cache
++        id: restore
++        uses: actions/cache/restore@v4
++        timeout-minutes: 1
++        continue-on-error: true
++        with:
++          path: ${{ runner.temp }}/browser-deps
++          key: ${{ steps.deps.outputs.key }}
++      - name: Install the browser and its system packages (the cache, else the apt mirror)
++        run: .github/browser-deps.sh install webkit "$RUNNER_TEMP/browser-deps"
++      - name: Save the browser's system packages to the cache
++        if: steps.restore.outputs.cache-hit != 'true'
++        uses: actions/cache/save@v4
++        with:
++          path: ${{ runner.temp }}/browser-deps
++          key: ${{ steps.deps.outputs.key }}
+       - run: uv run python -m tests.browser.smoke --engine webkit --steps ${{ matrix.steps }} --keep-going --shots .local/smoke
+       - name: Keep the screenshots of a failed smoke
+         if: failure()
+diff --git a/AGENTS.md b/AGENTS.md
+index bde02be..cb07d8a 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -393,6 +393,12 @@ never remove the old entry. Skills and templates cite this list and never copy i
+   suite run in a job of their own. The split is a rule, not a list, so a new test file needs no
+   edit: `tests/shards.py` says how files are weighed, and how to rewrite `tests/shard-times.json`
+   when the suite's shape drifts. Locally, `uv run pytest` runs everything.
++- **The smoke jobs install the browser's system packages from a cache** keyed on the runner image,
++  Playwright's version and the browser (`.github/browser-deps.sh` says how). The first job on a new
++  image installs from the apt mirror, in two tries of 2 minutes at most, and keeps the files apt
++  downloaded; later jobs install those files and never meet the mirror. To drop an entry, find it
++  with `gh cache list --key browser-deps-` and remove it with `gh cache delete <key>`; the next job
++  installs from the mirror again.
+ - **Made-up people only:** fixtures, tests and docs use invented names at `example.org`.
+ - **Goldens:** `tests/golden/rows/` holds the lists' HTML and the editing rule's answers that
+   `tests/test_row_html.py` compares against. A change that alters them on purpose rewrites them
+diff --git a/tests/test_browser_deps.py b/tests/test_browser_deps.py
+new file mode 100644
+index 0000000..cea948f
+--- /dev/null
++++ b/tests/test_browser_deps.py
+@@ -0,0 +1,258 @@
++"""CI's install of the browser smoke's system packages (`.github/browser-deps.sh`).
++
++CI itself only ever takes the script's two ordinary paths: a cache miss on a mirror at normal
++speed, and a hit. These tests take every path, with sudo, dpkg, dpkg-query, pkill and uv replaced
++by small stand-ins on `PATH`. A hit never meets the mirror and changes the same packages a miss
++did. A set that is partial, corrupt, refused or that would change other packages falls back to the
++mirror, with a warning, and the job stays green. A stalled mirror is stopped at the bound and tried
++once more, then fails with the install named, and the whole install keeps to two tries' time.
++"""
++
++from __future__ import annotations
++
++import os
++import subprocess
++import time
++from pathlib import Path
++
++import pytest
++
++ROOT = Path(__file__).resolve().parent.parent
++SCRIPT = ROOT / ".github" / "browser-deps.sh"
++
++# The runner image before the install, and the files the mirror's install downloads.
++BASE = ["libc6 2.43 ii", "libdrm2 2.4.120 ii"]
++MIRROR = ["fonts-unifont_16_all.deb", "libdrm2_2.4.134_amd64.deb"]
++CHANGED = ["fonts-unifont 16 ii", "libdrm2 2.4.134 ii"]
++
++STANDINS = {
++    "sudo": 'exec "$@"\n',
++    "pkill": 'echo "pkill $*" >>"$FAKE/calls"; exit 1\n',
++    "dpkg-query": 'sort "$FAKE/state"\n',
++    # --install takes NAME_VERSION_ARCH.deb files into the state. With a file "refuse" holding a
++    # path, it refuses files under that path: after N seconds when "refuse-after" holds N, and on
++    # the first pass only when "refuse-once" exists.
++    "dpkg": """
++echo "dpkg $*" >>"$FAKE/calls"
++[ "$1" = --install ] || exit 0
++shift
++if [ -e "$FAKE/refuse" ]; then
++  case "$1" in "$(cat "$FAKE/refuse")"/*)
++    [ -e "$FAKE/refuse-after" ] && sleep "$(cat "$FAKE/refuse-after")"
++    if [ -e "$FAKE/refuse-once" ]; then mv "$FAKE/refuse-once" "$FAKE/refused"; exit 1; fi
++    [ -e "$FAKE/refused" ] || exit 1 ;;
++  esac
++fi
++for deb in "$@"; do
++  name=$(basename "$deb" .deb); pkg=${name%%_*}; rest=${name#*_}; version=${rest%%_*}
++  grep -v "^$pkg " "$FAKE/state" >"$FAKE/state.new" || true
++  echo "$pkg $version ii" >>"$FAKE/state.new"; mv "$FAKE/state.new" "$FAKE/state"
++done
++""",
++    "uv": """
++echo "uv $*" >>"$FAKE/calls"
++case "$*" in
++  "run playwright --version") echo "Version 1.65.2" ;;
++  "run playwright install --with-deps "*)
++    tries=$(($(cat "$FAKE/tries" 2>/dev/null || echo 0) + 1)); echo $tries >"$FAKE/tries"
++    if [ "$tries" -le "$(cat "$FAKE/stalls" 2>/dev/null || echo 0)" ]; then sleep 30; fi
++    for deb in fonts-unifont_16_all.deb libdrm2_2.4.134_amd64.deb; do
++      echo "contents of $deb" >"$BROWSER_DEPS_ARCHIVES/$deb"
++    done
++    dpkg --install "$BROWSER_DEPS_ARCHIVES/fonts-unifont_16_all.deb" \\
++      "$BROWSER_DEPS_ARCHIVES/libdrm2_2.4.134_amd64.deb" ;;
++  "run playwright install "*) ;;
++  *) exit 99 ;;
++esac
++""",
++}
++
++
++class Runner:
++    """One fresh runner: the image's packages, an apt archive and a log of the tools called."""
++
++    def __init__(self, root: Path, base: list[str] = BASE) -> None:
++        self.fake = root / "fake"
++        self.bin = root / "bin"
++        self.archives = root / "archives"
++        for d in (self.fake, self.bin, self.archives):
++            d.mkdir(parents=True)
++        (self.fake / "state").write_text("\n".join(base) + "\n")
++        (self.fake / "calls").write_text("")
++        (self.archives / "already-there_1_all.deb").write_text("from the image")
++        for name, body in STANDINS.items():
++            tool = self.bin / name
++            tool.write_text("#!/bin/sh\n" + body)
++            tool.chmod(0o755)
++
++    def run(
++        self, *args: str, bound: int = 5, drop: tuple[str, ...] = (), **env: str
++    ) -> subprocess.CompletedProcess[str]:
++        environ = {k: v for k, v in os.environ.items() if k not in drop} | env
++        environ.update(
++            PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}",
++            FAKE=str(self.fake),
++            BROWSER_DEPS_ARCHIVES=str(self.archives),
++            BROWSER_DEPS_ATTEMPT_SECONDS=str(bound),
++        )
++        return subprocess.run(
++            ["bash", str(SCRIPT), *args], env=environ, capture_output=True, text=True, timeout=60
++        )
++
++    @property
++    def calls(self) -> list[str]:
++        return (self.fake / "calls").read_text().splitlines()
++
++    def packages(self) -> list[str]:
++        return sorted((self.fake / "state").read_text().splitlines())
++
++    def stall(self, tries: int) -> None:
++        (self.fake / "stalls").write_text(str(tries))
++
++    def refuse(self, path: Path, once: bool = False, after: float = 0) -> None:
++        (self.fake / "refuse").write_text(str(path))
++        if once:
++            (self.fake / "refuse-once").write_text("")
++        if after:
++            (self.fake / "refuse-after").write_text(str(after))
++
++
++def mirror_installs(calls: list[str]) -> list[str]:
++    return [c for c in calls if c.startswith("uv run playwright install --with-deps")]
++
++
++@pytest.fixture
++def cached(tmp_path: Path) -> Path:
++    """The set a miss on one runner keeps, for a later runner on the same image."""
++    first = Runner(tmp_path / "first")
++    done = first.run("install", "webkit", str(tmp_path / "deps"))
++    assert done.returncode == 0, done.stdout + done.stderr
++    return tmp_path / "deps"
++
++
++def test_a_miss_installs_from_the_mirror_and_keeps_what_apt_downloaded(tmp_path: Path) -> None:
++    runner = Runner(tmp_path / "runner")
++    deps = tmp_path / "deps"
++    done = runner.run("install", "chromium", str(deps))
++    assert done.returncode == 0, done.stdout + done.stderr
++    assert mirror_installs(runner.calls) == [
++        "uv run playwright install --with-deps --only-shell chromium"
++    ]
++    assert sorted(p.name for p in deps.glob("*.deb")) == MIRROR  # not the image's own
++    assert len((deps / "SHA256SUMS").read_text().splitlines()) == len(MIRROR)
++    assert (deps / "changed.txt").read_text().splitlines() == CHANGED
++    assert "Kept 2 .deb files for the cache, changing 2 packages." in done.stdout
++    assert "::warning::" not in done.stdout
++
++
++def test_a_hit_changes_the_same_packages_without_the_mirror(tmp_path: Path, cached: Path) -> None:
++    # The second runner differs from the first in a package the install doesn't touch.
++    runner = Runner(tmp_path / "second", base=[*BASE, "zlib1g 1.3 ii"])
++    done = runner.run("install", "webkit", str(cached))
++    assert done.returncode == 0, done.stdout + done.stderr
++    assert mirror_installs(runner.calls) == []
++    assert not any(c.startswith("pkill") for c in runner.calls)
++    assert "uv run playwright install webkit" in runner.calls
++    assert runner.packages() == sorted([*CHANGED, "libc6 2.43 ii", "zlib1g 1.3 ii"])
++    assert "from the cache, not the apt mirror" in done.stdout
++    assert "::warning::" not in done.stdout
++
++
++def test_a_hit_takes_a_second_dpkg_pass_for_a_deferred_package(
++    tmp_path: Path, cached: Path
++) -> None:
++    runner = Runner(tmp_path / "second")
++    runner.refuse(cached, once=True)
++    done = runner.run("install", "webkit", str(cached))
++    assert done.returncode == 0, done.stdout + done.stderr
++    assert mirror_installs(runner.calls) == []
++    assert len([c for c in runner.calls if c.startswith("dpkg --install")]) == 2
++    assert "from the cache, not the apt mirror" in done.stdout
++
++
++@pytest.mark.parametrize(
++    "damage", ["corrupt", "missing", "extra", "no-sums", "refused", "other-packages"]
++)
++def test_an_unusable_set_falls_back_to_the_mirror(
++    tmp_path: Path, cached: Path, damage: str
++) -> None:
++    runner = Runner(tmp_path / "second")
++    deb = cached / MIRROR[0]
++    if damage == "corrupt":
++        deb.write_text("a truncated download")
++    elif damage == "missing":
++        deb.unlink()
++    elif damage == "extra":
++        (cached / "stray_1_all.deb").write_text("not in the sums")
++    elif damage == "no-sums":
++        (cached / "SHA256SUMS").unlink()
++    elif damage == "refused":
++        runner.refuse(cached)
++    else:  # the set's install would change other packages than the mirror's did
++        (cached / "changed.txt").write_text("fonts-unifont 15 ii\nlibdrm2 2.4.134 ii\n")
++    done = runner.run("install", "webkit", str(cached), ImageOS="ubuntu26", ImageVersion="1.2")
++    assert done.returncode == 0, done.stdout + done.stderr
++    assert len(mirror_installs(runner.calls)) == 1
++    assert "::warning::The cached set for this runner image could not be used" in done.stdout
++    assert "gh cache delete browser-deps-ubuntu26-1.2-playwright-1.65.2-webkit" in done.stdout
++    assert sorted(p.name for p in cached.glob("*.deb")) == MIRROR
++    assert (tmp_path / "deps.unused").is_dir()
++
++
++def test_a_stalled_mirror_is_stopped_and_tried_once_more(tmp_path: Path) -> None:
++    runner = Runner(tmp_path / "runner")
++    runner.stall(1)
++    start = time.monotonic()
++    done = runner.run("install", "chromium", str(tmp_path / "deps"), bound=2)
++    assert done.returncode == 0, done.stdout + done.stderr
++    assert time.monotonic() - start < 15
++    assert len(mirror_installs(runner.calls)) == 2
++    assert runner.calls.count("pkill -KILL -x apt-get|dpkg") == 2
++    assert runner.calls.count("dpkg --configure -a") == 2
++    assert "::warning::Try 1: the browser's system packages did not install" in done.stdout
++    assert (tmp_path / "deps" / "SHA256SUMS").is_file()
++
++
++def test_a_mirror_that_stalls_twice_fails_naming_the_install(tmp_path: Path) -> None:
++    runner = Runner(tmp_path / "runner")
++    runner.stall(2)
++    start = time.monotonic()
++    done = runner.run("install", "chromium", str(tmp_path / "deps"), bound=2)
++    assert done.returncode != 0
++    assert time.monotonic() - start < 20
++    assert len(mirror_installs(runner.calls)) == 2
++    assert runner.calls[-1] == "pkill -KILL -x apt-get|dpkg"  # nothing left holding apt
++    assert "::error::The browser's system packages did not install from the apt mirror" in (
++        done.stdout
++    )
++    assert not (tmp_path / "deps").exists()
++
++
++def test_time_a_refused_set_spends_comes_out_of_the_tries(tmp_path: Path, cached: Path) -> None:
++    runner = Runner(tmp_path / "second")
++    # Each of dpkg's two passes takes 1.5 s of the 4 s two tries may take, then refuses.
++    runner.refuse(cached, after=1.5)
++    runner.stall(2)
++    start = time.monotonic()
++    done = runner.run("install", "webkit", str(cached), bound=2)
++    spent = time.monotonic() - start
++    assert done.returncode != 0
++    assert spent < 2 * 2 + 5, spent
++    assert len(mirror_installs(runner.calls)) == 1
++    assert "within 1 s" in done.stdout
++
++
++def test_the_key_names_the_image_playwright_and_browser(tmp_path: Path) -> None:
++    runner = Runner(tmp_path / "runner")
++    done = runner.run("key", "webkit", ImageOS="ubuntu26", ImageVersion="20261129.15.1")
++    assert done.returncode == 0, done.stderr
++    assert done.stdout == "key=browser-deps-ubuntu26-20261129.15.1-playwright-1.65.2-webkit\n"
++    unset = runner.run("key", "webkit", drop=("ImageOS", "ImageVersion"))
++    assert unset.returncode != 0
++    assert "key=" not in unset.stdout
++
++
++def test_an_unknown_browser_is_a_usage_error(tmp_path: Path) -> None:
++    done = Runner(tmp_path / "runner").run("install", "firefox", str(tmp_path / "deps"))
++    assert done.returncode == 2
++    assert "usage:" in done.stderr
