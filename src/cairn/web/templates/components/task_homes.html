@@ -7,7 +7,7 @@
 <div class="chips">
   {% for home in homes %}
   <span class="chip {{ home.colour | colour }}">
-    <a class="chip__link" href="/p/{{ home.id }}" hx-get="/p/{{ home.id }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/{{ home.id }}">
+    <a class="chip__link" href="/p/{{ home.id }}" hx-get="/p/{{ home.id }}" hx-target="#view" hx-swap="innerHTML transition:true" hx-push-url="/p/{{ home.id }}">
       {% if home.icon %}<span class="chip__icon">{{ home.icon }}</span>{% else %}<span class="dot"></span>{% endif %}
       <span>{{ home.name }}</span><span class="chip__section">{{ home.section_name or "No section" }}</span>
     </a>

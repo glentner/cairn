@@ -69,7 +69,7 @@
     {% if task.parent_title %}<span class="task-row__parent" title="A subtask of {{ task.parent_title }}">in {{ task.parent_title }}</span>{% endif %}
     <span class="task-row__chips">
       {% for home in row_homes or [] %}
-      <a class="chip chip--sm {{ home.colour | colour }}{% if not loop.first %} chip--extra{% endif %}" href="/p/{{ home.id }}" hx-get="/p/{{ home.id }}" hx-target="#view" hx-swap="innerHTML" hx-push-url="/p/{{ home.id }}" title="{{ home.name }}{% if home.section_name %} · {{ home.section_name }}{% endif %}">
+      <a class="chip chip--sm {{ home.colour | colour }}{% if not loop.first %} chip--extra{% endif %}" href="/p/{{ home.id }}" hx-get="/p/{{ home.id }}" hx-target="#view" hx-swap="innerHTML transition:true" hx-push-url="/p/{{ home.id }}" title="{{ home.name }}{% if home.section_name %} · {{ home.section_name }}{% endif %}">
         {% if home.icon %}<span class="chip__icon">{{ home.icon }}</span>{% else %}<span class="dot"></span>{% endif %}<span>{{ home.name }}</span>
       </a>
       {% endfor %}

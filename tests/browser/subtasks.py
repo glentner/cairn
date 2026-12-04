@@ -162,6 +162,41 @@ def toggle(page: Page, task_id: int, tap: bool = False) -> None:
     settle(page)
 
 
+# What a chevron's swap did to the page: the view transitions it started, and on each frame for
+# 600 ms its branch's height and whether its row was less than opaque.
+SWAPPED = """(id) => {
+  const seen = (window.cairnSwapped = {started: window.cairnStill.started, faded: 0, heights: []});
+  const until = performance.now() + 600;
+  const sample = () => {
+    const branch = document.getElementById("branch-" + id);
+    if (branch) {
+      seen.heights.push(Math.round(branch.getBoundingClientRect().height));
+      const row = document.getElementById("task-" + id);
+      for (let e = row; e && e !== document.body; e = e.parentElement) {
+        if (+getComputedStyle(e).opacity < 0.99) { seen.faded += 1; break; }
+      }
+    }
+    if (performance.now() < until) requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+}"""
+
+
+def drawer(page: Page, task_id: int) -> tuple[int, int, list[int]]:
+    """Open or close a task by its chevron; the view transitions that started, the frames its
+    row was faded on, and the heights between its first and last that its branch showed."""
+    page.evaluate(SWAPPED, task_id)
+    toggle(page, task_id)
+    page.wait_for_timeout(650)
+    seen = page.evaluate("window.cairnSwapped")
+    started = page.evaluate("window.cairnStill.started") - seen["started"]
+    heights = seen["heights"]
+    between = [
+        h for h in heights if min(heights[0], heights[-1]) < h < max(heights[0], heights[-1])
+    ]
+    return started, seen["faded"], between
+
+
 def kids(page: Page, task_id: int) -> list[int]:
     """The rows directly under an open task, in order."""
     return page.eval_on_selector_all(
@@ -235,6 +270,21 @@ def subtasks(browser: Browser, base: str, world: SimpleNamespace, shots: Path | 
         assert row_of(ada, m[kid]).locator(".fcell").count() == 2, kid
     expect(chevron(ada, parent)).to_be_focused()
     ok("expand", f"{len(KIDS)} subtask rows with both field cells, focus kept on the chevron")
+
+    # A branch opens and closes in place like a drawer: no view transition, no fade on its row
+    # (sent again as it was), and its height passes through the frames between; with reduced
+    # motion it shows the end at once.
+    for act in ("closing", "opening"):
+        started, faded, between = drawer(ada, parent)
+        assert (started, faded) == (0, 0), (act, started, faded)
+        assert between, (act, "no frame between", between)
+    ada.emulate_media(reduced_motion="reduce")
+    for act in ("closing", "opening"):
+        started, faded, between = drawer(ada, parent)
+        assert (started, faded, between) == (0, 0, []), (act, "reduced", started, faded, between)
+    ada.emulate_media(reduced_motion="no-preference")
+    expect(chevron(ada, parent)).to_have_attribute("aria-expanded", "true")
+    ok("drawer", "a branch opens and closes by its height, with no transition or fade")
 
     toggle(ada, m[KIDS[1]])
     assert kids(ada, m[KIDS[1]]) == [m[GRANDKID]]

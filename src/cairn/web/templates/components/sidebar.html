@@ -21,7 +21,7 @@
     <span class="avatar {{ me.colour | colour }}">{{ me.display_name | initials }}</span>
     <span class="nav-item__label">{{ me.display_name }}</span>
   </a>
-  <div class="sidebar__links" hx-target="#view" hx-swap="innerHTML show:#view:top" hx-push-url="true">
+  <div class="sidebar__links" hx-target="#view" hx-swap="innerHTML show:#view:top transition:true" hx-push-url="true">
     <a class="nav-item" href="/" hx-get="/" data-nav="/" {% if here == "/" %}aria-current="page"{% endif %}>
       <span class="emoji">✅</span><span class="nav-item__label">My Tasks</span>
     </a>
