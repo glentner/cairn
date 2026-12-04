@@ -3,7 +3,7 @@ slug: smoke-waits-for-state
 title: The smoke waits for the state it checks
 kind: test
 appetite: small
-status: in_progress
+status: done
 branch: smoke-waits-for-state
 base: main
 current_phase: done
