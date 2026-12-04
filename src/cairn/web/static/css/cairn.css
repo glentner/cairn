@@ -1373,7 +1373,9 @@ input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 .list__col-btn:hover, .list__col-btn[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
-.list__col-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list__col-name, .list__name > span {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .list__col-btn svg { flex: none; width: 10px; height: 10px; opacity: 0; transition: opacity var(--fast) var(--ease); }
 .list__col-btn:hover svg, .list__col-btn:focus-visible svg { opacity: 1; }
 .list__add-field { width: 24px; height: 24px; justify-self: center; }
@@ -1381,7 +1383,8 @@ input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
 
 /* The list's order: the header's control names it and opens every sort; in the head, each
    column's name sorts by it (any viewer), the sorted one with an arrow, and an editor's field
-   keeps its menu on the chevron beside its name. */
+   keeps its menu on the chevron beside its name. By touch the name opens that menu instead
+   (`.list__name`, drawn only there; projects/list.html). */
 .view-sort { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 380px; }
 .view-sort svg { flex: none; width: 14px; height: 14px; }
 .view-sort__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1389,7 +1392,7 @@ input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
 .view-sort__group { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-sort.is-sorted { color: var(--ink); }
 .list__col:has(.list__col-btn) { display: flex; align-items: center; gap: 2px; }
-.list__sort {
+.list__sort, .list__name {
   display: inline-flex; align-items: center; gap: 4px;
   min-width: 0; max-width: calc(100% + 6px);
   margin-left: -6px; padding: 2px 6px;
@@ -1398,8 +1401,9 @@ input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
   cursor: pointer;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
+.list__name { display: none; }
 .list__sort:hover { background: var(--hover); color: var(--ink); }
-.list__sort.is-sorted { color: var(--ink); }
+.list__sort.is-sorted, .list__name.is-sorted { color: var(--ink); }
 .list__arrow { flex: none; font-size: 12px; line-height: 1; }
 .list__col .list__sort + .list__col-btn { flex: none; margin: 0; padding: 2px 3px; }
 .list__col:hover .list__col-btn svg { opacity: 1; }
@@ -2547,7 +2551,6 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .task-row__open { opacity: 0.6; }
   .person-chip__btn { opacity: 0.6; width: 18px; margin-left: 0; }
   .fval__clear { opacity: 0.7; }
-  .list__col-btn svg { opacity: 1; }
   .task-row .fval__empty { opacity: 1; }
   .task-row input.fval__input::placeholder { color: var(--ink-3); }
 
@@ -2614,24 +2617,19 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
   .att__btn { opacity: 0.7; }
   /* Where the list's head shows, a column name's cell is three zones. Each edge's 18 px is its
      handle's alone: the handle is centred in the gap with a 44 px ring, which reaches 18 px into
-     the cells on both sides, and no other control's box or ring enters it. The middle zone
-     holds the column's sort button (its name) and, for an editor, its menu chevron, side by
-     side, each ring as wide as its button and 44 px tall. The name comes first: each starts at
-     44 px, the name takes any room left over, and where there's too little the chevron gives
-     way first, down to 24 px, and only then the name (18 px at the 80 px minimum). A name
-     draws no side padding, and a number's ends where the middle zone does. The task column's
-     left edge has no handle, and its name never reaches its right one. */
-  .list__sort, .list__col-btn { position: relative; }
-  .list__task .list__sort { min-width: 44px; }
-  .list__head > .list__col > .list__sort {
-    flex: 1 1 44px; width: calc(100% - 36px); min-width: 0; max-width: none; margin: 0 18px;
-    padding-inline: 0;
+     the cells on both sides, and no other control's box or ring enters it. The middle zone is
+     one target, the column's name, which opens the column's menu: the name that sorts and an
+     editor's chevron aren't drawn. Its ring fills the zone and is 44 px tall, so at the 80 px
+     minimum it is 44 px wide. It draws no side padding, and a number's ends where the zone
+     does. The task column's name cell has no handle at its left edge, so its zone starts there. */
+  .list__head .list__sort, .list__head .list__col-btn { display: none; }
+  .list__head .list__col > .list__name {
+    display: flex; position: relative; width: calc(100% - 36px); max-width: none;
+    margin: 0 18px; padding-inline: 0;
   }
-  .list__head > .list__col > .list__sort:has(+ .list__col-btn) { margin-right: 0; }
-  .list__head > .list__col > .list__col-btn {
-    flex: 0 1000 44px; min-width: 24px; justify-content: center; margin: 0 18px 0 0; padding: 2px 0;
-  }
-  .list__sort::before, .list__col-btn::before, .list__handle::before {
+  .list__head .list__task .list__col > .list__name { width: calc(100% - 18px); margin-left: 0; }
+  .list__head > .list__col--number > .list__name { justify-content: flex-end; }
+  .list__name::before, .list__handle::before {
     content: ""; position: absolute; top: 50%; left: 50%;
     width: 100%; height: 44px; transform: translate(-50%, -50%);
   }

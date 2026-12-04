@@ -1,0 +1,32 @@
+# Written only by $KB/bin/factory/metrics.py. Observation, never state: nothing routes on it.
+slug: touch-head-one-target
+escaped_from: null
+planned: null
+landed:
+  date: '2026-12-03'
+  phases: 1
+  failed_verifies: 0
+  lines:
+    base: 4649a8471cb1
+    production: [85, 55]
+    tests: [1686, 126]
+    spec_docs: [584, 1]
+open: null
+runs:
+- {step: feature, start: '2026-12-03T20:54:38-05:00', stop: '2026-12-03T20:58:50-05:00', seconds: 252, end: gate, agent: null}
+- {step: plan, start: '2026-12-03T20:58:50-05:00', stop: '2026-12-03T21:38:07-05:00', seconds: 2357, end: gate, agent: null}
+- {step: review, start: '2026-12-03T21:38:07-05:00', stop: '2026-12-03T22:08:30-05:00', seconds: 1823, end: gate, agent: null}
+- {step: 'build:R1', start: '2026-12-03T22:08:30-05:00', stop: '2026-12-03T22:47:19-05:00', seconds: 2329, end: gate, agent: null}
+- {step: review, start: '2026-12-03T22:47:20-05:00', stop: '2026-12-03T23:24:07-05:00', seconds: 2207, end: done, agent: null}
+- {step: publish, start: '2026-12-03T23:24:07-05:00', stop: '2026-12-03T23:24:07-05:00', seconds: 0, end: done, agent: null}
+reviews:
+- cycle: 1
+  date: '2026-12-03'
+  verdict: changes-requested
+  confirmed: {critical: 0, high: 0, medium: 1, low: 0}
+  plausible: 0
+- cycle: 2
+  date: '2026-12-03'
+  verdict: approved
+  confirmed: {critical: 0, high: 0, medium: 0, low: 0}
+  plausible: 0

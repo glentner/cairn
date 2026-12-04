@@ -238,7 +238,9 @@ def lefts(page: Page) -> dict[str, float]:
             const grip = row.querySelector('.list__task > :first-child');
             out['grip ' + row.dataset.taskId] = at(grip);
           }
-          out['head'] = at(document.querySelector('.list__head .list__sort'));
+          const names = '.list__head .list__sort, .list__head .list__name';  // as drawn
+          const name = [...document.querySelectorAll(names)].find((e) => e.getClientRects().length);
+          out['head'] = at(name);
           out['cell'] = at(document.querySelector('.list .task-row .fcell'));
           return out;
         }"""
@@ -329,7 +331,7 @@ def pinned(page: Page, m: dict[str, int]) -> int:
     for i in range(min(rows.count(), 4)):
         found = rows.nth(i).evaluate(_COVERS)
         assert found == {"covered": True, "opaque": True}, (i, found)
-    head = page.locator(".list__head .list__sort").first
+    head = page.locator(".list__head .list__sort:visible, .list__head .list__name:visible").first
     assert head.evaluate(_ON_TOP) and head.evaluate(_IN_VIEW)
     return went
 
