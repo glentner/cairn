@@ -470,6 +470,77 @@ def test_ties_keep_the_manual_order_both_ways(client, db, people, bo_api):
         assert listed(client, auth, project, f"{key}:desc") == [*tied, "low"], key
 
 
+def milestones(db, people) -> tuple[int, dict[str, int]]:
+    """Ada's project: tasks t1, t2 and milestones m1, m2 tie on every key (one due date, Bo,
+    one team, one number); `low` sorts before them on each; milestone `m none` and task `e`
+    have no value. Dragged so a milestone sits first and mid-run: m1, t1, m2, t2, low, m none,
+    e. Answers (project, the ids by title, with "number" the number field's id)."""
+    ada, bo = people
+    project = make_project(db, ada, "Opening night")
+    titles = ("m1", "t1", "m2", "t2", "low", "m none", "e")
+    made = {title: make_task(db, ada, project, title) for title in titles}
+    with db.write() as conn:
+        crew = teams.create(conn, name="Stage crew", colour="mint")
+        first = teams.create(conn, name="Front of house", colour="mint")
+        number = fields.create(conn, name="Cost", type="number", created_by=ada.id)
+        fields.add_column(conn, project, number)
+        fld = fields.get(conn, number)
+        for title in ("m1", "t1", "m2", "t2"):
+            tasks.update(
+                conn,
+                made[title],
+                {"due_date": "2026-03-01", "assignee_id": bo.id, "team_id": crew},
+            )
+            fields.set_value(conn, made[title], fld, "5")
+        tasks.update(
+            conn, made["low"], {"due_date": "2026-02-01", "assignee_id": ada.id, "team_id": first}
+        )
+        fields.set_value(conn, made["low"], fld, "1")
+        for title in ("m1", "m2", "m none"):
+            tasks.update(conn, made[title], {"milestone": True})
+    drag(db, project, [made[t] for t in titles])
+    return project, {**made, "number": number}
+
+
+def test_a_milestone_ends_the_rows_it_ties_with(client, db, people, bo_api):
+    """On every key, a milestone that ties with tasks comes after them ascending and before
+    them descending; milestones among themselves, and tasks, keep the manual order; rows with
+    no value, a milestone among them, follow in manual order both ways."""
+    _, _, auth = bo_api
+    project, made = milestones(db, people)
+    for key in ("due", "assignee", "team", f"field:{made['number']}"):
+        assert listed(client, auth, project, f"{key}:asc") == [
+            "low",
+            "t1",
+            "t2",
+            "m1",
+            "m2",
+            "m none",
+            "e",
+        ], key
+        assert listed(client, auth, project, f"{key}:desc") == [
+            "m1",
+            "m2",
+            "t1",
+            "t2",
+            "low",
+            "m none",
+            "e",
+        ], key
+
+
+def test_a_milestone_ends_its_ties_in_each_lane(client, db, people, bo_api):
+    """Grouped, each lane puts its milestone at the end of its ties, read in the sort's
+    direction, as the flat list does."""
+    _, _, auth = bo_api
+    project, _ = milestones(db, people)
+    params = {"group": "assignee"}
+    got = client.get(URL.format(project), params={**params, "sort": "due"}, headers=auth)
+    assert [t["title"] for t in got.json()] == ["low", "t1", "t2", "m1", "m2", "m none", "e"]
+    got = client.get(URL.format(project), params={**params, "sort": "due:desc"}, headers=auth)
+    assert [t["title"] for t in got.json()] == ["low", "m1", "m2", "t1", "t2", "m none", "e"]
+
+
 def test_sections_keep_their_order_and_their_tasks(client, db, people, bo_api):
     """Under a sort, the tasks in no section come first, then each section in its own order,
     each sorted within itself; no task leaves its section."""

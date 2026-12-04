@@ -172,7 +172,8 @@ order for this answer only, and saves nothing: `manual`, or a key with an option
 before untimed ones), `title`, `assignee`, `team`, `start`, `created`, `completed`, and
 `field:<id>` for one of the project's custom-field columns (ids from a task's `field_ids`).
 Names sort ignoring case, and selects in their options' order. Tasks with no value for the sort
-come last both ways, and tasks with equal values keep the manual order. Any other value is a
+come last both ways, and tasks with equal values keep the manual order, except that a
+milestone comes after the tasks it ties with (before them in `:desc`). Any other value is a
 400 that names it: `sort: "field:99" isn't one of this list's sorts.`
 
 Inside each section the list may be grouped into lanes, and the answer follows it: your own

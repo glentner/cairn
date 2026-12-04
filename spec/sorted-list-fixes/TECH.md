@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: sorted-list-fixes
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-04'
 phases:
 - id: P1
   name: A milestone ends the rows it ties with
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -19,7 +19,7 @@ phases:
   depends_on: []
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py tests/test_list_groups.py && uv run pytest
 - id: P2
   name: A sorted list drags a row to another section
@@ -77,13 +77,13 @@ not, stays in the manual-order tail. Every surface already calls `ordered`, so t
 lanes, the board's cards, `/api/v1` and the MCP get the one answer with no second pass. Every row
 query that reaches `ordered` selects `t.milestone` (`tasks._ROW_COLUMNS`).
 
-- [ ] Red first, on the base: `tests/test_list_sort.py::test_a_milestone_ends_the_rows_it_ties_with`
+- [x] Red first, on the base: `tests/test_list_sort.py::test_a_milestone_ends_the_rows_it_ties_with`
   (due, assignee, team and a number field, both directions; milestones among themselves in manual
   order; an undated milestone unmoved) and `::test_a_milestone_ends_its_ties_in_each_lane`
   (grouped by assignee), log in `.local/p1-red.txt`.
-- [ ] `ordering._key` / `_value` as above; the module docstring names the exception to "ties keep
+- [x] `ordering._key` / `_value` as above; the module docstring names the exception to "ties keep
   the manual order".
-- [ ] `docs/api.md`: the tie rule for a milestone.
+- [x] `docs/api.md`: the tie rule for a milestone.
 
 ## Phase P2 — A sorted list drags a row to another section
 **Satisfies:** R4, R5 · **Depends on:** P1
