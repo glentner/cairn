@@ -79,7 +79,8 @@ column, not the trailing "+". Widths are measured as step 22 measures them, with
   (B19; list-sort R7, R11).
 - **R5** — WHILE with a mouse, the head SHALL look and behave as on `main`: a click on a name
   sorts by it, ascending, and reverses the column already sorted (list-sort R7), and an editor's
-  chevron opens the field menu, whose items Q3 settles.
+  chevron opens the field's menu. That menu is R2's, the same for every pointer (Q3): its sort
+  items at its top are the one visible change for a mouse.
 - **R6** — By touch, a finger dragged from a handle's line SHALL still resize its column and open
   no menu (`list-column-widths` R1, its review cycle 1, F1). At phone width, under 720 px, the
   list SHALL be unchanged: no head, and the header's sort control as list-sort R8 has it.
@@ -92,7 +93,8 @@ column, not the trailing "+". Widths are measured as step 22 measures them, with
 
 ## Non-goals (no-gos)
 
-- Any change with a mouse to what the head draws or what a click on it does (R5).
+- Any change with a mouse to what the head draws or what a click on it does (R5); the chevron's
+  menu gains its sort items and nothing else.
 - Any change at phone width (R6): no head shows there, and the header's sort control is
   unchanged.
 - A new widget: the menu is the column's existing `.pop` (Clarifications, the brief).
@@ -115,8 +117,7 @@ column, not the trailing "+". Widths are measured as step 22 measures them, with
   (`.pop`) rather than a new widget, and keep the touch head one clean construction in one place.
 - **Q1:** Which columns, and which viewers, open a menu by touch? Today only an editor's field
   columns have a menu; Task name, Due date, Assignee and every viewer's columns already have one
-  target, the name, which sorts at a tap. `[NEEDS CLARIFICATION: every named column for every
-  viewer, or only where a menu exists today?]`
+  target, the name, which sorts at a tap.
   - (a) **Recommended.** Every named column, for every viewer: a tap on any name opens its menu.
     It reads the ruling's "each column name" as written, gives a tablet one gesture for the whole
     head, and makes one rule for the coarse-pointer block. A viewer's menu, and Task name's, Due
@@ -124,8 +125,10 @@ column, not the trailing "+". Widths are measured as step 22 measures them, with
   - (b) Only an editor's field columns open a menu; every other name still sorts at one tap. It
     keeps one-tap sorting where no split exists today, but two kinds of name behave differently
     side by side, and the same column behaves differently for an editor and a viewer.
+  - **A:** (a). Every named column, for every viewer: by touch the name opens the menu. Viewers
+    and the three fixed columns get the sort items only. One gesture, one CSS rule (the foreman's
+    ruling, 2026-12-03).
 - **Q2:** What does the menu's sort part hold, and how does it show the active sort?
-  `[NEEDS CLARIFICATION: the sort items, their words and order, and the active sort's marks]`
   - (a) **Recommended.** "Sort ascending" then "Sort descending", the active one ticked while
     this column is the sort (the `is-on` tick the view control's items use); "Clear sort" below
     them only while this column is the sort; then, for an editor's field column, the field
@@ -135,17 +138,23 @@ column, not the trailing "+". Widths are measured as step 22 measures them, with
     more way to reach the manual order, from a column that isn't the sorted one.
   - (c) Words by type ("A → Z", "Oldest first", "1 → 9"): friendlier per column, but seven types'
     worth of wording to keep in step with the view control's.
+  - **A:** (a). "Sort ascending", "Sort descending", the active one ticked with the view
+    control's `is-on`; "Clear sort" only while this column is the sort; an editor's field actions
+    under a divider, in today's order (the foreman's ruling, 2026-12-03).
 - **Q3:** With a mouse, does an editor's chevron menu gain the sort items too?
-  `[NEEDS CLARIFICATION: one menu for every pointer, or sort items by touch only?]`
   - (a) **Recommended.** Yes: one menu per column, the same for every pointer. The head itself,
     what it draws and what a click does, is as today (R5); the chevron's menu gains the sort items
     above its field actions, so a mouse can also sort a field descending in one pick. Nothing in
     the menu depends on the pointer, so the touch rule touches only the name and the chevron.
   - (b) No: the sort items show by touch only, so the mouse's chevron menu is exactly today's. It
     is the ruling's most literal reading, at the cost of one more pointer-dependent rule.
+  - **A:** (a). One menu for every pointer. With a mouse, what the head draws and what a click on
+    the name does stay as today; the chevron's menu gains the sort items at its top. That is
+    additive and keeps the menu one construction (the foreman's ruling, 2026-12-03). Those new
+    top items are the one visible change for a mouse (R5).
 - **Q4:** How do step 22's touch checks change? Its `split` check (an editor's name-first split
   at three widths) and its `touch` check (zones, a tap on a name sorts, a tap on the chevron opens
-  its menu, a touch drag) measure today's head. `[NEEDS CLARIFICATION: where the new checks go]`
+  its menu, a touch drag) measure today's head.
   - (a) **Recommended.** In step 22, in place: `split` and its helper retire (there is no split);
     `touch` keeps its four kinds of column at 80 px for Ada and Oz and measures R1's one target,
     then R2's tap (menu open, no sort posted), R3's pick of "Sort descending" (posts
@@ -153,6 +162,8 @@ column, not the trailing "+". Widths are measured as step 22 measures them, with
     R6's drag as today. One step owns the touch head, on its own port, with no new seed.
   - (b) A new smoke step for the touch menu, leaving step 22 to widths: cleaner separation, but a
     new port, a second seed of the same table, and a longer smoke.
+  - **A:** (a). Change step 22 in place; drop the `split` check and its helper; no new step or
+    port (the foreman's ruling, 2026-12-03).
 
 ## Related materials
 
