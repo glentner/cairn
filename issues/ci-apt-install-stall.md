@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:ci-apt-install-stall
 kind: test
 appetite: small
 lane: public
