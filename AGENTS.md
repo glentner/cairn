@@ -364,6 +364,10 @@ never remove the old entry. Skills and templates cite this list and never copy i
 
 - **Every URL loads by itself:** `page()` renders the whole shell on a direct load and only the
   block on an htmx request; a component is one partial returned alone with `fragment()`.
+- **Only a navigation runs a view transition:** htmx's `globalViewTransitions` is off, and a swap
+  that takes `#view` to another page and pushes its URL asks for one (`transition:true`); every
+  swap in place (a branch, the pane, a row, a redraw) runs none (`tests/test_view_transitions.py`).
+  A task's subtasks open and close like a drawer, by their height (`cairn.js`).
 - **A change to a task answers with the page,** drawn by the code that draws it on a load
   (`routes/tasks.py` → `redraw`) and morphed in; no route chooses what to draw from where the
   change came from, which page asked, who owns the task or "Show completed".

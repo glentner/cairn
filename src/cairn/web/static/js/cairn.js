@@ -124,9 +124,10 @@ document.addEventListener("click", async (event) => {
   }
 });
 
-// View transitions (htmx's swaps): while one runs (~250 ms) the browser hit-tests every
-// click to <html>, so a quick click after navigating was lost. Such a click now ends the
-// transition at once and is replayed on whatever is under the pointer.
+// View transitions (a navigation's swap, the one kind that asks for one): while one runs
+// (~250 ms) the browser hit-tests every click to <html>, so a quick click after navigating was
+// lost. Such a click now ends the transition at once and is replayed on whatever is under the
+// pointer.
 
 let transition = null;
 const startTransition = document.startViewTransition?.bind(document);
@@ -134,9 +135,8 @@ if (startTransition) {
   document.startViewTransition = (update) => {
     const running = startTransition(update);
     transition = running;
-    // A transition skipped for the next one (a quick second tap, a chevron's branch swapped
-    // while the last one still runs) only drops its animation; its `ready` rejecting is not
-    // an error worth a console line.
+    // A transition skipped for the next one (a quick second tap) only drops its animation;
+    // its `ready` rejecting is not an error worth a console line.
     running.ready.catch(() => {});
     running.finished.finally(() => { if (transition === running) transition = null; });
     return running;
@@ -154,6 +154,59 @@ document.addEventListener("click", (event) => {
     element.click();
   });
 }, true);
+
+// A task's subtasks open and close like a drawer: their height eases between none and all of
+// it (`.task-kids`, cairn.css), so the rows below move with it. The chevron's answer is the
+// branch again, its own row as it was, so it settles at once and the row never paints in
+// `.htmx-added`'s fade. A close shuts the kids as it's sent and swaps when they're shut; an
+// open swaps at once and then opens. htmx fires a swap's events on its target, so the chevron
+// is found as the element that asked.
+const chevronOf = (event) => event.detail.requestConfig?.elt?.closest?.(".task-row__chev");
+const kidsOf = (chevron) =>
+  document.querySelector(`#${chevron.id.replace("chev-", "branch-")} > .task-kids`);
+const shutting = new Map();  // chevron id → when its kids are shut
+
+function moveDrawer(kids, open) {
+  const full = kids.offsetHeight;  // what they take at rest: just drawn, or open till now
+  kids.classList.add("is-moving");
+  kids.style.height = `${open ? 0 : full}px`;
+  kids.getBoundingClientRect();
+  kids.style.height = `${open ? full : 0}px`;
+  const takes = parseFloat(getComputedStyle(kids).transitionDuration) * 1000 || 0;
+  setTimeout(() => {
+    if (open) kids.style.height = "";
+    kids.classList.remove("is-moving");
+  }, takes);
+  return takes;
+}
+
+document.addEventListener("htmx:beforeRequest", (event) => {
+  const chevron = chevronOf(event);
+  if (chevron?.getAttribute("aria-expanded") !== "true") return;
+  const kids = kidsOf(chevron);
+  if (kids) shutting.set(chevron.id, performance.now() + moveDrawer(kids, false));
+});
+
+document.addEventListener("htmx:beforeSwap", (event) => {
+  const chevron = chevronOf(event);
+  if (!chevron) return;
+  const wait = Math.max(0, Math.ceil((shutting.get(chevron.id) ?? 0) - performance.now()));
+  event.detail.swapOverride = `outerHTML swap:${wait}ms settle:0ms`;
+});
+
+document.addEventListener("htmx:afterRequest", (event) => {
+  const chevron = chevronOf(event);
+  if (!chevron || event.detail.successful || !shutting.delete(chevron.id)) return;
+  const kids = kidsOf(chevron);
+  if (kids) kids.style.height = "";  // the close failed: the kids open again
+});
+
+document.addEventListener("htmx:afterSettle", (event) => {
+  const chevron = chevronOf(event);
+  if (!chevron || shutting.delete(chevron.id)) return;
+  const kids = kidsOf(chevron);
+  if (kids) moveDrawer(kids, true);
+});
 
 // The dialog: htmx loads a small form into #dialog, and we show it as a modal. ------------
 
@@ -449,12 +502,11 @@ document.addEventListener("htmx:beforeRequest", (event) => {
 // A redraw lands only in a region that still shows what the change was sent from: a region
 // that has moved on since (the person opened another task, went to another list) keeps what
 // it shows, and the other is redrawn alone. It lands here, at once, not by htmx's own swap,
-// which a view transition would put off past this check and which can't find <main> from a
-// control that has left the page since. One that arrives mid-drag waits for the drop
-// (`dropped`). An open dialog whose change this answers (a field added) is done; one opened
-// while another change was on its way stays open. It lands once the answer's own handlers have
-// run (a pick's clear, a form's reset), in the microtask after them, so what the person holds
-// is read as they left it.
+// which can't find <main> from a control that has left the page since. One that arrives
+// mid-drag waits for the drop (`dropped`). An open dialog whose change this answers (a field
+// added) is done; one opened while another change was on its way stays open. It lands once the
+// answer's own handlers have run (a pick's clear, a form's reset), in the microtask after them,
+// so what the person holds is read as they left it.
 let entered = null;
 let kept = null;
 let heldRedraw = null;
@@ -484,7 +536,7 @@ function put(redraw, dropped = false) {
   keep();
   const using = [...document.getElementById(redraw.target).querySelectorAll("[hx-get]")].filter(inUse);
   asking = new Map(using.map((node) => [loadsInto(node), node]));
-  const how = { swapStyle: "morph:innerHTML", transition: false, settleDelay: htmx.config.defaultSettleDelay };
+  const how = { swapStyle: "morph:innerHTML", settleDelay: htmx.config.defaultSettleDelay };
   const settled = () => using.forEach(askAgain);
   const shown = graphLeft();
   htmx.swap(`#${redraw.target}`, redraw.html, how, { contextElement: document.body, afterSettleCallback: settled });
