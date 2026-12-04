@@ -42,3 +42,35 @@ Changes requested.
 - **O1:** make it consistent: on the REST subtask route an explicit `null` `project_id` is the
   same as leaving it out, as `section_id` and the MCP already are. A number is still refused with
   the action's sentence.
+
+## Cycle 2: blind fix check, at 21fbf37 (2026-12-04)
+
+A fresh reviewer checked the fix (8d0aae5..c461950) and the merge of main (03096f5) against cycle
+1's findings and the ruling, reusing cycle 1's harnesses. Gate green (pytest 5,660); the smoke
+alone under the lock, 26 of 26 in Chromium and in WebKit. Evidence is in `.local/review2/`.
+
+- **F1:** carried out. `probe_moves.py` matches base on 14 of 14; the two added rows' expectations
+  come from base's route; 5,603 of 5,603 random drops applied to copies of base's own state
+  (stale, deleted, self, junk and other-project neighbours, ties, crowded pairs) give base's order.
+  The comment is accurate.
+- **F2:** carried out; `name-unfolded` is killed.
+- **O1:** carried out; a null `project_id` gives 201 on REST as on the MCP; a number is refused
+  with the action's sentence.
+- **REST and MCP** unchanged from cycle 1 (0 of 81 and 0 of 85 steps differ). **The merge**
+  resolved no conflicts and disturbed nothing.
+
+| ID | Grade | Where | Finding |
+|---|---|---|---|
+| D1 | DESIGN | `routes/projects.py:527, 532, 556-557` | The `NO_MOVE` sentinel is removable: `write._place` already makes a place the section holds a no-op. 11,582 random drops with and without it differ in nothing (mutant `drop-no-nomove` equivalent). |
+| O1 | OBSERVATION | the drop's stored positions | Runs of drops can end in a different order than base, only after a drop from a stale page: base wrote the midpoint of the page's two neighbours, HEAD that of the section it follows and the next. No first difference ever comes from a fresh page; HEAD's result is the one the stale page showed. |
+| O2 | LOW, coverage | the resolver | Mutant `drop-self-not-a-neighbour` survives; only a hand-made request naming the section as its own neighbour reaches it, and the code is right there. |
+
+## Foreman ruling (2026-12-04)
+
+Approved.
+
+- **D1:** accepted as simpler, not worth a cycle of its own: the next cycle that changes
+  `routes/projects.py`'s drop removes the sentinel.
+- **O1:** R7's "exactly as today" is met per drop, which is what a person sees; a run's order
+  after a stale page follows that page, which is the better outcome. Accepted.
+- **O2:** unreachable from the page; noted, no seed.
