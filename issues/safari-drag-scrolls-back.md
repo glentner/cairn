@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:safari-drag-scrolls-back
 kind: fix
 appetite: small
 lane: public
