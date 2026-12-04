@@ -8,7 +8,8 @@ sees Ada's projects), adds a Spring Fair to work in (five sections, one with a l
 one empty; a Stage single select; cards with people, due dates and values; Bo its editor until
 the step takes that away), serves Cairn on 127.0.0.1 (port 8804 unless --port), and drives
 Chromium at 1440 by 960 and at 375 by 812 with touch. Each person signs in once (sign-in is
-rate limited); later pages reuse the session. Drags are real pointer drags on a grip.
+rate limited); later pages reuse the session. Drags are real pointer drags on a grip; a card
+held at the board's side scrolls it sideways.
 
 With --shots it photographs the board by Stage and by section at both widths, light and dark
 (`board-stage-desk-light`, …, `board-sections-phone-dark`), for the PR.
@@ -29,6 +30,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 
 from cairn.db import Database, fields, projects, sections, tasks, users
 from tests.browser import engine, step10
+from tests.browser.grouping import hold
 from tests.browser.redraw import Held
 from tests.browser.sorting import desk, phone, settle
 
@@ -579,6 +581,28 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     ada.goto(fair)
     settle(ada)
     ok("archived-column", "an archived option's column takes no card and posts nothing")
+
+    # A card held near the board's right edge scrolls it that way, and near its left edge back:
+    # a board's drag scrolls it sideways (a list's doesn't). Let go over its own column, it
+    # stays.
+    scroller = ada.locator("#board")
+    wide = scroller.evaluate("(b) => b.scrollWidth - b.clientWidth")
+    assert wide > 100, f"the board doesn't scroll sideways ({wide} px): nothing is tested"
+    scroller.evaluate("(b) => { b.scrollLeft = 0; }")
+    before = order(ada, "#board .board__cards")
+    held = card(ada, columns(ada)[0]["cards"][0])
+    held.hover()
+    edge = scroller.bounding_box()
+    y = held.bounding_box()["y"] + 12
+    right, left = hold(
+        ada,
+        held.locator(".task-card__grip"),
+        [(edge["x"] + edge["width"] - 10, y), (edge["x"] + 10, y)],
+        lambda: scroller.evaluate("(b) => b.scrollLeft"),
+    )
+    assert right > 100 and left < right - 100, (wide, right, left)
+    assert order(ada, "#board .board__cards") == before, "the card didn't stay in its column"
+    ok("drag-sideways", f"a card held at the board's right edge scrolled it {right} px, then back")
 
     if shots is not None:
         ada.goto(fair)

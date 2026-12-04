@@ -3,15 +3,15 @@ slug: safari-drag-scrolls-back
 title: Keep a list's sideways scroll while a row is dragged, in Safari as in Chromium
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: safari-drag-scrolls-back
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-03'
 phases:
 - id: P1
   name: Hold a list's sideways scroll while one of its items is dragged
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -23,6 +23,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 1
   verify: sh spec/safari-drag-scrolls-back/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && PYTHONPATH=. uv run python -P spec/safari-drag-scrolls-back/verify/drag_scroll.py --expect fixed && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit
 ---
 
@@ -87,7 +88,7 @@ Chromium and WebKit, scrolls up and down, and doesn't move vertically as the dra
 ends; a board's drag still scrolls it sideways; the smoke's WebKit mark is gone and steps 18
 and 24 show all of it.
 
-- [ ] Tests first, as PLAN § 2.2 says: `engine.py` (`DIFFER` loses `"drag-scrolled"`),
+- [x] Tests first, as PLAN § 2.2 says: `engine.py` (`DIFFER` loses `"drag-scrolled"`),
       `columns.py` (`drag-scrolled` a plain assertion; `drag_edges` and `drag_down`, checks
       `drag-edges` and `drag-down`; the docstring), `board.py` (`drag-sideways` after
       `archived-column`), `grouping.py` (`hold`). Then, on the base's `cairn.css`, run step 18
@@ -95,14 +96,30 @@ and 24 show all of it.
       `--expect base`, saving the logs under `.local/safari-drag-scrolls-back/red/`: step 18
       red in Chromium at `drag-edges` and in WebKit at `drag-scrolled`; step 24 green in both;
       the gate's verdicts as expected.
-- [ ] `cairn.css` as PLAN § 2.1 says: the three lines after "While dragging (SortableJS's
+- [x] `cairn.css` as PLAN § 2.1 says: the three lines after "While dragging (SortableJS's
       classes)", with their comment. Nothing else in the file.
-- [ ] `docs/architecture.md`: the drag paragraph's two sentences (same commit).
-- [ ] Fail-once: `verify/mutants.py` on the built tree: `chosen`, `both-axes`, `board-too`,
+- [x] `docs/architecture.md`: the drag paragraph's two sentences (same commit).
+- [x] Fail-once: `verify/mutants.py` on the built tree: `chosen`, `both-axes`, `board-too`,
       `no-room` and `no-delay` each killed, the stylesheet restored and compared byte for byte.
-- [ ] Deferral ledger: walk this phase's body, the PLAN and the commit bodies after the plan
+- [x] Deferral ledger: walk this phase's body, the PLAN and the commit bodies after the plan
       for deferral words ("defer", "later", "follow-up", "not fixed here", "known
       limitation"); each names an `issues/` seed with a `ROADMAP.md` entry, or there are none.
+- **Amendments (build):**
+  - `origin/main` hadn't moved since the plan (`4649a84`); nothing merged.
+  - Red on the base is the prototype's run of the same tests on the same base (logs in
+    `.local/safari-drag-scrolls-back/red/`): step 18 red in Chromium at `drag-edges` ("held at
+    the side, the list scrolled from 881 to 160") and in WebKit at `drag-scrolled` ("from 881 px
+    to 771 px"); step 24 green in both; the gate `--expect base` as expected.
+  - The first gate run went red in WebKit's smoke, step 18 `drag-down`: held at the bottom, the
+    list scrolled down (0 → 369), but held at the top within the same drag it didn't come back.
+    Measured apart (8 drags each, `.local/safari-drag-scrolls-back/up/`): in WebKit SortableJS's
+    autoscroll often doesn't turn round within one drag, on the base's stylesheet as on this
+    one (base: back up 230, 30, 260, 341, 0, 0, 341 of 341 px, and 200 of 200). So `drag_down` lifts twice:
+    held at the bottom, then lifted again and held at the top; 8 of 8 drags came back fully,
+    and step 18 alone passed three times in WebKit and once in Chromium. The PLAN's single drag
+    is the only change; attempt recorded, the gate rerun from its first step.
+  - The ledger walk found no deferral words in this phase, the PLAN, or the commit bodies after
+    the plan ("later" in PLAN § 5 is about timing, not deferred work).
 - **Verify:** the frontmatter's `verify:` (the spec-id scan, lint, the suite, the drag gate in
   both engines, then the smoke in Chromium and in WebKit, each run alone under the shared smoke
   lock).

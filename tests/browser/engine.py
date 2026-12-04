@@ -51,7 +51,6 @@ DIFFER: dict[str, dict[str, Differs]] = {
         "results scroll inside @phone": Differs(frozenset({17})),
         "pages by scroll @phone": Differs(frozenset({17})),
         "touch drag": Differs(frozenset({22})),
-        "drag-scrolled": Differs(frozenset({18})),
         "swipe scrolls the list": Differs(frozenset({25})),
         "viewport warning": Differs(
             None,

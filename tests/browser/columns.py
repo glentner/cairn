@@ -1,7 +1,9 @@
 """Smoke step 18: a list wider than its view, in a real headless browser. It scrolls sideways
 with its task column, its column names, its section and lane heads and its add rows in view,
 the project's header, an archived project's notice and an empty project's message too, and
-each field column starts as wide as what it holds.
+each field column starts as wide as what it holds. A row dragged while it is scrolled sideways,
+or held at either side of the view, leaves the sideways scroll where it was; held at the view's
+bottom or top, it scrolls the list down or up.
 
     uv run python -m tests.browser.columns                 # the step; prints each check
     uv run python -m tests.browser.columns --shots DIR     # and the PR's screenshots into DIR
@@ -33,7 +35,7 @@ from playwright.sync_api import Browser, Page, sync_playwright
 
 from cairn.db import Database, fields, projects, sections, tasks, teams, users, views
 from tests.browser import engine, step10
-from tests.browser.grouping import drag
+from tests.browser.grouping import drag, hold
 from tests.browser.sorting import phone, settle
 from tests.browser.subtasks import no_sideways, shoot
 
@@ -139,6 +141,62 @@ def seed(data: Path) -> SimpleNamespace:
 
 def desk(browser: Browser, base: str, viewport=DESK, **options):
     return browser.new_context(base_url=base, viewport=viewport, **options)
+
+
+def drag_edges(page: Page) -> list[int]:
+    """A row held on its own line just inside the view's left edge, scrolled to its right end,
+    then just inside its right edge, scrolled to its left end, doesn't scroll the list
+    sideways: a list's drag scrolls it only up and down. Let go there, it stays where it was.
+    Where the view stood, each time."""
+    held = []
+    for left in (None, 0):
+        scroll_to(page, left)
+        row = step10.task_row(page, "Book the fiddle band")
+        row.hover()
+        grip = row.locator(".task-row__grip")
+        grip.scroll_into_view_if_needed()
+        before = scrolled(page)
+        view = page.locator(".view").bounding_box()
+        x = view["x"] + 10 if left is None else view["x"] + view["width"] - 10
+        y = grip.bounding_box()["y"] + 8
+        [during] = hold(page, grip, [(x, y)], lambda: scrolled(page))
+        assert during == before, f"held at the side, the list scrolled from {before} to {during}"
+        held.append(before)
+    return held
+
+
+def drag_down(page: Page) -> tuple[int, int, int]:
+    """In a short window, a row held near the view's bottom edge scrolls a list longer than the
+    view down, and lifted again and held near its top edge, back up. Two lifts, not one: in
+    WebKit, SortableJS's autoscroll often doesn't turn round within one drag, on `main` as
+    here. Where the view stood: before, then after each hold."""
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["width"], "height": 400})
+    page.evaluate("() => { document.querySelector('.view').scrollTop = 0; }")
+    page.wait_for_timeout(100)
+    room = page.evaluate(
+        "() => { const v = document.querySelector('.view');"
+        " return v.scrollHeight - v.clientHeight; }"
+    )
+    assert room > 100, f"the list fits its view ({room} px to scroll): nothing is tested"
+    row = step10.task_row(page, PARENT)
+    row.hover()
+    grip = row.locator(".task-row__grip")
+    grip.scroll_into_view_if_needed()
+    top = page.evaluate("() => document.querySelector('.view').scrollTop")
+    view = page.locator(".view").bounding_box()
+    x = view["x"] + view["width"] / 2
+
+    def read():
+        return page.evaluate("() => document.querySelector('.view').scrollTop")
+
+    [down] = hold(page, grip, [(x, view["y"] + view["height"] - 10)], read)
+    [up] = hold(page, grip, [(x, view["y"] + 10)], read)
+    assert down > top + 60 and up < down - 60, (room, top, down, up)
+    page.set_viewport_size(size)
+    page.reload()
+    settle(page)
+    return top, down, up
 
 
 def lefts(page: Page) -> dict[str, float]:
@@ -499,13 +557,7 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     held = scrolled(ada)
     assert drag(ada, "Rent the tents", target, edge="bottom"), "the drop posted no move"
     after = scrolled(ada)
-    engine.known(  # the drag didn't scroll it back
-        "drag-scrolled",
-        "issues/safari-drag-scrolls-back.md",
-        after == held,
-        after < held,
-        (held, after),
-    )
+    assert after == held, f"the drag scrolled the view from {held} px to {after} px"
     ada.reload()
     settle(ada)
     order = ada.eval_on_selector_all(
@@ -513,6 +565,13 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     )
     assert order.index(m["Rent the tents"]) == order.index(m["Hire the stage crew"]) + 1, order
     ok("drag-scrolled", "a row dragged by its grip while scrolled moved, the view held still")
+    edges = drag_edges(ada)
+    ok("drag-edges", f"a row held at either side of the view didn't scroll it sideways: {edges}")
+    top, down, up = drag_down(ada)
+    ok(
+        "drag-down",
+        f"a row held at the view's bottom, then its top, scrolled it {top}, {down}, {up}",
+    )
 
     # Grouped: each lane's toggle stays in view.
     ada.goto(f"/p/{world.harvest}")
