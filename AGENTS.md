@@ -401,6 +401,13 @@ never remove the old entry. Skills and templates cite this list and never copy i
   suite run in a job of their own. The split is a rule, not a list, so a new test file needs no
   edit: `tests/shards.py` says how files are weighed, and how to rewrite `tests/shard-times.json`
   when the suite's shape drifts. Locally, `uv run pytest` runs everything.
+- **The smoke jobs install the browser's system packages from a cache** keyed on the runner image,
+  Playwright's version and the browser (`.github/browser-deps.sh` says how). The first job on a new
+  image installs from the apt mirror, in two tries of 2 minutes at most, and keeps the files apt
+  downloaded; later jobs install those files and never meet the mirror. A set a job can't use
+  gets a warning, and that job installs from the mirror. To drop an entry, find it with
+  `gh cache list --key browser-deps-` and remove it with `gh cache delete <key>`; the next job
+  installs from the mirror and saves a fresh one.
 - **Made-up people only:** fixtures, tests and docs use invented names at `example.org`.
 - **Goldens:** `tests/golden/rows/` holds the lists' HTML and the editing rule's answers that
   `tests/test_row_html.py` compares against. A change that alters them on purpose rewrites them

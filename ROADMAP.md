@@ -23,90 +23,6 @@ after the widths: keeping the project header in view, found while building the s
 and the due date's place in a row. After them come gaps in what Cairn and its tests already do,
 in no order the maintainer has set.
 
-### Drag list columns to the width you want
-
-*Appetite: big*
-
-Drag a column name's edge to set its width. Widths are kept like sort and group-by: a project
-default that editors set, and each person's own, which follows them from device to device.
-
-**Seed:** [`issues/list-column-widths.md`](issues/list-column-widths.md)
-
-### Keep the project header in view when the list scrolls sideways
-
-*Appetite: small*
-
-A project's list wider than its view scrolls sideways, and the project header (its name, sharing,
-the list's controls) scrolls off with it. The header should stay where it is.
-
-**Seed:** [`issues/list-header-scrolls-off.md`](issues/list-header-scrolls-off.md)
-
-### Put the due date first in a row's fields
-
-*Appetite: small*
-
-On a phone a row's fields wrap onto one line, and the due date comes after the assignee and the
-team, so it sits in a different place on every row. Draw the due date first, at every width.
-
-**Seed:** [`issues/row-meta-order.md`](issues/row-meta-order.md)
-
-### Apply each migration once when two processes start together
-
-*Appetite: small*
-
-The app and `cairn init`, `invite` or `reset` each migrate as they start. Two at once can read the
-same pending list, and the second re-runs what the first applied and fails. It matters at the
-first real deployment, where an operator runs CLI commands beside the running service.
-
-**Seed:** [`issues/concurrent-migrate.md`](issues/concurrent-migrate.md)
-
-### Run the smoke in WebKit, and check touch and the iPhone install
-
-*Appetite: small*
-
-Only Chromium has run the smoke; touch reorder and the home-screen install have never been tried.
-
-**Seed:** [`issues/safari-and-touch.md`](issues/safari-and-touch.md)
-
-### In Safari, keep a list's sideways scroll while a row is dragged
-
-*Appetite: small*
-
-In WebKit, dragging a row by its grip on a list scrolled sideways scrolls the list back to the
-left: SortableJS's own autoscroll, which Safari's path runs. Turning it off would also lose the
-up-and-down scroll a long list needs while dragging, so the fix is a choice.
-
-**Seed:** [`issues/safari-drag-scrolls-back.md`](issues/safari-drag-scrolls-back.md)
-
-### Settle the pane's editing rights before rendering
-
-*Appetite: small*
-
-The task pane, comments, attachments, the project form and the field picker still ask the
-editing rule as they render. Their targets don't grow with a list, but they are reads in a
-template.
-
-**Seed:** [`issues/pane-rights-before-render.md`](issues/pane-rights-before-render.md)
-
-### Key every same-named field the same way in `field_ids`
-
-*Appetite: small*
-
-A task showing two fields of one name lists the first by its bare name, which writes refuse as
-ambiguous. Key them all as `Name #<id>`.
-
-**Seed:** [`issues/field-ids-shared-names.md`](issues/field-ids-shared-names.md)
-
-### Refuse, don't fail on, ids that only look like digits
-
-*Appetite: small*
-
-Text like `"²"` or 5000 digits passes `isdigit()` and then breaks `int()`. Custom-field values
-refuse it now; a number's places, a task's assignee and owning team, a few routes and the MCP's
-ids still answer 500 where they should refuse it.
-
-**Seed:** [`issues/field-value-id-parse.md`](issues/field-value-id-parse.md)
-
 ### A time budget for every search
 
 *Appetite: small*
@@ -124,29 +40,6 @@ By touch the head's "+" grows to 44 px in a 28 px track and fills the gap where 
 menu ring already reaches, so a tap on its edge can open that menu instead.
 
 **Seed:** [`issues/add-field-touch-target.md`](issues/add-field-touch-target.md)
-
-### One touch target per column name in the list's head
-
-*Appetite: small*
-
-By touch an editor's column name cell splits its middle between the name (sort) and the menu
-chevron, so neither is 44 px wide in a narrow column. One target that opens a small menu (sort,
-and an editor's field actions) removes the trade-off, but changes how a tablet sorts: the
-maintainer's call.
-
-**Seed:** [`issues/touch-head-one-target.md`](issues/touch-head-one-target.md)
-
-### End a long team name in an ellipsis
-
-*Appetite: small*
-
-A team field's pill cuts a long name off mid-letter, with no ellipsis: pills are flex boxes, which
-`text-overflow` ignores. Other pills may share it.
-
-**Seed:** [`issues/team-pill-ellipsis.md`](issues/team-pill-ellipsis.md)
-
-- 2026-12-02: a field value's pills, in a list cell and in the pane, now end in an ellipsis; the
-  row's owning-team pill in a wide view still clips.
 
 ### End a long team name on a person's page in an ellipsis
 
@@ -167,25 +60,6 @@ takes the line.
 
 **Seed:** [`issues/team-pill-under-team-section.md`](issues/team-pill-under-team-section.md)
 
-### Bring a focused cell out from under the pinned task column
-
-*Appetite: small*
-
-Shift-tabbing back through a list scrolled sideways can leave focus on a cell under the pinned task
-column. A `scroll-padding-inline-start` fixes it once the task column has a width of its own, so
-the column-widths cycle takes it on as a must-fix.
-
-**Seed:** [`issues/list-wide-columns-focus-under-pin.md`](issues/list-wide-columns-focus-under-pin.md)
-
-### Keep a typed search's choices through a redraw
-
-*Appetite: small*
-
-A redraw that lands while the pane's "Blocked by" search shows choices keeps the typed text but
-empties the choices. The morph's held-state rule should keep them, as it reloads an open picker's.
-
-**Seed:** [`issues/held-search-choices.md`](issues/held-search-choices.md)
-
 ### Keep a held control's newest ask through a second redraw
 
 *Appetite: small*
@@ -196,25 +70,6 @@ htmx's source; reproduce first.
 
 **Seed:** [`issues/held-request-reprocessed.md`](issues/held-request-reprocessed.md)
 
-### Restore logging after a test that builds the app
-
-*Appetite: small*
-
-A test that builds the app or runs the CLI in-process under `capsys` leaves later tests logging
-into a closed stream, and drops `caplog`'s handler. One shared fixture should put logging back.
-
-**Seed:** [`issues/test-app-logging-capsys.md`](issues/test-app-logging-capsys.md)
-
-### Close the drawer on a tap on its scrim, in WebKit too
-
-*Appetite: small*
-
-WebKit on touch fires a tap's click only on a control or an element with a listener of its own,
-and the drawer's scrim is a plain element closed through the document's listener, so in Linux's
-WebKit (and likely on an iPhone) a tap beside the open drawer does nothing.
-
-**Seed:** [`issues/scrim-tap-closes-drawer.md`](issues/scrim-tap-closes-drawer.md)
-
 ### Keep a tap, a drag or a scroll made during a view transition
 
 *Appetite: small*
@@ -224,16 +79,6 @@ drag is lost, and a board scrolled meanwhile is put back when it ends. Found by 
 waits (smoke-waits-for-state); the maintainer sets its priority.
 
 **Seed:** [`issues/input-lost-during-transition.md`](issues/input-lost-during-transition.md)
-
-### Split CI's tests into parallel shards
-
-*Appetite: small*
-
-CI runs lint and the whole suite in one job, which has grown into its 10-minute timeout. Lint gets
-a job of its own and the suite runs as parallel shards, with a check that every test runs in
-exactly one of them.
-
-**Seed:** [`issues/ci-test-shards.md`](issues/ci-test-shards.md)
 
 ### Retry a stalled browser-dependency install in CI
 
@@ -252,6 +97,45 @@ The web's "Add subtask…" takes a task in the trash as a parent, and stores a l
 list shows; a trashed task's pane still offers the row. Found shaping `mcp-subtasks-sections`.
 
 **Seed:** [`issues/subtask-under-trashed-parent.md`](issues/subtask-under-trashed-parent.md)
+
+### A milestone looks like a milestone, in the project's colour
+
+*Appetite: small*
+
+A milestone's only mark is a diamond check, 5 px narrower than a task's circle, so its title
+starts out of line. Draw it in its project's colour, aligned, and consider shapes beside the
+diamond. Found by the maintainer using a real project.
+
+**Seed:** [`issues/milestone-looks-like-one.md`](issues/milestone-looks-like-one.md)
+
+### A sorted list puts a milestone at the end of its ties
+
+*Appetite: small*
+
+A sort keeps the manual order among ties, so a milestone due with its work lands anywhere among
+it. Put it at the end of its ties, in the sort's direction.
+
+**Seed:** [`issues/milestone-bookends-sort.md`](issues/milestone-bookends-sort.md)
+
+### A sorted list still moves a task to another section by drag
+
+*Appetite: small*
+
+Sorting a list takes away every row's grip, and with it the only way to move a task to another
+section, with nothing to say why. Let rows drag between sections and lanes while sorted, as the
+board's cards do, and say why they don't reorder.
+
+**Seed:** [`issues/drag-between-sections-when-sorted.md`](issues/drag-between-sections-when-sorted.md)
+
+### Subtasks open like a drawer: no view transition on a swap in place
+
+*Appetite: small*
+
+Opening a task's subtasks stutters: every in-place swap runs the page-wide view transition (about
+315 ms to fully shown, against 9 ms without), and the re-sent parent row's fade is cut off. Not
+the list's redraw design. Also covers most of the input lost during a transition.
+
+**Seed:** [`issues/subtasks-open-like-a-drawer.md`](issues/subtasks-open-like-a-drawer.md)
 
 ### Everything the web can do to a project's structure, the MCP can do
 
@@ -419,15 +303,6 @@ lists their other sites by name, as links to each.
 
 **Seed:** [`issues/site-switcher.md`](issues/site-switcher.md)
 
-### A board view of a project, beside the list
-
-*Appetite: big*
-
-Some people plan in columns. A Board view beside the list lays out a card per task by section or by
-a column's values, and dragging a card to another column sets that value.
-
-**Seed:** [`issues/board-view.md`](issues/board-view.md)
-
 ### Add a task in a board's column
 
 *Waited on: the board view (board-view) · Appetite: small*
@@ -447,15 +322,6 @@ each card costs a statement or two per card. One statement for any number of tas
 boards drag like the others.
 
 **Seed:** [`issues/board-assign-drag.md`](issues/board-assign-drag.md)
-
-### A graph view to wire dependencies and plan dates
-
-*Waited on: task dependencies (#27) and milestones (#28), both landed · Appetite: big*
-
-A list shows a plan's shape one task at a time. A Graph view lays tasks and milestones out along
-time; drawing an arrow adds a dependency, and dragging a node moves its due date.
-
-**Seed:** [`issues/graph-view.md`](issues/graph-view.md)
 
 ### Draw a link on the graph to add a dependency
 
@@ -504,16 +370,6 @@ and one realistic plan crosses more than plain first-fit rows. Cross-lane links 
 where their ends sit, without one lane's change reshuffling another.
 
 **Seed:** [`issues/graph-cross-lane-routing.md`](issues/graph-cross-lane-routing.md)
-
-### Smoke step 18's header check waits for its state
-
-*Appetite: small*
-
-Step 18 failed once in CI, at its check that the project's title stays in view with the pane
-open: the check reads once after a fixed wait, and may have caught a transition. It passed on
-re-run and locally. Make it wait for the state it asserts.
-
-**Seed:** [`issues/smoke-step18-header-flake.md`](issues/smoke-step18-header-flake.md)
 
 ### A spike: `cairn-tui`, Cairn in the terminal
 
