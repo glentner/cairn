@@ -68,7 +68,7 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `add_comment(task_id, body)` | Comment on a task. |
 | `list_attachments(task_id or project_id)` | A task's or a project's files and links. |
 | `add_link(url, task_id or project_id, title?)` | Attach a link. **Cairn never fetches it.** |
-| `upload_file(name, task_id or project_id, content_base64 or text)` | Upload a file, its bytes in base64 or its content as text (kept as UTF-8): the same attachment, rights and refusals as the multipart upload (below). Returns it as `list_attachments` gives it. |
+| `upload_file(name, task_id or project_id, content_base64 or text)` | Upload a file, its bytes in base64 or its content as text (kept as UTF-8); `name` is a file name, a path cut to its last part: the same attachment, rights and refusals as the multipart upload (below). Returns it as `list_attachments` gives it. |
 | `add_dependency(task_id, blocked_by)` | Say a task waits on another; one it already waits on changes nothing, and one that would make it wait on itself, at any distance, is refused. Returns the task as `get_task` does. |
 | `remove_dependency(task_id, blocked_by)` | A task no longer waits on another; one it doesn't wait on changes nothing. Returns the task as `get_task` does. |
 | `list_fields(project_id?)` | Your field library by name; with `project_id`, that project's fields in column order. Each has its id, name, type, a number's `precision` and `unit`, and a select's live `options` (`{id, label, colour}`). |

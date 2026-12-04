@@ -122,6 +122,37 @@ def test_the_tool_is_described_and_annotated(client, browser, world):
         assert tool.input_schema["properties"][argument]["description"], argument
 
 
+# Names -----------------------------------------------------------------------------------------
+
+NAMES = [
+    "  report.pdf  ",
+    "two\nlines.md",
+    "",
+    "   ",
+    "x" * 400 + ".txt",
+    "dir/sub/report.txt",
+    "C:\\Users\\x\\notes.md",
+]
+
+
+@pytest.mark.parametrize("name", NAMES, ids=range(len(NAMES)))
+def test_a_name_is_kept_as_a_multipart_file_name_is(client, browser, world, name):
+    """The MCP's name is a file name: what's stored is what a multipart upload stores when its
+    file is sent under the same name (trimmed, one line, cut to length, its last part)."""
+    session = session_for(client, browser, "ada")
+    made = session.call("upload_file", task_id=world.owned, name=name, text="same")
+    sent = name or " "  # a part with an empty file name isn't a file; a blank one is
+    rest = rest_upload(client, browser, "ada", f"/tasks/{world.owned}/attachments", sent, b"same")
+    assert rest.status_code == 201, rest.text
+    assert made["name"] == rest.json()["name"]
+
+
+def test_a_path_keeps_only_its_last_part(client, browser, world):
+    session = session_for(client, browser, "ada")
+    made = session.call("upload_file", task_id=world.owned, name="dir/sub/report.txt", text="r")
+    assert made["name"] == "report.txt"
+
+
 # Refusals ------------------------------------------------------------------------------------
 
 

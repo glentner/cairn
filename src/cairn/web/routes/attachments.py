@@ -156,8 +156,9 @@ class Upload:
     filename: str
 
 
-def _basename(filename: str) -> str:
-    """The last part of a name a browser sent (old ones sent whole paths)."""
+def basename(filename: str) -> str:
+    """The last part of a file name as sent (old browsers sent whole paths; so may a client
+    of the MCP's `upload_file`)."""
     return PureWindowsPath(PurePosixPath(filename).name).name
 
 
@@ -204,7 +205,7 @@ async def receive_form(request: Request, store: Store, cap: int) -> Upload:
                         if incoming is not None:
                             received = incoming.finish()
                             incoming = None
-                            upload = Upload(fields, received, _basename(segment.filename or ""))
+                            upload = Upload(fields, received, basename(segment.filename or ""))
                         else:
                             fields[segment.name] = text.decode(
                                 segment.charset or "utf-8", "replace"

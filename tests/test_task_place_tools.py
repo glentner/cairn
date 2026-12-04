@@ -196,6 +196,48 @@ def test_a_place_it_already_has_changes_nothing(db, people, world, row, surface,
     assert unchanged(db) == before
 
 
+def test_a_place_it_has_sees_past_the_trash_and_subtasks(db, people, world, row, surface):
+    """A trashed task between a task and its neighbour, and the subtasks after a section's last
+    task (they share its parent's section), aren't in the order: the place it has is still the
+    place it has, so nothing moves and no history is written."""
+    ada, w, t = people[0], world, row
+    with db.write() as conn:
+        gone = tasks.create(conn, title="Gone", created_by=ada.id, project_id=w.conference,
+                            section_id=w.program)  # fmt: skip
+        tasks.move(conn, gone, project_id=w.conference, section_id=w.program, above=t["A"],
+                   below=t["B"])  # fmt: skip
+        tasks.trash(conn, gone)
+        for title in ("s1", "s2"):
+            tasks.create(conn, title=title, created_by=ada.id, parent_id=w.stray)
+    caller = surface("ada")
+    before = unchanged(db)
+    for task, place in [
+        (t["B"], {"after_id": t["A"]}),
+        (t["A"], {"before_id": t["B"]}),
+        (w.stray, {"section_id": w.program, "before_id": None}),
+        (w.owned, {"section_id": w.program, "after_id": t["D"]}),
+    ]:
+        answer = caller.update_task(task, **place)
+        assert answer.ok, (task, place, answer.error)
+    assert unchanged(db) == before
+    assert order(db, w.conference, w.program) == "A.BCD.."  # Gone still sits between
+
+
+def test_a_subtask_given_its_own_section_is_refused(db, people, world, row, surface):
+    """A subtask's section is its parent's: naming it, even the one it is in, is refused with
+    the subtask's sentence, for an editor and for someone who may not order the project."""
+    w = world
+    with db.write() as conn:
+        sub = tasks.create(conn, title="Sub", created_by=people[0].id, parent_id=row["A"])
+    before = unchanged(db)
+    for who in ("ada", "bo"):
+        for section in (w.program, w.later):
+            answer = surface(who).update_task(sub, section_id=section)
+            assert not answer.ok and answer.error == SUBTASK, (who, section, answer.error)
+            assert answer.status in (400, None)
+    assert unchanged(db) == before
+
+
 def test_only_the_project_whose_order_it_is(db, people, world, row, surface):
     ada = people[0]
     w, t = world, row

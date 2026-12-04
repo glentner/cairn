@@ -137,6 +137,16 @@ multipart upload once the bytes are in hand; § 6 amended; then the profile's wh
 - **Touches:** `src/cairn/web/routes/attachments.py`, `src/cairn/web/api/attachments.py`,
   `src/cairn/web/mcp.py`, `docs/{api,mcp}.md`, `AGENTS.md`, `tests/test_upload_tools.py`,
   `tests/test_mcp.py`, `tests/browser/smoke.py`.
+- **Amendment (2026-12-04, remediation R1 of review 1):** P1 and P2 reopened and bundled into
+  one commit, since the findings land in files both phases touch. F1 (P1): a place a task
+  already has changes nothing with a trashed task between it and its neighbour, or its
+  parent's subtasks after it, on both surfaces. F2 (P1): a subtask given its own `section_id`
+  is refused with the subtask's sentence, for an editor and for a viewer, as base answers.
+  F3 (P2): an `upload_file` name with stray spaces, a newline, empty, or past the length limit
+  is stored as a multipart upload stores the same file name. O1 (P2): the name is cut to its
+  last part through the multipart route's own `basename`. Each finding's surviving mutant is
+  killed by the new tests. P2's gate covers P1's; one run of it on the final tree stands in
+  for both. The tool list is unchanged (22).
 
 ---
 

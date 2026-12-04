@@ -723,8 +723,8 @@ def upload_file(
     name: Annotated[
         str,
         Field(
-            description="The file's name, with its extension (report.pdf, notes.md). Its type "
-            "comes from its bytes first, then from this."
+            description="The file's name, with its extension (report.pdf, notes.md); a path "
+            "keeps only its last part. Its type comes from its bytes first, then from this."
         ),
     ],
     task_id: Annotated[int | None, Field(description="A task's id; or give project_id.")] = None,

@@ -153,7 +153,7 @@ def file_on(
     except BaseException:
         incoming.abort()
         raise
-    clean = attachments.clean_name(name, "Untitled")
+    clean = attachments.clean_name(pages.basename(name), "Untitled")  # as a multipart file name
     attachment_id = pages.attach_file(db, store, me, who, target, received, clean)
     return shape(attachments.get(db.read, attachment_id))
 
