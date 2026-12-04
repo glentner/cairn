@@ -51,10 +51,10 @@ phases:
   attempts: 3
   verify: uv run --no-project python -I spec/ci-apt-install-stall/verify/ci_evidence.py "$COLD_RUN" "$WARM_RUN" && uv run ruff check . && uv run ruff format --check . && uv run pytest -q
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: ee2f5d7
+  verdict: approved
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — A slow apt mirror never times out the browser smoke
