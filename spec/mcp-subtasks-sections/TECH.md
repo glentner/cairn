@@ -40,10 +40,10 @@ phases:
   attempts: 1
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest -p no:cacheprovider && uv run pytest -p no:cacheprovider tests/test_subtask_tools.py tests/test_section_tools.py tests/test_editing.py::test_every_write_route_asks_can_edit tests/test_mcp.py tests/test_subtask_rows.py && grep -q 'POST /tasks/{id}/subtasks' docs/api.md && grep -q 'create_task(project_id or parent_id, title,' docs/mcp.md && test -f issues/subtask-under-trashed-parent.md && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke --engine webkit
 review:
-  last_reviewed_commit: ''
-  verdict: none
+  last_reviewed_commit: 0c9b903
+  verdict: changes-requested
   blocked_reason: ''
-  cycle: 0
+  cycle: 1
 ---
 
 # TECH.md — Subtasks and sections through the MCP and /api/v1
