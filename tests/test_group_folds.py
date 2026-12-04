@@ -278,7 +278,8 @@ def rows_attrs(page: str) -> list[dict[str, str]]:
 def test_each_lane_names_its_value_for_the_drag(db, people, board, browser):
     """Every lane's rows carry `data-lane="<key>:<value|none>"`, the same in every section for
     one value and different between values; only an empty grouped section's rows carry
-    `data-lane-any`; an editor's lanes are Sortable only under the manual order, a view-only
+    `data-lane-any`; an editor's lanes are Sortable, and sorted keep no order of their own but
+    still name their value, so a row joins its value's lane in another section; a view-only
     person's never."""
     b = board
     stage = f"field:{b.stage}"
@@ -296,7 +297,9 @@ def test_each_lane_names_its_value_for_the_drag(db, people, board, browser):
     assert [json.loads(r["data-drop-values"])["section"] for r in anys] == [str(b.where["Later"])]
     assert all("data-lane" not in r for r in anys)
     page = choose(browser, b.project, sort="due")
-    assert all("data-sortable-tasks" not in r for r in rows_attrs(page))
+    sorted_rows = rows_attrs(page)
+    assert all("data-sortable-tasks" in r and "data-no-reorder" in r for r in sorted_rows)
+    assert [r.get("data-lane") for r in sorted_rows] == [r.get("data-lane") for r in rows]
     page = choose(browser, b.project, group="none", sort="manual")
     assert all("data-lane" not in r and "data-lane-any" not in r for r in rows_attrs(page))
     sign_in(browser, "di")

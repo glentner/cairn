@@ -1432,10 +1432,6 @@ input.palette__box { flex: 1; min-width: 0; min-height: 44px; font-size: 18px; }
   .list__handle:focus-visible { outline: none; }
   .list__handle:focus-visible::after { opacity: 1; background: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
 }
-/* A sorted list doesn't drag: its rows draw no grip; one that slipped through stays unseen,
-   and keeps its slot, so the cells don't shift. */
-.list[data-sorted] .task-row__grip { visibility: hidden; }
-
 /* A cell: one line, never wider than its column; long values end in an ellipsis. */
 .fcell { position: relative; display: flex; align-items: center; min-width: 0; }
 .fval { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; width: 100%; }

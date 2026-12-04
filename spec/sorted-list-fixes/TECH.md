@@ -3,10 +3,10 @@ slug: sorted-list-fixes
 title: 'Sorted lists: milestones end their ties, rows still change section'
 kind: fix
 appetite: small
-status: in_progress
+status: in_review
 branch: sorted-list-fixes
 base: main
-current_phase: P2
+current_phase: done
 last_updated: '2026-12-04'
 phases:
 - id: P1
@@ -23,7 +23,7 @@ phases:
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_sort.py tests/test_list_groups.py && uv run pytest
 - id: P2
   name: A sorted list drags a row to another section
-  status: pending
+  status: done
   satisfies:
   - R4
   - R5
@@ -31,7 +31,7 @@ phases:
   - P1
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: uv run ruff check . && uv run ruff format --check . && uv run pytest tests/test_list_view.py && uv run pytest && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke --steps 14-14 && python3 ../../.local/foreman/smokelock.py uv run python -m tests.browser.smoke --steps 14-14 --engine webkit
 review:
   last_reviewed_commit: ''
@@ -103,13 +103,16 @@ no new message.
 with no `above` or `below` places the task at the end of the section (`write.place_task`), the
 board's sorted drop exactly; the redraw then draws it in its sorted place.
 
-- [ ] Red first, on the base: `tests/test_list_view.py`'s sorted-list test (grips, Sortable and
+- [x] Red first, on the base: `tests/test_list_view.py`'s sorted-list test (grips, Sortable and
   `data-no-reorder` for an editor, none for a viewer; a drop naming only the section lands last
   in it) and step 14 (`tests/browser/sorting.py`: a mouse drag within Program posts nothing; one
   into Venue moves the row there, drawn in its sorted place; a touch drag brings it back), logs
   in `.local/p2-red-*.txt`.
-- [ ] `components/section.html`, `components/task_row.html`, `projects/list.html`: the sorted
+- [x] `components/section.html`, `components/task_row.html`, `projects/list.html`: the sorted
   list's drag, and the header comments that described the old rule.
-- [ ] `cairn.css`: drop `.list[data-sorted] .task-row__grip { visibility: hidden; }`.
-- [ ] Goldens rewritten in a commit of their own if the rows' HTML changed.
-- [ ] Deferral ledger: nothing deferred.
+- [x] `cairn.css`: drop `.list[data-sorted] .task-row__grip { visibility: hidden; }`.
+- [x] The pins of the old rule follow it: `tests/test_board_view.py` (the list's drop targets,
+  sorted: Sortable, no reorder) and `tests/test_group_folds.py` (sorted lanes keep their value
+  and take no reorder).
+- [x] Goldens: unchanged (no golden draws a sorted list), so no goldens commit.
+- [x] Deferral ledger: nothing deferred.

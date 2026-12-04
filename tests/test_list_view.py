@@ -192,30 +192,60 @@ def test_the_manual_order_drags_as_today(db, people, shop, browser):
     ]
 
 
-# No drag while sorted ------------------------------------------------------------------------
+# Dragging while sorted -----------------------------------------------------------------------
 
 
-def test_a_sorted_list_draws_no_task_grip_and_keeps_the_dragged_order(db, people, shop, browser):
-    """While sorted, no row has a grip and no rows container a Sortable, for an editor; section
-    grips stay. Clearing the sort shows the order from before, and nothing ever moved."""
+def rows_lists(html: str) -> list[str]:
+    """The opening tag of each list of rows a page draws."""
+    return re.findall(r'<div class="rows"[^>]*>', html)
+
+
+def test_a_sorted_list_drags_rows_between_sections_but_not_within_one(db, people, shop, browser):
+    """While sorted, an editor's rows have their grips and each list of rows a Sortable that
+    keeps no order of its own, as a sorted board's column; section grips stay. A viewer gets
+    neither. A drop that names only a section lands last in it, so clearing the sort shows the
+    order from before with the moved task at the end of its new section."""
     sign_in(browser, "bo")
     stored = homes(db)
     page = choose(browser, shop.workshop, "due:asc")
     assert order(page, shop.ids) == DUE_ASC
-    assert grips(page) == 0 and "data-sortable-tasks" not in page
-    assert "data-sorted" in page
+    assert grips(page) == len(MANUAL) and "data-sorted" in page
+    assert all(
+        "data-sortable-tasks" in tag and "data-no-reorder" in tag for tag in rows_lists(page)
+    )
     assert page.count('class="grip section__grip"') == 2 and "data-sortable-sections" in page
     assert homes(db) == stored
+    moved = browser.post(
+        f"/t/{shop.ids['Write the call']}/move",
+        {"project": str(shop.workshop), "section": str(shop.venue)},
+    )
+    assert moved.status_code == 204
+    page = listing(browser, shop.workshop)
+    assert order(page, shop.ids) == [
+        "Loose end",
+        "Print the schedule",
+        "Book the keynote",
+        "Find chairs",
+        "Write the call",
+        "Sign the lease",
+    ]
     page = choose(browser, shop.workshop, "manual")
-    assert order(page, shop.ids) == MANUAL
-    assert grips(page) == len(MANUAL) and "data-sortable-tasks" in page
-    assert homes(db) == stored
-    choose(browser, shop.workshop, "title:desc")
-    page = browser.post(
-        f"/p/{shop.workshop}/view/reset", htmx=True, headers=on_list(f"/p/{shop.workshop}")
-    ).text
-    assert order(page, shop.ids) == MANUAL
-    assert homes(db) == stored
+    assert order(page, shop.ids) == [
+        "Loose end",
+        "Book the keynote",
+        "Print the schedule",
+        "Sign the lease",
+        "Find chairs",
+        "Write the call",
+    ]
+    assert grips(page) == len(MANUAL) and "data-no-reorder" not in page
+    assert all("data-sortable-tasks" in tag for tag in rows_lists(page))
+    with db.write() as conn:
+        views.set_own(conn, shop.workshop, people[2].id, "sort", "due:asc")
+    sign_in(browser, "cy")
+    page = listing(browser, shop.workshop)
+    assert "data-sorted" in page and grips(page) == 0
+    assert "data-sortable-tasks" not in page and "data-no-reorder" not in page
 
 
 def test_a_stale_sort_redraws_the_list_with_its_grips(db, people, shop, browser):
