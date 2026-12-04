@@ -495,6 +495,16 @@ where their ends sit, without one lane's change reshuffling another.
 
 **Seed:** [`issues/graph-cross-lane-routing.md`](issues/graph-cross-lane-routing.md)
 
+### Smoke step 18's header check waits for its state
+
+*Appetite: small*
+
+Step 18 failed once in CI, at its check that the project's title stays in view with the pane
+open: the check reads once after a fixed wait, and may have caught a transition. It passed on
+re-run and locally. Make it wait for the state it asserts.
+
+**Seed:** [`issues/smoke-step18-header-flake.md`](issues/smoke-step18-header-flake.md)
+
 ### A spike: `cairn-tui`, Cairn in the terminal
 
 *Appetite: big*

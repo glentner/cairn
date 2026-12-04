@@ -127,7 +127,8 @@ def edit_controls(html: str) -> list[str]:
         "add-task": r'class="add-task',
         "add-section": r'class="add-section',
         "column +": r"list__add-field",
-        "column menu": r'popovertarget="col-',
+        # A column's menu sorts for anyone; its field actions are an editor's.
+        "column menu": r'hx-post="/p/\d+/fields/\d+/remove"',
         "checkbox": r'role="checkbox"',
         "notes editor": r"notes\?edit=1",
         "restore": r"history__restore",

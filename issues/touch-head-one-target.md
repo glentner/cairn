@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:touch-head-one-target
 kind: feature
 appetite: small
 lane: public

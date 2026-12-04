@@ -326,10 +326,84 @@ def test_an_editor_still_opens_a_fields_column_menu(db, people, shop, browser):
     page = choose(browser, shop.workshop, f"field:{shop.room}:asc")
     assert f'popovertarget="col-{shop.room}"' in page and f'id="col-{shop.room}"' in page
     assert '<span class="list__col-name">Room</span>' in page
+    assert 'class="list__col-btn"' in page
     sign_in(browser, "cy")
     page = listing(browser, shop.workshop)
-    assert f'popovertarget="col-{shop.room}"' not in page
+    assert 'class="list__col-btn"' not in page
     assert '<span class="list__col-name">Room</span>' in page
+
+
+def menus(html: str) -> dict[str, list[tuple[str, bool, str]]]:
+    """Each column menu in the head, by its id: its items as (words, ticked, what it posts)."""
+    found = {}
+    for menu, inner in re.findall(
+        r'<div class="pop pop--menu" popover id="(col-[^"]+)"[^>]*>(.*?)</div>\s*</div>',
+        html,
+        flags=re.S,
+    ):
+        items = []
+        for ticked, attrs, words in re.findall(
+            r'<button class="picker__item([^"]*)"([^>]*)>(.*?)</button>', inner, flags=re.S
+        ):
+            posts = re.search(r"hx-vals='\{\"sort\": \"([^\"]+)\"\}'", attrs)
+            text = " ".join(re.sub(r"<[^>]+>", " ", words).split())
+            items.append((text, "is-on" in ticked.split(), posts[1] if posts else ""))
+        found[menu] = items
+    return found
+
+
+def openers(html: str) -> list[tuple[str, str]]:
+    """The head's names drawn by touch: (what a screen reader hears, the menu it opens)."""
+    return [
+        (label, menu)
+        for menu, label in re.findall(
+            r'<button class="list__name[^"]*" type="button" popovertarget="([^"]+)"'
+            r' aria-label="([^"]+)"',
+            html,
+        )
+    ]
+
+
+@pytest.mark.parametrize("viewer", ["bo", "cy"])
+def test_each_column_name_opens_its_menu_by_touch(db, people, shop, browser, viewer):
+    """Every column's name also opens the column's menu (by touch it is drawn in place of the
+    sort button and an editor's chevron): its two sorts, the active one ticked, "Clear sort"
+    while it is the sort, and below them an editor's field actions; a view-only person and
+    the built-in columns get the sorts alone. With a mouse an editor's chevron opens the same
+    menu."""
+    sign_in(browser, viewer)
+    room = f"field:{shop.room}"
+    page = choose(browser, shop.workshop, "due:desc")
+    assert openers(page) == [
+        ("Task name column menu", "col-title"),
+        ("Due date column menu", "col-due"),
+        ("Assignee column menu", "col-assignee"),
+        ("Room column menu", f"col-{shop.room}"),
+    ]
+    got = menus(page)
+    assert list(got) == ["col-title", "col-due", "col-assignee", f"col-{shop.room}"]
+
+    def sorts(key: str, on: str = "") -> list[tuple[str, bool, str]]:
+        return [
+            ("Sort ascending", on == "asc", f"{key}:asc"),
+            ("Sort descending", on == "desc", f"{key}:desc"),
+            *([("Clear sort", False, "manual")] if on else []),
+        ]
+
+    assert got["col-title"] == sorts("title")
+    assert got["col-due"] == sorts("due", "desc")
+    assert got["col-assignee"] == sorts("assignee")
+    assert got[f"col-{shop.room}"][:2] == sorts(room)
+    actions = [words for words, _, _ in got[f"col-{shop.room}"][2:]]
+    if viewer == "bo":
+        assert actions and actions[-1] == "Remove from project", actions
+        assert f'id="col-{shop.room}" aria-label="Room column">' in page
+    else:
+        assert actions == []
+    page = choose(browser, shop.workshop, f"{room}:asc")
+    assert menus(page)[f"col-{shop.room}"][:3] == sorts(room, "asc")
+    assert menus(page)["col-due"] == sorts("due")
+    assert 'class="list__name is-sorted"' in page
 
 
 # The control ---------------------------------------------------------------------------------
