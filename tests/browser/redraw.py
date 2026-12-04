@@ -48,7 +48,8 @@ from playwright.sync_api import Browser, Page, Request, Route, expect, sync_play
 
 from cairn.db import Database, fields, projects, sections, tasks, views
 from tests.browser import engine, step10
-from tests.browser.sorting import desk, phone, settle
+from tests.browser.sorting import desk, phone
+from tests.browser.waits import holding, settle, still
 
 PORT = 8799
 DESK = {"width": 1440, "height": 900}
@@ -176,6 +177,7 @@ class Held:
     def hold(self, route: Route) -> None:
         if self.holding and route.request.method == self.method:
             self.routes.append(route)
+            holding(self.page, 1)
         else:
             route.continue_()
 
@@ -188,6 +190,7 @@ class Held:
 
     def release(self) -> None:
         self.holding = False
+        holding(self.page, -len(self.routes))
         while self.routes:
             self.routes.pop(0).continue_()
         self.page.unroute(self.pattern, self.hold)
@@ -256,11 +259,6 @@ class Step:
 
 def ok(name: str, what: str) -> None:
     print(f"  ok  {name}: {what}")
-
-
-def quiet(page: Page) -> None:
-    """Nothing htmx sent is out, swapping or settling (a state, not a pause)."""
-    expect(page.locator(".htmx-request, .htmx-swapping, .htmx-settling")).to_have_count(0)
 
 
 # Step 19 ----------------------------------------------------------------------------------
@@ -831,7 +829,7 @@ def held_search(step: Step, name: str) -> None:
     def redrawn(where: str) -> None:
         """The pane's Done, its answer morphed in, and everything it set off settled."""
         press_done(where)
-        quiet(page)
+        still(page)
         morphed(where)
 
     def finds(text: str) -> list[str]:
@@ -855,12 +853,12 @@ def held_search(step: Step, name: str) -> None:
             older.continue_()
             page.wait_for_function("cairnAsks.every((xhr) => xhr.cairnDone)")
             page.unroute(held.pattern, held.hold)
-            quiet(page)
+            still(page)
         morphed(where)
 
     with page.expect_response(asked):
         field.fill("pick")
-    quiet(page)
+    still(page)
     before = choices.all_inner_texts()
     print(f"      {name}: 'pick' offers {before}")
     assert before, f"{name}: the search offered nothing"
@@ -895,7 +893,7 @@ def held_search(step: Step, name: str) -> None:
         held.routes.pop(0).abort()
         page.wait_for_function("cairnAsks.every((xhr) => xhr.cairnDone)")
         page.unroute(held.pattern, held.hold)
-        quiet(page)
+        still(page)
     morphed("the redraw's ask failed")
     shown = labels.all_inner_texts()
     assert (field.input_value(), shown) == ("pack", packs), f"{name}: failed, shows {shown}"
@@ -908,11 +906,11 @@ def held_search(step: Step, name: str) -> None:
 
     with page.expect_response(asked):
         field.fill("pa")
-    quiet(page)
+    still(page)
     assert choices.count(), f"{name}: 'pa' offered nothing"
     with page.expect_response(asked):
         field.fill("")
-    quiet(page)
+    still(page)
     redrawn("a redraw after clearing")
     shown = box.inner_text().strip()
     assert field.input_value() == "" and not shown, f"{name}: after clearing {shown!r}"
@@ -921,7 +919,7 @@ def held_search(step: Step, name: str) -> None:
     # The pick comes last: once the task waits on what was picked, its Done asks first.
     with page.expect_response(asked):
         field.fill("pick")
-    quiet(page)
+    still(page)
     picked = choices.first.locator(".picker__label").inner_text()
     held = Held(page, re.compile(r"/blockers/choices"), method="GET")
     settled, sent = page.evaluate("[cairnSettled, cairnAsks.length]")
@@ -938,7 +936,7 @@ def held_search(step: Step, name: str) -> None:
     )
     held.release()
     expect(page.locator(f"#blocked-by-{task}")).to_contain_text(picked)
-    quiet(page)
+    still(page)
     lost = [
         *([f"the text {value!r}"] if value else []),
         *([f"choices ({shown!r})"] if shown else []),
@@ -956,7 +954,7 @@ def picker_kept(step: Step) -> None:
     pop = page.locator(f"#pop-row-{world.made[PICNIC[2]]}-{world.gear}")
     with page.expect_response(lambda r: "/pick" in r.url):
         page.locator(f"[popovertarget='{pop.get_attribute('id')}']").click()
-    quiet(page)
+    still(page)
     items = pop.locator(".picker__item")
     before = items.count()
     assert before, "desk: the picker offered nothing"
@@ -968,7 +966,7 @@ def picker_kept(step: Step) -> None:
     step.mark()
     with page.expect_response(lambda r: r.url.endswith("/toggle")):
         items.first.click()
-    quiet(page)
+    still(page)
     shut, blank = not pop.evaluate("(p) => p.matches(':popover-open')"), page.evaluate("cairnBlank")
     taken = pop.evaluate("(p) => p.querySelector('.picker__item')?.getAttribute('aria-checked')")
     lost = [
@@ -998,16 +996,16 @@ def dialog_kept(step: Step) -> None:
     with page.expect_response(lambda r: r.url.endswith("/complete")):
         held.release()
     expect(step.row(PICNIC[4])).to_have_count(0)  # the tick's redraw landed: its row left
-    quiet(page)
-    still = dialog.evaluate("(d) => d.open")
-    assert still and name.input_value() == "Weather", f"desk: the dialog open {still}"
+    still(page)
+    kept = dialog.evaluate("(d) => d.open")
+    assert kept and name.input_value() == "Weather", f"desk: the dialog open {kept}"
     ok("desk-dialog", "the add-field dialog and its typing kept across a redraw it doesn't answer")
 
     with page.expect_response(lambda r: re.search(rf"/p/{world.picnic}/fields(\?|$)", r.url)):
         dialog.get_by_role("button", name="Add field").click()
     expect(page.locator("#dialog[open]")).to_have_count(0)
     expect(page.locator("#view .list__head")).to_contain_text("Weather")
-    quiet(page)
+    still(page)
     ok("desk-dialog-added", "the field added from the dialog closes it")
 
 

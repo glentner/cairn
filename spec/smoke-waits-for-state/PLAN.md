@@ -39,6 +39,12 @@ out of `tests/browser/` for good, and the smoke gains `--late-transitions MS`. N
   loops forever), named by animation or property and target. No tracker in the page is busy too
   ("the context wasn't watched"), so a context that missed `watch` fails loudly instead of
   passing. Past the bound it raises `AssertionError` naming what was last busy.
+- **`holding(page, change)`** (amended at P1). Step 26 presses a node while the test holds a
+  tick's request back on purpose (`redraw.Held`), to drag through its redraw; its old wait looked
+  only at animations. `Held` counts the requests it holds on the page, and while it holds any,
+  `still` doesn't wait for requests out, only for swaps, settles, transitions and animations.
+  Every other caller is unchanged: nothing settled while a request was held before (the old
+  `settle` would have timed out).
 - **`settle(page)`**: `wait_for_load_state("networkidle")` (kept for navigations), `still`,
   50 ms (autofocus and the like land as a swap settles), `still` again (a swap a settle starts).
 - **`until(page, read, holds, what, timeout=5_000)`**: `read()` every 50 ms until `holds` its

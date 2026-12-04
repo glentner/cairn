@@ -11,6 +11,7 @@ project's graph as step 26, in order, in a real headless browser: Chromium, or W
     uv run python -m tests.browser.smoke --engine webkit  # in WebKit (or CAIRN_SMOKE_ENGINE=webkit)
     uv run python -m tests.browser.smoke --keep-going     # a failure skips only what needs it
     uv run python -m tests.browser.smoke --steps 18-26    # only these steps (CI's halves)
+    uv run python -m tests.browser.smoke --late-transitions 400  # as a loaded runner draws
 
 It starts from nothing: a fresh data directory, `cairn init`, and the first admin through a
 door made by the real `cairn invite --admin`. From there everything a person does happens in
@@ -49,6 +50,12 @@ CI runs WebKit's smoke in two such halves. A step fails too on any console error
 error in any of its pages, but the refusals it causes on purpose (`step10.watch`,
 `step10.expect_refusal`) and the lines an engine logs on its own (`engine.DIFFER`), and on a
 `#main` left without its `#view`.
+
+Every step waits for a still page one way (`tests/browser/waits.py`): nothing htmx sent is out,
+swapping or settling, and no view transition is pending or running, since every swap runs in
+one and while it does every point hit-tests to `<html>`. `--late-transitions MS` holds every
+view transition MS after its swap before it starts, as a loaded runner is late to start one:
+the smoke passes under it too, and it shows by hand a check that acts before the page is still.
 
 `tests/browser/engine.py` chooses the engine, for every step. The run's first line names it and
 its version; a check that only one engine can make says on its step's PASS line that the other
@@ -96,8 +103,10 @@ from tests.browser import (
     step10,
     subtasks,
     touch,
+    waits,
     widths,
 )
+from tests.browser.waits import settle, still
 
 MAIN, RESTORED, PHONE_PORT, SORTING_PORT, GROUPING_PORT = 8791, 8792, 8793, 8794, 8795
 SUBTASKS_PORT = 8796
@@ -140,15 +149,6 @@ FIELDS = (
     ("Reviewer", "person", {}, [ADMIN["name"]]),
     ("Reviewed by", "team", {}, [TEAM]),
 )
-
-
-# Resolves once every animation that ends has ended (the loading cairn loops forever).
-SETTLED = """Promise.race([
-  Promise.all(document.getAnimations()
-    .filter((a) => a.effect && a.effect.getComputedTiming().endTime !== Infinity)
-    .map((a) => a.finished.catch(() => null))),
-  new Promise((done) => setTimeout(done, 1500)),
-])"""
 
 
 class StepFailed(Exception):
@@ -195,14 +195,6 @@ def door_from(text: str) -> tuple[str, str]:
 
 def desk(browser: Browser, base: str) -> BrowserContext:
     return browser.new_context(base_url=base, viewport=DESK)
-
-
-def settle(page: Page) -> None:
-    """Wait until htmx is done: no request out, nothing swapping or settling (autofocus and
-    the like happen as a swap settles, and would take the next keystrokes)."""
-    page.wait_for_load_state("networkidle")
-    expect(page.locator(".htmx-request, .htmx-swapping, .htmx-settling")).to_have_count(0)
-    page.wait_for_timeout(50)
 
 
 def sign_in(page: Page, login: str, password: str) -> None:
@@ -320,7 +312,7 @@ class Smoke:
         """A picture of the page once its finite animations (a pane sliding in) are done."""
         if self.shots is None:
             return
-        page.evaluate(SETTLED)
+        still(page)
         page.screenshot(path=str(self.shots / f"{name}.png"), full_page=True)
 
     def page(self, who: str) -> Page:
@@ -1541,7 +1533,7 @@ class Smoke:
         # Drag the pane wider, reload, and it keeps its width.
         admin.goto(f"/t/{task}")
         expect(admin.locator("#pane .detail")).to_be_visible()
-        admin.evaluate(SETTLED)
+        still(admin)
         before = admin.locator("#pane").bounding_box()["width"]
         handle = admin.locator(".pane-handle")
         box = handle.bounding_box()
@@ -1556,7 +1548,7 @@ class Smoke:
         check(abs(wider - (before + 220)) <= 2, f"dragged from {before} to {wider}")
         admin.reload()
         expect(admin.locator("#pane .detail")).to_be_visible()
-        admin.evaluate(SETTLED)
+        still(admin)
         kept = admin.locator("#pane").bounding_box()["width"]
         check(abs(kept - wider) <= 1, f"after a reload the pane is {kept}, not {wider}")
         handle.focus()
@@ -1577,7 +1569,7 @@ class Smoke:
         phone_list.scroll_into_view_if_needed()
         expect(phone_list.locator(".att")).to_have_count(7)
         check(phone.locator(".pane-handle").is_hidden(), "the handle shows on a phone")
-        phone.evaluate(SETTLED)
+        still(phone)
         if self.shots:
             phone.screenshot(path=str(self.shots / "12-attachments-phone.png"))
         context.close()
@@ -1831,9 +1823,17 @@ def main() -> int:
         action="store_true",
         help="after a failure, run every step that doesn't build on it",
     )
+    parser.add_argument(
+        "--late-transitions",
+        type=int,
+        default=0,
+        metavar="MS",
+        help="hold every view transition MS after its swap before it starts (default: 0)",
+    )
     args = parser.parse_args()
     if args.engine:
         engine.use(args.engine)
+    waits.late(args.late_transitions)
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)
     os.environ.update(

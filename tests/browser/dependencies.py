@@ -30,7 +30,8 @@ from cairn.db import Database, projects, tasks
 from cairn.db import dependencies as waits
 from cairn.db.activity import Actor
 from tests.browser import engine, step10
-from tests.browser.sorting import phone, settle
+from tests.browser.sorting import phone
+from tests.browser.waits import settle
 
 PORT = 8800
 DESK = {"width": 1440, "height": 960}

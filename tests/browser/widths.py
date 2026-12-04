@@ -43,8 +43,9 @@ from cairn.auth import passwords
 from cairn.db import Database, fields, projects, tasks, users, views
 from tests.browser import engine, step10
 from tests.browser.redraw import Held
-from tests.browser.sorting import choose, gather_sorts, phone, settle
+from tests.browser.sorting import choose, gather_sorts, phone
 from tests.browser.subtasks import shoot
+from tests.browser.waits import settle, still
 
 PORT = 8802
 DESK = {"width": 1280, "height": 900}
@@ -158,15 +159,6 @@ _UNDER = """(t) => {
   return new Promise((done) => requestAnimationFrame(() => done()));
 }"""
 
-# Every view transition and the pane's own animations, finished: while a transition runs every
-# point hit-tests to <html>.
-_TRANSITIONS = (
-    "() => Promise.all(document.getAnimations().filter((a) =>"
-    " a.effect?.pseudoElement?.startsWith('::view-transition')"
-    " || document.getElementById('pane')?.contains(a.effect?.target))"
-    ".map((a) => a.finished.catch(() => null)))"
-)
-
 # A row's first field cell, an editor's input.
 _CELL = ".task-row__meta > .fcell .fval__input"
 
@@ -268,7 +260,7 @@ def menu_of(page: Page, cell: Locator, sorts: list[str]) -> Locator:
     menu = page.locator(f"#{name.get_attribute('popovertarget')}")
     menu.wait_for()
     assert menu.evaluate("(m) => m.matches(':popover-open')"), name.get_attribute("aria-label")
-    menu.evaluate("(e) => Promise.all(e.getAnimations().map((a) => a.finished))")
+    still(page)
     placed = page.evaluate(_UNDER_NAME, [menu.element_handle(), name.element_handle()])
     assert placed["below"] and placed["left"], placed
     settle(page)
@@ -282,7 +274,7 @@ def pick(page: Page, menu: Locator, words: str, sorts: list[str]) -> str:
     with page.expect_request(lambda r: r.url.endswith("/view") and r.method == "POST"):
         menu.locator(".picker__item", has_text=words).tap()
     settle(page)
-    page.evaluate(_TRANSITIONS)
+    still(page)
     expect(page.locator(".pop:popover-open")).to_have_count(0)
     assert len(sorts) == n + 1, sorts[n:]
     return sorts[-1]
@@ -527,7 +519,7 @@ def widths(browser: Browser, base: str, world: SimpleNamespace, shots: Path | No
     ada.locator(f"#task-{m[OTHERS[1]]} .task-row__open").click()
     ada.locator(f"#pane [data-task-id='{m[OTHERS[1]]}']").first.wait_for()
     settle(ada)
-    ada.evaluate(_TRANSITIONS)  # the pane's way in, and the swap's
+    still(ada)  # the pane's way in, and the swap's
     unders.append(f"row, the pane open {clear_of_pin(ada, f'#task-{m[OTHERS[0]]} {_CELL}')}")
     ada.goto(url)
     settle(ada)

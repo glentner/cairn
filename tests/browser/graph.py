@@ -33,7 +33,8 @@ from cairn.db.activity import Actor
 from tests.browser import engine, step10
 from tests.browser.board import fresh, opened, session, show_as
 from tests.browser.redraw import Held
-from tests.browser.sorting import desk, phone, settle
+from tests.browser.sorting import desk, phone
+from tests.browser.waits import settle, still
 
 PORT = 8805
 DESK = {"width": 1440, "height": 960}
@@ -221,11 +222,7 @@ def due(page: Page, title: str) -> date:
 def press(page: Page, title: str, at: str = "glyph") -> tuple[float, float]:
     """Press the mouse on a node, at its glyph or at the far end of its title, once what the
     page animates (a pane opening, its view transition) is still: hit testing skips it."""
-    page.evaluate(
-        "Promise.all(document.getAnimations()"
-        ".filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)"
-        ".map((a) => a.finished))"
-    )
+    still(page)
     box = node(page, title).locator(".graph__glyph" if at == "glyph" else ".graph__hit")
     b = box.bounding_box()
     x = b["x"] + b["width"] / 2 if at == "glyph" else b["x"] + b["width"] - 6

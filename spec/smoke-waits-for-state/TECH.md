@@ -6,19 +6,19 @@ appetite: small
 status: in_progress
 branch: smoke-waits-for-state
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-04'
 phases:
 - id: P1
   name: One wait for a still page, and a guard that keeps it the only one
-  status: pending
+  status: done
   satisfies:
   - R1
   - R6
   depends_on: []
   parallel: false
   hammerable: false
-  hill: uphill
+  hill: downhill
   verify: sh spec/smoke-waits-for-state/verify/no-spec-ids.sh && uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run python -m tests.browser.smoke && uv run python -m tests.browser.smoke --engine webkit && uv run python -m tests.browser.smoke --late-transitions 400 && uv run python -m tests.browser.smoke --engine webkit --late-transitions 400
 - id: P2
   name: Checks wait for their state, say what they saw, and match their own request
@@ -120,25 +120,47 @@ transitions from the moment one is asked for; the guard test fails on a `getAnim
 outside it or a one-shot request listener; the smoke takes `--late-transitions MS` and passes
 under it in both engines.
 
-- [ ] Tests first: `tests/test_smoke_waits.py` (PLAN § 4's guard). Red on base, saved as
+- [x] Tests first: `tests/test_smoke_waits.py` (PLAN § 4's guard). Red on base, saved as
       `.local/smoke-waits-for-state/red/guard-base.txt`: 16 `getAnimations()` waits and step
       24's listener. The `--late-transitions` red on base is step 26 under the probe's
       `--late 400` (the same init script), 0 of 2 on cc06a95 at `graph.py:386`
       (`.local/smoke-waits-for-state/red/late400-graph-cc06.txt`).
-- [ ] `tests/browser/waits.py` as PLAN § 2.1 says (`TRACKER`, `still`, `settle`, `LATE`, `late`;
+- [x] `tests/browser/waits.py` as PLAN § 2.1 says (`TRACKER`, `still`, `settle`, `LATE`, `late`;
       `until`, `answered` and `sent` may land here or in P2).
-- [ ] Wiring and removals as PLAN § 2.2 says: `step10.watch` adds the scripts; one `settle`;
+- [x] Wiring and removals as PLAN § 2.2 says: `step10.watch` adds the scripts; one `settle`;
       `quiet` and every inline animation wait become `still`; step 24's listener filtered to the
       tick's request; `smoke.py --late-transitions MS` with its docstring lines.
-- [ ] Check WebKit has `document.startViewTransition` (one `evaluate` in a probe page); say which
+- [x] Check WebKit has `document.startViewTransition` (one `evaluate` in a probe page); say which
       in the amendments.
-- [ ] Fail-once: delete the tracker's `transitions += 1` and see the `--late-transitions` smoke
+- [x] Fail-once: delete the tracker's `transitions += 1` and see the `--late-transitions` smoke
       (or step 26 alone under it) go red; plant a `getAnimations` wait in a step module and see
       the guard go red. Restore both.
-- [ ] R7's first reading: the gate's Chromium smoke, its step times summed, against 416.6 s.
+- [x] R7's first reading: the gate's Chromium smoke, its step times summed, against 416.6 s.
 - **Verify:** the frontmatter's `verify:`; each smoke under the lock.
 - **Touches:** `tests/browser/waits.py` (new), `tests/browser/*.py`, `tests/test_smoke_waits.py`
   (new).
+- **Amendments (build):**
+  - `origin/main` hadn't moved since the plan (`cc06a95`); nothing merged.
+  - Red on base: the guard test fails listing the 16 `getAnimations()` waits and step 24's
+    listener (`.local/smoke-waits-for-state/red/guard-base.txt`); step 26 under the probe's
+    `--late 400`, 0 of 2 on cc06a95 at `graph.py:386` (`red/late400-graph-cc06.txt`), while
+    step 18 passed it (as on 03096f5).
+  - `waits.holding` (PLAN § 2.1, amended): the first step-26 run under `--late 400` failed in
+    `still` with "htmx busy on button#detail-done-9…": its `press` now waits through `still`,
+    and step 26 presses a node while the test holds a tick's request back on purpose. `Held`
+    now counts what it holds, and `still` excuses requests out while it holds any. Step 26
+    then passed under `--late 400`.
+  - WebKit (Playwright's, 27.2) and Chromium (159) both have `document.startViewTransition`,
+    so the tracker counts in both and `--late-transitions` holds transitions in both.
+  - Fail-once: with the tracker's count removed, step 26 under `--late 400` failed 2 of 2 at
+    its date drag, as on base (`p1/failonce-tracker.txt`); a `getAnimations()` wait planted in
+    `board.py` turned the guard red naming it (`p1/failonce-guard.txt`). Both restored.
+  - Gate: no-spec-ids, ruff, format, pytest (5549 tests, 260 s), and the four smokes alone
+    under the lock (Chromium, WebKit, and each under `--late-transitions 400`), all exit 0
+    (`.local/smoke-waits-for-state/p1/`).
+  - R7's first reading: the Chromium smoke's step times sum to 481.4 s against base's 416.6 s
+    (+64.8 s, +15.6 %), most in step 14 (+15.9 s) and step 19 (+13.5 s), whose settles now
+    wait out a view transition (≈300 ms) where they didn't.
 
 ## Phase P2 — Checks wait for their state, say what they saw, and match their own request
 **Satisfies:** R2, R3, R4, R5, R7 · **Depends on:** P1

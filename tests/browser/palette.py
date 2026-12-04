@@ -33,7 +33,8 @@ from cairn.db import Database, comments, connect, projects, tasks, users
 from cairn.web.api.search import GROUPS, search_for
 from cairn.web.routes.palette import HEADINGS, PAGE
 from tests.browser import engine, step10
-from tests.browser.sorting import desk, settle
+from tests.browser.sorting import desk
+from tests.browser.waits import settle, still
 
 PORT = 8797
 WIDE = {"width": 1280, "height": 800}
@@ -124,9 +125,7 @@ def is_open(page: Page) -> bool:
 def opened(page: Page) -> None:
     """The palette is open and still, its box focused and empty."""
     page.wait_for_function("document.getElementById('palette').open")
-    page.evaluate(
-        "Promise.all(document.getElementById('palette').getAnimations().map((a) => a.finished))"
-    )
+    still(page)
     expect(page.locator("#palette-box"), "the box isn't focused").to_be_focused()
     assert page.input_value("#palette-box") == ""
 

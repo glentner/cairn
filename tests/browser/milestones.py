@@ -33,7 +33,8 @@ from cairn.db import dependencies as waits
 from cairn.db.activity import Actor
 from tests.browser import engine, step10
 from tests.browser.dependencies import ring
-from tests.browser.sorting import phone, settle
+from tests.browser.sorting import phone
+from tests.browser.waits import settle
 
 PORT = 8801
 DESK = {"width": 1440, "height": 960}
