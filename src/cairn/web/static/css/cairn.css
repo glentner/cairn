@@ -989,11 +989,27 @@ input.task-row__title:focus { background: var(--surface); }
 
 /* A milestone's tick is a diamond: a square turned by `rotate`, which composes with the
    `transform` scales above, so it presses, fills and blooms as the circle does; its check is
-   turned back upright. Its drawn diagonal is about the circle's width. */
-.tick.tick--milestone { width: 15px; height: 15px; border-radius: 3px; rotate: 45deg; }
+   turned back upright. Its drawn diagonal is about the circle's width. Turning never moves
+   layout, so a 2.5 px margin gives the square the circle's box (15 px in 20, 13 px in 18) and
+   its title starts where a task's does.
+   It is drawn in its project's colour, from the `.c-` class around it (the project's page, the
+   pane, or the tick itself in a list mixing projects): the ink in light, the dot in dark,
+   because most dots are too pale on white and the dark inks too pale under a white check. */
+.tick.tick--milestone {
+  width: 15px; height: 15px; margin: 2.5px; border-radius: 3px; rotate: 45deg;
+  --milestone: light-dark(var(--tint-ink, var(--slate-ink)), var(--tint-dot, var(--slate-dot)));
+  border-color: var(--milestone);
+}
 .tick--milestone svg { width: 12px; height: 12px; rotate: -45deg; }
 .tick--milestone::after { border-radius: inherit; }
 :is(.done-btn, .subtask) .tick.tick--milestone { width: 13px; height: 13px; }
+.tick.tick--milestone:hover { border-color: var(--milestone); }
+.tick.tick--milestone.is-checked, .is-checked > .tick.tick--milestone {
+  background: var(--milestone); border-color: var(--milestone);
+}
+.tick.tick--milestone.is-checked svg, .is-checked > .tick.tick--milestone svg {
+  stroke: light-dark(#fff, var(--surface));
+}
 
 @keyframes check-fill {
   from { background: transparent; transform: scale(0.82); }
@@ -1754,6 +1770,7 @@ input.option-row__label:hover { background: var(--hover); }
   border-style: dotted; border-color: color-mix(in srgb, var(--ink-3) 70%, transparent);
 }
 .tick--still.is-checked { border-style: solid; }
+.tick--still.tick--milestone, .tick--still.tick--milestone:hover { border-color: var(--milestone); }
 .done-btn--still { border-style: dotted; }
 /* The arrow over values a click doesn't edit; text and pointer cursors only where it does. */
 .tick--still, .done-btn--still, .task-row__title--text, .detail__title--text, .fval--still,
@@ -2111,6 +2128,7 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 .task-card.is-open { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 35%, var(--hairline)); }
 .task-card__head { display: flex; align-items: flex-start; gap: var(--s2); }
 .task-card__head .tick { margin-top: 1px; }
+.task-card__head .tick.tick--milestone { margin-top: 3.5px; }
 .task-card__grip { flex: none; align-self: center; margin-left: calc(-1 * var(--s1)); touch-action: none; }
 .task-card:hover .grip { opacity: 1; }
 .task-card.is-ghost { background: var(--selected); }
@@ -2218,8 +2236,13 @@ table.csv th.csv__n { z-index: 2; background: var(--surface-2); }
 .graph__node.is-dragging .graph__ring { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
 .graph__when { font-size: 12px; font-weight: 600; fill: var(--accent); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
 .graph__glyph { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1.5; }
-.graph__node.is-milestone .graph__glyph { stroke: var(--ink-2); }
+.graph__node.is-milestone {
+  --milestone: light-dark(var(--tint-ink, var(--slate-ink)), var(--tint-dot, var(--slate-dot)));
+}
+.graph__node.is-milestone .graph__glyph { stroke: var(--milestone); }
 .graph__node.is-done .graph__glyph { fill: var(--tint-dot, var(--accent)); stroke: var(--tint-dot, var(--accent)); }
+.graph__node.is-milestone.is-done .graph__glyph { fill: var(--milestone); stroke: var(--milestone); }
+.graph__node.is-milestone.is-done .graph__check { stroke: light-dark(#fff, var(--surface)); }
 .graph__check { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .graph__title { font-size: 13px; fill: var(--ink); }
 .graph__node.is-done .graph__title { fill: var(--ink-3); }

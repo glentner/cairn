@@ -17,7 +17,7 @@ import pytest
 from cairn.db import tasks, views
 from tests import test_editing
 from tests.test_dependencies import wait
-from tests.test_projects import HTMX, on_list, sign_in
+from tests.test_projects import HTMX, make_project, make_task, on_list, sign_in
 
 people = test_editing.people
 world = test_editing.world
@@ -142,6 +142,29 @@ def test_a_milestone_subtask_row_has_one_too(db, people, world, marks, browser):
     tick = row_tick(browser.get(f"/p/{w.conference}", headers=HTMX).text, marks.kid)
     assert tick.startswith("<span") and "tick--still" in tick and diamond(tick)
     assert name(tick) == "Milestone, not completed"
+
+
+def test_a_mixed_list_gives_each_diamond_its_projects_colour(db, people, world, marks, browser):
+    """On Cy's page and Cy's own list, "Draft the call" (the Conference's, mint) and "Launch the
+    site" (Outreach's, lavender) each carry their own project's colour class on the tick; a
+    task's tick carries none. In a project's list the page's own class colours it, so the
+    tick carries none there either."""
+    ada, _bo, cy, _di = people
+    w = world
+    outreach = make_project(db, ada, "Outreach", colour="lavender")
+    launch = make_task(db, ada, outreach, "Launch the site")
+    plain = make_task(db, ada, outreach, "Print the flyers")
+    with db.write() as conn:
+        tasks.update(conn, launch, {"milestone": True, "assignee_id": cy.id})
+        tasks.update(conn, plain, {"assignee_id": cy.id})
+    sign_in(browser, "cy")
+    for url in (f"/people/{cy.id}", "/"):
+        html = browser.get(url, headers=HTMX).text
+        assert re.search(r'class="tick\b[^"]*\bc-mint\b', row_tick(html, w.owned)), url
+        assert re.search(r'class="tick\b[^"]*\bc-lavender\b', row_tick(html, launch)), url
+        assert " c-" not in row_tick(html, plain), url
+    listed = browser.get(f"/p/{w.conference}", headers=HTMX).text
+    assert " c-" not in row_tick(listed, w.owned)
 
 
 def test_a_viewer_sees_a_still_diamond(db, people, world, marks, browser):

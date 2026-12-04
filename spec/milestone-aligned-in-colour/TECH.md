@@ -3,15 +3,15 @@ slug: milestone-aligned-in-colour
 title: A milestone lines up with its column, in its project's colour
 kind: fix
 appetite: small
-status: in_progress
+status: done
 branch: milestone-aligned-in-colour
 base: main
-current_phase: P1
+current_phase: done
 last_updated: '2026-12-04'
 phases:
 - id: P1
   name: The diamond takes a circle's room and its project's colour
-  status: pending
+  status: done
   satisfies:
   - R1
   - R2
@@ -75,19 +75,19 @@ and lavender's dot on the dark surface (5.0:1); WCAG asks 3:1 of a control's out
 ## Phase P1 — The diamond takes a circle's room and its project's colour
 **Satisfies:** R1–R3 · **Depends on:** —
 
-- [ ] Red first, on the base: step 21 (`tests/browser/milestones.py`) `line-up` (a milestone
+- [x] Red first, on the base: step 21 (`tests/browser/milestones.py`) `line-up` (a milestone
   row's and a milestone subtask line's titles start 5 px left of a task's) and `colour` (the
   diamond's outline is grey); `tests/test_milestone_rows.py`'s mixed-list test (no colour
   class on the tick).
-- [ ] `cairn.css`: the diamond's margin, the card's nudge, `--milestone` and its check colour,
+- [x] `cairn.css`: the diamond's margin, the card's nudge, `--milestone` and its check colour,
   the still diamond's outline, the graph's milestone glyph.
-- [ ] `check.html` takes `tint`; `task_row.html` passes a milestone's first home's class in a
+- [x] `check.html` takes `tint`; `task_row.html` passes a milestone's first home's class in a
   mixed list.
-- [ ] Tests: step 21's `line-up` and `colour` checks, its seed's milestone subtask and second
+- [x] Tests: step 21's `line-up` and `colour` checks, its seed's milestone subtask and second
   project; the mixed-list template test.
-- [ ] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in a commit of their
+- [x] Goldens: `CAIRN_GOLDEN=write uv run pytest tests/test_row_html.py`, in a commit of their
   own.
-- [ ] For a human: before and after, light and dark, under
+- [x] For a human: before and after, light and dark, under
   `.local/milestone-aligned-in-colour/shots/`.
 - **Verify:** the frontmatter `verify:`.
 - **Touches:** `src/cairn/web/static/css/cairn.css`,

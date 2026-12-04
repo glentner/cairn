@@ -1,15 +1,17 @@
 {# The round checkbox. Completing fills it in the project's colour with a small bloom (CSS),
    on the task just ticked (`just_done`). Needs `id`, `done`, `target` (the element the
-   answer replaces) and `milestone`: a milestone's tick is a diamond, named as one. Someone who can't
+   answer replaces) and `milestone`: a milestone's tick is a diamond, named as one, drawn in the
+   colour of the `.c-` class around it, or of `tint` (a `.c-` class) where a list mixes
+   projects (components/task_row.html). Someone who can't
    change the task (B19) sees the same circle as a plain mark, with nothing to press. A tick
    that would complete a task still blocked asks first (components/blocked_confirm.html). #}
 {% if not can_edit(id, "task") %}
 {% set state = "completed" if done else "not completed" %}
-<span class="tick tick--still{% if milestone %} tick--milestone{% endif %}{% if done %} is-checked{% endif %}" role="img" aria-label="{{ ('Milestone, ' ~ state) if milestone else state | capitalize }}">
+<span class="tick tick--still{% if milestone %} tick--milestone{% if tint %} {{ tint }}{% endif %}{% endif %}{% if done %} is-checked{% endif %}" role="img" aria-label="{{ ('Milestone, ' ~ state) if milestone else state | capitalize }}">
   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 8.4l2.2 2.2 4.6-4.9"/></svg>
 </span>
 {% else %}
-<button class="tick{% if milestone %} tick--milestone{% endif %}{% if done %} is-checked{% endif %}{% if done and just_done == id %} just-done{% endif %}" type="button"
+<button class="tick{% if milestone %} tick--milestone{% if tint %} {{ tint }}{% endif %}{% endif %}{% if done %} is-checked{% endif %}{% if done and just_done == id %} just-done{% endif %}" type="button"
         role="checkbox" aria-checked="{{ 'true' if done else 'false' }}" aria-label="Mark {{ 'milestone ' if milestone }}{{ 'incomplete' if done else 'complete' }}"
         hx-post="/t/{{ id }}/complete" hx-vals='{"done": "{{ 0 if done else 1 }}"}' hx-target="{{ target }}" hx-swap="outerHTML"
         {%- if not done %}{% include "components/blocked_confirm.html" %}{% endif %}>
