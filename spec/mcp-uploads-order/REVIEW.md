@@ -43,3 +43,29 @@ Changes requested.
 - **O1:** Q1 governs: the MCP `name` is a file name, so it is cut to its last part as a
   multipart file name is. One test.
 - **Race-only mutants:** noted, no seed: they remove re-asks kept as defence in depth.
+
+## Cycle 2: blind fix check, at 1be53e1 (2026-12-04)
+
+A fresh reviewer checked the fix (f8c66ec..1be53e1) against cycle 1's findings and the ruling,
+reusing cycle 1's harnesses. Gate green (pytest 5,755); the smoke alone under the lock, 26 of 26
+in Chromium and in WebKit. Evidence is in `.local/review2/`.
+
+- **F1, F2, F3, O1:** carried out. The four survivors are killed, and four new mutants on the
+  name's cut (no cut, cut but uncleaned, multipart's own cut, POSIX-only) are killed too; the
+  tests' oracles are the contract's (a multipart upload of the same file name; nothing written;
+  the subtask sentence).
+- **MCP names on a real server:** 16 names as an editor and as an assignee, against a multipart
+  upload of the same file name: name, type, size and activity match (a tab's mismatch came from
+  the probe's client and dissolves with a browser-style body).
+- **Nothing else moved:** placing, 56 steps alike on REST and MCP and equal to cycle 1; the web's
+  drag equal to cycle 1 and to base except the two ruled subtask posts; uploads equal to base.
+- **The ruling's wording:** it said a viewer giving a subtask `section_id` gets the rule's
+  sentence; base answers the subtask sentence first, and R4 ("exactly as today") requires that,
+  which is what the builder pinned. No finding.
+- `web/mcp.py` changes only the `name` argument's description, which is accurate.
+
+No findings.
+
+## Foreman ruling (2026-12-04)
+
+Approved. The ruling's viewer wording was mine and wrong; the build followed base, as R4 asks.
