@@ -60,7 +60,7 @@ from cairn.web.api import fields as custom
 from cairn.web.api import search as finding
 from cairn.web.filters import COLOURS
 from cairn.web.http import client_ip
-from cairn.web.routes.projects import project_or_404
+from cairn.web.routes.projects import project_or_404, section_or_404
 
 # The MCP SDK logs "Terminating session" at INFO for every stateless request; keep the
 # server log for things that happened, not for each request.
@@ -83,6 +83,8 @@ The model:
 - My Tasks is every open task assigned to you or owned by a team you are in.
 - Tasks have subtasks, comments, people involved or interested, custom fields, and
   attachments (stored files, or links to things kept elsewhere, which Cairn never fetches).
+  create_task(parent_id=…) makes a subtask: it lives in its parent's projects and sections,
+  and whoever may change the parent may add one.
 - A task can wait on other tasks: get_task's blocked_by (what must finish first) and
   blocking (what waits on it). add_dependency and remove_dependency change what a task
   waits on; a change that would make a task wait on itself, at any distance, is refused.
@@ -95,6 +97,9 @@ exist.
 
 Changing (a refused change says who may make it, and changes nothing):
 - A project's structure (sections, creating tasks in it): its editors, and admins.
+  create_section adds a section at the end, or right after another (after_id; null: first);
+  update_section renames or moves one; delete_section deletes one, and its tasks move to the
+  project's tasks in no section.
 - A project's columns (creating a field there, adding one): its editors, and admins.
 - A task's content (title, notes, dates, custom-field values, completing it, what it waits
   on, whether it is a milestone): its assignee, its owning team's members, the editors of
@@ -508,10 +513,18 @@ def _given(**values: Any) -> dict[str, Any]:
 
 @tool
 def create_task(
-    project_id: ProjectId,
     title: Annotated[str, Field(description="The task's title.")],
+    project_id: Annotated[
+        int | None, Field(description="The project's id (from list_projects); or parent_id.")
+    ] = None,
+    parent_id: Annotated[
+        int | None,
+        Field(description="Make it a subtask of this task, living where that task does."),
+    ] = None,
     notes: Annotated[str | None, Field(description="Notes, in Markdown.")] = None,
-    section_id: Annotated[int | None, Field(description="A section of this project.")] = None,
+    section_id: Annotated[
+        int | None, Field(description="A section of the project (not for a subtask).")
+    ] = None,
     assignee_id: Annotated[int | None, Field(description="A person's id.")] = None,
     team_id: Annotated[int | None, Field(description="The owning team's id.")] = None,
     due_date: Day = None,
@@ -519,21 +532,28 @@ def create_task(
     milestone: Milestone = None,
 ) -> dict[str, Any]:
     """Add a task to a project (its editors only), at the end of a section or of the tasks in
-    none. Returns the new task as get_task does."""
+    none. Or, with parent_id instead of project_id, add a subtask under that task: whoever may
+    change the parent may, and it lives in the parent's projects and sections, so it takes no
+    project_id or section_id. An assignee or team on a new subtask needs one of its projects'
+    editors. Returns the new task as get_task does."""
     c = caller()
-    new = msgspec.convert(
-        _given(
-            title=title,
-            notes=notes,
-            section_id=section_id,
-            assignee_id=assignee_id,
-            team_id=team_id,
-            due_date=due_date,
-            start_date=start_date,
-            milestone=milestone,
-        ),
-        schemas.NewTask,
+    given = _given(
+        title=title,
+        notes=notes,
+        section_id=section_id,
+        assignee_id=assignee_id,
+        team_id=team_id,
+        due_date=due_date,
+        start_date=start_date,
+        milestone=milestone,
     )
+    if parent_id is not None:  # POST /tasks/{id}/subtasks: the parent in the path
+        new = msgspec.convert({**given, **_given(project_id=project_id)}, schemas.NewSubtask)
+        parent = read.live_task_or_404(c.db.read, c.user, parent_id)
+        return _detail(c, write.add_subtask(c.db, c.user, c.who, parent, new))
+    if project_id is None:
+        raise ToolError("Give project_id, or parent_id for a subtask.")
+    new = msgspec.convert(given, schemas.NewTask)
     project = project_or_404(c.db.read, c.user, project_id)
     task_id = write.add_task(c.db, c.user, c.who, project, new)
     return _detail(c, task_id)
@@ -703,6 +723,58 @@ def add_field_to_project(
     new = convert(sent(path=("project_id",)), schemas.NewColumn)
     custom.add_field_to_project(c.db, c.user, c.who, project, new.field_id)
     return plain(custom.columns_for(c.db.read, c.user, project))
+
+
+SectionId = Annotated[int, Raw, Field(description="The section's id (from list_projects).")]
+After = Annotated[
+    int | None,
+    Raw,
+    Field(
+        description="Put it right after this section of the same project; null puts it first.",
+    ),
+]
+
+
+@tool(as_sent=True)
+def create_section(
+    project_id: Annotated[ProjectId, Raw],
+    name: Annotated[str, Raw, Field(description="Its name (120 characters at most).")],
+    after_id: Annotated[After, Field(default_factory=lambda: MISSING)],
+) -> dict[str, Any]:
+    """Add a section to a project (its editors only): at the end, or right after the section
+    after_id names (null: first). Returns the section: id, name."""
+    c = caller()  # POST /projects/{id}/sections: the project in the path, the rest its body
+    project = project_or_404(c.db.read, c.user, path_id(project_id, "project_id"))
+    new = convert(sent(path=("project_id",)), schemas.NewSection)
+    section_id = write.add_section(c.db, c.user, c.who, project, new.name, new.after_id)
+    return plain(write.section_shape(c.db.read, section_id))
+
+
+@tool(destructive=True, idempotent=True, as_sent=True)
+def update_section(
+    section_id: SectionId,
+    name: Annotated[str, Raw, Field(default_factory=lambda: MISSING, description="A new name.")],
+    after_id: Annotated[After, Field(default_factory=lambda: MISSING)],
+) -> dict[str, Any]:
+    """Rename a section, move it, or both (its project's editors only): after_id puts it
+    right after that section of the same project, null puts it first; left out, it stays where
+    it is. Returns the section: id, name."""
+    c = caller()  # PATCH /sections/{id}: the section in the path, the rest its body
+    section = section_or_404(c.db.read, c.user, path_id(section_id, "section_id"))
+    changes = convert(sent(path=("section_id",)), schemas.SectionChanges)
+    write.change_section(c.db, c.user, c.who, section, changes)
+    return plain(write.section_shape(c.db.read, section["id"]))
+
+
+@tool(destructive=True, as_sent=True)
+def delete_section(section_id: SectionId) -> dict[str, Any]:
+    """Delete a section (its project's editors only). Its tasks stay in the project: they
+    move, in their order, to the end of the tasks in no section. Returns the project as
+    list_projects gives one, with the sections left."""
+    c = caller()  # DELETE /sections/{id}
+    section = section_or_404(c.db.read, c.user, path_id(section_id, "section_id"))
+    write.delete_section(c.db, c.user, c.who, section)
+    return plain(read.one_project_shape(c.db.read, section["project_id"]))
 
 
 @tool(idempotent=True, as_sent=True)

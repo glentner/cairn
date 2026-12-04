@@ -839,7 +839,10 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     bodies = {  # a body each API write would take, were it allowed
         ("PATCH", f"{v1}/projects/{{project_id:int}}"): {"name": "x"},
         ("POST", f"{v1}/projects/{{project_id:int}}/sections"): {"name": "x"},
+        ("PATCH", f"{v1}/sections/{{section_id:int}}"): {"name": "x"},
+        ("DELETE", f"{v1}/sections/{{section_id:int}}"): None,
         ("POST", f"{v1}/projects/{{project_id:int}}/tasks"): {"title": "x"},
+        ("POST", f"{v1}/tasks/{{task_id:int}}/subtasks"): {"title": "x"},
         ("PATCH", f"{v1}/tasks/{{task_id:int}}"): {"title": "x"},
         ("POST", f"{v1}/tasks/{{task_id:int}}/homes"): {"project_id": w.inbox[bo.id]},
         ("DELETE", f"{v1}/tasks/{{task_id:int}}/homes/{{project_id:int}}"): None,
@@ -893,6 +896,9 @@ def test_every_write_route_asks_can_edit(client, db, people, world, browser, mon
     assert ("DELETE", "/api/v1/tasks/{task_id:int}/homes/{project_id:int}") in checked
     assert ("POST", "/api/v1/projects/{project_id:int}/fields") in checked
     assert ("POST", "/api/v1/fields") in checked
+    assert ("PATCH", "/api/v1/sections/{section_id:int}") in checked
+    assert ("DELETE", "/api/v1/sections/{section_id:int}") in checked
+    assert ("POST", "/api/v1/tasks/{task_id:int}/subtasks") in checked
     assert ("POST", "/api/v1/tasks/{task_id:int}/blocked-by") in checked
     assert ("DELETE", "/api/v1/tasks/{task_id:int}/blocked-by/{blocker_id:int}") in checked
     assert ("POST", "/t/{task_id:int}/blockers") in checked
