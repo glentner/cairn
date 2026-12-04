@@ -3,7 +3,7 @@ slug: ci-apt-install-stall
 title: A slow apt mirror never times out the browser smoke
 kind: test
 appetite: small
-status: in_review
+status: done
 branch: ci-apt-install-stall
 base: main
 current_phase: done
