@@ -1,9 +1,30 @@
-# Cairn
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/cairn-dark.svg">
+    <img alt="Cairn" src="docs/images/cairn-light.svg" width="313">
+  </picture>
+</p>
 
-A soft, self-hosted project tracker for small teams: projects on the left, a list in the middle,
-a task's detail on the right. One Python process, one SQLite file.
+<p align="center">
+  <a href="https://github.com/glentner/cairn/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/glentner/cairn/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue">
+  <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-one%20container-6e6459">
+</p>
 
-A cairn is a stack of stones that marks the trail for whoever comes next.
+<p align="center"><em>A soft, self-hosted project tracker for small teams.</em></p>
+
+## What is Cairn
+
+Cairn is a shared place for a small team's work: projects in a sidebar, each one a list of tasks
+in sections, a task's detail in a pane beside the list, and the same project as a board or a
+timeline graph when that reads better. Tasks can live in more than one project, wait on one
+another and carry custom fields; teams own work together, and every change is logged. Under the
+hood it is one Python process and one SQLite file: a Litestar server renders the HTML, htmx keeps
+it live, and the data is plain SQL with no ORM and no front-end build. It ships as one container
+(or a systemd unit), backs itself up on a schedule, to an S3-compatible bucket if you give it one,
+and speaks a JSON API and an MCP server, so programs and AI assistants work in it with a person's
+own rights.
 
 Cairn is for a team of a handful to a few dozen people who share work across several projects: a
 research group, a club, a volunteer organisation, a small company, the committee behind an event.
@@ -104,6 +125,11 @@ a project's board (step 24), a row dragged by touch (step 25) and a project's gr
 [ROADMAP.md](ROADMAP.md) and [issues/](issues/) the work ahead.
 [spec/spike-0.1.0/](spec/spike-0.1.0/) is the frozen record of how 0.1.0 was designed: the design
 itself, and the two studies behind the pebble mark.
+
+## The name
+
+A cairn is a stack of stones that marks the trail for whoever comes next. Cairn's mark is three
+of them, the capstone coral, or a site's own colour.
 
 ## License
 
