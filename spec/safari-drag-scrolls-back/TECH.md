@@ -100,11 +100,14 @@ and 24 show all of it.
       `--expect base`, saving the logs under `.local/safari-drag-scrolls-back/red/`: step 18
       red in Chromium at `drag-edges` and in WebKit at `drag-scrolled`; step 24 green in both;
       the gate's verdicts as expected.
-- [x] `cairn.css` as PLAN § 2.1 says: the three lines after "While dragging (SortableJS's
-      classes)", with their comment. Nothing else in the file.
+- [x] `cairn.css` as PLAN § 2.1 says: the rule after "While dragging (SortableJS's
+      classes)", with its comment. Nothing else in the file. (Three lines in the first build;
+      one since review cycle 1.)
 - [x] `docs/architecture.md`: the drag paragraph's two sentences (same commit).
-- [x] Fail-once: `verify/mutants.py` on the built tree: `chosen`, `both-axes`, `board-too`,
-      `no-room` and `no-delay` each killed, the stylesheet restored and compared byte for byte.
+- [x] Fail-once: `verify/mutants.py` on the built tree: each mutant it lists killed (first
+      build: `chosen`, `both-axes`, `board-too`, `no-room`, `no-delay`; since review cycle 1:
+      `chosen`, `both-axes`, `board-too`, `phantom-room`, `no-rule`), the stylesheet restored
+      and compared byte for byte.
 - [x] Deferral ledger: walk this phase's body, the PLAN and the commit bodies after the plan
       for deferral words ("defer", "later", "follow-up", "not fixed here", "known
       limitation"); each names an `issues/` seed with a `ROADMAP.md` entry, or there are none.
@@ -124,6 +127,31 @@ and 24 show all of it.
     is the only change; attempt recorded, the gate rerun from its first step.
   - The ledger walk found no deferral words in this phase, the PLAN, or the commit bodies after
     the plan ("later" in PLAN § 5 is about timing, not deferred work).
+- **Remediation R1 (review cycle 1: F1, D1, O1; the foreman's ruling in `REVIEW.md`):**
+  - [x] Red first: the review's probe (copied to `.local/safari-drag-scrolls-back/r1/` for this
+        cycle's ports), `--tests jump-end --only built`, on the first build: the list snaps back
+        after the drop in both engines.
+  - [x] `cairn.css`: the two `.view::after` rules and their 0.2 s delay removed; the comment
+        says only what the one rule does.
+  - [x] GOAL: a dated note under the no-jump Clarification, as the ruling words it.
+  - [x] `verify/drag_scroll.py`'s `no-jump` follows the note: overlay bars, nothing moves at
+        the top or bottom, and a row held at the bottom edge and let go there leaves the view
+        where the drag left it; bars that take room, the top holds and the bottom moves by no
+        more than the bar's height. `verify/mutants.py`: `phantom-room` and `no-rule` replace
+        `no-room` and `no-delay`. Red on the first build's stylesheet.
+  - [x] Step 18's `press-holds` (O1); mutant `chosen` (M3) turns step 18 red.
+  - [x] PLAN amended (banner, § 1, § 2.1, § 2.2, fit, deviations, § 4, § 5);
+        `docs/architecture.md`'s drag paragraph names the cost (same commit).
+  - [x] The gate, run from its first step; the probe again: no snap in either engine.
+  - Evidence (`.local/safari-drag-scrolls-back/r1/`): on the first build the probe's
+    `jump-end` snaps back 24 px with overlay bars and 9 px with bars that take room, in both
+    engines; after, 0 in both modes and engines. The amended gate on the first build's
+    stylesheet: `no-jump` WRONG (overlay end, held 1169, final 1145). Step 18 under `chosen`:
+    red at `press-holds` ("from auto to {'hidden', 'auto'}"). The gate from its first step:
+    pytest 5545 tests, 0 failures, 285 s; the drag gate ok in both engines; the smoke 26 of 26
+    in Chromium and in WebKit, alone under the lock. `verify/mutants.py`: all five killed, the
+    stylesheet restored and compared.
+  - `origin/main` hadn't moved (`4649a84`); nothing merged.
 - **Verify:** the frontmatter's `verify:` (the spec-id scan, lint, the suite, the drag gate in
   both engines, then the smoke in Chromium and in WebKit, each run alone under the shared smoke
   lock).

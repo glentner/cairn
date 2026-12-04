@@ -4,6 +4,14 @@
 > **Authoritative technical design.** The *how*. Vision/contract is [`GOAL.md`](GOAL.md);
 > the phased executable roadmap is [`TECH.md`](TECH.md). The lean path: no research fan-out;
 > the prototype's diff is [`research/prototype.patch`](research/prototype.patch).
+>
+> **Amended 2026-12-03 (review cycle 1, F1 and D1; the foreman's ruling in `REVIEW.md`):** the
+> design is the one rule alone. The two `.view::after` rules and their 0.2 s delay are gone: a
+> row held at the bottom of a list scrolled to its bottom autoscrolled into their room, and the
+> list snapped back 24 px after the drop with overlay scrollbars, the default (9 px with bars
+> that take room). Where bars take room, a list within the bar's height of its bottom may move by
+> up to that height when a drag starts: the accepted cost (the GOAL's dated note). The text below
+> is amended to match; the prototype patch is the first build's record.
 
 ## 1. Summary
 
@@ -11,9 +19,9 @@ While a list's row or section is being dragged, `.view` is `overflow-x: hidden`:
 sideways scroll, and no autoscroll may move it on that axis, SortableJS's (Safari's) or the
 browser's (Chromium's), while `overflow-y: auto` keeps the vertical one. The rule keys on
 SortableJS's ghost class, which a drag sets when it starts and a press never does, so it is pure
-CSS in one place. Because the sideways bar goes for the drag where scrollbars take room, the view
-gains a little room after the list for the same span, so a list scrolled to its bottom doesn't
-move. A board's drag is untouched. The smoke's WebKit mark goes, and steps 18 and 24 gain the
+CSS in one place. Where scrollbars take room, the sideways bar goes for the drag, and a list
+scrolled to within its height of the bottom may move by up to that height as the drag starts;
+with overlay scrollbars nothing moves. A board's drag is untouched. The smoke's WebKit mark goes, and steps 18 and 24 gain the
 three autoscroll checks.
 
 ## 2. Design
@@ -22,11 +30,9 @@ three autoscroll checks.
 
 ```css
 .view:has(.list .is-ghost) { overflow-x: hidden; }
-.view::after { content: ""; display: block; height: 0; transition: height 0s 0.2s; }
-.view:has(.list .is-ghost)::after { height: var(--s5); transition: none; }
 ```
 
-with one comment above them saying what the three lines do and why (below).
+with one comment above it saying what it does and why (below).
 
 - **Which class, and why not JavaScript (the foreman's ruling, Q1).** SortableJS 1.15.7 sets
   `chosenClass` (`is-chosen`) on the press (`_prepareDragStart`), so keying on it would hide the
@@ -45,17 +51,14 @@ with one comment above them saying what the three lines do and why (below).
   computes to `hidden` anyway. Neither engine's autoscroll scrolls an axis that isn't
   user-scrollable: SortableJS tests `overflow-x` for `auto` or `scroll`, and Chromium's own
   stopped too (measured, the GOAL's candidates table).
-- **The room after the list (the known cost, ruled).** Where scrollbars take room (Windows,
-  Linux, a Mac set to always show them), the sideways bar goes for the drag and the view grows
-  by its height. At the list's bottom that lowered the furthest the view can scroll, so the list
-  moved down by the bar's height as the drag began (measured with 12 px bars: 1157 → 1145, a row
-  479 → 491, both engines). An empty block after the list's content, `--s5` (24 px) tall only
-  during a drag, more than gives that height back, so nothing moves; elsewhere it is below the
-  fold, and a drag autoscrolled to the very end shows 24 px more of the view's bottom padding.
-  It goes 0.2 s after the drop, not with it: WebKit lays out the block's removal before the bar's
-  return, and in that gap clamped the scroll by the bar's height (measured: 1157 → 1145 after
-  the drop, with no delay). Chromium needs neither the delay nor more than the bar's height,
-  and is unchanged by them.
+- **The bar's going (the known cost, ruled).** Where scrollbars take room (Windows, Linux, a
+  Mac set to always show them), the sideways bar goes for the drag and the view grows by its
+  height. At the list's bottom that lowers the furthest the view can scroll, so a list scrolled
+  to within the bar's height of its bottom moves down by up to that height as the drag begins
+  (measured with 12 px bars: 1157 → 1145, both engines). With overlay bars, the default on a
+  Mac, nothing moves. The first build added room after the list to give the height back; review
+  cycle 1 found a held row autoscrolled into it and the list snapped back after the drop (F1),
+  and the ruling took the one rule alone.
 
 ### 2.2 The checks
 
@@ -68,8 +71,11 @@ with one comment above them saying what the three lines do and why (below).
     to the left end), a second each; `scrollLeft` unchanged; let go on its line, it stays.
   - `drag_down`, check `drag-down`: in a 400 px-tall window scrolled to its top (with more than
     100 px to scroll, asserted), the list's first row held 10 px above the view's bottom, then
-    10 px below its top; `scrollTop` rose by more than 60 px, then fell by more than 30.
-  - The module docstring names the three drag checks.
+    lifted again and held 10 px below its top (two lifts: P1's amendment); `scrollTop` rose by
+    more than 60 px, then fell by more than 60.
+  - `press_holds`, check `press-holds` (review cycle 1, O1): a grip pressed and held still half
+    a second, then let go; the view's `overflow-x` is as before the press throughout.
+  - The module docstring names the drag checks and the press.
 - `tests/browser/board.py` (step 24), check `drag-sideways`, after `archived-column`: with the
   board by Stage at 1440 and more than 100 px to scroll (asserted), the first column's first
   card held 10 px inside the board's right edge, then its left edge; `scrollLeft` rose by more
@@ -90,9 +96,8 @@ down, and a board keeps both.
 ### Design fit
 
 - **Seam:** the "While dragging (SortableJS's classes)" block of `cairn.css`.
-- **Adds:** while a list's item is dragged, the view is hidden sideways and has a little more
-  room below.
-- **Cost:** +3 production lines of CSS and a seven-line comment; no script, template or Python.
+- **Adds:** while a list's item is dragged, the view is hidden sideways.
+- **Cost:** one production line of CSS and a five-line comment; no script, template or Python.
 - **Case analyses:** none grown. The alternatives that grew one (a list-only `scrollFn`, or
   `forceFallback` for the list but not the board) were weighed at shaping and ruled out.
 - **Deleted:** none in `src/`; in `tests/`, the `drag-scrolled` WebKit mark and its `DIFFER`
@@ -109,9 +114,11 @@ down, and a board keeps both.
 | R5 | the `DIFFER` entry and the `engine.known` call removed (§2.2) |
 | R6 | the three checks in steps 18 and 24, run by the smoke in both engines with its console watch |
 
-The rulings' checks: `press` (a press leaves the scrollbar alone) and `no-jump` (the list's
-vertical position holds as a drag starts and ends, at its top and at its bottom, with
-room-taking scrollbars, both engines) in the gate.
+The rulings' checks: `press` (a press leaves the scrollbar alone; also step 18's `press-holds`,
+added in review cycle 1) and `no-jump` in the gate (with overlay bars the list's vertical
+position holds as a drag starts and ends, at its top and its bottom, and a row held at the
+bottom edge and let go there leaves the view where the drag left it; with bars that take room
+the top holds and the bottom moves by no more than the bar's height; both engines).
 
 ## 3. Invariant gate (AGENTS.md constitution check)
 
@@ -120,7 +127,7 @@ high-blast-radius path; `src/cairn/web/static/` is in the coupled core with `ass
 needs no edit (`assets.VERSION` digests `static/` itself).
 
 - § 8 Built for every width (B18): nothing is reachable only by hover or a key; the phone keeps
-  its layout (no sideways scroll there, and the room below is only during a drag); touch drags
+  its layout (no sideways scroll there, so the rule changes nothing); touch drags
   take the same rule (the fallback path sets the ghost class too).
 - § 8 Vendored only, the service worker by `assets.VERSION`: no new asset; SortableJS unchanged.
 - § 9 Tests: the checks run on the steps' own seeded data, on their own ports, 127.0.0.1 only;
@@ -132,16 +139,17 @@ needs no edit (`assets.VERSION` digests `static/` itself).
 
 | Deviation | Why needed | Simpler alternative rejected because |
 |-----------|-----------|--------------------------------------|
-| 1. A `.view::after` exists on every page, 0 px tall, with a delayed transition. | The room must outlast the drop by a moment for WebKit (§2.1), and a transition can only delay a property the element already has. | Room always present (`.view:has(.list)::after` at 24 px) changes every list's bottom at rest; no room at all leaves the 12 px jump at the bottom the ruling asked to check for; a JavaScript `onEnd` timer is more mechanism for the same delay. |
+| — | None (review cycle 1 removed the first build's one row, the `.view::after` room and its delay). | — |
 
 ## 4. Rabbit holes (resolved)
 
 - **The drag-time class.** Read in SortableJS 1.15.7's source (above) and measured by the gate's
   `press`: `is-ghost` appears only once a drag starts, in both engines.
-- **The vertical jump the ruling asked about.** Measured, then designed out (§2.1): with 12 px
-  bars, the rule alone moved a list at its bottom 12 px down at the drag's start (both engines)
-  and, in Chromium, back up at the drop; the room below removed the first, its delay WebKit's
-  clamp at the drop. At the list's top nothing moved in any variant.
+- **The vertical jump the ruling asked about.** Measured (§2.1): with 12 px bars, the rule
+  moves a list at its bottom 12 px down at the drag's start (both engines) and, in Chromium,
+  back up at the drop; at its top nothing moves; with overlay bars nothing moves anywhere. The
+  first build's room below hid the first and caused a 24 px snap-back with overlay bars (F1);
+  the amended ruling accepts the first.
 - **Playwright's scrollbars.** Chromium's headless shell hides its scrollbars and a Mac's are
   overlays, so the gate styles `.view::-webkit-scrollbar` (12 px) to make them take room in both
   engines; WebKit takes the style only if it is there before the page draws, so the gate adds it
@@ -150,20 +158,17 @@ needs no edit (`assets.VERSION` digests `static/` itself).
   broken? Mutants of the prototype's rule, each graded by the gate (`verify/mutants.py`, the
   stylesheet restored and compared after each): keyed on `is-chosen` (a press hides the
   bar) → `press` red; `overflow` on both axes → `down` red; the board hidden too → `board` red;
-  no room below → `no-jump` red at the bottom; no delay → `no-jump` red after the drop in WebKit;
-  no rule → `sideways` (WebKit), `edge-left` and `edge-right` (both) red, as on the base. Every
+  the first build's room after the list put back (no delay) → `no-jump` red (the overlay snap);
+  no rule → `sideways` (WebKit) red; and keyed on `is-chosen` turns step 18's `press-holds` red
+  too. Every
   hold asserts the drag started, so a drag that never lifted can't pass a "didn't scroll"
   check; `drag-down` and `drag-sideways` assert there is room to scroll first; `no-jump`
-  asserts the bar took room before the drag.
+  asserts the bars took no room (overlay) or some (room) before the drag.
 
 ## 5. Risks & open questions
 
-- **The 24 px of room** covers bars up to that height; a platform with a thicker sideways bar
-  would still see the difference at the list's bottom. None of the engines' default bars come
-  near it (12–17 px).
-- **The 0.2 s delay** is a frame count in disguise: a WebKit that lays out the bar's return
-  later than that would clamp again. The gate's `no-jump` runs in WebKit, so the smoke's engine
-  would show it.
+- **The bar's height at the bottom.** Where bars take room, a list within that height of its
+  bottom moves by up to it as a drag starts (ruled acceptable; the gate bounds it).
 - **Real Safari and iPad Safari** stay the maintainer's check (a non-goal, ruled).
 - **Sibling in flight:** `touch-head-one-target` changes `cairn.css`'s coarse-pointer block and
   `widths.py`; this cycle's CSS is in the drag block, 1,200 lines away, and touches neither.

@@ -917,13 +917,8 @@ input.task-row__title:focus { background: var(--surface); }
    never on a press), the view doesn't scroll sideways: hidden on that axis, it keeps where it is
    scrolled, and neither SortableJS's autoscroll (Safari's) nor the browser's own (Chromium's)
    moves it; a long list still scrolls up and down. A board's columns scroll sideways by design
-   and keep both. Where scrollbars take room, the sideways one goes for the drag and the view
-   grows by its height, which would move a list scrolled to its bottom: the room after the list
-   grows more for the drag, and goes a moment after it, since WebKit lays out its going before
-   the bar's return. */
+   and keep both. */
 .view:has(.list .is-ghost) { overflow-x: hidden; }
-.view::after { content: ""; display: block; height: 0; transition: height 0s 0.2s; }
-.view:has(.list .is-ghost)::after { height: var(--s5); transition: none; }
 
 /* Add a task, add a section: quiet rows that read like a hint until focused. */
 .add-task, .add-section {

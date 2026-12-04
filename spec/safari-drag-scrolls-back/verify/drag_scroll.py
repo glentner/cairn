@@ -16,10 +16,13 @@ drags by the grip and prints one verdict per check:
   `scrollLeft` is unchanged.
 - press: a grip pressed and held still for half a second, then let go, with no drag; the
   view's `overflow-x` is as before the press throughout.
-- no-jump: with the view's scrollbars made to take room (a style on `::-webkit-scrollbar`), a
-  drag started and held on the row's own line, then let go, at the list's top and scrolled to
-  its bottom; the view's `scrollTop` and another row's top are the same before, during and
-  after, and the sideways bar took room before the drag.
+- no-jump: a drag started and held on the row's own line, then let go, at the list's top and
+  scrolled to its bottom, first with overlay scrollbars (they take no room), then with
+  scrollbars made to take room (a style on `::-webkit-scrollbar`). With overlay bars the view's
+  `scrollTop` and another row's top are the same before, during and after, and a row held at
+  the bottom edge of a list scrolled to its bottom, let go there, leaves the view where the drag
+  left it. With bars that take room the same holds at the top; at the bottom the view may move
+  by up to the bar's height, no more.
 - down: the list at 1280 by 500 scrolled to its top, a row held 10 px above the view's bottom
   edge for a second; `scrollTop` grows by more than 40 px.
 - board: the board at 1024 by 800 scrolled to its left end, a card held 10 px inside its right
@@ -171,48 +174,78 @@ def list_checks(browser, base: str, state: dict, world, engine: str) -> dict[str
     got["press"] = (seen == {rest}, (rest, sorted(seen)))
 
     context.close()
-    # Its own context, with the scrollbars styled before the page draws them: WebKit keeps a
-    # scroller's overlay bar when the style comes later.
-    context = browser.new_context(base_url=base, viewport=columns_step.DESK, storage_state=state)
-    context.add_init_script(
-        "document.addEventListener('DOMContentLoaded', () => {"
-        " const s = document.createElement('style');"
-        f" s.textContent = {BARS!r}; document.head.append(s); }});"
-    )
-    page = context.new_page()
     jumps = {}
-    for end, title, other in (
-        ("top", "Book the fiddle band", "Hire the stage crew"),
-        ("bottom", "Stall 28", "Stall 25"),
-    ):
-        page.goto(f"/p/{world.fair}")
-        settle(page)
-        columns_step.scroll_to(page)
-        page.evaluate(f"(end) => {{ {VIEW}.scrollTop = end === 'top' ? 0 : 1e6; }}", end)
-        row = step10.task_row(page, title)
-        row.hover()
-        grip = row.locator(".task-row__grip")
-        grip.scroll_into_view_if_needed()
-        ref = step10.task_row(page, other).get_attribute("id")
-        where = (
-            f"() => [{VIEW}.scrollTop,"
-            f" document.getElementById('{ref}').getBoundingClientRect().top,"
-            f" {VIEW}.offsetHeight - {VIEW}.clientHeight]"
+    for bars in ("overlay", "room"):
+        # Its own context; with room, the scrollbars are styled before the page draws them:
+        # WebKit keeps a scroller's overlay bar when the style comes later.
+        context = browser.new_context(
+            base_url=base, viewport=columns_step.DESK, storage_state=state
         )
-        before = page.evaluate(where)
-        start = lift(page, grip)
-        hold_at(page, start, (start[0] + 200, start[1]), ms=500)
-        during, lifted = page.evaluate(where), dragging(page)
-        page.mouse.up()
-        page.wait_for_timeout(300)
-        settle(page)
-        after = page.evaluate(where)
-        jumps[end] = (
-            lifted and before[2] > 0 and before[:2] == during[:2] == after[:2],
-            {"before": before, "during": during, "after": after, "lifted": lifted},
-        )
+        if bars == "room":
+            context.add_init_script(
+                "document.addEventListener('DOMContentLoaded', () => {"
+                " const s = document.createElement('style');"
+                f" s.textContent = {BARS!r}; document.head.append(s); }});"
+            )
+        page = context.new_page()
+        for end, title, other in (
+            ("top", "Book the fiddle band", "Hire the stage crew"),
+            ("bottom", "Stall 28", "Stall 25"),
+        ):
+            page.goto(f"/p/{world.fair}")
+            settle(page)
+            columns_step.scroll_to(page)
+            page.evaluate(f"(end) => {{ {VIEW}.scrollTop = end === 'top' ? 0 : 1e6; }}", end)
+            row = step10.task_row(page, title)
+            row.hover()
+            grip = row.locator(".task-row__grip")
+            grip.scroll_into_view_if_needed()
+            ref = step10.task_row(page, other).get_attribute("id")
+            where = (
+                f"() => [{VIEW}.scrollTop,"
+                f" document.getElementById('{ref}').getBoundingClientRect().top,"
+                f" {VIEW}.offsetHeight - {VIEW}.clientHeight]"
+            )
+            before = page.evaluate(where)
+            start = lift(page, grip)
+            hold_at(page, start, (start[0] + 200, start[1]), ms=500)
+            during, lifted = page.evaluate(where), dragging(page)
+            page.mouse.up()
+            page.wait_for_timeout(300)
+            settle(page)
+            after = page.evaluate(where)
+            moved = max(abs(during[0] - before[0]), abs(after[0] - before[0]))
+            bar = before[2]
+            if bars == "overlay" or end == "top":
+                held = before[:2] == during[:2] == after[:2]
+            else:  # within the bar's height of the bottom, it may move by up to that height
+                held = moved <= bar
+            sane = bar == 0 if bars == "overlay" else bar > 0
+            jumps[f"{bars} {end}"] = (
+                lifted and sane and held,
+                {"before": before, "during": during, "after": after, "lifted": lifted},
+            )
+        if bars == "overlay":
+            # Held at the bottom edge of a list scrolled to its bottom, then let go there: the
+            # view stays where the drag left it, with nothing to give back after the drop.
+            page.goto(f"/p/{world.fair}")
+            settle(page)
+            page.evaluate(f"() => {{ {VIEW}.scrollTop = 1e6; }}")
+            row = step10.task_row(page, "Stall 25")
+            row.hover()
+            grip = row.locator(".task-row__grip")
+            grip.scroll_into_view_if_needed()
+            view = page.locator(".view").bounding_box()
+            start = lift(page, grip)
+            hold_at(page, start, (start[0], view["y"] + view["height"] - 10))
+            held, lifted = page.evaluate(f"() => {VIEW}.scrollTop"), dragging(page)
+            page.mouse.up()
+            page.wait_for_timeout(600)
+            settle(page)
+            final = page.evaluate(f"() => {VIEW}.scrollTop")
+            jumps["overlay end"] = (lifted and final == held, {"held": held, "final": final})
+        context.close()
     got["no-jump"] = (all(ok for ok, _ in jumps.values()), {e: v for e, (_, v) in jumps.items()})
-    context.close()
 
     context = browser.new_context(
         base_url=base, viewport={"width": 1280, "height": 500}, storage_state=state

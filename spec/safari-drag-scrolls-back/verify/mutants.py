@@ -21,7 +21,9 @@ from pathlib import Path
 
 CSS = Path("src/cairn/web/static/css/cairn.css")
 RULE = ".view:has(.list .is-ghost) { overflow-x: hidden; }"
-AFTER = '.view::after { content: ""; display: block; height: 0; transition: height 0s 0.2s; }'
+# The cycle's first build: room after the list for the drag, which a held row autoscrolls into
+# and which snaps back after the drop (review cycle 1, F1).
+ROOM = '.view:has(.list .is-ghost)::after { content: ""; display: block; height: var(--s5); }'
 MUTANTS = {
     "chosen": ("chromium", "press", [(RULE, RULE.replace("is-ghost", "is-chosen"))]),
     "both-axes": ("chromium", "down", [(RULE, RULE.replace("overflow-x", "overflow"))]),
@@ -30,12 +32,8 @@ MUTANTS = {
         "board",
         [(RULE, RULE.replace(".view:has(.list .is-ghost)", ":is(.view, .board):has(.is-ghost)"))],
     ),
-    "no-room": (
-        "chromium",
-        "no-jump",
-        [(".view:has(.list .is-ghost)::after { height: var(--s5); transition: none; }", "")],
-    ),
-    "no-delay": ("webkit", "no-jump", [(AFTER, AFTER.replace(" transition: height 0s 0.2s;", ""))]),
+    "phantom-room": ("chromium", "no-jump", [(RULE, f"{RULE}\n{ROOM}")]),
+    "no-rule": ("webkit", "sideways", [(RULE, "")]),
 }
 
 

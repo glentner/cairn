@@ -2,8 +2,9 @@
 with its task column, its column names, its section and lane heads and its add rows in view,
 the project's header, an archived project's notice and an empty project's message too, and
 each field column starts as wide as what it holds. A row dragged while it is scrolled sideways,
-or held at either side of the view, leaves the sideways scroll where it was; held at the view's
-bottom or top, it scrolls the list down or up.
+or held at either side of the view, leaves the sideways scroll where it was, and a grip pressed
+without a drag leaves the view as it was; held at the view's bottom or top, a row scrolls the
+list down or up.
 
     uv run python -m tests.browser.columns                 # the step; prints each check
     uv run python -m tests.browser.columns --shots DIR     # and the PR's screenshots into DIR
@@ -163,6 +164,30 @@ def drag_edges(page: Page) -> list[int]:
         assert during == before, f"held at the side, the list scrolled from {before} to {during}"
         held.append(before)
     return held
+
+
+def press_holds(page: Page) -> str:
+    """A grip pressed and held still, then let go, starts no drag: the view's `overflow-x` stays
+    as it was throughout, so its sideways scrollbar is left alone. What it stayed."""
+    scroll_to(page)
+    row = step10.task_row(page, "Book the fiddle band")
+    row.hover()
+    grip = row.locator(".task-row__grip")
+    grip.scroll_into_view_if_needed()
+    overflow = "() => getComputedStyle(document.querySelector('.view')).overflowX"
+    rest = page.evaluate(overflow)
+    box = grip.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    seen = set()
+    for _ in range(10):
+        page.wait_for_timeout(50)
+        seen.add(page.evaluate(overflow))
+    page.mouse.up()
+    page.wait_for_timeout(100)
+    seen.add(page.evaluate(overflow))
+    assert seen == {rest}, f"a press changed the view's overflow-x from {rest} to {seen}"
+    return rest
 
 
 def drag_down(page: Page) -> tuple[int, int, int]:
@@ -567,6 +592,8 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
     ok("drag-scrolled", "a row dragged by its grip while scrolled moved, the view held still")
     edges = drag_edges(ada)
     ok("drag-edges", f"a row held at either side of the view didn't scroll it sideways: {edges}")
+    kept = press_holds(ada)
+    ok("press-holds", f"a grip pressed without a drag left the view's overflow-x {kept}")
     top, down, up = drag_down(ada)
     ok(
         "drag-down",

@@ -136,6 +136,11 @@ its columns are meant to. The change is small enough to read in one place.
   for the length of a list's drag. Is that acceptable? — **A:** Yes, a known cost. The plan
   checks, with a probe line, that the list's vertical position doesn't jump when the drag starts
   or ends, in either engine. (Ruled by the foreman, 2026-12-03.)
+  - *2026-12-03 (review cycle 1, the foreman's ruling on D1 and F1):* with overlay scrollbars
+    nothing moves, before, during or after a drag. Where scrollbars take room, a list scrolled to
+    within the bar's height of its bottom may move by up to that height when a drag starts. That
+    is the same accepted cost as the bar going for the drag, and isn't worth a timer or a
+    measurement in JavaScript.
 - **Q:** Where did the defect come from? — **A:** Escaped from `list-wide-columns` (Measured,
   "Where it came from"). (Recorded by the foreman, 2026-12-03.)
 - **Q:** Is a check in Safari itself out of scope? — **A:** Yes, as the Non-goals say; it is on
