@@ -48,6 +48,7 @@ from starlette.applications import Starlette
 
 from cairn import __version__, ids
 from cairn.auth import limits
+from cairn.config import Settings
 from cairn.db import Database, api_keys, users
 from cairn.db.activity import Actor
 from cairn.db.attachments import Target
@@ -60,6 +61,7 @@ from cairn.web.api import fields as custom
 from cairn.web.api import search as finding
 from cairn.web.filters import COLOURS
 from cairn.web.http import client_ip
+from cairn.web.routes.attachments import Refused
 from cairn.web.routes.projects import project_or_404, section_or_404
 
 # The MCP SDK logs "Terminating session" at INFO for every stateless request; keep the
@@ -83,6 +85,8 @@ The model:
 - My Tasks is every open task assigned to you or owned by a team you are in.
 - Tasks have subtasks, comments, people involved or interested, custom fields, and
   attachments (stored files, or links to things kept elsewhere, which Cairn never fetches).
+  upload_file sends a file of up to about 3 MB in the call itself; a bigger one goes as
+  multipart to the /api/v1 upload its description names.
   create_task(parent_id=…) makes a subtask: it lives in its parent's projects and sections,
   and whoever may change the parent may add one.
 - A task can wait on other tasks: get_task's blocked_by (what must finish first) and
@@ -96,7 +100,9 @@ one of its projects. Anything else answers "not found", exactly like something t
 exist.
 
 Changing (a refused change says who may make it, and changes nothing):
-- A project's structure (sections, creating tasks in it): its editors, and admins.
+- A project's structure (sections, creating tasks in it, the order of its tasks): its
+  editors, and admins. update_task puts a task in its place: after_id or before_id names the
+  task beside which it goes (in that task's section), null puts it first or last.
   create_section adds a section at the end, or right after another (after_id; null: first);
   update_section renames or moves one; delete_section deletes one, and its tasks move to the
   project's tasks in no section.
@@ -133,10 +139,12 @@ server = FastMCP(
 
 @dataclass(frozen=True)
 class Caller:
-    """Who a request is from (the key's owner), and the database to answer from."""
+    """Who a request is from (the key's owner), the database to answer from, and the
+    server's settings (an upload's cap and the file store)."""
 
     db: Database
     user: User
+    config: Settings
 
     @property
     def who(self) -> Actor:
@@ -245,6 +253,8 @@ def tool(
                 raise ToolError(NOT_FOUND) from None
             except PermissionDeniedException as refused:
                 raise ToolError(refused.detail) from None
+            except Refused as refused:  # an upload's: past the cap, or crossed a clean-up
+                raise ToolError(refused.message) from None
             except Invalid as error:
                 raise ToolError(str(error)) from None
             except msgspec.ValidationError as error:
@@ -559,17 +569,26 @@ def create_task(
     return _detail(c, task_id)
 
 
-@tool(destructive=True, as_sent=("fields",))  # null fields is null, as PATCH takes it
+# null fields is null, as PATCH takes it; a null after_id or before_id is an edge, never left out
+@tool(destructive=True, as_sent=("fields", "after_id", "before_id"))
 def update_task(
     task_id: TaskId,
     title: Annotated[str | None, Field(description="A new title.")] = None,
     notes: Annotated[str | None, Field(description="New notes, in Markdown (replaces).")] = None,
     section_id: Annotated[
-        int | None, Field(description="Move it to the end of this section of one of its projects.")
+        int | None,
+        Field(
+            description="Move it to this section of one of its projects: to the end, or to the"
+            " place after_id or before_id names."
+        ),
     ] = None,
     project_id: Annotated[
         int | None,
-        Field(description='With clear=["section_id"]: the project whose section to leave.'),
+        Field(
+            description='With clear=["section_id"], the project whose section to leave; with'
+            " after_id or before_id, the project whose order to change, when the task (or the"
+            " task named) is in several."
+        ),
     ] = None,
     assignee_id: Annotated[int | None, Field(description="A person's id.")] = None,
     team_id: Annotated[int | None, Field(description="The owning team's id.")] = None,
@@ -582,6 +601,24 @@ def update_task(
         Field(description='Fields to empty (set to none), e.g. ["due_date", "assignee_id"].'),
     ] = None,
     *,
+    after_id: Annotated[
+        int | None,
+        Raw,
+        Field(
+            default_factory=lambda: MISSING,
+            description="Put it right after this task, in that task's section (which may move"
+            " it there); null puts it first in its section, or in section_id's.",
+        ),
+    ],
+    before_id: Annotated[
+        int | None,
+        Raw,
+        Field(
+            default_factory=lambda: MISSING,
+            description="Put it right before this task, in that task's section; null puts it"
+            " last in its section, or in section_id's. Give after_id or before_id, not both.",
+        ),
+    ],
     fields: Annotated[
         dict[str, Any],
         Raw,
@@ -608,7 +645,9 @@ def update_task(
     the labels a select's options have and the names teams have, or by ids. Its content
     (title, notes, dates, custom-field values, completing, being a milestone) is for its
     assignee, its team's members and its projects' editors; its assignee and team for its
-    projects' editors only.
+    projects' editors only. Its place in a section's order (section_id, after_id, before_id)
+    is for the project's editors: after_id or before_id names a task beside which to put it,
+    or null for first or last; a place it already has changes nothing.
     If any part is refused, nothing changes, and the refusal names the field it refused.
     Returns the task as get_task does."""
     c = caller()
@@ -626,11 +665,14 @@ def update_task(
     )
     if given(fields):
         changes["fields"] = fields
+    for name, value in (("after_id", after_id), ("before_id", before_id)):
+        if given(value):
+            changes[name] = value
     for name in clear or ():
         if name in changes:
             raise ToolError(f"{name}: give a value or clear it, not both.")
         changes[name] = None
-    body = msgspec.convert(changes, schemas.TaskChanges)
+    body = convert(changes, schemas.TaskChanges)  # as PATCH's body: digits are an id
     task = read.live_task_or_404(c.db.read, c.user, task_id)
     write.change_task(c.db, c.user, c.who, task, body)
     return _detail(c, task_id)
@@ -674,6 +716,41 @@ def add_link(
     target = _target(task_id, project_id)
     link = schemas.NewLink(url=url, name=title)
     return plain(attachments.link_on(c.db, c.user, c.who, target, link))
+
+
+@tool
+def upload_file(
+    name: Annotated[
+        str,
+        Field(
+            description="The file's name, with its extension (report.pdf, notes.md); a path "
+            "keeps only its last part. Its type comes from its bytes first, then from this."
+        ),
+    ],
+    task_id: Annotated[int | None, Field(description="A task's id; or give project_id.")] = None,
+    project_id: Annotated[int | None, Field(description="A project's id; or task_id.")] = None,
+    content_base64: Annotated[
+        str | None, Field(description="The file's bytes in base64; or give text.")
+    ] = None,
+    text: Annotated[
+        str | None,
+        Field(description="The file's content as text, kept as UTF-8; or give content_base64."),
+    ] = None,
+) -> dict[str, Any]:
+    """Upload a file to one task or one project (give exactly one id), its content as text or
+    as base64 (give exactly one). A task's files are for whoever may change the task; a
+    project's for its editors. A file sent here stops at about 3 MB, since the call carries it
+    encoded and a call stops at 4 MB; send a bigger one as multipart to
+    POST /api/v1/tasks/{id}/attachments or /api/v1/projects/{id}/attachments, up to the
+    server's limit. Returns the attachment as list_attachments gives it."""
+    c = caller()
+    target = _target(task_id, project_id)
+    if (content_base64 is None) == (text is None):
+        raise ToolError("Give exactly one of content_base64 or text.")
+    made = attachments.file_on(
+        c.db, c.config, c.user, c.who, target, name, content_base64=content_base64, text=text
+    )
+    return plain(made)
 
 
 @tool(as_sent=True)
@@ -847,7 +924,7 @@ def authenticate(request: Request) -> Caller | tuple[int, str]:
     user = users.get(db.read, key["user_id"])
     if user is None or user.disabled:  # verify() already refuses these; belt and braces
         return 401, token.NO_MATCH
-    return Caller(db, user)
+    return Caller(db, user, request.app.state.config)
 
 
 def endpoint(mcp_app: Starlette) -> ASGIRouteHandler:

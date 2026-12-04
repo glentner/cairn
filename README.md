@@ -1,33 +1,73 @@
-# Cairn
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/cairn-dark.svg">
+    <img alt="Cairn" src="docs/images/cairn-light.svg" width="313">
+  </picture>
+</p>
 
-A soft, self-hosted project tracker for small teams: projects on the left, a list in the middle,
-a task's detail on the right. One Python process, one SQLite file.
+<p align="center">
+  <a href="https://github.com/glentner/cairn/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/glentner/cairn/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue">
+  <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-one%20container-6e6459">
+</p>
 
-A cairn is a stack of stones that marks the trail for whoever comes next.
+<p align="center"><em>A soft, self-hosted project tracker for small teams.</em></p>
+
+## What is Cairn
+
+Cairn is a shared place for a small team's work: projects in a sidebar, each one a list of tasks
+in sections, a task's detail in a pane beside the list, and the same project as a board or a
+timeline graph when that reads better. Tasks can live in more than one project, wait on one
+another and carry custom fields; teams own work together, and every change is logged. Under the
+hood it is one Python process and one SQLite file: a Litestar server renders the HTML, htmx keeps
+it live, and the data is plain SQL with no ORM and no front-end build. It ships as one container
+(or a systemd unit), backs itself up on a schedule, to an S3-compatible bucket if you give it one,
+and speaks a JSON API and an MCP server, so programs and AI assistants work in it with a person's
+own rights.
 
 Cairn is for a team of a handful to a few dozen people who share work across several projects: a
 research group, a club, a volunteer organisation, a small company, the committee behind an event.
 It does what such a team would otherwise rent a hosted tracker for, and runs as one container on a
 server you control, with nothing sent anywhere else.
 
-It has projects (public or private), sections, tasks that live in more than one project, teams
-that own work together, custom fields of eight types, lists each person can sort their own way
-and split into lanes inside each section, by owning team, assignee or a single-select, person or
-team field, folding away any section or lane, opening a task to show its subtasks beneath it
-as rows of their own, to any depth, dragging any column to the width they want, and drawing as
-a board, a column of cards per section, or per value when grouped, that a card drags between, or, on a
-wide screen, as a graph, the tasks on a timeline by due date with arrows for what waits on what, a task dragged to another day (all remembered for each person across devices, with a
-default view, widths and List, Board or Graph included, the project's editors set), tasks that wait on other tasks (what blocks a task and what it blocks, in its
-pane), milestones (a task marked as the end of a stretch of work, drawn with a diamond for its
-checkbox and how much of the work it waits on is done), scoped editing with
-an activity log,
-attachments and links, a search palette (Cmd/Ctrl+K, or the Search control) that finds tasks,
-projects, people, teams and comments as you type, a page for each person with their teams and
-open tasks, invite links bound to an email, scheduled backups, a JSON API and an MCP
-server for assistants. It works on a phone and installs to the home screen.
-
 Cairn began as the tracker for one conference's organising committee, which is still a fine use
 for it; nothing in it is specific to conferences.
+
+## Features
+
+**Plan the work**
+
+- Projects, public or private, split into sections; a task can live in more than one project
+- Subtasks to any depth, opened as rows beneath their task
+- Dependencies: what blocks a task and what it blocks, in its pane
+- Milestones: a task that ends a stretch of work, drawn as a diamond that shows how much of what
+  it waits on is done
+- Custom fields of eight types
+
+**See it your way**
+
+- **List:** sort it your own way, split each section into lanes by team, assignee or a field,
+  fold any section or lane away, drag columns to the width you want
+- **Board:** a column of cards per section, or per value when grouped; drag a card between columns
+- **Graph** (wide screens): tasks on a timeline by due date, arrows for what waits on what, drag a
+  task to another day
+- Your view follows you across devices; a project's editors set its default
+
+**Work together**
+
+- Teams that own work together, and a page for each person
+- Scoped editing rights, and an activity log of every change
+- Attachments and links on tasks and projects
+- A search palette (Cmd/Ctrl+K) across tasks, projects, people, teams and comments
+- Invite links bound to an email
+- Works on a phone and installs to the home screen
+
+**Run it, connect it**
+
+- One container or a systemd unit; one SQLite file
+- Scheduled backups, copied to an S3-compatible bucket if you give it one
+- A JSON API and an MCP server for programs and AI assistants
 
 ## Run it locally
 
@@ -104,6 +144,11 @@ a project's board (step 24), a row dragged by touch (step 25) and a project's gr
 [ROADMAP.md](ROADMAP.md) and [issues/](issues/) the work ahead.
 [spec/spike-0.1.0/](spec/spike-0.1.0/) is the frozen record of how 0.1.0 was designed: the design
 itself, and the two studies behind the pebble mark.
+
+## The name
+
+A cairn is a stack of stones that marks the trail for whoever comes next. Cairn's mark is three
+of them, the capstone coral, or a site's own colour.
 
 ## License
 

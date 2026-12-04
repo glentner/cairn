@@ -63,11 +63,12 @@ Ids are integers from these tools; dates are `YYYY-MM-DD`. Tasks come back in th
 | `list_teams()` | Teams, with their members' ids. |
 | `list_people()` | Active people; your own entry carries `"you": true`. |
 | `create_task(project_id or parent_id, title, notes?, section_id?, assignee_id?, team_id?, due_date?, start_date?, milestone?)` | Add a task to a project; `milestone=true` makes it a milestone. With `parent_id` instead, a subtask of that task, living in its projects and sections (so no `project_id` or `section_id`); whoever may change the parent may add one. |
-| `update_task(task_id, title?, notes?, section_id?, project_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, milestone?, clear?, fields?)` | Change what you give; `milestone` marks it a milestone or unmarks it; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `fields` sets custom-field values. |
+| `update_task(task_id, title?, notes?, section_id?, project_id?, after_id?, before_id?, assignee_id?, team_id?, due_date?, start_date?, completed?, milestone?, clear?, fields?)` | Change what you give; `milestone` marks it a milestone or unmarks it; `clear` names fields to empty (`section_id`, `assignee_id`, `team_id`, `due_date`, `start_date`); `after_id` or `before_id` puts it in its place (below); `fields` sets custom-field values. |
 | `complete_task(task_id, completed=True)` | Complete a task, or reopen it with `completed=false`. |
 | `add_comment(task_id, body)` | Comment on a task. |
 | `list_attachments(task_id or project_id)` | A task's or a project's files and links. |
 | `add_link(url, task_id or project_id, title?)` | Attach a link. **Cairn never fetches it.** |
+| `upload_file(name, task_id or project_id, content_base64 or text)` | Upload a file, its bytes in base64 or its content as text (kept as UTF-8); `name` is a file name, a path cut to its last part: the same attachment, rights and refusals as the multipart upload (below). Returns it as `list_attachments` gives it. |
 | `add_dependency(task_id, blocked_by)` | Say a task waits on another; one it already waits on changes nothing, and one that would make it wait on itself, at any distance, is refused. Returns the task as `get_task` does. |
 | `remove_dependency(task_id, blocked_by)` | A task no longer waits on another; one it doesn't wait on changes nothing. Returns the task as `get_task` does. |
 | `list_fields(project_id?)` | Your field library by name; with `project_id`, that project's fields in column order. Each has its id, name, type, a number's `precision` and `unit`, and a select's live `options` (`{id, label, colour}`). |
@@ -87,6 +88,13 @@ route's query string takes them, and a bad one is refused in the route's words, 
 parameter first (`limit: Give a number from 1 to 50.`). Search first, then `get_task` for a
 task in full.
 
+**Uploads.** `upload_file` carries the file inside the call, so it can't stream as the multipart
+upload does: the MCP transport reads a call whole and refuses one past 4 MiB (413) before
+Cairn sees it, which leaves room for about 3 MB of file once it is base64. Within that, the
+file is checked against the server's cap (`CAIRN_MAX_UPLOAD`) before any of it is written,
+and the rule is asked before its bytes are decoded. Send a bigger file as multipart to
+`POST /api/v1/tasks/{id}/attachments` or `/api/v1/projects/{id}/attachments` (`docs/api.md`).
+
 **Custom fields.** A project shows fields from one shared library as its columns. Find them
 with `list_fields`; make one on a project with `create_field`, or show a field from your
 library on another project with `add_field_to_project`. Both are for the project's editors.
@@ -97,6 +105,17 @@ library on another project with `add_field_to_project`. Both are for the project
 (`null`, or none, takes the next round the wheel). A name already in your library, ignoring
 case, is refused with that field's id, so you add that one instead; a blank or repeated label is
 refused too.
+
+**A task's place.** `update_task` puts a task where it belongs in its section's order, as a
+drag in the list does: `after_id` names the task it goes right after and `before_id` the one it
+goes right before, in that task's section (so it can move there too); `after_id: null` puts it
+first and `before_id: null` last, in its own section or in `section_id`'s. Give one of the two.
+`section_id` alone still moves it to the end of that section. A task in several projects has
+an order in each: a neighbour fixes the project, and otherwise `project_id` says which (a task
+with several homes and none named is refused). A neighbour that isn't a task in that section,
+the task itself, or a subtask is refused, and so is placing a subtask, which lives where its
+parent does. The order counts completed tasks, which keep their place whether shown or not. It
+is for the project's editors, and a place the task already has changes nothing.
 
 `update_task`'s `fields` is a map of custom-field values: each key is a field's id or its name
 exactly as `get_task`'s `field_ids` shows it (`list_tasks` and `my_tasks` show the same keys:
@@ -115,9 +134,9 @@ shape its field doesn't take, is refused too, and changes nothing. It takes what
 `PATCH /api/v1/tasks/{id}` takes (`docs/api.md` → Writing).
 
 `list_fields`, `add_field_to_project`, `create_field`, `add_dependency`, `remove_dependency`,
-`update_task`'s `fields` and `search`'s `kind`, `limit` and `cursor` take their
-arguments exactly as their routes do, and refuse the rest in the routes' words: a body's
-values are converted as the API converts its body (digits are a number, `true` is not, `null`
+`update_task`'s `fields`, `after_id` and `before_id`, and `search`'s `kind`, `limit` and
+`cursor` take their arguments exactly as their routes do, and refuse the rest in the routes'
+words: a body's values are converted as the API converts its body (digits are a number, `true` is not, `null`
 is null, an unknown argument is refused), and a project's id as its route's path takes it
 (a number or its digits; anything else is `not found`). A number too large for SQLite to
 store (2^63 or more), as a number or its digits, names nothing: the tool answers `not found`,

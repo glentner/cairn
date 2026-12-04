@@ -11,6 +11,8 @@ it). Downloads are always `attachment`, with the detected type and `nosniff`.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import sqlite3
 
 import litestar
@@ -20,6 +22,7 @@ from litestar.response import Stream
 from msgspec import UNSET
 
 from cairn import files
+from cairn.config import Settings
 from cairn.db import Database, attachments
 from cairn.db.activity import Actor
 from cairn.db.attachments import Target
@@ -114,6 +117,45 @@ def link_on_project(
     request: Request, db: DB, project_id: FromPath[int], data: JSONBody[schemas.NewLink]
 ) -> schemas.Attachment:
     return _link(request, db, Target("project", project_id), data)
+
+
+def file_on(
+    db: Database,
+    config: Settings,
+    me: User,
+    who: Actor,
+    target: Target,
+    name: str,
+    *,
+    content_base64: str | None = None,
+    text: str | None = None,
+) -> schemas.Attachment:
+    """A file whose bytes come whole in one request (the MCP's `upload_file`), on a live task
+    or a project the caller may change: the rule before the content is touched, the cap before
+    any of it is written, then the upload's own tail (`attach_file`), so it is stored, typed
+    and logged exactly as the same bytes and name sent as multipart."""
+    target_or_404(db.read, me, target, live=True)
+    require_attach(db.read, me, target)
+    if text is not None:
+        data = text.encode("utf-8")
+    else:
+        try:
+            data = base64.b64decode("".join((content_base64 or "").split()), validate=True)
+        except binascii.Error:
+            raise Invalid("content_base64 isn't valid base64.") from None
+    if len(data) > config.max_upload:
+        raise pages.too_large(config.max_upload)
+    store = files.Store(config.files)
+    incoming = store.incoming(config.max_upload)
+    try:
+        incoming.write(data)
+        received = incoming.finish()
+    except BaseException:
+        incoming.abort()
+        raise
+    clean = attachments.clean_name(pages.basename(name), "Untitled")  # as a multipart file name
+    attachment_id = pages.attach_file(db, store, me, who, target, received, clean)
+    return shape(attachments.get(db.read, attachment_id))
 
 
 async def _upload(request: Request, target: Target) -> Response:

@@ -79,3 +79,5 @@ title, section, and what changed), and consider a batch form of `create_task` an
 - Split at `mcp-subtasks-sections`' gate (the foreman, 2026-12-03): item 1's second half,
   moving a task under another parent or out of one on `update_task`, rides with item 6
   (homes) in a later "reparent + homes" cycle; that GOAL's Non-goals keep the analysis.
+- Cycle `mcp-uploads-order` (2026-12-04) takes items 3 (file uploads) and 4 (order within a
+  section), stacked on `mcp-subtasks-sections`; the rest stay here for later cycles.

@@ -44,6 +44,10 @@ class TaskChanges(Struct, forbid_unknown_fields=True):
     # needs `project_id` to say which project.
     section_id: int | UnsetType | None = UNSET
     project_id: int | UnsetType = UNSET
+    # Puts it right after, or right before, another task, in that task's section; `null` puts
+    # it first (after_id) or last (before_id), in its section or in `section_id`'s.
+    after_id: int | UnsetType | None = UNSET
+    before_id: int | UnsetType | None = UNSET
     assignee_id: int | UnsetType | None = UNSET
     team_id: int | UnsetType | None = UNSET
     due_date: date | UnsetType | None = UNSET

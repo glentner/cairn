@@ -3,11 +3,12 @@ project, change a task (its fields, custom-field values, section, completion), g
 or take one away, say what it waits on, comment on it, and edit or delete a comment.
 
 Each write is one small action function (`change_project`, `add_section`, `change_section`,
-`delete_section`, `add_task`, `add_subtask`, `change_task`, `add_home`, `remove_home`,
-`add_dependency`, `remove_dependency`, `comment_on`) that its route goes through, and that the
-MCP's tools (`cairn.web.mcp`) call too; the web's section, subtask and dependency routes call
-theirs as well, so a change is made one way whichever surface asks. An action asks the rule
-before it reads the request's values, as the pages always have. The route has already
+`delete_section`, `add_task`, `add_subtask`, `change_task`, `place_task`, `add_home`,
+`remove_home`, `add_dependency`, `remove_dependency`, `comment_on`) that its route goes through,
+and that the MCP's tools (`cairn.web.mcp`) call too; the web's section, subtask, drop and
+dependency routes call theirs as well, so a change is made one way whichever surface asks. An
+action asks the rule before it reads the request's values, as the pages always have. The route
+has already
 answered 404 for anything the caller can't see; the action asks B19's rule
 (`cairn.db.editing`) inside its transaction, exactly as the pages do, and a refusal answers
 `403 {"error": …}` with the same sentence a page shows. An API key carries exactly its
@@ -72,10 +73,20 @@ from cairn.web.routes.projects import (
     project_or_404,
     section_or_404,
 )
-from cairn.web.routes.tasks import SUBTASKS, TASKS, created, moved, place, require_changes
+from cairn.web.routes.tasks import (
+    SUBTASKS,
+    TASK_ORDER,
+    TASKS,
+    created,
+    moved,
+    place,
+    require_changes,
+)
 
 Invalid = tasks.Invalid
 WAITS_ON = "what this task waits on"
+SUBTASK_LIVES = "A subtask lives where its parent does."
+NOT_THERE = "That task isn't in that section."
 _EDITABLE = ("title", "notes", "assignee_id", "team_id", "due_date", "start_date", "milestone")
 
 
@@ -129,7 +140,7 @@ def add_subtask(
     with db.write() as conn:
         editing.require(conn, me, parent["id"], Action.TASK, SUBTASKS)
         if getattr(new, "project_id", None) not in (UNSET, None) or new.section_id is not None:
-            raise Invalid("A subtask lives where its parent does.")
+            raise Invalid(SUBTASK_LIVES)
         sub_id = tasks.create(conn, title=new.title, created_by=me.id, parent_id=parent["id"])
         sub = tasks.get(conn, sub_id)
         activity.task(conn, who, sub_id, "created", None, True)
@@ -153,10 +164,13 @@ def change_task(
         if changes.completed is not UNSET:
             editing.require(conn, me, task["id"], Action.TASK, "whether this task is done")
         activity.task_edits(conn, who, task, tasks.update(conn, task["id"], edits))
-        if changes.section_id is not UNSET:
-            _move(conn, me, who, task, changes.section_id, changes.project_id)
+        if changes.section_id is not UNSET or _places(changes):
+            _move(conn, me, who, task, changes)
         elif changes.project_id is not UNSET:
-            raise Invalid("Send project_id only with section_id, to say where to move it.")
+            raise Invalid(
+                "Send project_id only with section_id, after_id or before_id, to say where to"
+                " move it."
+            )
         if changes.completed is not UNSET and changes.completed != bool(task["completed_at"]):
             tasks.set_done(conn, task["id"], changes.completed)
             activity.task(
@@ -166,19 +180,30 @@ def change_task(
             _set_values(conn, me, who, task["id"], changes.fields)
 
 
+def _places(changes: schemas.TaskChanges) -> bool:
+    return changes.after_id is not UNSET or changes.before_id is not UNSET
+
+
 def _move(
-    conn: sqlite3.Connection,
-    me: User,
-    who: Actor,
-    task: sqlite3.Row,
-    section_id: int | None,
-    project_id: int | object,
+    conn: sqlite3.Connection, me: User, who: Actor, task: sqlite3.Row, changes: schemas.TaskChanges
 ) -> None:
-    """To the end of a section in one of the task's projects (`null`: no section, which
-    needs `project_id` to say which project)."""
+    """Where `section_id`, `after_id` and `before_id` put a task in one of its projects.
+
+    `section_id` alone puts it at the end of that section (`null`: no section, which needs
+    `project_id` to say which project). A neighbour named by `after_id` or `before_id` puts it
+    right after or right before that task, in that task's section, which fixes the project
+    too; `null` puts it first (`after_id`) or last (`before_id`), in `section_id`'s section or
+    its own. Only homes the caller can see count, and a hidden neighbour answers as a missing
+    one. A place it already has writes nothing.
+    """
     if task["parent_id"]:
-        raise Invalid("A subtask lives where its parent does.")
-    if section_id is not None:
+        raise Invalid(SUBTASK_LIVES)
+    if _places(changes) and UNSET not in (changes.after_id, changes.before_id):
+        raise Invalid("Give after_id or before_id, not both.")
+    after = changes.after_id is not UNSET
+    anchor = changes.after_id if after else changes.before_id  # UNSET, None (an edge) or an id
+    section_id, project_id = changes.section_id, changes.project_id
+    if section_id not in (UNSET, None):
         section = sections.get(conn, section_id)
         if section is not None and not visibility.can_see_project(
             conn, me.id, section["project_id"]
@@ -187,16 +212,88 @@ def _move(
         if section is None or project_id not in (UNSET, section["project_id"]):
             raise Invalid("That section isn't in that project.")
         project_id = section["project_id"]
-    elif project_id is UNSET:
+    elif section_id is None and project_id is UNSET:
         raise Invalid("To take a task out of its section, send the project_id too.")
     homes = {h["id"]: h for h in visibility.visible_homes(conn, me.id, task["id"])}
+    if anchor not in (UNSET, None):
+        project_id, its_section = _neighbour_home(conn, me, task["id"], anchor, project_id)
+        if section_id not in (UNSET, its_section):
+            raise Invalid(NOT_THERE)
+        section_id = its_section
+    elif project_id is UNSET:
+        if len(homes) != 1:
+            raise Invalid("This task is in several projects: send project_id to say which.")
+        project_id = next(iter(homes))
     if project_id not in homes:
         raise Invalid("The task isn't in that project.")
-    editing.require(conn, me, project_id, Action.PROJECT, "the order of its tasks")
-    if homes[project_id]["section_id"] != section_id:
-        before = place(conn, task["id"], project_id)
+    if section_id is UNSET:
+        section_id = homes[project_id]["section_id"]
+    editing.require(conn, me, project_id, Action.PROJECT, TASK_ORDER)
+    others = [t for t in tasks.section_order(conn, project_id, section_id) if t != task["id"]]
+    if anchor is UNSET:
+        at = len(others)  # `section_id` alone: the end, and nothing when it is there already
+    elif anchor is None:
+        at = 0 if after else len(others)
+    else:
+        at = others.index(anchor) + after
+    if homes[project_id]["section_id"] == section_id and (
+        anchor is UNSET
+        or tasks.section_order(conn, project_id, section_id)
+        == [*others[:at], task["id"], *others[at:]]
+    ):
+        return
+    below = others[at] if at < len(others) else None  # none: the end, `move_to_end`'s
+    above = others[at - 1] if below is not None and at > 0 else None
+    place_task(conn, me, who, task, project_id, section_id, above, below)
+
+
+def _neighbour_home(
+    conn: sqlite3.Connection, me: User, task_id: int, neighbour: int, project_id: int | object
+) -> tuple[int, int | None]:
+    """The project and section of a task named as a neighbour: its home in `project_id`, or
+    its only home the caller can see. A missing, hidden, trashed or nested task, or the task
+    itself, is not there; an id past SQLite's range is checked before it is bound."""
+    if neighbour == task_id or not 0 < neighbour < 2**63:
+        raise Invalid(NOT_THERE)
+    row = tasks.get(conn, neighbour)
+    if row is None or row["deleted_at"] is not None or row["parent_id"] is not None:
+        raise Invalid(NOT_THERE)
+    homes = {h["id"]: h for h in visibility.visible_homes(conn, me.id, neighbour)}
+    if project_id is UNSET:
+        if len(homes) > 1:
+            raise Invalid("That task is in several projects: send project_id to say which.")
+        project_id = next(iter(homes), None)
+    if project_id not in homes:
+        raise Invalid(NOT_THERE)
+    return project_id, homes[project_id]["section_id"]
+
+
+def place_task(
+    conn: sqlite3.Connection,
+    me: User,
+    who: Actor,
+    task: sqlite3.Row,
+    project_id: int,
+    section_id: int | None,
+    above: int | None,
+    below: int | None,
+) -> None:
+    """Put a task's home in one project into a section, between two of its tasks, or at its
+    end when neither is named: the web's drop, and `PATCH`'s and `update_task`'s places. The
+    neighbours keep `tasks.move`'s forgiving reading (one no longer there is ignored), so a
+    page's stale drop still lands where it always has. Inside the caller's write; the rule
+    first, then one `position` row."""
+    editing.require(conn, me, project_id, Action.PROJECT, TASK_ORDER)
+    if task["parent_id"]:
+        raise Invalid(SUBTASK_LIVES)
+    before = place(conn, task["id"], project_id)
+    if above is None and below is None:
         tasks.move_to_end(conn, task["id"], project_id=project_id, section_id=section_id)
-        moved(conn, who, task["id"], project_id, before)
+    else:
+        tasks.move(
+            conn, task["id"], project_id=project_id, section_id=section_id, above=above, below=below
+        )
+    moved(conn, who, task["id"], project_id, before)
 
 
 def _set_values(
@@ -493,7 +590,7 @@ def add_home(db: Database, me: User, who: Actor, task: sqlite3.Row, new: schemas
     with db.write() as conn:
         editing.require(conn, me, task["id"], Action.ASSIGN, "which projects this task is in")
         if task["parent_id"]:
-            raise Invalid("A subtask lives where its parent does.")
+            raise Invalid(SUBTASK_LIVES)
         project_or_404(conn, me, new.project_id)
         editing.require(conn, me, new.project_id, Action.PROJECT, TASKS)
         if new.section_id is not None:
@@ -513,7 +610,7 @@ def remove_home(db: Database, me: User, who: Actor, task: sqlite3.Row, project_i
             raise NotFoundException()
         editing.require(conn, me, project_id, Action.PROJECT, TASKS)
         if task["parent_id"]:
-            raise Invalid("A subtask lives where its parent does.")
+            raise Invalid(SUBTASK_LIVES)
         if len(homes) <= 1 or not tasks.remove_home(conn, task["id"], project_id):
             raise Invalid("A task needs at least one project. Add it somewhere else first.")
         home = {"project": project_id}
