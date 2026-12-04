@@ -76,3 +76,6 @@ title, section, and what changed), and consider a batch form of `create_task` an
 - Fixtures stay invented.
 - Cycle `mcp-subtasks-sections` (2026-12-03) takes items 1 (subtasks) and 2 (sections); the
   rest stay here for later cycles.
+- Split at `mcp-subtasks-sections`' gate (the foreman, 2026-12-03): item 1's second half,
+  moving a task under another parent or out of one on `update_task`, rides with item 6
+  (homes) in a later "reparent + homes" cycle; that GOAL's Non-goals keep the analysis.

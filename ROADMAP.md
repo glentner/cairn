@@ -234,6 +234,15 @@ smoke job out. The install step should have its own bound and one retry.
 
 **Seed:** [`issues/ci-apt-install-stall.md`](issues/ci-apt-install-stall.md)
 
+### Don't add a subtask under a task in the trash
+
+*Appetite: small*
+
+The web's "Add subtask…" takes a task in the trash as a parent, and stores a live subtask no
+list shows; a trashed task's pane still offers the row. Found shaping `mcp-subtasks-sections`.
+
+**Seed:** [`issues/subtask-under-trashed-parent.md`](issues/subtask-under-trashed-parent.md)
+
 ### Everything the web can do to a project's structure, the MCP can do
 
 *Appetite: big, in several cycles*
