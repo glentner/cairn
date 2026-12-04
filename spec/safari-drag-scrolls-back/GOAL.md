@@ -119,30 +119,27 @@ its columns are meant to. The change is small enough to read in one place.
     drag autoscroll also scrolls the list sideways when a row is held at the view's edge
     (Measured: 881 → 0, 24 → 905). The ruling's words are the list's, in any engine, so R2 holds
     in both.
-- **Q1 — The mechanism.** [NEEDS CLARIFICATION: which one change makes a list's drag
-  autoscroll vertical only, in both engines?] Judged on which is simplest to read and holds in
-  both engines (Measured, the candidates table):
-  - **A.** A `scrollFn` on the list's Sortables that applies only the vertical step. One small
-    function, but it governs only SortableJS's own autoscroll: Chromium's native one still
-    scrolls the list sideways at its edges, so it fails R2 in Chromium.
-  - **B.** `forceFallback: true` and that `scrollFn` on the list's Sortables. Holds in both
-    engines, but swaps the list's desktop drag for SortableJS's fallback (its own clone follows
-    the pointer, not the browser's drag image), so the list and the board drag differently, and
-    every smoke step that drags a row runs on a new path. Two options and a function.
-  - **C. Recommended.** One style rule: while a list's row or section is held, `.view` is
-    `overflow-x: hidden` (for instance `.view:has(.list .is-chosen)`). A box hidden on an axis
-    keeps its scroll position but isn't user-scrollable on it, and both engines' autoscrolls
-    (SortableJS's checks `overflow-x` for `auto` or `scroll`; Chromium's scrolls only
-    user-scrollable axes) leave it alone, while `overflow-y: auto` keeps the vertical one. No
-    option and no JavaScript; it holds by construction in both engines and reads as the ruling.
-    Costs to weigh in the plan: SortableJS sets its chosen class on press, so a press without a
-    drag hides the sideways scrollbar until release, and where scrollbars take room (not
-    macOS's default) the bar goes while a row is held; a class set by the drag's `onStart` and
-    cleared by `onEnd` would avoid the first.
-  - (Not offered: a smaller `scrollSensitivity` on the sideways edge. SortableJS has one
-    sensitivity for both axes, so it can't narrow one alone without a `scrollFn`; and moving the
-    grip out of the edge zone would change the pinned column's layout and still leave Chromium's
-    edge autoscroll.)
+- **Q1 — The mechanism.** Options weighed at shaping (Measured, the candidates table): **A.** a
+  `scrollFn` on the list's Sortables that applies only the vertical step (fails R2 in Chromium,
+  whose own autoscroll it doesn't govern); **B.** `forceFallback: true` and that `scrollFn` (holds
+  in both engines, but moves the list's desktop drag onto SortableJS's fallback path); **C.** one
+  style rule making `.view` `overflow-x: hidden` while a list's item is held (holds in both
+  engines, no option, no JavaScript); a sideways-only `scrollSensitivity` doesn't exist in
+  SortableJS. — **A:** C. The list's sideways scroll is held by CSS: `.view` is
+  `overflow-x: hidden` only while a list's row or section is actually being dragged, not merely
+  pressed, keyed on a state that exists only during a drag. A pure-CSS selector on a SortableJS
+  drag-time class is preferred, if one is set only once a drag starts in both engines' paths;
+  failing that, one class set and cleared in the list's `onStart`/`onEnd`, in one place. A press
+  without a drag leaves the scrollbar alone. The plan shows which it chose and why. (Ruled by the
+  foreman, 2026-12-03.)
+- **Q:** Where scrollbars take room (not macOS's default), the view's sideways scrollbar goes
+  for the length of a list's drag. Is that acceptable? — **A:** Yes, a known cost. The plan
+  checks, with a probe line, that the list's vertical position doesn't jump when the drag starts
+  or ends, in either engine. (Ruled by the foreman, 2026-12-03.)
+- **Q:** Where did the defect come from? — **A:** Escaped from `list-wide-columns` (Measured,
+  "Where it came from"). (Recorded by the foreman, 2026-12-03.)
+- **Q:** Is a check in Safari itself out of scope? — **A:** Yes, as the Non-goals say; it is on
+  the maintainer's own checks in Safari. (Ruled by the foreman, 2026-12-03.)
 
 ## Related materials
 
