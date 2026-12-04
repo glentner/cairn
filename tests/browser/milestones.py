@@ -7,13 +7,16 @@ It seeds a fresh data directory like step 10 (`step10.seed`: Ada, an admin, and 
 see Ada's projects and change nothing in them), adds a Spring Conference to work in (a
 finished stretch of groundwork ending in a completed milestone, a stretch of venue work ending
 in an open one, the call for papers to make a milestone, and a long-titled milestone with
-subtasks beside an ordinary task), serves Cairn on 127.0.0.1 (port 8801 unless --port), and
-drives Chromium at 1440 by 960 and at 375 by 812 with touch. Each check says what held before
-it, then its verdict.
+subtasks, one of them a milestone, beside an ordinary task), and two more of Ada's projects in
+other colours, a milestone and a task in each on her own list; serves Cairn on 127.0.0.1 (port
+8801 unless --port), and drives Chromium at 1440 by 960 and at 375 by 812 with touch. Each check
+says what held before it, then its verdict.
 
 With --shots it photographs the conference's list, completed tasks shown, and the open
 milestone's pane, light and dark, on the desk and on a phone (`milestones-list-desk-light`, …,
-`milestones-pane-phone-dark`: eight files).
+`milestones-pane-phone-dark`: eight files), and Ada's own list mixing three projects' colours,
+a board and a graph, light and dark (`milestones-mine-light`, `milestones-board-dark`, …: six
+more).
 
 The pieces (`seed`, `milestones`) are importable, for the full smoke to run as its step 21.
 """
@@ -28,7 +31,7 @@ from types import SimpleNamespace
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
-from cairn.db import Database, projects, sections, tasks
+from cairn.db import Database, projects, sections, tasks, views
 from cairn.db import dependencies as waits
 from cairn.db.activity import Actor
 from tests.browser import engine, step10
@@ -48,6 +51,8 @@ WRITE, REVIEWERS = "Write the call", "Pick the reviewers"
 LONG = "Keynote speakers confirmed, with travel booked and the abstracts in the programme"
 STEPS = ("Invite the speakers", "Book their travel")
 PLAIN = "Order the lanyards"
+TRIP = ("Field Trip", "peach", "Collect the forms", "Bus booked")
+NEWS = ("Newsletter", "lavender", "Write the lead story", "Issue sent")
 
 
 def seed(data: Path) -> SimpleNamespace:
@@ -83,6 +88,22 @@ def seed(data: Path) -> SimpleNamespace:
                 waits.add(conn, who, made[milestone], made[blocker])
         for title in (*GROUNDWORK, BUDGET, VENUE_WORK[0], STEPS[0]):
             tasks.set_done(conn, made[title], True)
+        tasks.update(conn, made[STEPS[1]], {"milestone": True})
+        for title in (BUDGET, VENUE_WORK[1]):
+            tasks.update(conn, made[title], {"assignee_id": ada})
+        world.others = {}
+        for name, colour, work, milestone, layout in (*TRIP, "board"), (*NEWS, "graph"):
+            other = projects.create(
+                conn, name=name, owner_id=ada, visibility="public", colour=colour
+            )
+            for title in (work, milestone):
+                made[title] = tasks.create(conn, title=title, created_by=ada, project_id=other)
+                tasks.update(conn, made[title], {"assignee_id": ada})
+            tasks.update(conn, made[milestone], {"milestone": True})
+            waits.add(conn, who, made[milestone], made[work])
+            views.set_own(conn, other, ada, "layout", layout)
+            world.others[layout] = other
+        tasks.set_done(conn, made[NEWS[3]], True)
     world.conference, world.made = conference, made
     return world
 
@@ -190,6 +211,42 @@ def view_fits(page: Page, where: str) -> None:
         " return [v.scrollWidth, v.clientWidth]; }"
     )
     assert wide <= shown, f"{where}: the view is {wide}px wide in {shown}px"
+
+
+def token(page: Page, name: str) -> str:
+    """A colour token as the page computes it, in the page's own scheme."""
+    return page.evaluate(
+        "name => { const s = document.createElement('span');"
+        " s.style.color = `var(--${name})`; document.body.append(s);"
+        " const c = getComputedStyle(s).color; s.remove(); return c; }",
+        name,
+    )
+
+
+def painted(tick) -> tuple[str, str]:
+    """A tick's outline and fill, as computed."""
+    outline, fill = tick.evaluate(
+        "t => { const s = getComputedStyle(t); return [s.borderTopColor, s.backgroundColor]; }"
+    )
+    return outline, fill
+
+
+def in_colour(place: Conference, scheme: str) -> None:
+    """Each milestone on Ada's own list (completed shown) is drawn in its project's token: the
+    ink in light, the dot in dark; the done one filled with it."""
+    shade = "ink" if scheme == "light" else "dot"
+    place.page.goto("/?completed=1")
+    settle(place.page)
+    for title, colour, done in (
+        (BUDGET, "sky", True),
+        (TRIP[3], TRIP[1], False),
+        (NEWS[3], NEWS[1], True),
+    ):
+        outline, fill = painted(place.tick(title))
+        want = token(place.page, f"{colour}-{shade}")
+        given("colour", f"{scheme}: {title!r} is {outline} / {fill}; {colour}-{shade} is {want}")
+        assert outline == want, (title, outline, want)
+        assert not done or fill == want, (title, fill, want)
 
 
 def shoot(page: Page, shots: Path | None, name: str, full: bool = False) -> None:
@@ -314,6 +371,44 @@ def milestones(browser: Browser, base: str, world: SimpleNamespace, shots: Path 
     view_fits(desk_view.page, "the conference on the desk")
     ok("desk-row", "the list doesn't scroll sideways on the desk either")
 
+    # In line: a milestone's title starts where a task's does, in a row and a subtask line.
+    def left(where) -> float:
+        return where.bounding_box()["x"]
+
+    def name(title: str):
+        return desk_view.row(title).locator(".task-row__name")
+
+    rows = [(left(name(a)), left(name(b))) for a, b in ((VENUE, VENUE_WORK[1]), (LONG, PLAIN))]
+    desk_view.pane(LONG)
+    lines = [
+        left(desk_view.page.locator(f"#subtask-{world.made[title]} .subtask__title"))
+        for title in STEPS
+    ]
+    desk_view.page.goto(f"/p/{world.others['board']}")
+    settle(desk_view.page)
+    cards = [
+        left(desk_view.page.locator(f"#task-{world.made[title]} .task-card__title"))
+        for title in TRIP[2:]
+    ]
+    given("line-up", f"rows' titles start at {rows}; subtask lines' at {lines}; cards' at {cards}")
+    assert all(abs(a - b) < 0.5 for a, b in rows), rows
+    assert abs(lines[0] - lines[1]) < 0.5, lines
+    assert abs(cards[0] - cards[1]) < 0.5, cards
+    ok("line-up", "a milestone's title starts where a task's does: row, subtask line, card")
+
+    # In colour: its project's, in the project's list and on a list mixing three projects.
+    desk_view.list(completed=True)
+    want = token(desk_view.page, "sky-ink")
+    looks = {title: painted(desk_view.tick(title)) for title in (VENUE, BUDGET)}
+    given("colour", f"the venue and the budget are {looks}; sky-ink is {want}")
+    assert looks[VENUE][0] == want and looks[BUDGET] == (want, want), looks
+    in_colour(desk_view, "light")
+    dark = Conference(watched(desk(browser, base, color_scheme="dark").new_page()), world)
+    step10.sign_in(dark.page, "ada")
+    in_colour(dark, "dark")
+    dark.page.context.close()
+    ok("colour", "each diamond takes its own project's ink in light and its dot in dark")
+
     # Bo reads it all, and changes none of it.
     bo = Conference(watched(phone(browser, base).new_page()), world)
     step10.sign_in(bo.page, "bo")
@@ -328,20 +423,36 @@ def milestones(browser: Browser, base: str, world: SimpleNamespace, shots: Path 
     bo.page.context.close()
 
     if shots is not None:
-        for scheme in ("light", "dark"):
-            for width, make in (("desk", desk), ("phone", phone)):
-                place = Conference(make(browser, base, color_scheme=scheme).new_page(), world)
-                step10.sign_in(place.page, "ada")
-                place.list(completed=True)
-                shoot(place.page, shots, f"milestones-list-{width}-{scheme}", width == "phone")
-                place.pane(VENUE)
-                shoot(place.page, shots, f"milestones-pane-{width}-{scheme}")
-                place.page.context.close()
-        ok("shots", f"eight in {shots}")
+        photograph(browser, base, world, shots)
+        ok("shots", f"fourteen in {shots}")
 
     ada.page.context.close()
     small.page.context.close()
     assert not errors, errors
+
+
+def photograph(browser: Browser, base: str, world: SimpleNamespace, shots: Path) -> None:
+    """The PR's screenshots, light and dark: the conference's list and the venue's pane on the
+    desk and a phone, and on the desk Ada's own list, the trip's board and the newsletter's
+    graph."""
+    for scheme in ("light", "dark"):
+        for width, make in (("desk", desk), ("phone", phone)):
+            place = Conference(make(browser, base, color_scheme=scheme).new_page(), world)
+            step10.sign_in(place.page, "ada")
+            place.list(completed=True)
+            shoot(place.page, shots, f"milestones-list-{width}-{scheme}", width == "phone")
+            place.pane(VENUE)
+            shoot(place.page, shots, f"milestones-pane-{width}-{scheme}")
+            if width == "desk":
+                for where, url in (
+                    ("mine", "/?completed=1"),
+                    ("board", f"/p/{world.others['board']}"),
+                    ("graph", f"/p/{world.others['graph']}?completed=true"),
+                ):
+                    place.page.goto(url)
+                    settle(place.page)
+                    shoot(place.page, shots, f"milestones-{where}-{scheme}")
+            place.page.context.close()
 
 
 def main() -> int:

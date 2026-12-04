@@ -1,8 +1,8 @@
 {# One task in a list. A click on the row opens the pane; the checkbox, the title (edited
    in place), the chips and the grip keep their clicks. Shaped by tasks.row() / LIST_QUERY.
    In My Tasks (`mine`) there is no dragging, a subtask names its parent, the project chips the
-   viewer can see (`row_homes`) follow the title, and the pane opens at /t/<id>?mine=1. When the
-   row is narrow the chips fold to dots, then to the first dot and "+N" (cairn.css).
+   viewer can see (`row_homes`) follow the title, a milestone's tick takes the first one's
+   colour, and the pane opens at /t/<id>?mine=1. When the row is narrow the chips fold to dots, then to the first dot and "+N" (cairn.css).
    In a project's list, its field `columns` follow the assignee, filled from `values`, and
    every row's second element is its lead cell: for a task with live subtasks, the chevron that
    opens or closes them in the viewer's own view (its branch, components/task_branch.html,
@@ -50,6 +50,7 @@
   <span class="task-row__lead" aria-hidden="true"></span>
   {% endif %}
   {% endif %}
+  {% set tint = (row_homes[0].colour | colour) if mine and task.milestone and row_homes else none %}
   {% with id=task.id, done=task.completed_at, milestone=task.milestone, target="closest .task-row" %}{% include "components/check.html" %}{% endwith %}
   <span class="task-row__name">
     {% if may_task %}
