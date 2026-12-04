@@ -44,3 +44,26 @@ Changes requested.
   against the CI envelope.
 - The six remaining substring predicates the reviewer listed: no finding. The build's sweep
   covered the 15 the GOAL named; any others are not this cycle's.
+
+## Cycle 2: blind fix check, at 7da5622 (2026-12-04)
+
+A fresh reviewer checked the fix (f1d351c..7da5622) against cycle 1's findings and the ruling,
+reusing cycle 1's harnesses. Gate green (pytest 5,554); the whole smoke alone under the lock, 26
+of 26 in Chromium and in WebKit; Chromium sum of step times 469.1 s. Evidence is in `.local/review2/`.
+
+- **F1:** carried out. S26-nosend through the whole Chromium smoke prints the inputs report whole
+  after the cut; a failure without `answered()` (S24-reset) prints as in cycle 1, and five plain
+  failures print exactly as base's expression did.
+- **F2, F3:** carried out and pinned; every cycle-1 survivor and four new mutants are killed.
+- **N1 (low, survivor):** the F1 test built `waits.Unanswered` by hand, so reverting `answered()`
+  to f7ab558's plain `AssertionError` left the suite green.
+
+## Foreman ruling (2026-12-04)
+
+N1 fixed in eb05e07 (`test_a_lost_act_reaches_the_fail_line_whole`, Playwright's own
+`TimeoutError` through the real `answered()` with a stub page). Foreman check: N1's mutant fails
+that test (exit 1, junit tests=8); restored, 8 of 8 pass and `git diff --quiet` is clean. The
+change is test-only, so no third blind cycle. Approved.
+
+R7 for the maintainer: Chromium sum of step times, base about 417 s, head 469–478 s across three
+measurements (about +13 %). The PR's own CI run is the measurement that counts.
