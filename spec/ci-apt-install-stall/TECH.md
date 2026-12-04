@@ -6,12 +6,12 @@ appetite: small
 status: in_progress
 branch: ci-apt-install-stall
 base: main
-current_phase: P1
+current_phase: P2
 last_updated: '2026-12-04'
 phases:
 - id: P1
   name: The install script and its tests
-  status: pending
+  status: done
   satisfies:
   - R1
   - R3
@@ -87,10 +87,10 @@ per-phase checklists below are the work.
 **Satisfies:** R1, R3, R4 (the script's paths; CI proves R1 again in P3) · **Depends on:** —
 **Goal:** `.github/browser-deps.sh` as PLAN § 2 designs it, every path tested with stand-ins.
 
-- [ ] Write `tests/test_browser_deps.py` first (the prototype's), and show it red on base for the
+- [x] Write `tests/test_browser_deps.py` first (the prototype's), and show it red on base for the
   reason that the script doesn't exist (`bash: …/browser-deps.sh: No such file`), log in
   `.local/ci-apt-install-stall/`.
-- [ ] Write `.github/browser-deps.sh` (mode 100755 in the index), as PLAN § 2 designs it: `key`
+- [x] Write `.github/browser-deps.sh` (mode 100755 in the index), as PLAN § 2 designs it: `key`
   and `install`; the hit's checks, two dpkg passes and the diff of what it changed against
   `changed.txt`; an unusable set's `::warning::` with its `gh cache delete` line, then the mirror;
   the mirror's tries of at most 120 s within a 240 s budget, each after killing a leftover
@@ -98,7 +98,7 @@ per-phase checklists below are the work.
   try, the final kill and the `::error::` naming the browser's system packages; `keep` (moves an
   unusable set aside, copies the `.deb` files new since the first try, writes `SHA256SUMS` and
   `changed.txt`, writes nothing when apt kept nothing).
-- [ ] See the tests fail once on planted mutants (a hit that also calls the mirror; one try
+- [x] See the tests fail once on planted mutants (a hit that also calls the mirror; one try
   instead of two; no deadline), then revert.
 - **Verify:** ruff, `bash -n`, the executable bit in the index, the new tests (`-rs`: none skip).
 - **Touches:** `.github/browser-deps.sh`, `tests/test_browser_deps.py`.
