@@ -78,9 +78,10 @@ with one comment above it saying what it does and why (below).
   - The module docstring names the drag checks and the press.
 - `tests/browser/board.py` (step 24), check `drag-sideways`, after `archived-column`: with the
   board by Stage at 1440 and more than 100 px to scroll (asserted), the first column's first
-  card held 10 px inside the board's right edge, then its left edge; `scrollLeft` rose by more
-  than 100, then fell by more than 100; let go over its column, every column's order is as it
-  was. The module docstring says so.
+  card held 10 px inside the board's right edge, then lifted again and held inside its left
+  edge (two lifts since review cycle 2, N1, as `drag_down`); `scrollLeft` rose by more than 100,
+  then fell by more than 100; let go there, the card is back in its column and every column
+  holds the cards it did. The module docstring says so.
 - `tests/browser/grouping.py`: `hold(page, grip, points, read)`, beside `drag`: lift by the
   grip, hold at each point a second with the pointer moving a pixel to and fro (a drag's
   autoscroll runs on pointer events), `read()` after each, let go at the last. It asserts the

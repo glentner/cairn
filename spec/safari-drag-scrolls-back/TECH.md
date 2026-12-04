@@ -152,6 +152,21 @@ and 24 show all of it.
     in Chromium and in WebKit, alone under the lock. `verify/mutants.py`: all five killed, the
     stylesheet restored and compared.
   - `origin/main` hadn't moved (`4649a84`); nothing merged.
+- **Remediation R2 (review cycle 2: N1; the foreman's ruling in `REVIEW.md`), tests only:**
+  - [x] Step 24's `drag-sideways` lifts twice, once per direction, as `drag_down` does: held at
+        the board's right edge, let go there (the card lands in that column), then lifted again
+        and held at its left edge and let go over its own column. It asserts the board scrolled
+        right by more than 100, stood there before the second lift, came back by more than 100,
+        and every column holds the cards it did; `hold` asserts each drag started.
+  - [x] Step 24 alone in WebKit ten times in a row and once in Chromium; a mutant hiding the
+        board's sideways scroll during a drag fails it in both engines.
+  - [x] The gate, run from its first step.
+  - Evidence (`.local/safari-drag-scrolls-back/r2/`): step 24 alone in WebKit 10 of 10 and in
+    Chromium 1 of 1, each `drag-sideways` 333 px out and back. The mutant
+    `.board:has(.is-ghost) { overflow-x: hidden; }` fails it in both engines,
+    `AssertionError: (333, 0, 0, 0)`; the stylesheet restored and compared. The gate from its
+    first step: pytest 5547 tests, 0 failures, 278 s; the drag gate ok in both engines; the smoke
+    26 of 26 in Chromium and in WebKit, alone under the lock. No product code changed.
 - **Verify:** the frontmatter's `verify:` (the spec-id scan, lint, the suite, the drag gate in
   both engines, then the smoke in Chromium and in WebKit, each run alone under the shared smoke
   lock).
