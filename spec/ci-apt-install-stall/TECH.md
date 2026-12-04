@@ -48,6 +48,7 @@ phases:
   parallel: false
   hammerable: false
   hill: uphill
+  attempts: 2
   verify: uv run --no-project python -I spec/ci-apt-install-stall/verify/ci_evidence.py "$COLD_RUN" "$WARM_RUN" && uv run ruff check . && uv run ruff format --check . && uv run pytest -q
 review:
   last_reviewed_commit: ''
@@ -134,6 +135,10 @@ the foreman re-runs or pushes again for WARM, and reports both run ids. **Run B*
   § 2): the hit installs through `apt-get --no-download` after a dry run, and a failed try says
   so. Tests added, red on the shipped script. The gate now takes RUN/ATTEMPT and ignores apt's
   `Get:` lines for local files.
+- [x] Second CI pair (run 47288405886, attempts 1 and 3, head `4bf4613`; `main` merged after):
+  cold green and saved; the warm hits all fell back because `--no-download` refuses local files.
+  Amendment 2026-12-04 (PLAN § 2): apt runs with an empty source list instead. Gate red; attempts
+  recorded for both pairs.
 - [ ] Run B: `verify/ci_evidence.py COLD WARM` green: both runs' smoke jobs pass under 15 minutes;
   cold installs from the mirror, keeps a set and saves it; warm installs from the cache, matches the
   miss's package list, fetches nothing from a mirror, and is no slower than today's median. Quote

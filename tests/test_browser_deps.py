@@ -56,14 +56,20 @@ for deb in "$@"; do
   echo "$pkg $version ii" >>"$FAKE/state.new"; mv "$FAKE/state.new" "$FAKE/state"
 done
 """,
-    # install --no-download FILES: the files only, in dependency order (here: libasound2t64 before
-    # libasound2-data), through dpkg. With a file "refuse" holding a path, it refuses files under
-    # that path, after N seconds when "refuse-after" holds N; --simulate changes nothing.
+    # install FILES with no sources: the files only, in dependency order (here: libasound2t64
+    # before libasound2-data), through dpkg. Like the runner's apt, --no-download refuses even
+    # local files. With a file "refuse" holding a path, it refuses files under that path, after N
+    # seconds when "refuse-after" holds N; --simulate changes nothing.
     "apt-get": """
 echo "apt-get $*" >>"$FAKE/calls"
-for arg in "$@"; do case "$arg" in --no-download) local=1 ;; --simulate) simulate=1 ;; esac; done
-[ "$local" = 1 ] || exit 99
-while [ "${1#-}" != "$1" ] || [ "$1" = install ]; do shift; done
+case " $* " in *" --no-download "*)
+  echo "E: Unable to fetch some archives, maybe run apt update?" >&2; exit 100 ;;
+esac
+case " $* " in *" Dir::Etc::SourceList=/dev/null "*" Dir::Etc::SourceParts=/dev/null "*) ;;
+  *) exit 99 ;;  # would read the mirror's sources
+esac
+case " $* " in *" --simulate "*) simulate=1 ;; esac
+while [ "${1#-}" != "$1" ] || [ "$1" = install ] || [ "${1#Dir::}" != "$1" ]; do shift; done
 if [ -e "$FAKE/refuse" ]; then
   case "$1" in "$(cat "$FAKE/refuse")"/*)
     [ -e "$FAKE/refuse-after" ] && sleep "$(cat "$FAKE/refuse-after")"
@@ -183,7 +189,7 @@ def test_a_hit_changes_the_same_packages_without_the_mirror(tmp_path: Path, cach
     assert "uv run playwright install webkit" in runner.calls
     assert runner.packages() == sorted([*CHANGED, "libc6 2.43 ii", "zlib1g 1.3 ii"])
     installs = [c for c in runner.calls if c.startswith(("apt-get", "dpkg --install"))]
-    assert installs[0].startswith("apt-get install --yes --no-download --no-install-recommends")
+    assert installs[0].startswith("apt-get install --yes --no-install-recommends -o Dir::Etc::")
     assert "--simulate" in installs[0] and "--simulate" not in installs[1]
     assert installs[1].count(".deb") == len(MIRROR)  # one transaction, apt's order
     assert "from the cache, not the apt mirror" in done.stdout

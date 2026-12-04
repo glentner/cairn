@@ -29,10 +29,12 @@ stall, a corrupt restore).
 - `install BROWSER DIR` first records the installed package list (`dpkg-query`: name, version,
   state; `LC_ALL=C` sorted) and sets a deadline two tries away (240 s).
 - A **hit** (DIR holds `SHA256SUMS`, `changed.txt` and exactly the `.deb` files the sums list,
-  all intact): `sudo apt-get install --yes --no-download --no-install-recommends DIR/*.deb`, from
-  the files alone, no index and no mirror, after the same command's `--simulate` dry run has
-  passed (so a set apt can't install leaves the system untouched for the mirror's install). apt,
-  not dpkg, so the files go in in dependency order (amended 2026-12-04, below). Then the lines the install changed in the package list are diffed against
+  all intact): `sudo apt-get install --yes --no-install-recommends -o
+  Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=/dev/null DIR/*.deb`: with no sources,
+  apt can take nothing but the files and what is installed, so no index and no mirror. It runs
+  after the same command's `--simulate` dry run has passed (so a set apt can't install leaves the
+  system untouched for the mirror's install). apt, not dpkg, so the files go in in dependency
+  order (both amended 2026-12-04, below). Then the lines the install changed in the package list are diffed against
   `changed.txt`, the lines the miss's `--with-deps` install changed on the same image version. Only
   the change is compared, so a runner that differs in an unrelated package still hits. Then
   `playwright install BROWSER` fetches the browser alone (Playwright's CDN, as today).
@@ -206,6 +208,15 @@ On PR #51's warm run (47285237622, attempt 2) the Chromium hit failed and its fa
   from a mirror; the cold run's cache added 0.3–0.5 s for the key, 0.3–1.1 s to keep the files and
   1.0–2.6 s to save. Chromium's hit is the case above; WebKit 1-17's cold install met a real mirror
   stall and failed at 4 minutes with the install named, as R3 asks.
+- **Second CI pair** (run 47288405886, attempt 1 cold, attempt 3 warm; all smoke jobs green). The
+  cold run kept and saved all three sets (key 0.4–0.7 s, keeping 0.2–1.5 s, saving 0.7–2.7 s).
+  No warm job hit: each dry run stopped at once with "E: Unable to fetch some archives", because
+  `--no-download` stops apt copying in local `.deb` files as well as downloading. Each set fell
+  back to the mirror, with the warning, and the smoke passed (so the fallback holds on a real
+  runner), but WebKit's install then took 41–49 s. The hit now runs apt with an empty source list
+  instead of `--no-download`: it still cannot reach the mirror, by construction. The stand-in
+  apt refuses `--no-download` as the runner's did and refuses a call that would read the sources;
+  the hit tests were red on `4bf4613` with it.
 - **Residual:** an apt failure partway through its dpkg run (after a dry run that passed) would
   still leave the system half done for the mirror's tries. Not seen; the fallback then fails with
   apt's own message, not a timeout.

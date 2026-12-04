@@ -57,9 +57,12 @@ from_cache() {  # DIR BEFORE: install DIR's .deb files if all are there and inta
   (cd "$dir" && sha256sum --check --quiet SHA256SUMS) || return 1
   [[ $(find "$dir" -name '*.deb' | wc -l) -eq $(wc -l <"$dir/SHA256SUMS") ]] || return 1
   # apt, not dpkg, so the files go in in dependency order (a library upgraded before the data
-  # package that Breaks its old version), from the files alone. Its dry run first leaves the system
-  # untouched when the set can't go in, so the mirror's install still can.
-  local apt=(sudo apt-get install --yes --no-download --no-install-recommends)
+  # package that Breaks its old version). With no sources, apt can take nothing but these files
+  # and what is installed, so it never meets the mirror. (Not --no-download: that refuses to copy
+  # in the local files too.) Its dry run first leaves the system untouched when the set can't go
+  # in, so the mirror's install still can.
+  local apt=(sudo apt-get install --yes --no-install-recommends
+    -o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=/dev/null)
   "${apt[@]}" --simulate "$dir"/*.deb >/dev/null || return 1
   "${apt[@]}" "$dir"/*.deb || return 1
   changed "$before" | diff "$dir/changed.txt" - >&2 || return 1
