@@ -126,6 +126,12 @@ A drag in either is one Sortable setup in `cairn.js`: each list of tasks (the li
 board's columns) draws where a drop on it posts and what it sends (`data-drop-path`,
 `data-drop-values`), and whether it keeps an order of its own (`data-no-reorder`, a sorted
 board's column, whose drop names no neighbours and lands last); a refused drop goes back.
+While a list's row or section is dragged, the view doesn't scroll sideways (`cairn.css`, keyed
+on SortableJS's ghost class, which a drag sets and a press doesn't), so neither SortableJS's
+autoscroll nor the browser's moves a list scrolled sideways; it still scrolls up and down, and a
+board, whose columns scroll sideways, keeps both. Where scrollbars take room, the sideways bar
+goes for the drag, and a list scrolled to within its height of the bottom may move by up to that
+height as the drag starts; with overlay scrollbars nothing moves.
 Grouped, a board's columns are the grouping's values across every section: `list_context`
 splits the whole list once with `grouping.splitter(...)(rows, every=True)`, which adds each live
 option of a single select and "No value" though no task holds them (`value_lanes`). A drop

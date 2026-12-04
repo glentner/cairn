@@ -1,0 +1,264 @@
+diff --git a/docs/architecture.md b/docs/architecture.md
+index fffc2c3..2c07575 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -126,6 +126,10 @@ A drag in either is one Sortable setup in `cairn.js`: each list of tasks (the li
+ board's columns) draws where a drop on it posts and what it sends (`data-drop-path`,
+ `data-drop-values`), and whether it keeps an order of its own (`data-no-reorder`, a sorted
+ board's column, whose drop names no neighbours and lands last); a refused drop goes back.
++While a list's row or section is dragged, the view doesn't scroll sideways (`cairn.css`, keyed
++on SortableJS's ghost class, which a drag sets and a press doesn't), so neither SortableJS's
++autoscroll nor the browser's moves a list scrolled sideways; it still scrolls up and down, and a
++board, whose columns scroll sideways, keeps both.
+ Grouped, a board's columns are the grouping's values across every section: `list_context`
+ splits the whole list once with `grouping.splitter(...)(rows, every=True)`, which adds each live
+ option of a single select and "No value" though no task holds them (`value_lanes`). A drop
+diff --git a/src/cairn/web/static/css/cairn.css b/src/cairn/web/static/css/cairn.css
+index 96bc396..f309061 100644
+--- a/src/cairn/web/static/css/cairn.css
++++ b/src/cairn/web/static/css/cairn.css
+@@ -913,6 +913,17 @@ input.task-row__title:focus { background: var(--surface); }
+ .is-ghost { opacity: 0.35; --row-bg: var(--selected); }
+ .is-chosen { cursor: grabbing; }
+ .is-dragging { box-shadow: var(--shadow-3); --row-bg: var(--surface); }
++/* While a list's row or section is dragged (SortableJS sets its ghost class when a drag starts,
++   never on a press), the view doesn't scroll sideways: hidden on that axis, it keeps where it is
++   scrolled, and neither SortableJS's autoscroll (Safari's) nor the browser's own (Chromium's)
++   moves it; a long list still scrolls up and down. A board's columns scroll sideways by design
++   and keep both. Where scrollbars take room, the sideways one goes for the drag and the view
++   grows by its height, which would move a list scrolled to its bottom: the room after the list
++   grows more for the drag, and goes a moment after it, since WebKit lays out its going before
++   the bar's return. */
++.view:has(.list .is-ghost) { overflow-x: hidden; }
++.view::after { content: ""; display: block; height: 0; transition: height 0s 0.2s; }
++.view:has(.list .is-ghost)::after { height: var(--s5); transition: none; }
+ 
+ /* Add a task, add a section: quiet rows that read like a hint until focused. */
+ .add-task, .add-section {
+diff --git a/tests/browser/board.py b/tests/browser/board.py
+index fb8933f..5765a04 100644
+--- a/tests/browser/board.py
++++ b/tests/browser/board.py
+@@ -8,7 +8,8 @@ sees Ada's projects), adds a Spring Fair to work in (five sections, one with a l
+ one empty; a Stage single select; cards with people, due dates and values; Bo its editor until
+ the step takes that away), serves Cairn on 127.0.0.1 (port 8804 unless --port), and drives
+ Chromium at 1440 by 960 and at 375 by 812 with touch. Each person signs in once (sign-in is
+-rate limited); later pages reuse the session. Drags are real pointer drags on a grip.
++rate limited); later pages reuse the session. Drags are real pointer drags on a grip; a card
++held at the board's side scrolls it sideways.
+ 
+ With --shots it photographs the board by Stage and by section at both widths, light and dark
+ (`board-stage-desk-light`, …, `board-sections-phone-dark`), for the PR.
+@@ -29,6 +30,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
+ 
+ from cairn.db import Database, fields, projects, sections, tasks, users
+ from tests.browser import engine, step10
++from tests.browser.grouping import hold
+ from tests.browser.redraw import Held
+ from tests.browser.sorting import desk, phone, settle
+ 
+@@ -580,6 +582,28 @@ def board(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
+     settle(ada)
+     ok("archived-column", "an archived option's column takes no card and posts nothing")
+ 
++    # A card held near the board's right edge scrolls it that way, and near its left edge back:
++    # a board's drag scrolls it sideways (a list's doesn't). Let go over its own column, it
++    # stays.
++    scroller = ada.locator("#board")
++    wide = scroller.evaluate("(b) => b.scrollWidth - b.clientWidth")
++    assert wide > 100, f"the board doesn't scroll sideways ({wide} px): nothing is tested"
++    scroller.evaluate("(b) => { b.scrollLeft = 0; }")
++    before = order(ada, "#board .board__cards")
++    held = card(ada, columns(ada)[0]["cards"][0])
++    held.hover()
++    edge = scroller.bounding_box()
++    y = held.bounding_box()["y"] + 12
++    right, left = hold(
++        ada,
++        held.locator(".task-card__grip"),
++        [(edge["x"] + edge["width"] - 10, y), (edge["x"] + 10, y)],
++        lambda: scroller.evaluate("(b) => b.scrollLeft"),
++    )
++    assert right > 100 and left < right - 100, (wide, right, left)
++    assert order(ada, "#board .board__cards") == before, "the card didn't stay in its column"
++    ok("drag-sideways", f"a card held at the board's right edge scrolled it {right} px, then back")
++
+     if shots is not None:
+         ada.goto(fair)
+         shoot(browser, base, ada_state, errors, fair, shots, "board-stage")
+diff --git a/tests/browser/columns.py b/tests/browser/columns.py
+index 0cc1532..7c6e107 100644
+--- a/tests/browser/columns.py
++++ b/tests/browser/columns.py
+@@ -1,7 +1,9 @@
+ """Smoke step 18: a list wider than its view, in a real headless browser. It scrolls sideways
+ with its task column, its column names, its section and lane heads and its add rows in view,
+ the project's header, an archived project's notice and an empty project's message too, and
+-each field column starts as wide as what it holds.
++each field column starts as wide as what it holds. A row dragged while it is scrolled sideways,
++or held at either side of the view, leaves the sideways scroll where it was; held at the view's
++bottom or top, it scrolls the list down or up.
+ 
+     uv run python -m tests.browser.columns                 # the step; prints each check
+     uv run python -m tests.browser.columns --shots DIR     # and the PR's screenshots into DIR
+@@ -33,7 +35,7 @@ from playwright.sync_api import Browser, Page, sync_playwright
+ 
+ from cairn.db import Database, fields, projects, sections, tasks, teams, users, views
+ from tests.browser import engine, step10
+-from tests.browser.grouping import drag
++from tests.browser.grouping import drag, hold
+ from tests.browser.sorting import phone, settle
+ from tests.browser.subtasks import no_sideways, shoot
+ 
+@@ -141,6 +143,61 @@ def desk(browser: Browser, base: str, viewport=DESK, **options):
+     return browser.new_context(base_url=base, viewport=viewport, **options)
+ 
+ 
++def drag_edges(page: Page) -> list[int]:
++    """A row held on its own line just inside the view's left edge, scrolled to its right end,
++    then just inside its right edge, scrolled to its left end, doesn't scroll the list
++    sideways: a list's drag scrolls it only up and down. Let go there, it stays where it was.
++    Where the view stood, each time."""
++    held = []
++    for left in (None, 0):
++        scroll_to(page, left)
++        row = step10.task_row(page, "Book the fiddle band")
++        row.hover()
++        grip = row.locator(".task-row__grip")
++        grip.scroll_into_view_if_needed()
++        before = scrolled(page)
++        view = page.locator(".view").bounding_box()
++        x = view["x"] + 10 if left is None else view["x"] + view["width"] - 10
++        y = grip.bounding_box()["y"] + 8
++        [during] = hold(page, grip, [(x, y)], lambda: scrolled(page))
++        assert during == before, f"held at the side, the list scrolled from {before} to {during}"
++        held.append(before)
++    return held
++
++
++def drag_down(page: Page) -> tuple[int, int, int]:
++    """In a short window, a row held near the view's bottom edge scrolls a list longer than the
++    view down, and held near its top edge, back up. Where the view stood: before, then after
++    each hold."""
++    size = page.viewport_size
++    page.set_viewport_size({"width": size["width"], "height": 400})
++    page.evaluate("() => { document.querySelector('.view').scrollTop = 0; }")
++    page.wait_for_timeout(100)
++    room = page.evaluate(
++        "() => { const v = document.querySelector('.view');"
++        " return v.scrollHeight - v.clientHeight; }"
++    )
++    assert room > 100, f"the list fits its view ({room} px to scroll): nothing is tested"
++    row = step10.task_row(page, PARENT)
++    row.hover()
++    grip = row.locator(".task-row__grip")
++    grip.scroll_into_view_if_needed()
++    top = page.evaluate("() => document.querySelector('.view').scrollTop")
++    view = page.locator(".view").bounding_box()
++    x = view["x"] + view["width"] / 2
++    down, up = hold(
++        page,
++        grip,
++        [(x, view["y"] + view["height"] - 10), (x, view["y"] + 10)],
++        lambda: page.evaluate("() => document.querySelector('.view').scrollTop"),
++    )
++    assert down > top + 60 and up < down - 30, (room, top, down, up)
++    page.set_viewport_size(size)
++    page.reload()
++    settle(page)
++    return top, down, up
++
++
+ def lefts(page: Page) -> dict[str, float]:
+     """Where things are, from the view's left edge: each row's checkbox and title, the head's
+     "Task name", each section's name, each add row's input, and the first field cell."""
+@@ -499,13 +556,7 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
+     held = scrolled(ada)
+     assert drag(ada, "Rent the tents", target, edge="bottom"), "the drop posted no move"
+     after = scrolled(ada)
+-    engine.known(  # the drag didn't scroll it back
+-        "drag-scrolled",
+-        "issues/safari-drag-scrolls-back.md",
+-        after == held,
+-        after < held,
+-        (held, after),
+-    )
++    assert after == held, f"the drag scrolled the view from {held} px to {after} px"
+     ada.reload()
+     settle(ada)
+     order = ada.eval_on_selector_all(
+@@ -513,6 +564,13 @@ def columns(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
+     )
+     assert order.index(m["Rent the tents"]) == order.index(m["Hire the stage crew"]) + 1, order
+     ok("drag-scrolled", "a row dragged by its grip while scrolled moved, the view held still")
++    edges = drag_edges(ada)
++    ok("drag-edges", f"a row held at either side of the view didn't scroll it sideways: {edges}")
++    top, down, up = drag_down(ada)
++    ok(
++        "drag-down",
++        f"a row held at the view's bottom, then its top, scrolled it {top}, {down}, {up}",
++    )
+ 
+     # Grouped: each lane's toggle stays in view.
+     ada.goto(f"/p/{world.harvest}")
+diff --git a/tests/browser/engine.py b/tests/browser/engine.py
+index 677a0e5..be42fb9 100644
+--- a/tests/browser/engine.py
++++ b/tests/browser/engine.py
+@@ -51,7 +51,6 @@ DIFFER: dict[str, dict[str, Differs]] = {
+         "results scroll inside @phone": Differs(frozenset({17})),
+         "pages by scroll @phone": Differs(frozenset({17})),
+         "touch drag": Differs(frozenset({22})),
+-        "drag-scrolled": Differs(frozenset({18})),
+         "swipe scrolls the list": Differs(frozenset({25})),
+         "viewport warning": Differs(
+             None,
+diff --git a/tests/browser/grouping.py b/tests/browser/grouping.py
+index 0660f57..1882f93 100644
+--- a/tests/browser/grouping.py
++++ b/tests/browser/grouping.py
+@@ -26,6 +26,7 @@ import argparse
+ import re
+ import sys
+ import tempfile
++from collections.abc import Callable
+ from pathlib import Path
+ from types import SimpleNamespace
+ 
+@@ -269,6 +270,36 @@ def drag(page: Page, title: str, target, edge: str = "top") -> bool:
+     return bool(moves)
+ 
+ 
++def hold(page: Page, grip, points: list[tuple[float, float]], read: Callable[[], object]) -> list:
++    """Lift an item by `grip` and hold it at each of `points` in turn for a second, then let it
++    go at the last; `read()` once at the end of each hold. While held, the pointer moves a pixel
++    to and fro, as a hand does: a drag's autoscroll runs on pointer events, and a still pointer
++    sends none."""
++    grip.scroll_into_view_if_needed()
++    box = grip.bounding_box()
++    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
++    page.mouse.move(x, y)
++    page.mouse.down()
++    for step in range(1, 4):
++        page.mouse.move(x + step * 4, y)
++        page.wait_for_timeout(25)
++    assert page.evaluate("!!Sortable.dragged"), "the drag didn't start"
++    readings = []
++    for to_x, to_y in points:
++        for step in range(1, 13):
++            page.mouse.move(x + (to_x - x) * step / 12, y + (to_y - y) * step / 12)
++            page.wait_for_timeout(30)
++        for step in range(20):
++            page.mouse.move(to_x + step % 2, to_y)
++            page.wait_for_timeout(50)
++        readings.append(read())
++        x, y = to_x, to_y
++    page.mouse.up()
++    page.wait_for_timeout(400)
++    settle(page)
++    return readings
++
++
+ def line_of(page: Page, lane_locator, name: str) -> dict:
+     """At phone width: a lane's toggle height, whether its value, name and count share one line,
+     whether the name is cut short, for the lane naming `name`."""
