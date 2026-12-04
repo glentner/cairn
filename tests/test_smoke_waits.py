@@ -18,6 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from tests.browser import smoke, waits
 
@@ -176,3 +177,35 @@ def test_the_fail_line_carries_the_report_whole() -> None:
     assert line.endswith(f" … the act: {report}"), line[-300:]
     assert waits.report_of(wrapped) == report
     assert waits.report_of(TimeoutError("plain")) == ""
+
+
+class Answering:
+    """Just enough of a page for `waits.answered`: the transitions started so far, then the
+    report of the page's last inputs."""
+
+    def __init__(self, report: str) -> None:
+        self.report, self.asked = report, 0
+
+    def evaluate(self, script: str, *args: object) -> object:
+        self.asked += 1
+        return 0 if self.asked == 1 else self.report
+
+
+def test_a_lost_act_reaches_the_fail_line_whole() -> None:
+    """Through the real `answered`: Playwright's own timeout inside it, the step's failure
+    around it with a long prior reason, and the FAIL line ends with the report whole."""
+    report = (
+        "its last inputs: pointerdown at (412, 318) on html, during 1 view transition(s); "
+        "1 view transition(s) started since; at (412, 318) now: circle"
+    )
+    timeout = 'Page.expect_request: Timeout 30000ms exceeded while waiting for event "request"'
+    try:
+        try:
+            with waits.answered(Answering(report), "a drag three days on"):
+                raise PlaywrightTimeout(timeout + "\n  waiting for a request" + " ." * 150)
+        except Exception as error:
+            raise smoke.StepFailed(f"after 2 checks ({'x' * 500}): {error}") from error
+    except smoke.StepFailed as error:
+        line = smoke.failed_line(26, error)
+    assert line.startswith("FAIL 26  StepFailed: after 2 checks (xxx")
+    assert line.endswith(f" … the act: {report}"), line[-300:]

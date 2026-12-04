@@ -244,6 +244,14 @@ pass every injection the probe has, and still fail every one-line regression.
     `tests/browser/`, `fullmatch` → `search`, the method check dropped, `until` reading once,
     and the FAIL line's report dropped: each turns `tests/test_smoke_waits.py` red, then
     restored.
+  - Fix check, N1 (2026-12-04): `test_the_fail_line_carries_the_report_whole` built
+    `Unanswered` by hand, so `answered()` raising a plain `AssertionError` again (as at f7ab558)
+    left every test green. `test_a_lost_act_reaches_the_fail_line_whole` sends Playwright's own
+    `TimeoutError` through the real `answered()` (a stub page with only `evaluate`), inside a
+    `StepFailed` with a 500-character prior reason, and finds the report whole at the end of the
+    FAIL line. That mutant turns it red, then restored (`.local/smoke-waits-for-state/r1/
+    n1-mutant.txt`); the checker lists it too. Gate: ruff, format, pytest; no smoke, since no
+    step's runtime changed.
   - Checker `remediation/C1-guards.sh` finds each of the five new tests PASSED; both phases'
     `verify:` is P2's gate plus it.
   - The run (the foreman's gate for this fix): no-spec-ids, ruff, format, pytest (5554 tests,
