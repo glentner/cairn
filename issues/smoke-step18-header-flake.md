@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:smoke-waits-for-state
 kind: test
 appetite: small
 lane: public

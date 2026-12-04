@@ -45,6 +45,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, Request, expect, 
 
 from cairn.db import Database, fields, projects, sections, tasks, users
 from tests.browser import engine, step10
+from tests.browser.waits import settle, still
 
 PORT = 8794
 DESK = {"width": 1440, "height": 960}
@@ -149,13 +150,6 @@ def seed(data: Path) -> SimpleNamespace:
 
 
 # Helpers ---------------------------------------------------------------------------------
-
-
-def settle(page: Page) -> None:
-    """Wait until htmx is done: nothing out, swapping or settling."""
-    page.wait_for_load_state("networkidle")
-    expect(page.locator(".htmx-request, .htmx-swapping, .htmx-settling")).to_have_count(0)
-    page.wait_for_timeout(50)
 
 
 # The titles of the rows in a section named so (an editor's input, a viewer's heading), or in
@@ -466,7 +460,7 @@ def chooser_buttons_in_the_menu(menu) -> int:
     a tap at its centre reaches, with a long name cut short instead. The menu is read as it
     opens, with no scrolling; a row below its fold is then brought up by scrolling the menu
     down, never sideways. Answers how many buttons were reached."""
-    menu.evaluate("(e) => Promise.all(e.getAnimations().map((a) => a.finished))")
+    still(menu.page)
     sideways = menu.evaluate("(m) => m.scrollWidth - m.clientWidth")
     rows = menu.evaluate(_DIRECTIONS)
     assert len(rows) == 7 + 2, [r["name"] for r in rows]  # the built-in sorts and two fields
@@ -520,7 +514,7 @@ def picker_keeps_its_place(page: Page, opener) -> SimpleNamespace:
     menu = page.locator(".pop:popover-open")
     expect(menu.locator(".picker__item").first).to_be_visible()
     settle(page)
-    menu.evaluate("(e) => Promise.all(e.getAnimations().map((a) => a.finished))")
+    still(menu.page)
     at = opener.bounding_box()
     window = page.evaluate("innerWidth")
     placed = menu.evaluate(_PLACED)
@@ -781,7 +775,7 @@ def sorting(browser: Browser, base: str, world: SimpleNamespace, shots: Path | N
 
     def thumb_sized(menu) -> None:
         # Measured once the menu has finished opening: it grows in from 98 %.
-        menu.evaluate("(e) => Promise.all(e.getAnimations().map((a) => a.finished))")
+        still(menu.page)
         sizes = menu.locator(".picker__dir").evaluate_all(
             "els => els.map((e) => [e.getBoundingClientRect().width,"
             " e.getBoundingClientRect().height])"

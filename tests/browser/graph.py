@@ -33,7 +33,8 @@ from cairn.db.activity import Actor
 from tests.browser import engine, step10
 from tests.browser.board import fresh, opened, session, show_as
 from tests.browser.redraw import Held
-from tests.browser.sorting import desk, phone, settle
+from tests.browser.sorting import desk, phone
+from tests.browser.waits import answered, sent, settle, still
 
 PORT = 8805
 DESK = {"width": 1440, "height": 960}
@@ -221,11 +222,7 @@ def due(page: Page, title: str) -> date:
 def press(page: Page, title: str, at: str = "glyph") -> tuple[float, float]:
     """Press the mouse on a node, at its glyph or at the far end of its title, once what the
     page animates (a pane opening, its view transition) is still: hit testing skips it."""
-    page.evaluate(
-        "Promise.all(document.getAnimations()"
-        ".filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)"
-        ".map((a) => a.finished))"
-    )
+    still(page)
     box = node(page, title).locator(".graph__glyph" if at == "glyph" else ".graph__hit")
     b = box.bounding_box()
     x = b["x"] + b["width"] / 2 if at == "glyph" else b["x"] + b["width"] - 6
@@ -383,20 +380,25 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     assert due(ada, report) == was
     ada.keyboard.press("Escape")
     settle(ada)
-    with ada.expect_request(lambda r: r.method == "POST" and "/t/" in r.url) as sent:
+    with (
+        answered(ada, "a drag three days on"),
+        ada.expect_request(sent("POST", r"/t/\d+")) as posted,
+    ):
         drag_days(ada, report, 3)
     settle(ada)
-    assert f"due_date={was + timedelta(days=3)}" in (sent.value.post_data or ""), sent.value
+    assert f"due_date={was + timedelta(days=3)}" in (posted.value.post_data or ""), posted.value
     assert due(ada, report) == was + timedelta(days=3), "three days at 8 px didn't land three on"
     glyph = float(node(ada, report).get_attribute("data-cx"))
-    start = press(ada, report, at="title")
-    assert start[0] - node(ada, report).locator(".graph__glyph").bounding_box()["x"] > 10 * floor
-    slide(ada, start, 3 * floor)
-    with ada.expect_request(lambda r: r.method == "POST" and "/t/" in r.url) as sent:
-        ada.mouse.up()
+    with answered(ada, "a drag by the title's far end"):
+        start = press(ada, report, at="title")
+        glyph_x = node(ada, report).locator(".graph__glyph").bounding_box()["x"]
+        assert start[0] - glyph_x > 10 * floor
+        slide(ada, start, 3 * floor)
+        with ada.expect_request(sent("POST", r"/t/\d+")) as posted:
+            ada.mouse.up()
     settle(ada)
     landed = was + timedelta(days=6)
-    assert f"due_date={landed}" in (sent.value.post_data or ""), (sent.value.post_data, landed)
+    assert f"due_date={landed}" in (posted.value.post_data or ""), (posted.value.post_data, landed)
     assert float(node(ada, report).get_attribute("data-cx")) == glyph + 3 * floor
     ada.wait_for_function(NAMES_SHOWN, arg=ada.locator("#graph").element_handle(), timeout=3000)
     ada.goto(url)
@@ -558,7 +560,10 @@ def graph(browser: Browser, base: str, world: SimpleNamespace, shots: Path | Non
     svg = ada.locator("#graph svg")
     x0, ppd = float(svg.get_attribute("data-x0")), float(svg.get_attribute("data-ppd"))
     cx = float(node(ada, trayed).get_attribute("data-cx"))
-    with ada.expect_response(lambda r: re.search(r"/t/\d+$", r.url) is not None) as got:
+    with (
+        answered(ada, "a drag into the tray"),
+        ada.expect_response(sent("POST", r"/t/\d+")) as got,
+    ):
         slide(ada, press(ada, trayed), x0 - cx - 24)
         expect(node(ada, trayed).locator(".graph__when")).to_have_text("No due date")
         ada.mouse.up()

@@ -33,7 +33,8 @@ from cairn.db import Database, comments, connect, projects, tasks, users
 from cairn.web.api.search import GROUPS, search_for
 from cairn.web.routes.palette import HEADINGS, PAGE
 from tests.browser import engine, step10
-from tests.browser.sorting import desk, settle
+from tests.browser.sorting import desk
+from tests.browser.waits import settle, still, until
 
 PORT = 8797
 WIDE = {"width": 1280, "height": 800}
@@ -124,9 +125,7 @@ def is_open(page: Page) -> bool:
 def opened(page: Page) -> None:
     """The palette is open and still, its box focused and empty."""
     page.wait_for_function("document.getElementById('palette').open")
-    page.evaluate(
-        "Promise.all(document.getElementById('palette').getAnimations().map((a) => a.finished))"
-    )
+    still(page)
     expect(page.locator("#palette-box"), "the box isn't focused").to_be_focused()
     assert page.input_value("#palette-box") == ""
 
@@ -844,9 +843,12 @@ def lands(page: Page, world: SimpleNamespace, where: str) -> None:
     expect(page.locator(f"#pane [data-task-id='{world.call}']")).to_have_count(1)
     expect(page.locator(".comment--target")).to_have_count(1)
     assert marked(page) == [target], marked(page)
-    page.wait_for_timeout(300)  # htmx's scroll, after the settle
-    top, above, below = page.evaluate(_TARGET, target)
-    assert above - 1 <= top < below, (where, top, above, below)
+    until(
+        page,
+        lambda: page.evaluate(_TARGET, target),
+        lambda seen: seen[1] - 1 <= seen[0] < seen[2],
+        f"{where}: the marked comment scrolled into view, [top, above, below]",
+    )
 
 
 def by_palette(page: Page, text: str) -> None:

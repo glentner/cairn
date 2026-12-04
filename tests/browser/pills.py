@@ -34,8 +34,9 @@ from playwright.sync_api import Browser, Page, sync_playwright
 
 from cairn.db import Database, fields, projects, tasks, teams, views
 from tests.browser import engine, step10
-from tests.browser.sorting import phone, settle
+from tests.browser.sorting import phone
 from tests.browser.subtasks import shoot
+from tests.browser.waits import settle
 
 PORT = 8806
 DESK = {"width": 1440, "height": 900}

@@ -34,7 +34,8 @@ from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from cairn.db import Database, fields, projects, sections, tasks, teams, users, views
 from tests.browser import engine, step10
-from tests.browser.sorting import desk, phone, settle
+from tests.browser.sorting import desk, phone
+from tests.browser.waits import answered, settle, until
 
 PORT = 8795
 DESK = {"width": 1440, "height": 960}
@@ -279,11 +280,12 @@ def hold(page: Page, grip, points: list[tuple[float, float]], read: Callable[[],
     box = grip.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y)
-    page.mouse.down()
-    for step in range(1, 4):
-        page.mouse.move(x + step * 4, y)
-        page.wait_for_timeout(25)
-    assert page.evaluate("!!Sortable.dragged"), "the drag didn't start"
+    with answered(page, "a press and pull on a grip"):
+        page.mouse.down()
+        for step in range(1, 4):
+            page.mouse.move(x + step * 4, y)
+            page.wait_for_timeout(25)
+        until(page, lambda: page.evaluate("!!Sortable.dragged"), bool, "the drag started")
     readings = []
     for to_x, to_y in points:
         for step in range(1, 13):
