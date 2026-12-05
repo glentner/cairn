@@ -1,5 +1,5 @@
 ---
-status: unshaped
+status: adopted:subtasks-open-like-a-drawer
 kind: fix
 appetite: small
 lane: public

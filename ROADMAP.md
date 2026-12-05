@@ -70,24 +70,17 @@ htmx's source; reproduce first.
 
 **Seed:** [`issues/held-request-reprocessed.md`](issues/held-request-reprocessed.md)
 
-### Keep a tap, a drag or a scroll made during a view transition
+### Keep a tap, a drag or a scroll made during a page's view transition
 
-*Appetite: small*
+*Appetite: small, possibly none*
 
-While a swap's view transition runs, about 300 ms, a click is replayed but a press that starts a
-drag is lost, and a board scrolled meanwhile is put back when it ends. Found by the smoke's
-waits (smoke-waits-for-state); the maintainer sets its priority.
+Since #59, only a swap that takes the view to another page (the sidebar's links, a project or team
+chip) runs a view transition; the cases this was seeded from (a graph drag, a board scroll, a tap
+in the list, all during an in-place swap) no longer have one. What may remain: input in the
+~300 ms after following such a link. Re-measure with the smoke's `--late-transitions` before
+shaping, and retire it if nothing is lost.
 
 **Seed:** [`issues/input-lost-during-transition.md`](issues/input-lost-during-transition.md)
-
-### Retry a stalled browser-dependency install in CI
-
-*Appetite: small*
-
-A slow apt mirror once took 12½ minutes to install the smoke's system packages and timed the
-smoke job out. The install step should have its own bound and one retry.
-
-**Seed:** [`issues/ci-apt-install-stall.md`](issues/ci-apt-install-stall.md)
 
 ### Don't add a subtask under a task in the trash
 
@@ -98,54 +91,27 @@ list shows; a trashed task's pane still offers the row. Found shaping `mcp-subta
 
 **Seed:** [`issues/subtask-under-trashed-parent.md`](issues/subtask-under-trashed-parent.md)
 
-### A milestone looks like a milestone, in the project's colour
+### A milestone's own shape, and more than its check
 
 *Appetite: small*
 
-A milestone's only mark is a diamond check, 5 px narrower than a task's circle, so its title
-starts out of line. Draw it in its project's colour, aligned, and consider shapes beside the
-diamond. Found by the maintainer using a real project.
+#58 lined a milestone's diamond up with a task's circle and drew it in its project's colour. Still
+open: whether something other than the diamond says "milestone" better (a flag, a stone from the
+mark, a filled diamond, shown side by side), and whether more than the check should carry it (a
+tinted title, a row band, the board card's edge). The maintainer is partial to the diamond.
 
 **Seed:** [`issues/milestone-looks-like-one.md`](issues/milestone-looks-like-one.md)
-
-### A sorted list puts a milestone at the end of its ties
-
-*Appetite: small*
-
-A sort keeps the manual order among ties, so a milestone due with its work lands anywhere among
-it. Put it at the end of its ties, in the sort's direction.
-
-**Seed:** [`issues/milestone-bookends-sort.md`](issues/milestone-bookends-sort.md)
-
-### A sorted list still moves a task to another section by drag
-
-*Appetite: small*
-
-Sorting a list takes away every row's grip, and with it the only way to move a task to another
-section, with nothing to say why. Let rows drag between sections and lanes while sorted, as the
-board's cards do, and say why they don't reorder.
-
-**Seed:** [`issues/drag-between-sections-when-sorted.md`](issues/drag-between-sections-when-sorted.md)
-
-### Subtasks open like a drawer: no view transition on a swap in place
-
-*Appetite: small*
-
-Opening a task's subtasks stutters: every in-place swap runs the page-wide view transition (about
-315 ms to fully shown, against 9 ms without), and the re-sent parent row's fade is cut off. Not
-the list's redraw design. Also covers most of the input lost during a transition.
-
-**Seed:** [`issues/subtasks-open-like-a-drawer.md`](issues/subtasks-open-like-a-drawer.md)
 
 ### Everything the web can do to a project's structure, the MCP can do
 
 *Appetite: big, in several cycles*
 
 A caller loading a whole plan over the MCP (2026-12-03) had no tool for subtasks, sections, file
-uploads, a task's place in its section, or projects, and fell back to the web pages. The
-maintainer's order: those five first, then homes, people on a task, project settings, a select's
-options and teams, and cleanup, each with a matching `/api/v1` route; and a compact answer for
-writes, so a bulk load doesn't spend its context on echoes.
+uploads, a task's place in its section, or projects, and fell back to the web pages. Landed:
+subtasks and sections (#49), file uploads and a task's place in its section (#53). Next, in the
+maintainer's order: projects, then homes, people on a task, project settings, a select's options
+and teams, and cleanup, each with a matching `/api/v1` route; and a compact answer for writes, so
+a bulk load doesn't spend its context on echoes.
 
 **Seed:** [`issues/mcp-parity.md`](issues/mcp-parity.md)
 
